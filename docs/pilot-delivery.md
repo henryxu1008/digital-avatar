@@ -1,6 +1,6 @@
 # 单校交付与准入
 
-接收版本时先按[候选包还原和核验](pilot-release.md)核对独立摘要、发布提交和锁文件。隔离演练和真实试点的证据分别归档。
+接收版本时先按[候选包还原和核验](pilot-release.md)核对独立摘要、发布提交和锁文件。每轮单独建立[现场验收单](pilot-onsite.md)。隔离演练和真实试点的证据分别归档。
 
 本手册覆盖一所学校、校园版或远程版、关闭模型派发的受限教学试点。学校、运维和独立复核人先约定测试账号、开放日期、停写窗口、退出日期、留存责任、回退负责人及批准渠道。所有会写入的演练都使用新建隔离资源。交付命令不会安装系统服务、更改流量、向校方发送通知或批准费用。
 
@@ -77,10 +77,13 @@ npm run --silent pilot:delivery -- install "$SITE" "$NEW" "$OLD_APP" > "$RECORDS
 5. 复用 Q 的清单和时效核对。R 额外固定上述交付材料原始摘要。归档摘要与审批摘要都应从独立受控渠道取得。不要把准备命令的输出直接传给审批命令。
 
 ```sh
+npm run --silent pilot:delivery -- inventory "$BUNDLE"
 npm run --silent pilot:delivery -- prepare "$BUNDLE" "$APPROVED_ARCHIVE_SHA256"
 # 独立审核人复核 plan.json、工单和原件，另行记录计划摘要
 npm run --silent pilot:delivery -- review "$BUNDLE" "$APPROVED_PLAN_SHA256"
 ```
+
+`inventory` 只读清点本轮 23 份报告。缺失、无法读取或不是有效非空 JSON 对象时，返回阻断文件名和非零退出码。`collected` 只确认文件收齐，字段、时限、授权及交叉核对仍须执行完整的准备和复核流程。
 
 `blocked` 表示禁止开放。R 的 review 会拒绝缺少交付材料的旧计划。模拟资源即使其余项目全部通过也会被阻断。只有 `eligible-for-school-review` 才能提交学校审核，最终开放须另行批准。付费模型不在本次范围。
 

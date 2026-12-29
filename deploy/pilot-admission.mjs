@@ -9,7 +9,7 @@ import {checks} from './pilot-watch.mjs';
 import {pilotReleaseTag} from '../server/deployment-config.mjs';
 
 const positive=z.int().positive(),ms=z.number().nonnegative();
-const records=['web','execution','watch','capacity','recovery','field'];
+export const admissionRecords=Object.freeze(['web','execution','watch','capacity','recovery','field']);
 export const admissionCriteria=z.strictObject({
  limits,maxRestoreSeconds:positive,maxRecoveryAgeSeconds:positive,requiredPeak:positive,
  capacityArgs:z.array(z.string()).nonempty(),ticket:recoveryLabel
@@ -17,7 +17,7 @@ export const admissionCriteria=z.strictObject({
 const schema=scope.extend({
  ...admissionCriteria.shape,archive:archiveDigest,preparedAt:z.iso.datetime(),
  delivery:z.record(z.string(),archiveDigest).optional(),
- reports:z.strictObject(Object.fromEntries(records.map(key=>[key,archiveDigest])))
+ reports:z.strictObject(Object.fromEntries(admissionRecords.map(key=>[key,archiveDigest])))
 });
 const web=stamp.extend({service:z.literal('web'),port:positive.max(65535),
  executionPort:positive.max(65535),build:z.enum(['campus','remote']),
@@ -67,7 +67,7 @@ export async function prepare(directory,policyFile,now=Date.now()){
 }
 export async function preparePolicy(directory,input,now=Date.now()){
  const policy=schema.omit({reports:true,preparedAt:true}).parse(input);
- return prepareManifest(directory,'plan.json',policy,records,now);
+ return prepareManifest(directory,'plan.json',policy,admissionRecords,now);
 }
 
 // The approval digest is provided through a separate change-control channel.
@@ -85,7 +85,7 @@ export async function admission(directory,approvedDigest,now=Date.now(),requireD
   return result;
  }
  const values={};
- for(const key of records){
+ for(const key of admissionRecords){
   try{
    const input=await readReport(join(directory,key+'.json'),plan.reports[key]);
    if(key==='recovery'){

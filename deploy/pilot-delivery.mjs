@@ -4,7 +4,7 @@ import {isDeepStrictEqual} from 'node:util';
 import {z} from 'zod';
 import {readReport,reportBytes,sha256,fresh,stamp} from './pilot-evidence.mjs';
 import {archiveDigest,releaseId,recoveryLabel} from './pilot-recovery-evidence.mjs';
-import {admission,preparePolicy} from './pilot-admission.mjs';
+import {admission,admissionRecords,preparePolicy} from './pilot-admission.mjs';
 import {sitePlan,requireCondition as check,renderFiles,writeNewDirectory} from './pilot-site.mjs';
 import {install,inspectInstallation} from './pilot-install.mjs';
 import {verifyGrantReports} from './pilot-grants.mjs';
@@ -20,6 +20,21 @@ const installation=stamp.extend({
 const keys=['site','installation','alerts','roles',...schoolDuties.map(k=>'grant-'+k)];
 const pinned=z.strictObject(Object.fromEntries(keys.map(key=>[key,archiveDigest])));
 const path=(root,key)=>join(root,key+'.json');
+
+// Collection aid only. Do not emit values, bind evidence to a plan, or imply
+// passing admission on the basis of file presence.
+export async function deliveryInventory(root){
+ const required=[...keys,...admissionRecords];
+ const blocked=[];
+ for(const key of required){
+  try{
+   const report=await readReport(path(root,key));
+   check(report&&typeof report==='object'&&!Array.isArray(report)&&Object.keys(report).length>0);
+  }catch{blocked.push(key+'.json')}
+ }
+ return {decision:blocked.length?'blocked':'collected',paidModels:'not-approved',
+  required:required.length,collected:required.length-blocked.length,blocked};
+}
 
 export async function prepareDelivery(root,archive,now=Date.now()){
  const delivery={};
@@ -68,6 +83,7 @@ export async function verifyDelivery(root,plan,values,now){
 let stage='delivery-input';
 async function main([command,file,output,previous,...rest]){
  if(rest.length||!file)throw Error();
+ if(command==='inventory'&&output===undefined&&previous===undefined)return deliveryInventory(file);
  if(command==='prepare'&&output&&!previous)return prepareDelivery(file,output);
  if(command==='review'&&output&&!previous)return admission(file,output,Date.now(),true);
  const profile=sitePlan(await readReport(file));

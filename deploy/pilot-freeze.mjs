@@ -53,9 +53,11 @@ function entries(cwd,revision){
  return {index,all};
 }
 
-async function assemble(cwd,source,dir){
+async function assemble(cwd,source,dir,{creating=false}={}){
  await clean(cwd,releaseId.parse(source));
  const {index}=entries(cwd,source);
+ // Receiving older S archives remains supported. New releases must ship the field checklist.
+ if(creating)check(index.some(row=>row.endsWith('\tdocs/pilot-onsite.md')));
  const store=join(dir,'release.git');
  git(dir,['init','--bare','--quiet','--initial-branch=pilot',store]);
  const objects=text(cwd,'rev-parse','--path-format=absolute','--git-path','objects');
@@ -87,7 +89,7 @@ function buildFiles(cwd,source,release,tree,count,bundle){
 }
 
 export async function freeze(source,output,cwd=base){
- const data=await temporary(dir=>assemble(cwd,source,dir));
+ const data=await temporary(dir=>assemble(cwd,source,dir,{creating:true}));
  const zip=zipSync(data,{level:0,mtime:new Date(2000,0,1)});
  const digest=sha256(zip);
  await writeNewDirectory(output,{'school-pilot.zip':zip,'school-pilot.sha256':digest+'  school-pilot.zip\n'});
@@ -130,13 +132,31 @@ export async function verifyFreeze(path,approved){
  });
 }
 
+// Publisher only. The caller supplies a checked-out source revision independently
+// of the ZIP. Git can repack equivalent objects differently, so compare the
+// projected commit and tree rather than assuming identical transport bytes.
+export async function traceFreeze(path,digest,revision,cwd=base){
+ const source=releaseId.parse(revision);
+ const verified=await verifyFreeze(path,digest);
+ check(verified.source===source);
+ const rebuilt=await temporary(dir=>assemble(cwd,source,dir));
+ const projection=JSON.parse(rebuilt['manifest.json']);
+ for(const key of ['release','tree','count','lock'])check(projection[key]===verified[key]);
+ for(const name of ['README.md','site.example.json'])check(projection.sha256[name]===verified.sha256[name]);
+ const [sourceTree,...parents]=text(cwd,'show','-s','--format=%T %P',source).split(' ');
+ return {...verified,sourceTree,parents,sourceVerified:true};
+}
+
 if(process.argv[1]&&pathToFileURL(resolve(process.argv[1])).href===import.meta.url){
- const [mode,input,out,...extra]=process.argv.slice(2);
+ const [mode,input,out,revision,...extra]=process.argv.slice(2);
  try{
-  check(!extra.length&&input&&out&&['create','verify'].includes(mode));
-  console.log(JSON.stringify(await (mode==='create'?freeze(input,out):verifyFreeze(input,out))));
+  check(!extra.length&&input&&out&&['create','verify','trace'].includes(mode));
+  check((mode==='trace')===(revision!==undefined));
+  const result=mode==='trace'?await traceFreeze(input,out,revision):
+   mode==='create'?await freeze(input,out):await verifyFreeze(input,out);
+  console.log(JSON.stringify(result));
  }catch{
-  console.error(JSON.stringify({decision:'blocked',reason:'release-'+(mode==='verify'?'verification':'preparation')}));
+  console.error(JSON.stringify({decision:'blocked',reason:'release-'+(mode==='trace'?'trace':mode==='verify'?'verification':'preparation')}));
   process.exitCode=1;
  }
 }

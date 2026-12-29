@@ -5,7 +5,7 @@ import {execFileSync} from 'node:child_process';
 import {tmpdir} from 'node:os';
 import {join,dirname} from 'node:path';
 import {unzipSync,zipSync} from 'fflate';
-import {freeze,verifyFreeze} from '../deploy/pilot-freeze.mjs';
+import {freeze,verifyFreeze,traceFreeze} from '../deploy/pilot-freeze.mjs';
 import {sha256} from '../deploy/pilot-evidence.mjs';
 
 test('sealed candidate restores an exact offline checkout without parent data or development files',async t=>{
@@ -34,11 +34,15 @@ test('sealed candidate restores an exact offline checkout without parent data or
   await mkdir(dirname(dest),{recursive:true});
   await copyFile(new URL('../'+file,import.meta.url),dest);
  }
- for(const file of ['.env','tests/sample.json','deploy/platform.env','local-data/example.sqlite']){
+ for(const file of ['.env','tests/sample.json','deploy/platform.env','local-data/example.sqlite',
+  'public/studio-vectors/transformers.min.js','public/studio-vectors/model/onnx/example.onnx']){
   const dest=join(src,file);
   await mkdir(dirname(dest),{recursive:true});
   await writeFile(dest,'fixture material excluded');
  }
+ const incomplete=commit();
+ await assert.rejects(freeze(incomplete,out,src));
+ await copyFile(new URL('../docs/pilot-onsite.md',import.meta.url),join(src,'docs/pilot-onsite.md'));
  const source=commit();
  await assert.rejects(freeze(old,out,src));
  const receipt=await freeze(source,out,src);
@@ -47,6 +51,11 @@ test('sealed candidate restores an exact offline checkout without parent data or
  assert.equal(git('rev-parse','HEAD'),source);
  assert.notEqual(receipt.release,source);
  assert.deepEqual(await verifyFreeze(path,receipt.digest),receipt);
+ assert.deepEqual(await traceFreeze(path,receipt.digest,source,src),{
+  ...receipt,sourceVerified:true,sourceTree:git('rev-parse','HEAD^{tree}'),parents:[incomplete]
+ });
+ await assert.rejects(traceFreeze(path,receipt.digest,incomplete,src));
+ await assert.rejects(traceFreeze(path,'0'.repeat(64),source,src));
  await assert.rejects(verifyFreeze(path,'0'.repeat(64)));
  const data=unzipSync(await readFile(path));
  const file=join(root,'release.bundle'),clone=join(root,'clone');
@@ -54,7 +63,8 @@ test('sealed candidate restores an exact offline checkout without parent data or
  git('clone','-q','--branch','pilot','--',file,clone);
  assert.equal(git('-C',clone,'rev-parse','HEAD'),receipt.release);
  assert.equal(git('-C',clone,'rev-list','--count','--all'),'1');
- assert.doesNotMatch(git('-C',clone,'ls-files'),/old\.txt|sample\.json|^deploy\/platform\.env$|^\.env$|local-data/m);
+ assert.match(git('-C',clone,'ls-files','docs/pilot-onsite.md'),/pilot-onsite/);
+ assert.doesNotMatch(git('-C',clone,'ls-files'),/old\.txt|sample\.json|^deploy\/platform\.env$|^\.env$|local-data|studio-vectors\//m);
  assert.equal(JSON.parse(Buffer.from(data['site.example.json'])).release,receipt.release);
  for(const patch of [{'README.md':Buffer.from('changed')},{'extra.txt':Buffer.from('hidden')} ]){
   const bytes=zipSync({...data,...patch},{level:0});
@@ -63,5 +73,6 @@ test('sealed candidate restores an exact offline checkout without parent data or
   await assert.rejects(verifyFreeze(bad,sha256(bytes)));
  }
  await writeFile(join(src,'package.json'),'changed');
+ await assert.rejects(traceFreeze(path,receipt.digest,source,src));
  await assert.rejects(freeze(source,join(root,'other'),src));
 });

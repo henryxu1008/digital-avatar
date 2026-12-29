@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {mkdtemp,rm,writeFile} from 'node:fs/promises';
+import {mkdtemp,rm,writeFile,readdir} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {spawnSync} from 'node:child_process';
@@ -11,7 +11,7 @@ import {context,sha256} from '../deploy/pilot-evidence.mjs';
 import {capacityTarget} from '../server/pilot-capacity.mjs';
 import {pilotReleaseTag} from '../server/deployment-config.mjs';
 import {sitePlan,renderFiles} from '../deploy/pilot-site.mjs';
-import {prepareDelivery} from '../deploy/pilot-delivery.mjs';
+import {prepareDelivery,deliveryInventory} from '../deploy/pilot-delivery.mjs';
 import {grantFixture} from './pilot-grants-fixture.mjs';
 import {alertDrillFixture} from './pilot-alert-drill-fixture.mjs';
 import example from '../deploy/pilot-site.example.json' with {type:'json'};
@@ -129,6 +129,27 @@ test('an approved digest cannot override failed checks or stale measurements',as
  }
 });
 
+test('field inventory reports filenames only and cannot approve or prepare evidence',async t=>{
+ const root=await mkdtemp(join(tmpdir(),'pilot-inventory-'));
+ t.after(()=>rm(root,{recursive:true,force:true}));
+ const missing=await deliveryInventory(root);
+ assert.equal(missing.required,23);
+ assert.equal(missing.collected,0);
+ assert.equal(missing.blocked.length,new Set(missing.blocked).size);
+ assert.ok(missing.blocked.includes('grant-exit.json')&&missing.blocked.includes('watch.json'));
+ assert.deepEqual(await readdir(root),[]);
+ for(const name of missing.blocked)await writeFile(join(root,name),'{"note":"never echo this"}');
+ const complete=await deliveryInventory(root);
+ assert.deepEqual(complete,{decision:'collected',paidModels:'not-approved',required:23,collected:23,blocked:[]});
+ assert.deepEqual((await admission(root,digest,now,true)).blocked,['approval']);
+ for(const value of ['{','[]','null','{}','false','"never echo this"']){
+  await writeFile(join(root,'watch.json'),value);
+  const partial=await deliveryInventory(root);
+  assert.deepEqual(partial,{...complete,decision:'blocked',blocked:['watch.json'],collected:22});
+ }
+ assert.deepEqual((await readdir(root)).sort(),missing.blocked.sort());
+});
+
 test('delivery pins Q evidence, matching release, access, independent notifications and rollback configuration',async t=>{
  const {root,bundle}=await fixture(t);
  const save=(key,value)=>writeFile(join(root,key+'.json'),JSON.stringify(value));
@@ -163,6 +184,7 @@ test('delivery pins Q evidence, matching release, access, independent notificati
   assert.equal(result.decision,'eligible-for-school-review');
  }
  assert.deepEqual((await prepareRun(undefined,'simulation')).blocked,['simulation']);
+ assert.equal((await deliveryInventory(root)).decision,'collected');
  for(const edit of [
   x=>x.installation.prior.release='d'.repeat(40),
   x=>delete x.installation.prior.profiles,
