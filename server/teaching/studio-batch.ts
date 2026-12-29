@@ -260,13 +260,27 @@ export async function studioBatches(pool:Pool,connectionString:string,issuer:str
    if(ids.length<100)return;
   }
  }
- try{await queue.waitUntilReady();await importRetained()}catch(error){await queue.close();throw error}
- const worker=new Worker<Task>(name,run,{connection,concurrency:3,lockDuration:leaseMs});
- worker.on('error',unavailable);
- // One PostgreSQL-backed QueueEvents connection per service, shared by all
- // browsers. Events only wake the matching readers. Never forward their payloads.
- const events=new QueueEvents(name,{connection,blockingTimeout:2000});
- events.on('error',unavailable);
+ const closing=new AbortController();
+ let worker:InstanceType<typeof Worker<Task>>,events:InstanceType<typeof QueueEvents>;
+ async function close(){
+  closing.abort();
+  try{await events?.close()}finally{try{await worker?.close()}finally{await queue.close()}}
+ }
+ // BullMQ memoizes a failed connection bootstrap. Discard all partially
+ // initialized connections so the next recovery attempt gets fresh ones.
+ // Neither consumer may take work before both have connected.
+ try{
+  await queue.waitUntilReady();
+  await importRetained();
+  worker=new Worker<Task>(name,run,{connection,concurrency:3,lockDuration:leaseMs,autorun:false});
+  worker.on('error',unavailable);
+  await worker.waitUntilReady();
+  events=new QueueEvents(name,{connection,blockingTimeout:2000,autorun:false});
+  events.on('error',unavailable);
+  await events.waitUntilReady();
+ }catch(error){await close();throw error}
+ // Share one QueueEvents connection across browsers. Events only wake the
+ // matching readers. Never forward their payloads.
  const readers=new Map<string,Set<()=>void>>();
  function notify({jobId}:{jobId:string}){
   for(const wake of readers.get(jobId.split('-')[0])??[])wake();
@@ -276,7 +290,8 @@ export async function studioBatches(pool:Pool,connectionString:string,issuer:str
  events.on('failed',event=>{
   void markInterrupted([event.jobId]).catch(unavailable).finally(()=>notify(event));
  });
- const closing=new AbortController();
+ void events.run().catch(unavailable);
+ void worker.run().catch(unavailable);
 
  async function observe(actor:Actor,request:z.infer<typeof command>,jobId:string,watch:Watch){
   const listeners=readers.get(jobId)??new Set<()=>void>();
@@ -382,8 +397,9 @@ export async function studioBatches(pool:Pool,connectionString:string,issuer:str
  function enqueue(jobId:string,data:Task){
   return queue.add('generate',data,{jobId,removeOnComplete:{age:7*86400},removeOnFail:{age:7*86400}});
  }
- return {handle,async close(){
-  closing.abort();
-  try{await events.close()}finally{try{await worker.close()}finally{await queue.close()}}
- }};
+ async function ready(expectedIssuer:string){
+  if(expectedIssuer!==issuer||closing.signal.aborted||worker.closing||queue.closing)return false;
+  return worker.isRunning()&&!worker.isPaused()&&!await queue.isPaused();
+ }
+ return {handle,ready,close};
 }

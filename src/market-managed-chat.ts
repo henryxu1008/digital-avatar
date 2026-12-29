@@ -1,4 +1,5 @@
 import type {Model,Store} from './identity';
+import {requestBody} from '../shared/request-limits.mjs';
 import type {MarketEntry} from './market-conversations';
 import type {GrsaiMessage} from './grsai-client';
 import {courseAIAvailable} from './course-ai-gateway';
@@ -15,7 +16,7 @@ function demoRequest(path:string,account:string,body:object):Promise<Record<stri
   const request=new XMLHttpRequest();request.open('POST',path);
   request.setRequestHeader('Content-Type','application/json');request.setRequestHeader('x-local-demo-account',account);
   request.onload=()=>{try{const result=JSON.parse(request.responseText);request.status>=200&&request.status<300?resolve(result):reject(Error(result.error||'本地网关请求失败。'))}catch(e){reject(e)}};
-  request.onerror=()=>reject(Error('本地网关连接失败。'));request.send(JSON.stringify(body));
+  request.onerror=()=>reject(Error('本地网关连接失败。'));request.send(requestBody(path,body));
  });
 }
 let demoCatalog:Promise<Record<string,string>>|undefined,demoSignature='';

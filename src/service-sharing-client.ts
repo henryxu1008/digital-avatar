@@ -1,9 +1,10 @@
+import {requestBody} from '../shared/request-limits.mjs';
 export type SharedSnapshot={providerKind?:'教师分身'|'学生分身'|'官方智能体';name:string;intro:string;providerName:string;category:string;organization?:string;title?:string;image?:string;inputRate?:number;outputRate?:number;consultationEnabled?:boolean};
 export type SharedRow={key:string;revision:number;status:string;reviewReason?:string;published:SharedSnapshot|null;pending:SharedSnapshot|null;visits?:number;leads?:{id:string;status:string;time:string;name:string;contactType:string;contact:string;need:string}[]};
 async function request(path:string,body?:unknown,token=''){
  const r=await fetch('/api/service-sharing'+path,{method:body===undefined?'GET':'POST',credentials:'same-origin',redirect:'error',cache:'no-store',
   headers:{...(token?{Authorization:'Bearer '+token}:{}),...(body===undefined?{}:{'Content-Type':'application/json'})},
-  ...(body===undefined?{}:{body:JSON.stringify(body)}),signal:AbortSignal.timeout(15000)});
+  ...(body===undefined?{}:{body:requestBody('/api/service-sharing',body)}),signal:AbortSignal.timeout(15000)});
  const data=await r.json();if(!r.ok)throw Error(data.error||'服务暂不可用。');return data;
 }
 export const sharingStatus=()=>request('?view=status') as Promise<{configured:boolean}>;

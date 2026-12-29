@@ -1,3 +1,5 @@
+import {requestBytes} from '../shared/request-limits.mjs';
+const maxBodyBytes=requestBytes('/api/grsai');
 import {enforceServerSafety} from './content-safety.mjs';
 const hosts={domestic:'https://grsai.dakka.com.cn',global:'https://grsaiapi.com'};
 const limits=new Map();
@@ -12,11 +14,11 @@ export async function handleGrsai(request,{fetchImpl=fetch,rateLimit=true,env=pr
  if(request.method!=='POST')return reply(405,{error:'仅支持 POST'});
  const auth=request.headers.get('authorization')||'',key=auth.startsWith('Bearer ')?auth.slice(7):'';
  if(!/^[\x21-\x7e]{8,256}$/.test(key))return reply(401,{error:'请填写有效的 Grsai API Key'});
- if(Number(request.headers.get('content-length')||0)>65536)return reply(413,{error:'请求过大'});
+ if(Number(request.headers.get('content-length')||0)>maxBodyBytes)return reply(413,{error:'请求过大'});
  try{
   const reader=request.body?.getReader();if(!reader)return reply(400,{error:'缺少请求内容'});
   const chunks=[];let size=0;
-  while(true){const {done,value}=await reader.read();if(done)break;size+=value.length;if(size>65536){await reader.cancel();return reply(413,{error:'请求过大'})}chunks.push(value)}
+  while(true){const {done,value}=await reader.read();if(done)break;size+=value.length;if(size>maxBodyBytes){await reader.cancel();return reply(413,{error:'请求过大'})}chunks.push(value)}
   let data;try{data=JSON.parse(Buffer.concat(chunks).toString('utf8'))}catch{return reply(400,{error:'请求格式错误'})}
   if(!data||!Object.hasOwn(hosts,data.region)||typeof data.model!=='string'||!/^[a-zA-Z0-9][a-zA-Z0-9._:-]{0,99}$/.test(data.model)||
    data.maxOutputTokens!==undefined&&(!Number.isSafeInteger(data.maxOutputTokens)||data.maxOutputTokens<256||data.maxOutputTokens>16384)||

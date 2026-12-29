@@ -1,4 +1,7 @@
 import {serveSkillGateway} from './chat-stream.mjs';
+import {parseExecutionUrl,parseWebConfig} from './deployment-config.mjs';
+import {readBuildMode} from './build-profile.mjs';
+import {webReadiness} from './readiness.mjs';
 import {serviceSharing} from './service-sharing.mjs';
 import {communityLearning} from './community-learning.mjs';
 import {communityPublications} from './community-publications.mjs';
@@ -10,7 +13,8 @@ import http from 'node:http';
 import {readFile,stat} from 'node:fs/promises';
 import {resolve,extname,sep} from 'node:path';
 import {fileURLToPath,pathToFileURL} from 'node:url';
-import {authenticate,createSkillGateway,maxSkillGatewayBytes,parseSkillGatewayBody,redisClient} from './skill-gateway.mjs';
+import {body,jsonBody} from './http-body.mjs';
+import {authenticate,createSkillGateway,parseSkillGatewayBody,redisClient} from './skill-gateway.mjs';
 import {handleGrsai} from './grsai-proxy.mjs';
 import {createCreditAutomationService} from './credit-automation.mjs';
 import {createAvatarVoiceService} from './avatar-voice.mjs';
@@ -34,20 +38,9 @@ const types={'.html':'text/html; charset=utf-8','.js':'text/javascript; charset=
  '.css':'text/css; charset=utf-8','.json':'application/json','.svg':'image/svg+xml','.png':'image/png','.jpg':'image/jpeg',
  '.jpeg':'image/jpeg','.webp':'image/webp','.wasm':'application/wasm','.woff2':'font/woff2','.ico':'image/x-icon','.pdf':'application/pdf'};
 const json=(res,status,data)=>{res.writeHead(status,{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff'});res.end(JSON.stringify(data))};
-async function body(req,limit=65536){
- let size=0;const chunks=[];
- for await(const chunk of req){size+=chunk.length;if(size>limit)throw Object.assign(Error('请求过大'),{status:413});chunks.push(chunk)}
- return Buffer.concat(chunks);
-}
 export function createProductionServer({env=process.env,dist=root,redis,gateway:providedGateway,grsai=handleGrsai,verify=verification.fetch}={}){
+ const execution=env.SKILL_EXECUTION_URL?parseExecutionUrl(env.SKILL_EXECUTION_URL):undefined;
  const gateway=providedGateway??createSkillGateway({env,redis});
- let execution;
- if(env.SKILL_EXECUTION_URL){
-  const u=new URL(env.SKILL_EXECUTION_URL);
-  if(u.protocol!=='http:'||!['127.0.0.1','localhost','[::1]'].includes(u.hostname)||u.username||u.password||u.pathname!=='/'||u.search||u.hash)
-   throw Error('执行服务地址必须为本机 HTTP 根地址');
-  execution=u;
- }
  const publicOrigin=env.PLATFORM_ORIGIN?new URL(env.PLATFORM_ORIGIN).origin:'http://127.0.0.1';
  let teaching;
  const teachingWallet=env.TEACHING_DATABASE_URL&&env.SKILL_SESSION_ISSUER&&
@@ -68,7 +61,9 @@ export function createProductionServer({env=process.env,dist=root,redis,gateway:
   return libraryPolicy.check;
  }:undefined;
  const teachingService=()=>teaching??=import('./teaching/http.ts').then(({teachingHttp})=>
-  teachingHttp(env.TEACHING_DATABASE_URL,publicOrigin,request=>authenticate(request,env),teachingWallet,publicationCheck));
+  teachingHttp(env.TEACHING_DATABASE_URL,publicOrigin,request=>authenticate(request,env),teachingWallet,publicationCheck))
+  .catch(error=>{teaching=undefined;throw error});
+ const ready=webReadiness({env,dist,redis,teachingService});
  let chat;
  const courseChat=env.TEACHING_DATABASE_URL?async()=>chat??=(await teachingService()).chat(
   env.SKILL_SESSION_ISSUER,redis??redisClient(env)):undefined;
@@ -90,6 +85,14 @@ export function createProductionServer({env=process.env,dist=root,redis,gateway:
  const server=http.createServer(async(req,res)=>{
   try{
    const url=new URL(req.url||'/',publicOrigin);
+   if(url.pathname==='/healthz'||url.pathname==='/readyz'){
+    if(!['GET','HEAD'].includes(req.method)){
+     res.setHeader('Allow','GET, HEAD');
+     return json(res,405,{error:'请求方式无效'});
+    }
+    const ok=url.pathname==='/healthz'||await ready();
+    return json(res,ok?200:503,{status:ok?'ok':'unavailable'});
+   }
    if(url.pathname.startsWith('/api/teaching/v1/')){
     if(!env.TEACHING_DATABASE_URL)return json(res,503,{error:'尚未配置远程教学服务。'});
     return await (await teachingService()).handle(req,res);
@@ -105,7 +108,7 @@ export function createProductionServer({env=process.env,dist=root,redis,gateway:
      return json(res,200,{actorId:actor.sub,rows:svc.list(actor,view==='review')});
     }
     if(req.method!=='POST')return json(res,405,{error:'请求方式无效。'});
-    let b;try{b=JSON.parse((await body(req,256*1024)).toString('utf8'))}catch(e){if(e.status)throw e;return json(res,400,{error:'JSON 无效。'})}
+    const b=await jsonBody(req,url.pathname);
     if(b.action==='visit'||b.action==='lead'){
      if(!req.headers.origin&&!req.headers.authorization)return json(res,403,{error:'请求来源无效。'});
      const remote=req.socket.remoteAddress||'unknown',now=Date.now(),bucket=shareLimits.get(remote);
@@ -123,12 +126,12 @@ export function createProductionServer({env=process.env,dist=root,redis,gateway:
    }
    if(url.pathname==='/api/account-credits'){
     if(!['GET','POST'].includes(req.method))return json(res,405,{error:'请求方式无效。'});
-    let parsed;if(req.method==='POST'){try{parsed=JSON.parse((await body(req,256*1024)).toString('utf8'))}catch{return json(res,400,{error:'JSON 无效。'})}}
+    const parsed=req.method==='POST'?await jsonBody(req,url.pathname):undefined;
     return json(res,200,await accountCredits(req,parsed));
    }
    if(url.pathname.startsWith('/api/payments')){
     const service=await paymentService();if(!service)return json(res,503,{error:'支付服务尚未配置'});
-    const raw=await body(req),result=await service.handle({method:req.method,path:url.pathname,headers:req.headers,raw:raw.toString('utf8')});
+    const raw=await body(req,url.pathname),result=await service.handle({method:req.method,path:url.pathname,headers:req.headers,raw:raw.toString('utf8')});
     if(result.text!==undefined){res.writeHead(result.status,{'Content-Type':result.type+'; charset=utf-8','Cache-Control':'no-store'});return res.end(result.text)}
     return json(res,result.status,result.data);
    }
@@ -136,7 +139,7 @@ export function createProductionServer({env=process.env,dist=root,redis,gateway:
    if(url.pathname==='/api/learning-source-registry'){
     if(req.method!=='POST')return json(res,405,{error:'请求方式无效'});
     if(req.headers.origin)return json(res,403,{error:'仅允许可信服务调用。'});
-    let parsed;try{parsed=JSON.parse((await body(req,1024*1024)).toString('utf8'))}catch(e){if(e.status)throw e;return json(res,400,{error:'JSON 无效'})}
+    const parsed=await jsonBody(req,url.pathname);
     return json(res,200,{result:communityLearning(env).registry(req,parsed)});
    }
    if(url.pathname==='/api/community-learning'){
@@ -148,7 +151,7 @@ export function createProductionServer({env=process.env,dist=root,redis,gateway:
      const kind=url.searchParams.get('view'),course=Number(url.searchParams.get('course'));
      return json(res,200,{...service.view(actor,kind,course),actorId:actor.sub});
     }
-    let parsed;try{parsed=JSON.parse((await body(req,1024*1024)).toString('utf8'))}catch(e){if(e.status)throw e;return json(res,400,{error:'JSON 无效'})}
+    const parsed=await jsonBody(req,url.pathname);
     if(parsed?.action==='favorite')communityPublications(env).initialize();
     return json(res,200,{actorId:actor.sub,result:service.execute(actor,parsed,key=>communityPublications(env).isVisible(key))});
    }
@@ -162,22 +165,22 @@ export function createProductionServer({env=process.env,dist=root,redis,gateway:
      const actor=view==='public'?undefined:service.authorize(req);
      return json(res,200,{works:service.list(view,actor),...(actor?{actorId:actor.sub}:{})});
     }
-    const actor=service.authorize(req);if(req.headers['x-community-actor']&&req.headers['x-community-actor']!==actor.sub)return json(res,403,{error:'服务端会话与当前账号不一致。'});let parsed;
-    try{parsed=JSON.parse((await body(req,512*1024)).toString('utf8'))}catch(e){if(e.status)throw e;return json(res,400,{error:'JSON 无效'})}
+    const actor=service.authorize(req);if(req.headers['x-community-actor']&&req.headers['x-community-actor']!==actor.sub)return json(res,403,{error:'服务端会话与当前账号不一致。'});
+    const parsed=await jsonBody(req,url.pathname);
     return json(res,200,{result:service.execute(actor,parsed)});
    }
    if(url.pathname==='/api/content-safety'){
     if(!['GET','POST'].includes(req.method))return json(res,405,{error:'请求方式无效'});
     const safety=serverSafety(env),actor=safety.authorize(req);
     if(req.method==='GET'){const v=url.searchParams.get('version');if(v!==null&&(!/^\d+$/.test(v)||!Number.isSafeInteger(Number(v))))return json(res,400,{error:'版本编号无效'});return json(res,200,{versions:safety.versions(),current:safety.read(),...(v!==null?{snapshot:safety.readVersion(Number(v))}:{})})}
-    let parsed;try{parsed=JSON.parse((await body(req,2*1024*1024)).toString('utf8'))}catch{return json(res,400,{error:'JSON 无效'})}
+    const parsed=await jsonBody(req,url.pathname);
     const current=safety.save(actor,parsed);return json(res,200,{versions:safety.versions(),current});
    }
    if(url.pathname==='/api/voice-management'){
     if(!['GET','POST'].includes(req.method))return json(res,405,{error:'请求方式无效'});
     voiceConfig.authorize(req);
     if(req.method==='GET')return json(res,200,{config:voiceConfig.publicConfig(voiceConfig.read()),history:voiceConfig.history(),privateCount:voiceConfig.privateCount()});
-    let b;try{b=JSON.parse((await body(req)).toString('utf8'))}catch{return json(res,400,{error:'JSON 无效'})}
+    const b=await jsonBody(req,url.pathname);
 if(b?.action==='save'){
  const actor=voiceConfig.authorize(req);await voices.validateModel(actor,b);
  return json(res,200,{config:voiceConfig.save(actor,b),history:voiceConfig.history()});
@@ -189,26 +192,21 @@ if(b?.action==='save'){
    }
    if(url.pathname==='/api/avatar-voice'){
     if(!['GET','POST'].includes(req.method))return json(res,405,{error:'请求方式无效'});
-    let parsed;
-    if(req.method==='POST'){
-     const raw=await body(req,4*1024*1024+32768);
-     try{parsed=JSON.parse(raw.toString('utf8'))}catch{return json(res,400,{error:'JSON 无效'})}
-    }
+    const parsed=req.method==='POST'?await jsonBody(req,url.pathname):undefined;
     return json(res,200,await voices.handle(req,parsed));
    }
    const classify=ops.observe(url.pathname,res);
-   if(url.pathname==='/healthz')return json(res,200,{status:'ok'});
    if(url.pathname==='/api/credit-automation'){
     if(!automation)return json(res,503,{error:'自动调度服务尚未配置'});
     const result=await automation.handle(req);return json(res,result.status,result.data);
    }
    if(url.pathname==='/api/skill-gateway'){
-    const parsed=parseSkillGatewayBody(await body(req,maxSkillGatewayBytes));
+    const parsed=parseSkillGatewayBody(await body(req,url.pathname));
     return await serveSkillGateway(gateway,{method:req.method,headers:req.headers,body:parsed,onModel:classify,courseChat,experimentReview,assignmentReview,studioBatch,isClosing:()=>!server.listening},res);
    }
    if(url.pathname.startsWith('/api/learning-execution/')){
     if(!execution)return json(res,503,{error:'执行服务尚未配置'});
-    const upstream=http.request({hostname:execution.hostname,port:execution.port||80,path:req.url,method:req.method,
+    const upstream=http.request(execution,{path:req.url,method:req.method,
      headers:{...req.headers,host:new URL(publicOrigin).host},timeout:15000},response=>{
       res.writeHead(response.statusCode||502,response.headers);response.pipe(res);
      });
@@ -217,7 +215,7 @@ if(b?.action==='save'){
     req.pipe(upstream);return;
    }
    if(url.pathname==='/api/grsai'||url.pathname==='/api/verification'){
-    const raw=await body(req),request=new Request(publicOrigin+url.pathname,{method:req.method,headers:req.headers,
+    const raw=await body(req,url.pathname),request=new Request(publicOrigin+url.pathname,{method:req.method,headers:req.headers,
      ...(!['GET','HEAD','OPTIONS'].includes(req.method)?{body:raw}:{})});
     const response=await (url.pathname==='/api/grsai'?grsai(request,{env}):verify(request));
     res.writeHead(response.status,Object.fromEntries(response.headers));return res.end(Buffer.from(await response.arrayBuffer()));
@@ -258,7 +256,6 @@ if(b?.action==='save'){
  return server;
 }
 if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){
- const host=process.env.HOST||'127.0.0.1',port=Number(process.env.PORT||4310);
- if(!process.env.PLATFORM_ORIGIN)throw Error('请配置 PLATFORM_ORIGIN');
+ const {host,port}=parseWebConfig(process.env,await readBuildMode(root));
  createProductionServer().listen(port,host,()=>console.log('平台服务已监听 '+host+':'+port));
 }

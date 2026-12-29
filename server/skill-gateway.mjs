@@ -5,6 +5,7 @@ import {enforceServerSafety} from './content-safety.mjs';
 import {studioResponse,studioReferenceIssue} from './studio-response.mjs';
 import {studioTopics,topicKey} from './studio-topics.mjs';
 import {teachingQuestionTooLong} from '../shared/teaching-limits.mjs';
+import {gatewayRequestBytes,maxSkillGatewayBytes,gatewayProviderTimeoutMs,gatewayContinuationMs,memoryGatewayTimeoutMs} from '../shared/gateway-limits.mjs';
 import {assignmentReviewSystem,parseAssignmentQuestion,parseAssignmentAdvice} from '../shared/assignment-review.mjs';
 import {experimentReviewSystem,parseExperimentQuestion,parseExperimentAdvice} from '../shared/experiment-review.mjs';
 import {synthesizeQwen,QwenSpeechError} from './qwen-speech.mjs';
@@ -31,23 +32,21 @@ const isOpenAI=c=>!!openAI&&c.kind===openAI.kind&&c.endpoint===openAI.endpoint;
 const providerStreaming=(config,stream)=>!!stream&&isOpenAI(config);
 const kinds=['cloud-compatible','local-compatible','anthropic','gemini','ollama','grsai'];
 const fail=(status,message)=>Object.assign(Error(message),{status});
+function modelTimeout(deadline,limit){
+ const remaining=deadline-Date.now();
+ if(remaining<1000)throw fail(502,'本次生成等待时间已用完，请稍后重试。');
+ return Math.min(remaining,limit);
+}
 const isLengthStop=value=>['length','max_tokens','max_output_tokens','max_tokens_reached'].includes(String(value||'').toLowerCase());
 const normalChatStop=value=>!value||['stop','end_turn','stop_sequence'].includes(String(value).toLowerCase());
-// A full review, excerpts and escaped JSON can exceed 64 KiB. The two HTTP
-// adapters use the same ceiling and keep the original cap for other actions.
-export const maxSkillGatewayBytes=256*1024;
-export function parseSkillGatewayBody(raw){
+export {maxSkillGatewayBytes};
+export function parseSkillGatewayBody(raw,declaredBytes=0){
+ const bytes=Math.max(raw.length,declaredBytes);
+ if(bytes>maxSkillGatewayBytes)throw fail(413,'请求过大');
  if(!raw.length)return undefined;
- if(raw.length>maxSkillGatewayBytes)throw fail(413,'请求过大');
  let parsed;
  try{parsed=JSON.parse(raw.toString('utf8'))}catch{throw fail(400,'JSON 无效')}
- if(raw.length>65536){
-  let input;
-  if(parsed?.action==='course-ai-teaching'&&typeof parsed.input==='string'){
-   try{input=JSON.parse(parsed.input)}catch{/* Reject malformed large requests below. */}
-  }
-  if(!['批阅','实验验收','备课','学情分析'].includes(input?.mode)&&parsed?.action!=='course-ai-knowledge-graph')throw fail(413,'请求过大');
- }
+ if(bytes>gatewayRequestBytes(parsed))throw fail(413,'请求过大');
  return parsed;
 }
 function mergeTeachingContinuation(previous,next){
@@ -107,8 +106,8 @@ export function redisClient(env,fetcher=fetch){
  if(!env.SKILL_REDIS_URL||!env.SKILL_REDIS_TOKEN)throw fail(503,'账户积分服务尚未配置。');
  const url=new URL(env.SKILL_REDIS_URL);
  if(url.protocol!=='https:'&&!(url.protocol==='http:'&&['localhost','127.0.0.1'].includes(url.hostname)))throw fail(503,'积分服务地址无效。');
- return async command=>{
-  const res=await fetcher(url,{method:'POST',headers:{Authorization:'Bearer '+env.SKILL_REDIS_TOKEN,'Content-Type':'application/json'},body:JSON.stringify(command),signal:AbortSignal.timeout(10000)});
+ return async (command,timeoutMs=10000)=>{
+  const res=await fetcher(url,{method:'POST',headers:{Authorization:'Bearer '+env.SKILL_REDIS_TOKEN,'Content-Type':'application/json'},body:JSON.stringify(command),signal:AbortSignal.timeout(timeoutMs)});
   const data=await res.json();if(!res.ok||data.error)throw fail(503,'账户积分服务暂时不可用。');return data.result;
  };
 }
@@ -388,7 +387,7 @@ async function readStudioReceipt(b,actor,db,queued=false){
  if(lock)studioRecord(lock,scope,b.digest);
  return {state:lock?'pending':'unknown'};
 }
-async function courseAIAction(b,actor,env,db,fetcher,{onModel,courseChat,readReview,assignmentReview,verifyStudio,studioContext,stream}){
+async function courseAIAction(b,actor,env,db,fetcher,{deadline=Date.now()+gatewayContinuationMs,onModel,courseChat,readReview,assignmentReview,verifyStudio,studioContext,stream}){
  if(b.action==='course-ai-studio-receipt')return readStudioReceipt(b,actor,db);
  if(b.action==='course-ai-teaching-receipt')return readTeachingReceipt(b,actor,db,env,readReview,assignmentReview);
  const chat=courseChat&&b.action==='course-ai-chat'&&actor.role==='学生端'?await courseChat():null;
@@ -610,7 +609,8 @@ async function courseAIAction(b,actor,env,db,fetcher,{onModel,courseChat,readRev
   onModel?.();
   await verifyStudio?.();
   const teachingQuiz=teaching&&input.mode==='出题';
-  const options=graph?{maxOutputTokens:maxTokens,timeoutMs:150000,stage:'knowledge-graph-extraction'}:teachingQuiz?{maxOutputTokens:maxTokens,timeoutMs:150000,stage:'teaching-quiz'}:studio?{maxOutputTokens:maxTokens,timeoutMs:150000,stage:'studio-generation'}:teaching?{maxOutputTokens:maxTokens,timeoutMs:150000,stage:input.mode==='备课'?'teaching-prep':'teaching-generation'}:quiz?{maxOutputTokens:maxTokens,timeoutMs:150000,quickCourseQuiz:true,stage:'generation'}:isChat?{maxOutputTokens:maxTokens,timeoutMs:150000,stage:'course-chat'}:{};
+  const stage=graph?'knowledge-graph-extraction':teachingQuiz?'teaching-quiz':studio?'studio-generation':
+   teaching?(input.mode==='备课'?'teaching-prep':'teaching-generation'):quiz?'generation':isChat?'course-chat':undefined;
   const responseFormat=providerStreaming(config,stream)&&/^gpt-(?:5(?:[.-]|$)|4(?:o|\.1)(?:-|$))/.test(config.model)?
    courseAnswerFormat(sourceIds):structured?.responseFormat;
   // Targeted reviews authorize one model call. A real provider stream must
@@ -621,7 +621,6 @@ async function courseAIAction(b,actor,env,db,fetcher,{onModel,courseChat,readRev
   const continuable=!assignment&&!experiment&&!tutor&&!batchStep&&!providerStreaming(config,stream);
   const resumable=continuable&&!stream;
   const partialKey=scope+'partial:'+id;
-  const teachingStarted=Date.now();
   let result;
   if(resumable){
    const partialRaw=await db(['GET',partialKey]);
@@ -632,7 +631,7 @@ async function courseAIAction(b,actor,env,db,fetcher,{onModel,courseChat,readRev
    if(extra){const extended=Number(await db(['EVAL',extendHoldScript,2,wallet,holdKey,holdId,extra,Date.now()]));if(extended!==1)throw fail(extended===-1?402:409,extended===-1?'已保存的回复需要更多积分才能继续；内容仍已保存，请补足积分后重试。':'自动续写暂存状态已失效，请重新发起生成。')}
   }
   if(!result)result=await callModel(config,modelInput,env,fetcher,undefined,system,undefined,
-   {...options,meter,responseFormat,stream,course:true});
+   {maxOutputTokens:maxTokens,timeoutMs:modelTimeout(deadline,gatewayProviderTimeoutMs),stage,quickCourseQuiz:quiz,meter,responseFormat,stream,course:true});
   if(continuable){
    const complete=text=>{
     if(teaching){
@@ -651,7 +650,7 @@ async function courseAIAction(b,actor,env,db,fetcher,{onModel,courseChat,readRev
    const continuationPrompt='请从上一条助手消息的最后一个字符之后继续输出。上一条助手内容属于被截断的回复；只输出可直接拼接到末尾的续写，不重复已有内容，不添加新开头，不加代码围栏。保持原来的输出格式并确保结构完整闭合。';
    const continueLimit=3;
    for(let part=0;isLengthStop(result.finishReason)&&part<continueLimit;part++){
-    let remaining=165000-(Date.now()-teachingStarted);if(remaining<1000)break;
+    let remaining=deadline-Date.now();if(remaining<1000)break;
     await checkChatContinuation(stream,db,holdId);
     const turns=[{role:'user',content:modelInput},{role:'assistant',content:result.text},{role:'user',content:continuationPrompt}];
     const continuationSystem=system+'\n本轮是同一份回复的自动续写。严格遵守原输出结构，只续写被截断部分。';
@@ -664,7 +663,7 @@ async function courseAIAction(b,actor,env,db,fetcher,{onModel,courseChat,readRev
      if(chat){const saved=await chat.open(actor,b.courseId,b.id,digest);if(saved)return saved}
      await checkChatContinuation(stream,db,holdId);
     }
-    remaining=165000-(Date.now()-teachingStarted);if(remaining<1000)break;
+    remaining=deadline-Date.now();if(remaining<1000)break;
     const next=await callModel(config,'',env,fetcher,undefined,continuationSystem,turns,{stream,maxOutputTokens:maxTokens,timeoutMs:Math.min(25000,remaining),stage:(graph?'knowledge-graph':teaching?'teaching':quiz?'quiz':studio?'studio':'course-chat')+'-continuation'});
     result=mergeChatContinuation(result,next,env,config);
     if(isLengthStop(result.finishReason)&&complete(result.text))result={...result,finishReason:'stop'};
@@ -699,7 +698,7 @@ async function courseAIAction(b,actor,env,db,fetcher,{onModel,courseChat,readRev
     const repairEstimate=courseUnits(Buffer.byteLength(repairInput+repairSystem,'utf8')+256,maxTokens);
     if(Number(await db(['GET',wallet]))<repairEstimate)throw fail(402,'账户积分不足以安全重试格式修复，本次未扣平台积分。');
     try{
-     const repaired=await callModel(config,repairInput,env,fetcher,undefined,repairSystem,undefined,{maxOutputTokens:maxTokens,timeoutMs:15000,stage:'format-repair',meter});
+     const repaired=await callModel(config,repairInput,env,fetcher,undefined,repairSystem,undefined,{maxOutputTokens:maxTokens,timeoutMs:modelTimeout(deadline,15000),stage:'format-repair',meter});
      data=parseCourseQuizJson(repaired.text);
      result={...repaired,inputTokens:original.inputTokens+repaired.inputTokens,outputTokens:original.outputTokens+repaired.outputTokens};
     }catch(e){
@@ -730,7 +729,7 @@ async function courseAIAction(b,actor,env,db,fetcher,{onModel,courseChat,readRev
     const repairEstimate=courseUnits(Buffer.byteLength(repairInput+repairSystem,'utf8')+256,repairTokens),extended=Number(await db(['EVAL',extendHoldScript,2,wallet,holdKey,holdId,repairEstimate,Date.now()]));
     if(extended!==1){await db(['DEL',partialKey]);throw fail(extended===-1?402:409,extended===-1?'学生资料需要自动校对，但可用积分不足；本次未扣平台积分。':'自动校对暂存状态已失效，请重新生成。')}
     try{
-     const repaired=await callModel(config,repairInput,env,fetcher,undefined,repairSystem,undefined,{maxOutputTokens:repairTokens,timeoutMs:60000,stage:'teaching-lesson-integrity-repair'});
+     const repaired=await callModel(config,repairInput,env,fetcher,undefined,repairSystem,undefined,{maxOutputTokens:repairTokens,timeoutMs:modelTimeout(deadline,60000),stage:'teaching-lesson-integrity-repair'});
      const corrected=applyRepair(repaired.text);
      normalized=corrected;issue='';result={...repaired,text:corrected,inputTokens:result.inputTokens+repaired.inputTokens,outputTokens:result.outputTokens+repaired.outputTokens};
     }catch(error){
@@ -766,7 +765,7 @@ async function courseAIAction(b,actor,env,db,fetcher,{onModel,courseChat,readRev
      if(!latest||JSON.parse(latest).revision!==config.revision)throw fail(409,'课程 AI 配置已更新，本次不再复核。');
      const {reviewStudio}=await import('./studio-review.mjs');
      reviewCode=await reviewStudio({item,prior:topics.prior,fetcher,credential:decrypt(config.secret,env),
-      meter,timeout:now+160000-Date.now()});
+      meter,timeout:Math.min(deadline,now+160000)-Date.now()});
      if(reviewCode==='cross-batch-topic')rejection=reviewCode;
     }
     if(rejection==='cross-batch-exact'||rejection==='cross-batch-topic')
@@ -1049,7 +1048,7 @@ async function syncMarketServices(b,actor,db){
  if(await db(['SET',key,JSON.stringify(b.services)])!=='OK')throw fail(503,'发布目录保存失败。');
  return {count:b.services.length};
 }
-async function generalAIChat(b,actor,env,db,fetcher,onModel,stream){
+async function generalAIChat(b,actor,env,db,fetcher,onModel,stream,deadline){
  const review=b.action==='review-ai-chat';
  const market=b.action==='market-ai-chat';
  if(review?!canReviewServices(actor):market?!['学生端','教师端','访客端'].includes(actor.role):!['学生端','教师端'].includes(actor.role))throw fail(403,'无权执行此对话。');
@@ -1121,7 +1120,6 @@ async function generalAIChat(b,actor,env,db,fetcher,onModel,stream){
   const lastQuestion=b.messages.at(-1).content.trim();
   const quickAvatarReply=avatarTest&&((lastQuestion.length<=120&&
    /^(你好[！!。\s]*$|介绍你的主要能力[。！!？?]*$|举一个相关案例[。！!？?]*$|请?简单(解释|介绍|说明)[^\n]*$)/.test(lastQuestion))||exactKnowledgeRender);
-  const continuationStarted=Date.now();
   let result;
   const partialRaw=!stream&&await db(['GET',partialKey]);
   if(partialRaw){try{const partial=JSON.parse(partialRaw);if(partial.digest===digest&&typeof partial.text==='string'&&partial.finishReason==='length'&&Number.isSafeInteger(partial.inputTokens)&&Number.isSafeInteger(partial.outputTokens))result=partial;else await db(['DEL',partialKey])}catch{await db(['DEL',partialKey])}}
@@ -1129,13 +1127,13 @@ async function generalAIChat(b,actor,env,db,fetcher,onModel,stream){
    const covered=unitsFor(result.inputTokens,result.outputTokens),extra=Math.max(0,covered-estimate);
    if(extra){const extended=Number(await db(['EVAL',extendHoldScript,2,wallet,holdKey,holdId,extra,Date.now()]));if(extended!==1)throw fail(extended===-1?402:409,extended===-1?'已保存的回复需要更多积分才能继续；内容仍已保存，请补足积分后重试。':'自动续写暂存状态已失效，请重新发起生成。')}
   }
-  if(!result)result=await callModel(config,'',env,fetcher,undefined,system,b.messages,{stream,quickAvatarReply,maxOutputTokens:maxTokens,timeoutMs:90000,stage:'general-chat'});
+  if(!result)result=await callModel(config,'',env,fetcher,undefined,system,b.messages,{stream,quickAvatarReply,maxOutputTokens:maxTokens,timeoutMs:modelTimeout(deadline,90000),stage:'general-chat'});
   if(!providerStreaming(config,stream)){
 
   if(!stream&&isLengthStop(result.finishReason))await db(['SET',partialKey,JSON.stringify({digest,text:result.text,inputTokens:result.inputTokens,outputTokens:result.outputTokens,model:result.model,finishReason:'length'}),'EX',600]);
   const continuationPrompt='请从上一条助手回复的最后一个字符之后继续输出。只输出可直接拼接到末尾的续写，不重复已有内容，不添加新开头或总结。保持原来的语言和格式，直到完整回答结束。';
   for(let part=0;isLengthStop(result.finishReason)&&part<3;part++){
-   let remaining=165000-(Date.now()-continuationStarted);if(remaining<1000)break;
+   let remaining=deadline-Date.now();if(remaining<1000)break;
    await checkChatContinuation(stream,db,holdId);
    const turns=[...b.messages,{role:'assistant',content:result.text},{role:'user',content:continuationPrompt}];
    const continuationSystem=system+'\n本轮是同一回复的自动续写，只续写未完成部分；不得复述已输出内容。';
@@ -1153,7 +1151,7 @@ async function generalAIChat(b,actor,env,db,fetcher,onModel,stream){
     }
     await checkChatContinuation(stream,db,holdId);
    }
-   remaining=165000-(Date.now()-continuationStarted);if(remaining<1000)break;
+   remaining=deadline-Date.now();if(remaining<1000)break;
    const next=await callModel(config,'',env,fetcher,undefined,continuationSystem,turns,{stream,quickAvatarReply,maxOutputTokens:maxTokens,timeoutMs:Math.min(25000,remaining),stage:'general-chat-continuation'});
    result=mergeChatContinuation(result,next,env,config);
    if(!stream)await db(['SET',partialKey,JSON.stringify({digest,text:result.text,inputTokens:result.inputTokens,outputTokens:result.outputTokens,model:result.model,finishReason:isLengthStop(result.finishReason)?'length':result.finishReason}),'EX',600]);
@@ -1283,7 +1281,7 @@ async function publishedModelCatalog(actor,db){
  return {models};
 }
 // Provider endpoints are pinned to the same registry used by the catalog UI.
-async function providerAction(b,actor,env,db,fetcher,onModel){
+async function providerAction(b,actor,env,db,fetcher,onModel,deadline){
  if(actor.role!=='管理端'||!Array.isArray(actor.permissions)||!actor.permissions.includes('models:manage')||actor.sub!==b.owner)
   throw fail(403,'需要当前账号的模型管理权限。');
  key(env);
@@ -1326,12 +1324,13 @@ async function providerAction(b,actor,env,db,fetcher,onModel){
    onModel?.(p.name);
    let result;const partialRaw=await db(['GET',partialKey]);
    if(partialRaw){try{const partial=JSON.parse(partialRaw);if(partial.digest===digest&&typeof partial.text==='string'&&partial.finishReason==='length'&&Number.isSafeInteger(partial.inputTokens)&&Number.isSafeInteger(partial.outputTokens))result=partial;else await db(['DEL',partialKey])}catch{await db(['DEL',partialKey])}}
-   if(!result)result=await callModel({...p,endpoint,model:b.model},b.input,env,fetcher,{system:b.system,credential},undefined,undefined,{maxOutputTokens:4096,timeoutMs:90000,stage:'provider-chat'});
+   if(!result)result=await callModel({...p,endpoint,model:b.model},b.input,env,fetcher,{system:b.system,credential},undefined,undefined,{maxOutputTokens:4096,timeoutMs:modelTimeout(deadline,90000),stage:'provider-chat'});
 
    if(isLengthStop(result.finishReason))await db(['SET',partialKey,JSON.stringify({digest,text:result.text,inputTokens:result.inputTokens,outputTokens:result.outputTokens,finishReason:'length'}),'EX',600]);
    for(let part=0;isLengthStop(result.finishReason)&&part<3;part++){
     const turns=[{role:'user',content:b.input},{role:'assistant',content:result.text},{role:'user',content:'请从上一条助手回复的最后一个字符之后继续输出，只续写未完成的部分，不重复已有内容，不添加新开头或总结。'}];
-    const next=await callModel({...p,endpoint,model:b.model},'',env,fetcher,{system:b.system+'\n本轮是上一回复的自动续写，只续写未完成部分。',credential},turns,undefined,{maxOutputTokens:4096,timeoutMs:25000,stage:'provider-chat-continuation'});
+    const remaining=deadline-Date.now();if(remaining<1000)break;
+    const next=await callModel({...p,endpoint,model:b.model},'',env,fetcher,{system:b.system+'\n本轮是上一回复的自动续写，只续写未完成部分。',credential},turns,undefined,{maxOutputTokens:4096,timeoutMs:Math.min(25000,remaining),stage:'provider-chat-continuation'});
     result={...next,text:mergeTeachingContinuation(result.text,next.text),inputTokens:result.inputTokens+next.inputTokens,outputTokens:result.outputTokens+next.outputTokens};
     await db(['SET',partialKey,JSON.stringify({digest,text:result.text,inputTokens:result.inputTokens,outputTokens:result.outputTokens,finishReason:isLengthStop(result.finishReason)?'length':result.finishReason}),'EX',600]);
    }
@@ -1448,6 +1447,7 @@ export function createSkillGateway({env=process.env,fetcher=fetch,redis}={}){
  let memory,closing,notifyIdle,active=0;
  const chatStreams=createChatStreams();
  async function handle(req){
+  const deadline=Date.now()+(req.body?.action==='memory'?memoryGatewayTimeoutMs:gatewayContinuationMs);
   const origin=req.headers.origin,allowed=env.SKILL_ALLOWED_ORIGIN;
   const baseHeaders={'Content-Type':'application/json','Cache-Control':'no-store','Vary':'Origin'};
   if(origin&&origin===allowed){
@@ -1492,8 +1492,8 @@ export function createSkillGateway({env=process.env,fetcher=fetch,redis}={}){
     return reply(200,await publishedModelCatalog(actor,db));
    if(['general-ai-chat','avatar-test-chat','review-ai-chat','market-ai-chat','course-ai-chat'].includes(request?.action)){
     const result=await chatStreams(req,headers,stream=>request.action==='course-ai-chat'?
-     courseAIAction(request,actor,env,db,fetcher,{onModel:req.onModel,courseChat:req.courseChat,stream}):
-     generalAIChat(request,actor,env,db,fetcher,req.onModel,stream));
+     courseAIAction(request,actor,env,db,fetcher,{deadline,onModel:req.onModel,courseChat:req.courseChat,stream}):
+     generalAIChat(request,actor,env,db,fetcher,req.onModel,stream,deadline));
     return result===pending?reply(202,{pending:true}):reply(200,result);
    }
    if(req.method==='POST'&&req.body?.action==='course-ai-studio-batch'){
@@ -1514,7 +1514,7 @@ export function createSkillGateway({env=process.env,fetcher=fetch,redis}={}){
     return reply(200,await req.studioBatch(actor,req.body));
    }
    if(req.method==='POST'&&typeof req.body?.action==='string'&&req.body.action.startsWith('course-ai-')){
-    const data=await courseAIAction(req.body,actor,env,db,fetcher,{onModel:req.onModel,readReview:req.experimentReview,assignmentReview:req.assignmentReview});
+    const data=await courseAIAction(req.body,actor,env,db,fetcher,{deadline,onModel:req.onModel,readReview:req.experimentReview,assignmentReview:req.assignmentReview});
     if(req.body.action==='course-ai-available'&&actor.role==='学生端'&&req.courseChat)data.homeworkTutoring=true;
     if(req.body.action==='course-ai-available'&&req.studioBatch){
      data.studioBatch=true;
@@ -1526,17 +1526,18 @@ export function createSkillGateway({env=process.env,fetcher=fetch,redis}={}){
     if(!env.MEMORY_DB)throw fail(503,'未设置 MEMORY_DB，记忆服务未启用');
     const {openMemory}=await import('./memory-service.mjs');
     memory??=openMemory(env.MEMORY_DB,env.SKILL_SESSION_ISSUER,env.SKILL_SESSION_AUDIENCE);
+    const timeoutMs=limit=>modelTimeout(deadline,limit);
     const credential=async(sub,p)=>{
-     const id=providerSlot({iss:actor.iss,sub},p),raw=await db(['GET',id]);
+     const id=providerSlot({iss:actor.iss,sub},p),raw=await db(['GET',id],timeoutMs(10000));
      if(!raw)throw fail(409,'记忆模型的供应商未保存服务端密钥或密钥已移除');
      const {secret,workspace}=JSON.parse(raw);
      return {token:decrypt(secret,env,id),workspace};
     };
-    const infer=memoryModels({credential,callModel,env,fetcher,onModel:req.onModel});
+    const infer=memoryModels({credential,callModel,timeoutMs,env,fetcher,onModel:req.onModel});
     return reply(200,await memory(actor,req.body,infer));
    }
    if(req.method==='POST'&&typeof req.body?.action==='string'&&req.body.action.startsWith('provider-'))
-    return reply(200,await providerAction(req.body,actor,env,db,fetcher,req.onModel));
+    return reply(200,await providerAction(req.body,actor,env,db,fetcher,req.onModel,deadline));
    const raw=await db(['GET','skill:config']);
    const config=raw?JSON.parse(raw):null;
    if(req.method==='GET'){
@@ -1641,7 +1642,7 @@ export function createSkillGateway({env=process.env,fetcher=fetch,redis}={}){
      const covered=costUnits(config,result.inputTokens,result.outputTokens),extra=Math.max(0,covered-estimatedUnits(config,b.request.trim()));
      if(extra){const extended=Number(await db(['EVAL',extendHoldScript,2,wallet,holdKey,id,extra,Date.now()]));if(extended!==1)throw fail(extended===-1?402:409,extended===-1?'已保存的技能草稿需要更多积分才能继续；内容仍已保存，请补足积分后重试。':'技能草稿续写状态已失效，请重新生成。')}
     }
-    if(!result)result=await callModel(config,b.request.trim(),env,fetcher,undefined,undefined,undefined,{maxOutputTokens:4096,timeoutMs:90000,stage:'skill-generation'});
+    if(!result)result=await callModel(config,b.request.trim(),env,fetcher,undefined,undefined,undefined,{maxOutputTokens:4096,timeoutMs:modelTimeout(deadline,90000),stage:'skill-generation'});
 
     if(isLengthStop(result.finishReason))await db(['SET',partialKey,JSON.stringify({digest,text:result.text,inputTokens:result.inputTokens,outputTokens:result.outputTokens,model:result.model,finishReason:'length'}),'EX',600]);
     const continuationPrompt='请从上一条助手消息的最后一个字符之后继续输出。只输出可直接拼接到末尾的 JSON 续写，不重复已生成内容，不添加解释或代码围栏，并确保 JSON 对象完整闭合。';
@@ -1649,7 +1650,8 @@ export function createSkillGateway({env=process.env,fetcher=fetch,redis}={}){
      const turns=[{role:'user',content:b.request.trim()},{role:'assistant',content:result.text},{role:'user',content:continuationPrompt}];
      const continuationSystem=config.policy.instructions+'\n'+contract+'\n本轮是上一个技能草稿 JSON 的自动续写，只续写未完成部分，不得改变既有内容。';
      if(!free){const extra=costUnits(config,Buffer.byteLength(continuationSystem+JSON.stringify(turns),'utf8')+100,4096);const extended=Number(await db(['EVAL',extendHoldScript,2,wallet,holdKey,id,extra,Date.now()]));if(extended!==1)throw fail(extended===-1?402:409,extended===-1?'长技能草稿需要继续生成，但可用积分不足；进度已保存，补足积分后会继续。':'技能草稿续写状态已失效，请重新生成。')}
-     const next=await callModel(config,'',env,fetcher,undefined,continuationSystem,turns,{maxOutputTokens:4096,timeoutMs:25000,stage:'skill-continuation'});
+     const remaining=deadline-Date.now();if(remaining<1000)break;
+     const next=await callModel(config,'',env,fetcher,undefined,continuationSystem,turns,{maxOutputTokens:4096,timeoutMs:Math.min(25000,remaining),stage:'skill-continuation'});
      result={...next,text:mergeTeachingContinuation(result.text,next.text),inputTokens:result.inputTokens+next.inputTokens,outputTokens:result.outputTokens+next.outputTokens};
      await db(['SET',partialKey,JSON.stringify({digest,text:result.text,inputTokens:result.inputTokens,outputTokens:result.outputTokens,model:result.model,finishReason:isLengthStop(result.finishReason)?'length':result.finishReason}),'EX',600]);
     }

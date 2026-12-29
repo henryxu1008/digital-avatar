@@ -9,15 +9,17 @@ export function binding(value,kind){
   fail(400,'请选择兼容的已配置模型');
  return {provider:p.name,model:value.model};
 }
-export function memoryModels({credential,callModel,env,fetcher,onModel}){
+export function memoryModels({credential,callModel,timeoutMs,env,fetcher,onModel}){
  return async (route,kind,data)=>{
   const {provider,model}=binding(route[kind],kind);
   const p=providers.find(x=>x.name===provider);
   const {token,workspace}=await credential(route.publisher,p);
   if(workspace)fail(409,'记忆服务暂不支持独立业务空间，请选择默认空间模型');
+  const text=kind==='chat'||kind==='extract';
+  const remaining=timeoutMs(text?90000:25000);
   onModel?.(p.name);
-  if(kind==='chat'||kind==='extract'){
-   const result=await callModel({...p,model},JSON.stringify(data.input),env,fetcher,{system:data.system,credential:token});
+  if(text){
+   const result=await callModel({...p,model},JSON.stringify(data.input),env,fetcher,{system:data.system,credential:token},undefined,undefined,{timeoutMs:remaining});
    if(result.text.includes(token))fail(502,'模型返回敏感信息');
    return result.text;
   }
@@ -25,7 +27,7 @@ export function memoryModels({credential,callModel,env,fetcher,onModel}){
   let result;
   try{
    const res=await fetcher(p.endpoint+(vector?'/embeddings':'/rerank'),{
-    method:'POST',redirect:'error',signal:AbortSignal.timeout(25000),
+    method:'POST',redirect:'error',signal:AbortSignal.timeout(remaining),
     headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},
     body:JSON.stringify(vector?{model,input:data}:{model,query:data.query,documents:data.documents,top_n:data.documents.length})
    });

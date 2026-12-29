@@ -8,6 +8,10 @@ const routes=new Map([
 ]);
 
 const minute=60000;
+export async function pingRedis(env,redis,signal){
+ const db=redis??redisClient(env,(url,options)=>fetch(url,{...options,redirect:'error',signal:signal??options.signal}));
+ return await db(['PING'])==='PONG';
+}
 const checks=new Map([['gateway','独立开放平台网关'],['redis','Redis'],['database','数据库'],['storage','文件存储']]);
 function cpu(){
  let total=0,idle=0;
@@ -107,7 +111,7 @@ export function createOperations(env,clock=Date.now){
    }
    if(!env.SKILL_REDIS_URL||!env.SKILL_REDIS_TOKEN)return reply(503,{error:'Redis 未配置'});
    try{
-    if(await redisClient(env)(['PING'])!=='PONG')throw Error();
+    if(!await pingRedis(env))throw Error();
     return finish(200,{});
    }catch{return finish(503,{error:'Redis 检查失败'})}
   }

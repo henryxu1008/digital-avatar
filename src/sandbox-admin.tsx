@@ -1,3 +1,4 @@
+import {requestBody} from '../shared/request-limits.mjs'
 import {useEffect,useState,useMemo,useRef,type ReactNode} from 'react'
 import {Activity,Boxes,CheckCircle2,HardDrive,Play,RefreshCw,X,FileText} from 'lucide-react'
 import {executionTransport,submitExecution,type ExecutionBackend,type ExecutionFile,type ExecutionReceipt} from './execution-service'
@@ -69,7 +70,7 @@ export function SandboxAdmin({userId,notify}:{userId:string;notify:(s:string)=>v
  const base='/api/learning-execution/'
  async function request(path:string,body?:unknown){
   const r=await transport(base+path,{method:body?'POST':'GET',cache:'no-store',redirect:'error',credentials:'omit',signal:AbortSignal.timeout(15000),
-   headers:{'X-Execution-Owner':userId,...(body?{'Content-Type':'application/json'}:{})},body:body?JSON.stringify(body):undefined})
+   headers:{'X-Execution-Owner':userId,...(body?{'Content-Type':'application/json'}:{})},body:body?requestBody(base+path,body):undefined})
   if(!r.headers.get('content-type')?.includes('application/json'))throw Error('当前站点未接入执行服务')
   const result=await r.json()
   if(!r.ok)throw Error(result.error||'服务不可用')

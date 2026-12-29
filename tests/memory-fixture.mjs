@@ -15,12 +15,12 @@ export {env,token};
 export const admin={sub:'A001',role:'管理端',permissions:['memory:manage','models:manage']};
 export const alice={sub:'S001',role:'学生端',permissions:['memory:use']};
 export const teacher={sub:'T001',role:'教师端',permissions:['memory:use']};
-export function fixture(filename=':memory:',beforeFetch){
+export function fixture(filename=':memory:',beforeFetch,beforeCredential){
  const calls=[],keys=new Map();
  const redis=async ([op,key,v])=>{
   if(op==='SET'){keys.set(key,v);return 'OK'}
   if(op==='DEL')return keys.delete(key);
-  if(op==='GET')return keys.get(key);
+  if(op==='GET'){await beforeCredential?.();return keys.get(key)}
   throw Error(op);
  };
  const fetcher=async (url,init)=>{

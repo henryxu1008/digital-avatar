@@ -1,3 +1,4 @@
+import {requestBody} from '../shared/request-limits.mjs';
 import {useEffect,useState,useRef} from 'react';
 import type {Dispatch,SetStateAction} from 'react';
 import {createPortal} from 'react-dom';
@@ -27,7 +28,7 @@ function read<T>(key:string,fallback:T):T{try{return JSON.parse(localStorage.get
 function write(key:string,value:unknown){localStorage.setItem(key,JSON.stringify(value))}
 class PaymentError extends Error {constructor(message:string,public status:number){super(message)}}
 async function call(op:string,data:object={}):Promise<State&{order?:Order}>{
- const res=await fetch('/api/payments',{method:'POST',credentials:'include',headers:{'Content-Type':'application/json'},body:JSON.stringify({op,...data}),signal:AbortSignal.timeout(20000)});
+ const res=await fetch('/api/payments',{method:'POST',credentials:'include',headers:{'Content-Type':'application/json'},body:requestBody('/api/payments',{op,...data},()=>new PaymentError('请求过大，请缩减内容后再提交。',413)),signal:AbortSignal.timeout(20000)});
  const result=await res.json().catch(()=>null);if(!res.ok||!result)throw new PaymentError(result?.error||'支付服务不可用，请联系管理员。',res.status);return result;
 }
 const money=(fen:number)=>(fen/100).toFixed(2)+' 元';

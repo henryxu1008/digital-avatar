@@ -1,3 +1,4 @@
+import {requestBody} from '../shared/request-limits.mjs';
 import {ModelRequestError,retryableStatus,requestInterruption} from './model-errors.ts';
 import {liveRuntimeValues} from './runtime-settings.ts';
 export type GrsaiRegion='domestic'|'global';
@@ -40,8 +41,9 @@ async function requestGrsaiOnce(config:GrsaiConfig,messages:GrsaiMessage[],signa
  }
  const endpoint=connection?.endpoint||grsaiEndpoint();
  if(!validGrsaiEndpoint(endpoint))throw Error('服务端代理地址无效。');
+ const payload=requestBody('/api/grsai',{region:config.region,model:config.model,messages,maxOutputTokens});
  let response:Response;
- try{response=await fetch(endpoint,{method:'POST',headers:{Authorization:'Bearer '+config.key.trim(),'Content-Type':'application/json'},body:JSON.stringify({region:config.region,model:config.model,messages,maxOutputTokens}),signal:requestSignal,redirect:'error',credentials:'omit'})}
+ try{response=await fetch(endpoint,{method:'POST',headers:{Authorization:'Bearer '+config.key.trim(),'Content-Type':'application/json'},body:payload,signal:requestSignal,redirect:'error',credentials:'omit'})}
  catch{throw requestInterruption(signal,timeout)||new ModelRequestError('无法连接服务端代理。请检查部署地址、跨域配置和网络。',true,'连接失败')}
  let body;try{body=await response.json()}catch{throw requestInterruption(signal,timeout)||Error('当前站点没有 Grsai 服务端代理，请部署至支持服务端函数的环境。')}
  if(!response.ok)throw new ModelRequestError(body.error||'请求失败 · HTTP '+response.status,retryableStatus(response.status));

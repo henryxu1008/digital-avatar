@@ -1,12 +1,13 @@
 import {DatabaseSync} from 'node:sqlite';
+import {jsonBody} from './http-body.mjs';
 import {mkdirSync} from 'node:fs';
 import {dirname} from 'node:path';
 import {randomUUID,createHash,timingSafeEqual} from 'node:crypto';
 import {types} from './execution-output.mjs';
+import {executionCatalog,validExecutionId as validId} from './deployment-config.mjs';
 
 const day=86400000,mb=1048576;
 const hash=value=>createHash('sha256').update(value).digest();
-const validId=s=>typeof s==='string'&&/^[A-Za-z0-9_-]{1,100}$/.test(s);
 const integer=(n,max)=>Number.isInteger(n)&&n>=1&&n<=max;
 const fail=(status,message)=>{throw Object.assign(Error(message),{status})};
 const initial={quota:100,parallel:2,days:7,space:128,max:4,extensions:[...types.keys()]};
@@ -34,18 +35,8 @@ function open(filename,now){
  return db;
 }
 export function executionService({tokens={},admins=[],images={},browserImage='',filename=':memory:',runner,now=Date.now}){
- const principals=Object.entries(tokens).filter(([id,t])=>validId(id)&&typeof t==='string'&&t.trim()===t&&t.length>=32)
-  .map(([id,t])=>({id,digest:hash(t)}));
- if(!tokens||Array.isArray(tokens)||typeof tokens!=='object'||principals.length!==Object.keys(tokens).length||
-  !Array.isArray(admins)||admins.some(id=>!principals.some(p=>p.id===id))||
-  new Set(principals.map(p=>p.digest.toString('hex'))).size!==principals.length)throw Error('执行账号或管理员配置无效');
- if(!images||typeof images!=='object'||Array.isArray(images)||Object.keys(images).some(k=>!['Python','Node.js','JavaScript','无头浏览器'].includes(k)||!Array.isArray(images[k])))throw Error('镜像清单无效');
- const catalog=new Map();
- for(const [name,base] of Object.entries({Python:'python:3.12-alpine','Node.js':'node:22-alpine',JavaScript:'node:22-alpine','无头浏览器':browserImage})){
-  const choices=images[name]??(base?[base]:[]);
-  if(!Array.isArray(choices)||choices.some(x=>typeof x!=='string'||!/^[a-zA-Z0-9][a-zA-Z0-9./:_@-]{0,254}$/.test(x)))throw Error('镜像清单无效');
-  if(choices.length)catalog.set(name,choices);
- }
+ const catalog=executionCatalog({tokens,admins,images,browserImage});
+ const principals=Object.entries(tokens).map(([id,t])=>({id,digest:hash(t)}));
  const db=open(filename,now),active=new Map();
  const all=(sql,...args)=>db.prepare(sql).all(...args),one=(sql,...args)=>db.prepare(sql).get(...args),run=(sql,...args)=>db.prepare(sql).run(...args);
  const audit=(actor,action,target)=>run('INSERT INTO history(actor,action,target,time) VALUES(?,?,?,?)',actor,action,target,now());
@@ -202,9 +193,7 @@ export function executionService({tokens={},admins=[],images={},browserImage='',
     }
    }
    if(req.method!=='POST')return reply(404,{error:'接口不存在'});
-   let size=0;const chunks=[];
-   for await(const chunk of req){size+=chunk.length;if(size>48000)return reply(413,{error:'请求过大'});chunks.push(chunk)}
-   let data;try{data=JSON.parse(Buffer.concat(chunks).toString('utf8')||'{}')}catch{return reply(400,{error:'JSON 无效'})}
+   const data=await jsonBody(req,url.pathname,{});
    if(!data||typeof data!=='object'||Array.isArray(data))fail(400,'参数无效');
    if(path==='tasks')return reply(200,submit(id,req.headers['idempotency-key'],data));
    if(path==='admin/config'){configure(id,data);return reply(200,{ok:true})}
@@ -219,6 +208,12 @@ export function executionService({tokens={},admins=[],images={},browserImage='',
   }catch(e){if(!res.headersSent)return reply(e.status||500,{error:e.status?e.message:'执行服务暂不可用'});res.destroy()}
  }
  const cleanup=setInterval(()=>{try{prune()}catch{console.error('执行服务定期清理失败')}},3600000).unref();
+ handle.readyImages=()=>{
+  one('SELECT 1 FROM tasks LIMIT 1');
+  // Use the same persisted selection and allowlist as submit(), including
+  // administrator overrides. Node.js and JavaScript may share one image.
+  return [...new Set(envs().filter(e=>e.enabled).map(e=>e.image))];
+ };
  handle.close=()=>{if(active.size)throw Error('任务仍在运行');clearInterval(cleanup);db.close()};
  return handle;
 }

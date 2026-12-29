@@ -1,7 +1,9 @@
+import {body as readBody} from './server/http-body.mjs';
 import {serveSkillGateway} from './server/chat-stream.mjs';
+import {buildProfile} from './server/build-profile.mjs';
 import {uiLanguagePlugin} from './ui-language-plugin.mjs';
 import {handleGrsai} from './server/grsai-proxy.mjs';
-import {createSkillGateway,maxSkillGatewayBytes,parseSkillGatewayBody} from './server/skill-gateway.mjs';
+import {createSkillGateway,parseSkillGatewayBody} from './server/skill-gateway.mjs';
 
 const managedSkillsDev={name:'managed-skills-dev-api',configureServer(server){
  // The browser demo runs on the local Vite origin, while production keeps
@@ -10,23 +12,21 @@ const managedSkillsDev={name:'managed-skills-dev-api',configureServer(server){
  server.httpServer?.once('close',()=>handle.close().catch(()=>console.error('Skill gateway shutdown failed')));
  server.middlewares.use('/api/skill-gateway',async(req,res)=>{
   try{
-   const chunks=[];let size=0;
-   for await(const chunk of req){size+=chunk.length;if(size>maxSkillGatewayBytes){res.writeHead(413);res.end();return}chunks.push(chunk)}
-   let body;try{body=parseSkillGatewayBody(Buffer.concat(chunks))}catch(e){res.writeHead(e.status||400);res.end();return}
+   const body=parseSkillGatewayBody(await readBody(req,'/api/skill-gateway'));
    return await serveSkillGateway(handle,{method:req.method,headers:req.headers,body},res);
-  }catch{res.writeHead(500);res.end()}
+  }catch(e){res.writeHead(e.status||500);res.end()}
  });
 }};
 
 const grsaiDev={name:'grsai-dev-api',configureServer(server){
  server.middlewares.use('/api/grsai',async(req,res)=>{
   try{
-   const chunks=[];let size=0;for await(const chunk of req){size+=chunk.length;if(size>65536){res.writeHead(413);res.end();return}chunks.push(chunk)}
+   const raw=await readBody(req,'/api/grsai');
    const url='http://'+(req.headers.host||'localhost')+'/api/grsai';
    const headers=new Headers();for(const [k,v] of Object.entries(req.headers))if(typeof v==='string')headers.set(k,v);
-   const response=await handleGrsai(new Request(url,{method:req.method,headers,...(!['GET','HEAD','OPTIONS'].includes(req.method)?{body:Buffer.concat(chunks)}:{})}));
+   const response=await handleGrsai(new Request(url,{method:req.method,headers,...(!['GET','HEAD','OPTIONS'].includes(req.method)?{body:raw}:{})}));
    res.writeHead(response.status,Object.fromEntries(response.headers));res.end(Buffer.from(await response.arrayBuffer()));
-  }catch{res.writeHead(500);res.end()}
+  }catch(e){res.writeHead(e.status||500);res.end()}
  });
 }};
 
@@ -47,7 +47,7 @@ const historyBase={
 // Keep the first browser navigation stable by prebundling React's JSX runtimes.
 export default {
   ...(process.env.MEMORY_DB?{define:{'import.meta.env.VITE_MEMORY_SERVICE':JSON.stringify('true')}}:{}),
-  plugins: [uiLanguagePlugin(),grsaiDev,managedSkillsDev,historyBase],
+  plugins: [uiLanguagePlugin(),grsaiDev,managedSkillsDev,historyBase,buildProfile()],
   resolve: {dedupe:['react','react-dom']},
   server: {proxy:executionProxy,...(process.argv.some(arg=>arg.replaceAll('\\','/').endsWith('/voice-demo.mjs'))?{hmr:false}:{})},
   preview: {proxy:executionProxy},

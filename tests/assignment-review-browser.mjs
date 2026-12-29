@@ -3,6 +3,7 @@ import {readFileSync} from 'node:fs';
 import {parseEnv} from 'node:util';
 import test from 'node:test';
 import {teachingModelFixture} from './teaching-model-fixture.mjs';
+import {gatewayClientTimeoutMs} from '../shared/gateway-limits.mjs';
 
 const button=(page,name)=>page.getByRole('button',{name,exact:true});
 const field=(page,name)=>page.getByLabel(name,{exact:true});
@@ -107,7 +108,7 @@ for(const structured of [false,true])test((structured?'structured assessment':'l
    const payload=route.request().postDataJSON();
    actions.push(payload);
    if(payload.action==='course-ai-teaching-receipt'&&beforeLookup)await beforeLookup();
-   const response=await route.fetch({url,timeout:live?165000:30000});
+   const response=await route.fetch({url,timeout:live?gatewayClientTimeoutMs:30000});
    if(!response.ok())errors.push([response.status(),await response.text()]);
    if(lose&&payload.action==='course-ai-teaching'){
     if(response.ok())receipt=await response.json();
@@ -177,7 +178,7 @@ for(const structured of [false,true])test((structured?'structured assessment':'l
   let confirmation;
   first.once('dialog',dialog=>{confirmation=dialog.message();return dialog.accept()});
   await button(first,'生成批阅建议').click();
-  await first.getByText(/连接中断或超时/).waitFor({timeout:live?170000:15000});
+  await first.getByText(/连接中断或超时/).waitFor({timeout:live?gatewayClientTimeoutMs+5000:15000});
   assert.ok(confirmation.includes(model));
   assert.match(confirmation,/2 题.*1 次请求.*积分/);
   assert.deepEqual(errors,[]);

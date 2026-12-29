@@ -1,3 +1,4 @@
+import {requestBody} from '../shared/request-limits.mjs';
 import {useEffect,useMemo,useState} from 'react';
 import {ShieldCheck,BookOpen,SlidersHorizontal,FlaskConical,History,Plus,Search,Check,ShieldAlert,RotateCcw} from 'lucide-react';
 import type {Store,User} from './identity';
@@ -85,7 +86,7 @@ export function SafetyPanel({store,user,setStore,notify,leaveGuard}:Props){
  function openBulk(){setDraftVersion(version);setBulk(true)}
  function openConfirm(c:{title:string;description:string;run:()=>Store}){setConfirm({...c,baseVersion:version})}
  async function request(body?:unknown,at?:number):Promise<{current:SafetySnapshot;versions:SafetyVersionSummary[];snapshot?:SafetySnapshot}>{
-  const response=await fetch('/api/content-safety'+(at!==undefined?'?version='+at:''),{method:body?'POST':'GET',headers:{Authorization:'Bearer '+token,...(body?{'Content-Type':'application/json'}:{})},...(body?{body:JSON.stringify(body)}:{}),cache:'no-store',signal:AbortSignal.timeout(20000)});
+  const response=await fetch('/api/content-safety'+(at!==undefined?'?version='+at:''),{method:body?'POST':'GET',headers:{Authorization:'Bearer '+token,...(body?{'Content-Type':'application/json'}:{})},...(body?{body:requestBody('/api/content-safety',body)}:{}),cache:'no-store',signal:AbortSignal.timeout(20000)});
   if(!response.headers.get('content-type')?.includes('application/json'))throw Error('内容安全服务未接入。');
   const data=await response.json();if(!response.ok)throw Error(data.error||'请求失败。');
   if(!data.current||!Array.isArray(data.versions))throw Error('服务响应无效。');return data;

@@ -1,4 +1,5 @@
 import type {ReviewRequestInput} from '../../shared/assignment-requests.ts';
+import {requestBody,teachingBase} from '../../shared/request-limits.mjs';
 import type {LibraryCommand} from '../../shared/library-api.ts';
 import {courseGraphSchema,graphPath,type GraphCommand} from '../../shared/knowledge-api.ts';
 import {interventionSchema,interventionsSchema,learningSchema,meSchema,receiptSchema,workSchema} from '../../shared/teaching-api.ts';
@@ -6,7 +7,7 @@ import type {Command,Me,Receipt} from '../../shared/teaching-api.ts';
 import {alertsPath,alertsSchema} from '../../shared/teaching-alerts.ts';
 import {experimentBase,experimentPaths,experimentRunSchema,experimentsSchema,type ExperimentCommand} from '../../shared/experiment-api.ts';
 
-export const base='/api/teaching/v1';
+export const base=teachingBase;
 export const actorKey=(me:Me)=>encodeURIComponent(JSON.stringify([me.school,me.userId,me.role]));
 
 export class TeachingError extends Error{
@@ -30,7 +31,7 @@ export async function request<T>(path:string,schema:{parse:(data:unknown)=>T},me
  const timeout=AbortSignal.timeout(20000);
  const response=await fetch(base+path,{
   method:write?'POST':'GET',credentials:'same-origin',cache:'no-store',redirect:'error',
-  headers,body:write?JSON.stringify(write.command.body):undefined,
+  headers,body:write?requestBody(base+path,write.command.body,()=>new TeachingError(413,'教学请求过大。')):undefined,
   signal:signal?AbortSignal.any([timeout,signal]):timeout,
  });
  if(current&&!write&&response.status===304&&response.headers.get('etag')===current.tag)return current.data;

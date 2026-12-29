@@ -1,6 +1,8 @@
 import {createHash,randomUUID,timingSafeEqual} from 'node:crypto';
 import {readFile,writeFile,rename,mkdir} from 'node:fs/promises';
-import {dirname,isAbsolute,resolve} from 'node:path';
+import {dirname,resolve} from 'node:path';
+import {parseCreditAutomation} from './deployment-config.mjs';
+import {jsonBody} from './http-body.mjs';
 
 const digest=s=>createHash('sha256').update(s).digest();
 const roles=['教师端','学生端','访客端'];
@@ -28,9 +30,9 @@ function validAwards(a){
 
 // A single-process scheduler. Persisted receipts are the deduplication source across restarts.
 export function createCreditAutomationService({env=process.env,clock=()=>new Date()}={}){
- const token=env.CREDIT_AUTOMATION_TOKEN,file=env.CREDIT_AUTOMATION_STATE;
- if(!token&&!file)return null;
- if(!token||token.length<32||!file||!isAbsolute(file))throw Error('自动发放需要至少 32 字符的管理令牌和绝对状态文件路径');
+ const config=parseCreditAutomation(env);
+ if(!config)return null;
+ const {token,file}=config;
  const target=resolve(file),expected=digest(token);
  let state,engine,queue=Promise.resolve();
  const serial=fn=>{const result=queue.then(fn);queue=result.catch(()=>{});return result};
@@ -55,9 +57,8 @@ export function createCreditAutomationService({env=process.env,clock=()=>new Dat
   if(!['GET','POST'].includes(req.method))return {status:405,data:{error:'请求方式无效'}};
   let body;
   if(req.method==='POST'){
-   let size=0;const chunks=[];
-   for await(const chunk of req){size+=chunk.length;if(size>8*1024*1024)return {status:413,data:{error:'配置数据过大'}};chunks.push(chunk)}
-   try{body=JSON.parse(Buffer.concat(chunks).toString('utf8'))}catch{return {status:400,data:{error:'JSON 无效'}}}
+   try{body=await jsonBody(req,'/api/credit-automation')}
+   catch(error){if(!error.status)throw error;return {status:error.status,data:{error:error.message}}}
   }
   return serial(async()=>{
    await load();

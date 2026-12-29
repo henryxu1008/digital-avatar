@@ -1,6 +1,7 @@
 import {getRequestListener} from '@hono/node-server';
 import {Pool} from 'pg';
 import {createTeachingApp} from './api.ts';
+import {teachingDatabaseReady} from './db.ts';
 import type {PublicationPolicy} from './library-graph.ts';
 import {courseChat} from './course-chat.ts';
 import type {StudioGateway} from './studio-batch.ts';
@@ -24,6 +25,15 @@ export function teachingHttp(connectionString:string,origin:string,verify:Verify
  },origin,recoverRewards,publicationCheck);
  return {
   handle:getRequestListener(app.fetch,{overrideGlobalObjects:false}),
+  async ready(issuer:string,studioEnabled:boolean):Promise<boolean>{
+   if(!issuer?.trim()||pool.ending||wallet&&wallet.issuer!==issuer)return false;
+   try{
+    if(!await teachingDatabaseReady(pool,issuer,studioEnabled))return false;
+    // Inspect the existing worker only. A probe must never start a consumer,
+    // import jobs, run migrations or reserve a wallet.
+    return !studioEnabled||!!studio&&await (await studio).ready(issuer);
+   }catch{return false}
+  },
   recoverRewards,
   assignmentReview:(actor:Actor,input:unknown)=>assignmentReview(pool,actor,input),
   experimentReview:(actor:Actor,input:unknown)=>{

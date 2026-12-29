@@ -3,22 +3,65 @@ server {
     server_name platform.example.edu;
     ssl_certificate /etc/letsencrypt/live/platform.example.edu/fullchain.pem;
     ssl_certificate_key /etc/letsencrypt/live/platform.example.edu/privkey.pem;
-    client_max_body_size 64k;
     proxy_set_header Host $host;
     proxy_set_header X-Forwarded-Proto https;
     proxy_read_timeout 120s;
-    location ^~ /api/teaching/v1/ {
+    # BEGIN generated request limits
+    client_max_body_size 64k;
+    location ~ ^/api/teaching/v1/courses/[0-9]+/experiments/submissions$ {
+        client_max_body_size 30m;
+        proxy_pass http://127.0.0.1:4310;
+    }
+    location /api/teaching/v1/ {
+        client_max_body_size 4m;
+        proxy_pass http://127.0.0.1:4310;
+    }
+    location /api/learning-execution/ {
+        client_max_body_size 48000;
+        proxy_pass http://127.0.0.1:4310;
+    }
+    location = /api/teaching/v1/assignment-batches {
         client_max_body_size 12m;
-        location ~ ^/api/teaching/v1/courses/[0-9]+/experiments/submissions$ {
-            client_max_body_size 30m;
-            proxy_pass http://127.0.0.1:4310;
-        }
         proxy_pass http://127.0.0.1:4310;
     }
     location = /api/skill-gateway {
         client_max_body_size 256k;
+        proxy_read_timeout 250s;
         proxy_pass http://127.0.0.1:4310;
     }
+    location = /api/verification {
+        client_max_body_size 1k;
+        proxy_pass http://127.0.0.1:4310;
+    }
+    location = /api/service-sharing {
+        client_max_body_size 256k;
+        proxy_pass http://127.0.0.1:4310;
+    }
+    location = /api/account-credits {
+        client_max_body_size 256k;
+        proxy_pass http://127.0.0.1:4310;
+    }
+    location = /api/learning-source-registry {
+        client_max_body_size 1m;
+        proxy_pass http://127.0.0.1:4310;
+    }
+    location = /api/community-learning {
+        client_max_body_size 1m;
+        proxy_pass http://127.0.0.1:4310;
+    }
+    location = /api/community-publications {
+        client_max_body_size 512k;
+        proxy_pass http://127.0.0.1:4310;
+    }
+    location = /api/content-safety {
+        client_max_body_size 2m;
+        proxy_pass http://127.0.0.1:4310;
+    }
+    location = /api/avatar-voice {
+        client_max_body_size 4128k;
+        proxy_pass http://127.0.0.1:4310;
+    }
+    # END generated request limits
     location / {
         proxy_pass http://127.0.0.1:4310;
     }

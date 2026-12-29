@@ -27,9 +27,24 @@ export function snapshot<T>(pool:Pool,run:(client:PoolClient)=>Promise<T>){
  });
 }
 
-export async function migrate(pool:Pool,root=new URL('./migrations/',import.meta.url)):Promise<void>{
+type Migration={version:number;filename:string;digest:string};
+async function migrationFiles(root=new URL('./migrations/',import.meta.url)){
  const files=(await readdir(root)).filter(name=>/^\d{3}_[a-z0-9_]+\.sql$/.test(name)).sort();
  if(!files.length||new Set(files.map(name=>name.slice(0,3))).size!==files.length)throw Error('Invalid teaching migration sequence');
+ return Promise.all(files.map(async filename=>{
+  const version=Number(filename.slice(0,3));
+  const sql=(await readFile(new URL(filename,root),'utf8')).replaceAll('\r\n','\n');
+  return {version,filename,sql,digest:createHash('sha256').update(sql).digest('hex')};
+ }));
+}
+async function installedMigrations(client:PoolClient){
+ const {rows}=await client.query<Migration>('SELECT version,filename,digest FROM teaching.migrations ORDER BY version');
+ return rows;
+}
+const matches=(file:Migration,row:Migration)=>file.version===row.version&&file.filename===row.filename&&file.digest===row.digest;
+
+export async function migrate(pool:Pool,root?:URL):Promise<void>{
+ const files=await migrationFiles(root);
  await inTransaction(pool,async client=>{
   await client.query("SELECT pg_advisory_xact_lock(hashtext('teaching.migrations')::bigint)");
   await client.query(`CREATE SCHEMA IF NOT EXISTS teaching;
@@ -37,20 +52,54 @@ export async function migrate(pool:Pool,root=new URL('./migrations/',import.meta
     version integer PRIMARY KEY, filename text NOT NULL, digest text NOT NULL,
     installed_at timestamptz NOT NULL DEFAULT clock_timestamp()
    )`);
-  const installed=await client.query<{version:number;filename:string;digest:string}>('SELECT version,filename,digest FROM teaching.migrations');
-  for(const filename of files){
-   const version=Number(filename.slice(0,3));
-   const sql=(await readFile(new URL(filename,root),'utf8')).replaceAll('\r\n','\n');
-   const digest=createHash('sha256').update(sql).digest('hex');
-   const previous=installed.rows.find(r=>r.version===version);
+  const installed=await installedMigrations(client);
+  for(const file of files){
+   const {version,filename,sql,digest}=file;
+   const previous=installed.find(r=>r.version===version);
    if(previous){
-    if(previous.filename!==filename||previous.digest!==digest)throw Error('Modified teaching migration: '+filename);
+    if(!matches(file,previous))throw Error('Modified teaching migration: '+filename);
     continue;
    }
-   if(installed.rows.some(r=>r.version>version))throw Error('Missing earlier teaching migration: '+filename);
+   if(installed.some(r=>r.version>version))throw Error('Missing earlier teaching migration: '+filename);
    await client.query(sql);
    await client.query('INSERT INTO teaching.migrations (version,filename,digest) VALUES ($1,$2,$3)',[version,filename,digest]);
   }
+ });
+}
+
+// Serving an older binary against a newer database can silently lose fields.
+// Require an exact release match, including intentional gaps in the numbering.
+// Only cache the immutable release manifest. Always re-read the live ledger.
+let release:Promise<Migration[]>|undefined;
+export async function teachingDatabaseReady(pool:Pool,issuer:string,studioEnabled:boolean){
+ const expected=await (release??=migrationFiles()
+  .then(files=>files.map(({version,filename,digest})=>({version,filename,digest})))
+  .catch(error=>{release=undefined;throw error}));
+ return snapshot(pool,async client=>{
+  await client.query("SET LOCAL statement_timeout = '1500ms'");
+  const installed=await installedMigrations(client);
+  if(installed.length!==expected.length||!installed.every((row,i)=>matches(expected[i],row)))return false;
+  // A committed school revision proves that the roster import finished. Empty
+  // classes and inactive courses are legitimate. Never read individual records.
+  const school=await client.query(`SELECT 1 FROM teaching.schools WHERE iss=$1 AND revision>0
+   AND NOT pg_is_in_recovery() AND current_setting('default_transaction_read_only')='off'
+   AND has_table_privilege('teaching.works','UPDATE')
+   AND has_table_privilege('teaching.receipts','INSERT')
+   AND has_table_privilege('teaching.receipts','UPDATE')
+   AND has_table_privilege('teaching.events','INSERT')`,[issuer]);
+  if(!school.rowCount)return false;
+  // Resolve columns and check SELECT access even when a restore has a valid
+  // migration ledger but missing or inaccessible application tables.
+  await client.query(`
+   SELECT a.id,c.id,m.account_id,t.teacher_id,k.course_id FROM teaching.accounts a,teaching.classes c,
+    teaching.class_members m,teaching.course_teachers t,teaching.courses k LIMIT 0;
+   SELECT a.id,w.revision,r.result,e.request_id,q.work_revision FROM teaching.assignments a,teaching.works w,
+    teaching.receipts r,teaching.events e,teaching.assignment_review_requests q LIMIT 0;
+   SELECT q.id,v.definition,d.groups,a.graded_correct,c.homework_item FROM teaching.questions q,
+    teaching.question_versions v,teaching.question_disclosures d,teaching.quiz_attempts a,teaching.discussions c LIMIT 0`);
+  if(studioEnabled)await client.query(`SELECT batch_key FROM teaching.studio_batches LIMIT 0;
+   SELECT call_id FROM teaching.studio_provider_calls LIMIT 0`);
+  return true;
  });
 }
 

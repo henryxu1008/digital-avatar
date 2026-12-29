@@ -1,4 +1,6 @@
 import type {StudioBatchView,StudioProgress} from '../shared/studio-batch.mjs';
+import {gatewayClientTimeoutMs,maxChatStreamOffset} from '../shared/gateway-limits.mjs';
+import {gatewayBody} from '../shared/request-limits.mjs';
 import {EventSourceParserStream} from 'eventsource-parser/stream';
 import {beginModelOperation} from './model-operation-journal.ts';
 
@@ -23,6 +25,7 @@ export class CourseGatewayError extends Error{
  constructor(status:number,message:string){super(message);this.status=status}
 }
 type GatewayOptions={sameOrigin?:boolean;beforeSend?:()=>Promise<void>};
+const courseBody=(body:object)=>gatewayBody(body,()=>new CourseGatewayError(413,'请求过大，请减少本次发送的内容。'));
 function gatewayURL(options?:GatewayOptions){
  if(!options?.sameOrigin&&import.meta.env?.VITE_STATIC_PREVIEW==='true'&&!import.meta.env?.VITE_SKILL_GATEWAY_URL)throw Error('当前站点尚未接入平台 AI 网关，请联系管理员配置服务端。');
  const url=new URL(!options?.sameOrigin&&import.meta.env?.VITE_SKILL_GATEWAY_URL||'/api/skill-gateway',location.href);
@@ -43,6 +46,7 @@ function gatewayResult<T>(action:string,res:Response,data:{error?:string}|null){
 }
 async function requestCourseAIGateway<T>(action:string,params:object,signal?:AbortSignal,options?:GatewayOptions):Promise<T>{
  const url=gatewayURL(options);
+ const body=courseBody({action,...params});
  const slowGeneration=resumableAction(action);
  // Callers with a checkpoint or a targeted review reconcile the original
  // receipt before retrying an unknown outcome. Only an explicit progress
@@ -52,11 +56,11 @@ async function requestCourseAIGateway<T>(action:string,params:object,signal?:Abo
  for(let attempt=0;;attempt++){
   // A wallet lock can delay a retry past a session or checkpoint change.
   if(options?.beforeSend)await options.beforeSend();
-  const timeout=AbortSignal.timeout(slowGeneration?170000:110000);
+  const timeout=AbortSignal.timeout(slowGeneration?gatewayClientTimeoutMs:110000);
   let res:Response;
   try{
    res=await fetch(url,{method:'POST',credentials:'include',redirect:'error',cache:'no-store',
-    headers:{'Content-Type':'application/json'},signal:signal?AbortSignal.any([timeout,signal]):timeout,body:JSON.stringify({action,...params})});
+    headers:{'Content-Type':'application/json'},signal:signal?AbortSignal.any([timeout,signal]):timeout,body});
   }catch(e){
    if(signal?.aborted)throw e;
    if(retryTransport&&attempt<3&&Date.now()<deadline){await waitForAccount(Math.min(700+Math.random()*500,deadline-Date.now()),signal);continue}
@@ -146,7 +150,7 @@ export async function* studioProgress(params:{id:string;digest:string;ownerId:st
  const waiting=AbortSignal.any([signal,AbortSignal.timeout(110000)]);
  try{
   const res=await fetch(url,{method:'POST',credentials:'include',redirect:'error',cache:'no-store',signal:waiting,
-   headers:{'Content-Type':'application/json',Accept:'text/event-stream'},body:JSON.stringify({...params,action,op:'read'})});
+   headers:{'Content-Type':'application/json',Accept:'text/event-stream'},body:courseBody({...params,action,op:'read'})});
   if(!res.ok||!res.headers.get('content-type')?.startsWith('text/event-stream')){
    const data=await res.json().catch(()=>null);
    if(!data&&res.ok)throw Error(interrupted);
@@ -171,9 +175,20 @@ export async function courseAIChat<T>(action:string,body:object,signal?:AbortSig
 }
 async function requestCourseAIChat<T>(action:string,body:object,signal?:AbortSignal,onDelta?:(delta:string)=>void,beforeSend?:()=>Promise<void>):Promise<T>{
  const url=gatewayURL();
- // JSON providers may need the gateway's bounded 165-second continuation.
- const timeout=AbortSignal.timeout(175000);
- const waiting=signal?AbortSignal.any([timeout,signal]):timeout;
+ const initial=courseBody({...body,action});
+ // A paid request must fit both control envelopes at the largest offset.
+ // Resume and cancel have equal wire length. Pin the original payload even
+ // if a caller changes its messages while the stream is open.
+ const original=JSON.parse(initial);
+ const controlBody=(streamControl:'resume'|'cancel',streamOffset:number)=>
+  courseBody({...original,action:'chat-stream-control',chatAction:action,streamControl,streamOffset});
+ controlBody('resume',maxChatStreamOffset);
+ const generationWindow=()=>{
+  const timeout=AbortSignal.timeout(gatewayClientTimeoutMs);
+  return signal?AbortSignal.any([timeout,signal]):timeout;
+ };
+ const preflight=generationWindow();
+ let waiting=preflight;
  let offset=0,resumeOnly=false,mayHaveStarted=false;
  const post=(control?:'resume'|'cancel')=>fetch(url,{
   method:'POST',credentials:'include',redirect:'error',cache:'no-store',
@@ -181,7 +196,7 @@ async function requestCourseAIChat<T>(action:string,body:object,signal?:AbortSig
   signal:control==='cancel'?AbortSignal.timeout(5000):waiting,
   // A distinct action also prevents older JSON-only servers from executing
   // a second generation when the original response is lost.
-  body:JSON.stringify(control?{...body,action:'chat-stream-control',chatAction:action,streamControl:control,streamOffset:offset}:{...body,action})
+  body:control?controlBody(control,offset):initial
  });
  const cancel=async()=>{
   for(let i=0;i<3;i++){
@@ -202,10 +217,16 @@ async function requestCourseAIChat<T>(action:string,body:object,signal?:AbortSig
    // outside transport recovery so a local denial is terminal, not an
    // unknown provider outcome. Resume/cancel never generates again.
    if(!resumeOnly&&beforeSend){
-    waiting.throwIfAborted();
+    preflight.throwIfAborted();
     await beforeSend();
    }
    try{
+    // Pre-dispatch authorization and wallet contention have their own bound.
+    // Only a new dispatch gets a fresh budget. Receipt recovery shares it.
+    if(!resumeOnly&&(busyAttempts||beforeSend)){
+     preflight.throwIfAborted();
+     waiting=generationWindow();
+    }
     waiting.throwIfAborted();
     const recovering=resumeOnly;
     // A POST might already have reached its provider even if headers are lost.
@@ -214,14 +235,14 @@ async function requestCourseAIChat<T>(action:string,body:object,signal?:AbortSig
     const res=await post(recovering?'resume':undefined);
     if(res.ok&&res.headers.get('content-type')?.startsWith('text/event-stream')){
      return await readChat<T>(res,waiting,text=>{
-      if(offset+text.length>100000)throw new CourseGatewayError(502,interrupted);
+      if(offset+text.length>maxChatStreamOffset)throw new CourseGatewayError(502,interrupted);
       offset+=text.length;onDelta?.(text);
      });
     }
     const data=await res.json().catch(()=>null);
     if(!recovering&&retryableBusy(action,res.status,data?.error)){
      mayHaveStarted=false;resumeOnly=false;
-     await waitForAccount(Math.min(2000,250*2**Math.min(busyAttempts++,3)),waiting);continue;
+     await waitForAccount(Math.min(2000,250*2**Math.min(busyAttempts++,3)),preflight);continue;
     }
     if((res.status===202&&data?.pending)||(res.status===409&&data?.error==='请求正在处理中。')){
      await waitForAccount(Math.min(2000,250*(attempt+1)),waiting);continue;
@@ -232,7 +253,7 @@ async function requestCourseAIChat<T>(action:string,body:object,signal?:AbortSig
    }catch(e){
     if(signal?.aborted)throw signal.reason;
     if(e instanceof CourseGatewayError)throw e;
-    if(waiting.aborted&&!mayHaveStarted&&busyAttempts)throw new CourseGatewayError(423,'账户其他模型任务仍在运行，等待已结束。请稍后重试。');
+    if(preflight.aborted&&!mayHaveStarted&&busyAttempts)throw new CourseGatewayError(423,'账户其他模型任务仍在运行，等待已结束。请稍后重试。');
     if(waiting.aborted||++failures>5)throw Error(interrupted);
     await waitForAccount(250*2**(failures-1),waiting);
    }

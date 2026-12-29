@@ -7,6 +7,7 @@ import {
 import {courseGraphSchema,graphVersionsSchema,saveGraphSchema,restoreGraphSchema} from '../../shared/knowledge-api.ts';
 import {OpenAPIHono,createRoute,z} from '@hono/zod-openapi';
 import {bodyLimit} from 'hono/body-limit';
+import {requestBytes,teachingLimits,teachingBase as prefix} from '../../shared/request-limits.mjs';
 import {HTTPException} from 'hono/http-exception';
 import type {Pool} from 'pg';
 import {TeachingError,experimentAdmin,knowledgeAdmin,fail} from './context.ts';
@@ -33,7 +34,6 @@ import {
 
 type Env={Variables:{actor:Actor}};
 type Auth=(request:Request)=>Actor;
-const prefix='/api/teaching/v1';
 const json=<S extends z.ZodType>(schema:S)=>({'application/json':{schema}});
 const problem={description:'Request failed',content:json(z.object({error:z.string()}))};
 const response=<S extends z.ZodType>(schema:S)=>({
@@ -93,18 +93,18 @@ export function createTeachingApp(pool:Pool,authenticate:Auth,publicOrigin:strin
  });
  // A 100-item paper includes options, reference answers and explanations.
  // Keep smaller work commands bounded separately from batch publication.
- const limit=(mb:number)=>bodyLimit({maxSize:mb*1024*1024,onError:async c=>{
+ const limit=(maxSize:number)=>bodyLimit({maxSize,onError:async c=>{
   // A client may still be uploading when Content-Length triggers rejection.
   // Drain requests within the proxy limit without buffering them so the
   // client gets a definite 413 instead of a reset and an uncertain write.
   const stream=c.req.raw.body;
-  if(stream&&!stream.locked&&Number(c.req.header('content-length'))<=32*1024*1024)
+  if(stream&&!stream.locked&&Number(c.req.header('content-length'))<=teachingLimits.submission+2*1024*1024)
    await stream.pipeTo(new WritableStream());
   return c.json({error:'教学请求过大。'},413);
  }});
- const batchLimit=limit(12),workLimit=limit(4),submissionLimit=limit(30);
- app.use('*',(c,next)=>(c.req.path===prefix+'/assignment-batches'?batchLimit:
-  c.req.path.endsWith('/experiments/submissions')?submissionLimit:workLimit)(c,next));
+ const limits=new Map(Object.values(teachingLimits).map(bytes=>[bytes,limit(bytes)]));
+ const workLimit=limits.get(teachingLimits.work)!;
+ app.use('*',(c,next)=>(limits.get(requestBytes(c.req.path))??workLimit)(c,next));
  app.openapi(createRoute({method:'get',path:'/me',request:{headers:formatHeader,query:formatQuery},responses:response(meSchema)}),
   async c=>c.json(meSchema.parse(await me(pool,c.get('actor'),structured(c.req.query('format'),c.req.header('x-teaching-format')))),200));
  const experimentPath='/courses/{courseId}/experiments' as const;

@@ -1,10 +1,12 @@
 import {StringDecoder} from 'node:string_decoder';
 import {pythonSetup,pythonCollect,nodeSetup,nodeCollect,parseOutput} from './execution-output.mjs';
 import {executionService} from './execution-store.mjs';
+import {parseExecutionConfig} from './deployment-config.mjs';
 import http from 'node:http';
 import {spawn,execFile} from 'node:child_process';
 import {randomUUID} from 'node:crypto';
 import {pathToFileURL} from 'node:url';
+import {promisify} from 'node:util';
 
 const clean=s=>s.replace(/[\x00-\x08\x0b-\x1f\x7f]/g,'');
 const py=`import json,sys,traceback
@@ -82,13 +84,40 @@ export function runDocker({backend,script,parameters,browserImage,limits={},coll
 export function createSkillExecutionHandler(options={}){
  return executionService({runner:runDocker,...options});
 }
+export function createExecutionServer(options={},inspect=promisify(execFile)){
+ const handler=createSkillExecutionHandler(options);
+ let checking;
+ async function probe(){
+  const images=handler.readyImages();
+  if(!images.length)return false;
+  if(options.runner&&options.runner!==runDocker)return true;
+  // Tasks use --pull=never. One local inspect checks the daemon and every
+  // selected image, without pulling anything or launching a container.
+  const {stdout}=await inspect('docker',['image','inspect','--format','{{.Id}}',...images],
+   {timeout:3000,killSignal:'SIGKILL',windowsHide:true});
+  if(stdout.trim().split(/\s+/).filter(Boolean).length!==images.length)return false;
+  // An administrator can change the selection while Docker is responding.
+  const current=handler.readyImages();
+  return current.length>0&&current.every(image=>images.includes(image));
+ }
+ function ready(){
+  checking??=probe().finally(()=>{checking=undefined});
+  return checking;
+ }
+ const server=http.createServer(async(req,res)=>{
+  if(req.url!=='/healthz'&&req.url!=='/readyz')return handler(req,res);
+  res.setHeader('Cache-Control','no-store');
+  if(!['GET','HEAD'].includes(req.method)){res.writeHead(405,{Allow:'GET, HEAD'});res.end();return}
+  let ok=false;
+  try{ok=req.url==='/healthz'||await ready()}catch{}
+  res.writeHead(ok?200:503,{'Content-Type':'application/json; charset=utf-8'});
+  res.end(JSON.stringify({status:ok?'ok':'unavailable'}));
+ });
+ server.once('close',()=>handler.close());
+ return server;
+}
 if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){
- const tokens=JSON.parse(process.env.SKILL_EXECUTION_TOKENS||'{}');
- if(!Object.values(tokens).some(t=>typeof t==='string'&&t.length>=32))throw Error('请配置 SKILL_EXECUTION_TOKENS');
+ const {port,options}=parseExecutionConfig(process.env);
  process.umask(0o077);
- const handler=createSkillExecutionHandler({tokens,browserImage:process.env.SKILL_EXECUTION_BROWSER_IMAGE||'',
-  filename:process.env.SKILL_EXECUTION_DB||'./local-data/execution.sqlite',
-  admins:JSON.parse(process.env.SKILL_EXECUTION_ADMINS||'[]'),
-  images:JSON.parse(process.env.SKILL_EXECUTION_IMAGES||'{}')});
- http.createServer(handler).listen(Number(process.env.PORT||4315),'127.0.0.1',()=>console.log('技能执行服务已监听本机端口 '+(process.env.PORT||4315)));
+ createExecutionServer(options).listen(port,'127.0.0.1',()=>console.log('技能执行服务已监听本机端口 '+port));
 }

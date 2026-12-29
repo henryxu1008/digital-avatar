@@ -1,0 +1,9 @@
+export const defaultBodyBytes:number;
+export const executionBodyBytes:number;
+export const teachingBase:'/api/teaching/v1';
+export const teachingLimits:Readonly<{work:number;batch:number;submission:number}>;
+export const submissionPath:string;
+export const routeLimits:Readonly<Record<string,number>>;
+export function requestBytes(path:string):number;
+export function requestBody(path:string,value:unknown,tooLarge?:()=>Error):string;
+export function gatewayBody(value:unknown,tooLarge?:()=>Error):string;

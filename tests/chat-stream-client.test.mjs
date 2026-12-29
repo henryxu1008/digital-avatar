@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {courseAIChat,courseAIGateway,pendingChatRequest} from '../src/course-ai-gateway.ts';
 import {courseAnswerFormat} from '../server/openai-stream.mjs';
+import {defaultGatewayBytes,maxChatStreamOffset} from '../shared/gateway-limits.mjs';
 
 const action='general-ai-chat';
 const body={id:'test-request-0000001',messages:[{role:'user',content:'学习资料'}],revision:1,modelId:1};
@@ -21,6 +22,28 @@ function client(t,respond){
 }
 const stream=events=>new Response(events.map(([event,data])=>'event: '+event+'\ndata: '+JSON.stringify(data)+'\n\n').join(''),
  {headers:{'Content-Type':'text/event-stream; charset=utf-8'}});
+
+for(const mode of ['resume','cancel'])test('chat reserves the complete '+mode+' envelope before paid dispatch',async t=>{
+ const command={...body,pad:'课程'.repeat(1000)};
+ const largest={...command,action:'chat-stream-control',chatAction:action,streamControl:mode,streamOffset:maxChatStreamOffset};
+ command.pad+='x'.repeat(defaultGatewayBytes-Buffer.byteLength(JSON.stringify(largest)));
+ const controller=new AbortController();
+ const calls=client(t,(_,i)=>i===1?stream([['delta',{text:'文'.repeat(maxChatStreamOffset)}]]):Response.json(result));
+ const over={...command,pad:command.pad+'x'};
+ assert.ok(Buffer.byteLength(JSON.stringify({...over,action}))<defaultGatewayBytes);
+ await assert.rejects(courseAIChat(action,over),{status:413});
+ assert.equal(calls.length,0);
+ const run=courseAIChat(action,command,controller.signal,()=>{
+  command.pad+='changed after dispatch';
+  if(mode==='cancel')controller.abort();
+ });
+ if(mode==='cancel')await assert.rejects(run,{name:'AbortError'});
+ else assert.deepEqual(await run,result);
+ assert.equal(calls.length,2);
+ assert.equal(calls[1].streamControl,mode);
+ assert.equal(calls[1].streamOffset,maxChatStreamOffset);
+ assert.equal(Buffer.byteLength(JSON.stringify(calls[1])),defaultGatewayBytes);
+});
 
 test('lost HTTP response recovers a settled JSON receipt without another generation',async t=>{
  const calls=client(t,(_,i)=>{
