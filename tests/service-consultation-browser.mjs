@@ -1,4 +1,5 @@
 import {readPersistedStore,seedPersistedStore} from './persisted-store.mjs';
+import {learningDB} from '../src/history-storage.ts';
 import {legacySeedStore} from './legacy-demo-store.ts';
 import {startDemoServer} from './demo-vite.mjs';
 import {chromium} from 'playwright';
@@ -42,15 +43,37 @@ try{
  await page.getByRole('button',{name:'待跟进',exact:false}).first().click();
  await page.getByRole('button',{name:'查看详情'}).click();
  const detail=page.getByRole('dialog',{name:'线索详情'});
- await detail.getByLabel('跟进内容').fill('已联系');
- await detail.getByRole('button',{name:'保存跟进'}).click();
- await detail.getByLabel('更新状态').selectOption('已完成');
- await detail.getByLabel('跟进内容').fill('咨询已解答');
- await detail.getByRole('button',{name:'保存跟进'}).click();
- await detail.getByText('咨询已解答',{exact:true}).waitFor();
- await detail.getByRole('button',{name:'关闭详情'}).click();
+ const note=detail.getByLabel('跟进内容'),status=detail.getByLabel('更新状态');
+ const history=detail.locator('.lead-history'),save=detail.getByRole('button',{name:'保存跟进'});
+ const close=detail.getByRole('button',{name:'关闭详情'});
+ await note.fill('已联系');
+ await save.click();
+ await history.getByText('已联系',{exact:true}).waitFor();
+ await status.selectOption('已完成');
+ await note.fill('咨询已解答');
+ // Hold the existing storage lock as another tab would during an upgrade.
+ // A textarea containing the draft is not evidence of a committed followup.
+ await page.evaluate(name=>new Promise(ready=>{
+  navigator.locks.request(name+':migration',()=>new Promise(release=>{
+   window.releaseMigration=release;
+   ready();
+  }));
+ }),learningDB);
+ try{
+  await save.click();
+  await detail.locator('button.primary:disabled').waitFor();
+  assert.equal(await history.count(),1);
+  assert.equal(await note.inputValue(),'咨询已解答');
+  assert.deepEqual(await Promise.all([close,status,note].map(c=>c.isDisabled())),[true,true,true]);
+ }finally{await page.evaluate(()=>window.releaseMigration())}
+ await history.getByText('咨询已解答',{exact:true}).waitFor();
+ await close.click();
+ await detail.waitFor({state:'hidden'});
  await page.getByRole('button',{name:'已完成',exact:false}).first().click();
  await page.getByRole('button',{name:'查看详情'}).waitFor();
+ const saved=(await readPersistedStore(page)).leads.find(l=>l.id===lead.id);
+ assert.equal(saved.status,'已完成');
+ assert.deepEqual(saved.followups.map(f=>[f.status,f.note]),[['已完成','咨询已解答'],['跟进中','已联系']]);
  assert.deepEqual(errors,[]);
  console.log('Public service consultation browser flow passed');
 }finally{if(browser)await browser.close();await server.close()}
