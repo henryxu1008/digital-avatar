@@ -62,9 +62,15 @@ export async function teachingTestServer(t,{browser=true,port:browserPort=4918,e
  const serverOrigin='http://127.0.0.1:'+port;
  if(browser&&!built){
   const {createServer}=await import('vite');
+  // The demo and the campus app share index.html but load separate module
+  // trees. A fresh campus server must not race a scan of the Studio bundle.
+  const entry='src/remote-teaching/App.tsx';
   vite=await createServer({cacheDir:'node_modules/.vite-remote-teaching-'+browserPort,logLevel:'error',
+   optimizeDeps:{entries:['!index.html',entry]},
    server:{host:'127.0.0.1',port:browserPort,strictPort:true,hmr:false,proxy:{'/api/teaching':serverOrigin}}});
   await vite.listen();
+  await vite.transformRequest('/'+entry);
+  await vite.waitForRequestsIdle();
  }
  const origin=browser?browserOrigin:serverOrigin;
  function claims(sub){
@@ -78,7 +84,20 @@ export async function teachingTestServer(t,{browser=true,port:browserPort=4918,e
   const value=encode({alg:'HS256'})+'.'+encode(actor);
   return value+'.'+createHmac('sha256',secret).update(value).digest('base64url');
  }
+ const observed=new WeakSet();
  async function login(context,sub,overrides={}){
+  // bootstrap catches import failures, so Playwright never emits pageerror.
+  // Report only local module paths and status, never cookies or query strings.
+  if(!observed.has(context)){
+   observed.add(context);
+   function diagnose(request,status){
+    if(request.resourceType()!=='script')return;
+    const url=new URL(request.url());
+    if(url.origin===origin)console.warn('Teaching module load failed',status,url.pathname);
+   }
+   context.on('response',res=>{if(res.status()>=400)diagnose(res.request(),res.status())});
+   context.on('requestfailed',req=>diagnose(req,req.failure()?.errorText));
+  }
   const actor={...claims(sub),...overrides};
   await context.addCookies([{url:origin,name:'skill_session',value:token(actor),httpOnly:true,sameSite:'Strict'}]);
  }
