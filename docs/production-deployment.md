@@ -16,6 +16,8 @@
 
 ## 配置与数据库
 
+已有数据库升级前，先按[教学库备份、升级与版本回滚](teaching-recovery.md)还原到新库并核对检查点。保留旧应用、原库和同一停写点的配套数据，直到新版本验收与对账结束。
+
 在与对应进程相同的环境中运行 `npm run check:production` 和 `npm run check:execution`。systemd 模板已在启动前运行同一检查。预检和启动共用解析器，预检不会连接数据库或启动队列。Web 和执行服务各自使用 `PORT`，分别默认为 4310 和 4315。改端口时同步调整代理上游和 `SKILL_EXECUTION_URL`。
 
 - `PLATFORM_ORIGIN` 和 `SKILL_ALLOWED_ORIGIN` 必须是相同的 HTTPS 来源，按浏览器实际发送的格式填写，省略默认端口、路径和尾斜线。`SKILL_EXECUTION_URL` 只接受本机 HTTP 根地址。分机部署时在 Web 主机设置受保护的本地转发，并转发执行服务的 `/readyz`。

@@ -1,21 +1,81 @@
-import {readFile} from 'node:fs/promises';
+import {open,readFile} from 'node:fs/promises';
+import {resolve,sep} from 'node:path';
+import {pathToFileURL} from 'node:url';
 import {parseArgs} from 'node:util';
 import {Pool} from 'pg';
-import {migrate} from './db.ts';
+import {migrate,verifyTeachingRelease} from './db.ts';
+import {databaseCheckpoint,verifyCheckpoint} from './recovery.ts';
 import {replaceRoster} from './roster.ts';
 
 const [command,path]=process.argv.slice(2);
 const connectionString=process.env.TEACHING_DATABASE_URL;
 if(!connectionString)throw Error('TEACHING_DATABASE_URL is required');
 const pool=new Pool({connectionString,connectionTimeoutMillis:5000});
+async function upgrade(){
+ await migrate(pool);
+ if(process.env.STUDIO_BATCH_ENABLED==='true'){
+  const {migrateStudio}=await import('./studio-batch.ts');
+  await migrateStudio(pool);
+ }
+}
+
+async function databaseName(db:Pool):Promise<string>{
+ return (await db.query('SELECT current_database() AS name')).rows[0].name;
+}
+async function record(file:string,build:()=>Promise<unknown>){
+ // Reserve a new output before allowing a migration. A failed run leaves
+ // an unusable file, never an old report that could be mistaken for success.
+ const handle=await open(file,'wx',0o600);
+ try{await handle.writeFile(JSON.stringify(await build())+'\n')}finally{await handle.close()}
+}
+async function recovery(){
+ const extra=process.argv[4];
+ if(!path||process.argv.length!==(['upgrade','rollback-check'].includes(command)?5:4))
+  throw Error('Expected checkpoint <output>, verify <file>, upgrade <file> <output> or rollback-check <pair> <old migration directory>');
+ if(command==='checkpoint'){
+  const database=await databaseName(pool);
+  const state=await databaseCheckpoint(pool);
+  await record(path,async()=>({database,state}));
+  console.log('Checkpoint recorded. Tables:',state.tables.length,'Sequences:',state.sequences.length);
+  return;
+ }
+ const input=JSON.parse(await readFile(path,'utf8'));
+ if(typeof input?.database!=='string'||!input.database||input.state?.format!==1)throw Error('Invalid teaching checkpoint');
+ if(command==='verify'){
+  await verifyCheckpoint(pool,input.state);
+  console.log('Teaching checkpoint verified.');
+  return;
+ }
+ const database=await databaseName(pool);
+ if(command==='upgrade'){
+  if(database===input.database)throw Error('Upgrade requires a separately named restored database');
+  await verifyCheckpoint(pool,input.state);
+  await record(extra,async()=>{
+   await upgrade();
+   const state=await databaseCheckpoint(pool);
+   return {database,state,previous:{database:input.database,state:input.state}};
+  });
+  console.log('Restored database upgraded. Keep the original and this paired checkpoint.');
+  return;
+ }
+ const previous=process.env.TEACHING_ROLLBACK_DATABASE_URL;
+ if(!previous||!input.previous?.state||database!==input.database)
+  throw Error('Rollback check requires the upgraded database, its paired checkpoint and TEACHING_ROLLBACK_DATABASE_URL');
+ const old=new Pool({connectionString:previous,connectionTimeoutMillis:5000});
+ try{
+  if(await databaseName(old)===database)throw Error('Rollback requires a separate database');
+  await verifyTeachingRelease(old,pathToFileURL(resolve(extra)+sep));
+  await verifyCheckpoint(old,input.previous.state);
+  await verifyCheckpoint(pool,input.state);
+  console.log('Rollback migration manifest and both PostgreSQL checkpoints match. No routing changes made. Verify other stores before cutover.');
+ }finally{await old.end()}
+}
 try{
  if(command==='migrate'){
-  await migrate(pool);
-  if(process.env.STUDIO_BATCH_ENABLED==='true'){
-   const {migrateStudio}=await import('./studio-batch.ts');
-   await migrateStudio(pool);
-  }
+  await upgrade();
   console.log('Teaching schema is up to date.');
+ }else if(['checkpoint','verify','upgrade','rollback-check'].includes(command)){
+  await recovery();
  }else if(command==='studio-report'){
   const {values}=parseArgs({args:process.argv.slice(3),options:{
    days:{type:'string'},course:{type:'string'},'by-batch':{type:'boolean'},batch:{type:'string'}
@@ -33,5 +93,5 @@ try{
    throw Error('Roster issuer does not match configured school');
   const courses=await replaceRoster(pool,data);
   console.log(JSON.stringify({revision:data.revision,courseIds:Object.fromEntries(courses)}));
- }else throw Error('Expected migrate, studio-report or roster <path>');
+ }else throw Error('Expected migrate, checkpoint, verify, upgrade, rollback-check, studio-report or roster');
 }finally{await pool.end()}

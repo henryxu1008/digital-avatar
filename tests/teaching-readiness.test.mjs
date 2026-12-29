@@ -40,9 +40,14 @@ test('teaching readiness checks the exact release and school without migrating, 
   assert.equal(await ready(),false);
   assert.equal((await history()).find(m=>m.version===10).digest,'prepin');
   await pool.query('UPDATE teaching.migrations SET digest=$1 WHERE version=10',[alert.digest]);
-  await pool.query("INSERT INTO teaching.migrations(version,filename,digest) VALUES(999,'999_future.sql','future')");
-  assert.equal(await ready(),false);
-  await pool.query('DELETE FROM teaching.migrations WHERE version=999');
+  for(const unexpected of [7,999]){
+   await pool.query("INSERT INTO teaching.migrations(version,filename,digest) VALUES($1,'unexpected.sql','unknown')",[unexpected]);
+   const before=await history();
+   assert.equal(await ready(),false);
+   await assert.rejects(migrate(pool),/Unexpected teaching migration/);
+   assert.deepEqual(await history(),before);
+   await pool.query('DELETE FROM teaching.migrations WHERE version=$1',[unexpected]);
+  }
   assert.deepEqual(await history(),restored);
 
   // A partial restore can leave the ledger intact but a required table unavailable.

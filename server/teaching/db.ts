@@ -1,6 +1,7 @@
 import {createHash} from 'node:crypto';
 import {readdir,readFile} from 'node:fs/promises';
 import type {Pool,PoolClient} from 'pg';
+import {checkAlertHistory,pilotUpgrade} from './alert-upgrade.ts';
 import {experimentAdmin,knowledgeAdmin,fail,type Actor} from './context.ts';
 
 export async function inTransaction<T>(pool:Pool,run:(client:PoolClient)=>Promise<T>):Promise<T>{
@@ -27,7 +28,7 @@ export function snapshot<T>(pool:Pool,run:(client:PoolClient)=>Promise<T>){
  });
 }
 
-type Migration={version:number;filename:string;digest:string};
+export type Migration={version:number;filename:string;digest:string};
 async function migrationFiles(root=new URL('./migrations/',import.meta.url)){
  const files=(await readdir(root)).filter(name=>/^\d{3}_[a-z0-9_]+\.sql$/.test(name)).sort();
  if(!files.length||new Set(files.map(name=>name.slice(0,3))).size!==files.length)throw Error('Invalid teaching migration sequence');
@@ -43,6 +44,36 @@ async function installedMigrations(client:PoolClient){
 }
 const matches=(file:Migration,row:Migration)=>file.version===row.version&&file.filename===row.filename&&file.digest===row.digest;
 
+// Every recorded migration must belong to the ordered release, including
+// intentional gaps. An old binary cannot approve a newer database.
+async function checkHistory(client:PoolClient,files:Migration[],installed:Migration[]){
+ let fromPilot=false;
+ for(const [i,row] of installed.entries()){
+  const file=files[i];
+  if(!file||row.version<file.version)throw Error('Unexpected teaching migration: '+row.version);
+  if(row.version>file.version)throw Error('Missing earlier teaching migration: '+file.filename);
+  if(matches(file,row))continue;
+  if(!pilotUpgrade(file,row,files))throw Error('Modified teaching migration: '+file.filename);
+  fromPilot=true;
+ }
+ const converted=installed.some(m=>m.version===20);
+ if(fromPilot&&!converted&&installed.at(-1)?.version!==10)
+  throw Error('Unexpected teaching migration after pilot 010');
+ if(files.some(m=>m.version===20)&&installed.some(m=>m.version===10))
+  await checkAlertHistory(client,fromPilot,converted);
+}
+
+// Verify the application being restored without invoking its installer.
+// A database may be a valid upgrade source but unsuitable for that binary.
+export async function verifyTeachingRelease(pool:Pool,root:URL){
+ const files=await migrationFiles(root);
+ await snapshot(pool,async client=>{
+  const installed=await installedMigrations(client);
+  if(files.length!==installed.length)throw Error('Rollback release does not match teaching database version');
+  await checkHistory(client,files,installed);
+ });
+}
+
 export async function migrate(pool:Pool,root?:URL):Promise<void>{
  const files=await migrationFiles(root);
  await inTransaction(pool,async client=>{
@@ -53,16 +84,16 @@ export async function migrate(pool:Pool,root?:URL):Promise<void>{
     installed_at timestamptz NOT NULL DEFAULT clock_timestamp()
    )`);
   const installed=await installedMigrations(client);
-  for(const file of files){
+  await checkHistory(client,files,installed);
+  for(const file of files.slice(installed.length)){
    const {version,filename,sql,digest}=file;
-   const previous=installed.find(r=>r.version===version);
-   if(previous){
-    if(!matches(file,previous))throw Error('Modified teaching migration: '+filename);
-    continue;
-   }
-   if(installed.some(r=>r.version>version))throw Error('Missing earlier teaching migration: '+filename);
    await client.query(sql);
    await client.query('INSERT INTO teaching.migrations (version,filename,digest) VALUES ($1,$2,$3)',[version,filename,digest]);
+  }
+  if(installed.length<files.length){
+   const updated=await installedMigrations(client);
+   if(updated.length!==files.length)throw Error('Incomplete teaching migration history');
+   await checkHistory(client,files,updated);
   }
  });
 }
@@ -78,7 +109,8 @@ export async function teachingDatabaseReady(pool:Pool,issuer:string,studioEnable
  return snapshot(pool,async client=>{
   await client.query("SET LOCAL statement_timeout = '1500ms'");
   const installed=await installedMigrations(client);
-  if(installed.length!==expected.length||!installed.every((row,i)=>matches(expected[i],row)))return false;
+  if(installed.length!==expected.length)return false;
+  await checkHistory(client,expected,installed);
   // A committed school revision proves that the roster import finished. Empty
   // classes and inactive courses are legitimate. Never read individual records.
   const school=await client.query(`SELECT 1 FROM teaching.schools WHERE iss=$1 AND revision>0
