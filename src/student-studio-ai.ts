@@ -1,4 +1,5 @@
 import type {Store,User,Model} from './identity';
+import {tokenUsageUnits} from '../shared/token-points.mjs';
 import type {GrsaiResult} from './grsai-client';
 import {courseIds} from './identity';
 import {courseAIGateway} from './course-ai-gateway';
@@ -43,7 +44,7 @@ export async function generateStudentStudio(store:Store,user:User,courseId:numbe
  const input=JSON.stringify(plan?.input??{question:'生成'+kind,kind,sources});
  const outputLimit=studioOutputTokens(kind);
  const system=plan?outlinePrompt(plan.input):studioSystem(kind);
- const estimate=((new TextEncoder().encode(input+system).length+256)*Number(rates.inputRate)+outputLimit*Number(rates.outputRate))/1000;
+ const estimate=tokenUsageUnits(rates,new TextEncoder().encode(input+system).length+256,outputLimit)/10000;
  if(!remoteAccountCredits&&Math.min(personal.points,spendablePoints(personal.ledger,courseId))<estimate)throw Error('积分不足以预留本次生成费用。');
  if(local)await beforeSend();
  const result=local?await requestModelConnection(connection,model.name,'',[{role:'system',content:system},{role:'user',content:input}],signal,true,undefined,outputLimit):

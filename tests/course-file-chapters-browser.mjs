@@ -5,6 +5,7 @@ import {chromium} from 'playwright';
 import {createServer} from 'vite';
 import {createOutlineSampler} from '../src/studio-outline-sources.ts';
 import {studioBrowserCache} from './studio-browser-cache.mjs';
+import {deck} from './studio-citation-fixture.mjs';
 
 function sample(sections,legacy=false){
  const sampler=createOutlineSampler({legacy});
@@ -63,15 +64,46 @@ function pdfFile(mode='normal'){
 
 const host='127.0.0.1',port=await getPort({host}),origin='http://'+host+':'+port;
 const cache=await studioBrowserCache();
+const entry='/chapter-citation.js';
 const server=await createServer({
- configFile:false,envFile:false,cacheDir:cache.cacheDir,logLevel:'error',
- optimizeDeps:{entries:['src/course-files.ts','src/course-file-archive.ts']},server:{host,port,strictPort:true,hmr:false}
+ configFile:false,envFile:false,cacheDir:cache.cacheDir,logLevel:'error',esbuild:{jsx:'automatic'},
+ // The virtual fixture also imports the DOM root. Optimize it in the same
+ // pass as the viewer to avoid loading a second React instance mid-test.
+ optimizeDeps:{entries:['src/course-files.ts','src/course-file-archive.ts','src/studio-workbench.tsx'],
+  include:['react','react-dom/client','react/jsx-runtime','react/jsx-dev-runtime']},
+ server:{host,port,strictPort:true,hmr:false,watch:null},
+ plugins:[{name:'chapter-citation',resolveId(id){if(id===entry)return id},load(id){
+  if(id===entry)return `
+   import {createElement as el} from 'react';
+   import {createRoot} from 'react-dom/client';
+   import {legacySeedStore} from '/tests/legacy-demo-store.ts';
+   import {StudioArtifactView} from '/src/studio-workbench.tsx';
+   import {prepareCourseFile,discardCourseFile} from '/src/course-files.ts';
+   export async function show(output,files){
+    const store=legacySeedStore(),user=store.users.find(u=>u.id==='S001'),course=store.courses.find(c=>c.id===1);
+    const sourceVersions={},assets=[];
+    for(const [name,data] of Object.entries(files)){
+     const asset=await prepareCourseFile(new File([new Uint8Array(data)],name));
+     assets.push(asset);
+     course.materials.push(name);
+     course.materialAssets[name]=asset;
+     sourceVersions[name]=asset.id;
+    }
+    const item={id:'chapters',kind:output.kind,title:'课件',studio:output,courseId:course.id,sourceId:'chapters',
+     sourceVersions,materials:Object.keys(files),content:'',createdAt:new Date().toISOString()};
+    store.personal[user.id].learningArtifacts=[item];
+    const root=createRoot(document.body.appendChild(document.createElement('main')));
+    root.render(el(StudioArtifactView,{store,user,item,notify:msg=>{throw Error(msg)}}));
+    return async()=>{root.unmount();for(const asset of assets)await discardCourseFile(asset)};
+   }`;
+ }}]
 });
 let browser;
 try{
  await server.listen();
  browser=await chromium.launch({channel:process.env.DIGITAL_AVATAR_BROWSER_CHANNEL});
  const page=await browser.newPage();
+ page.on('pageerror',e=>console.error(e));
  await page.route('**/*',route=>{
   const url=new URL(route.request().url());
   if(url.origin!==origin||url.pathname.startsWith('/api/'))return route.abort();
@@ -153,7 +185,32 @@ try{
   const {before,chapters}=await check(pdfFile(mode),'pdf');
   assert.deepEqual(chapters,before);
  }
- console.log('Course file native DOCX headings, PDF outline destinations, page ranges and legacy sections passed');
+ // Exercise the real artifact permission check, citation click and original document preview.
+ const refs=[
+  {source:'教材.pdf',label:sources[1].section},{source:'教材.pdf',label:sources[3].section},
+  {source:'讲义.docx',label:sample(word.chapters).sources.at(-1).section},
+  {source:'教材.pdf',label:'第 3 页'},{source:'教材.pdf',label:'未知章节 · 第 4 页'}
+ ];
+ await page.evaluate(async({entry,output,files})=>{
+  window.closeFixture=await (await import(entry)).show(output,files);
+ },{entry,output:deck(refs),files:{'教材.pdf':[...pdfFile()],'讲义.docx':[...styled]}});
+ const preview=page.getByRole('dialog',{name:'课程资料预览'});
+ try{
+  const buttons=page.locator('.studio-deck .studio-citation button');
+  await page.locator('.studio-deck').waitFor({timeout:10000});
+  assert.deepEqual(await buttons.allTextContents(),refs.map(({source,label})=>'来源：'+source+' · '+label));
+  for(const i of refs.keys()){
+   await buttons.nth(i).click();
+   await preview.locator('.document-preview-body[aria-busy=false]').waitFor();
+   assert.equal(await preview.getByRole('spinbutton',{name:'跳转页码'}).inputValue(),['2','4','5','3','1'][i]);
+   if(i===2)assert.equal(await preview.locator('.document-extracted-text').textContent(),'向量表示\n复习材料');
+   else await preview.locator('canvas.document-pdf-page[width]').waitFor();
+   assert.equal(await preview.getByText('未能定位引用',{exact:false}).count(),i===4?1:0);
+   await preview.getByRole('button',{name:'关闭预览'}).click();
+   await preview.waitFor({state:'hidden'});
+  }
+ }finally{await page.evaluate(()=>window.closeFixture())}
+ console.log('Course file native DOCX headings, PDF outline destinations, page ranges, legacy sections and Studio preview clicks passed');
 }finally{
  await browser?.close();
  await server.close();

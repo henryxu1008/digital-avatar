@@ -363,9 +363,13 @@ try{
   void archive.restoreBackupFile(file,()=>true);
  });
  await a.waitForFunction(()=>window.staged);
+ // Keep the browser alive when closing its last application tab on Edge.
+ // No application code or database connection runs in this blank page.
+ const blank=await ctx.newPage();
  await a.close();
  await ctx.setOffline(false);
  const b=await tab(ctx);
+ await blank.close();
  const recovered=await b.evaluate(async()=>{
   const {store,issue}=await repo.openLocalProject();
   if(issue)throw Error(issue);

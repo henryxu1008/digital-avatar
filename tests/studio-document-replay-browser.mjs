@@ -1,4 +1,4 @@
-import {browserShardFlag} from './browser-reaper.mjs';
+import {browserSuiteArgs} from './browser-reaper.mjs';
 import assert from 'node:assert/strict';
 import {mkdir,readFile,writeFile} from 'node:fs/promises';
 import {join} from 'node:path';
@@ -11,7 +11,7 @@ import {displayFormula} from '../src/studio-lesson-text.ts';
 
 // Usage: node --experimental-strip-types tests/studio-document-replay-browser.mjs [accepted.json|-] [output-directory]
 // Only the accepted {id,output} snapshots are needed. No login or generation.
-const [input,destination]=process.argv.slice(2).filter(arg=>arg!==browserShardFlag);
+const [input,destination]=browserSuiteArgs();
 const samples=input?JSON.parse((input==='-'?await text(process.stdin):await readFile(input,'utf8')).replace(/^\uFEFF/u,'')):
  await import('./studio-document-replay.mjs').then(m=>m.replayDocuments());
 assert.ok(Array.isArray(samples)&&samples.length,'No accepted Studio documents to replay');

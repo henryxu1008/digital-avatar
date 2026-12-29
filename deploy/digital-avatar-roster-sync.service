@@ -1,0 +1,18 @@
+[Unit]
+Description=Digital Avatar school directory synchronization
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=digital-avatar-roster
+Group=digital-avatar-roster
+WorkingDirectory=/opt/digital-avatar
+EnvironmentFile=/etc/digital-avatar/roster-sync.env
+ExecStart=/usr/bin/node --experimental-strip-types server/teaching/manage.ts school-sync
+TimeoutStartSec=90s
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+UMask=0077

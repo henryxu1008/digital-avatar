@@ -1,3 +1,4 @@
+import {requestBody} from '../shared/request-limits.mjs';
 import {useEffect,useMemo,useRef,useState} from 'react';
 import {executionBackends,loadFilePage,loadExecutionSnapshot,submitExecution,loadVerifiedExecutionFile,readExecutionBytes,cancelExecution,executionTransport} from './execution-service';
 import './sandbox-workspace.css';
@@ -78,7 +79,8 @@ function SandboxBody({principalId,notify,experiment}:{principalId:string;notify:
  const cancel=async()=>{if(!shownReceipt||!canCancel||inFlight.current)return;if(!window.confirm('确定取消本次执行任务？已完成的任务不会被取消。'))return;inFlight.current=true;setCancelBusy(true);setActionError('');try{await cancelExecution(principalId,shownReceipt.id,transport);if(live.current){notify('取消请求已提交，以最新任务状态为准');service.refresh()}}catch(e){if(live.current){const message=e instanceof Error?e.message:'取消任务失败';setActionError(message);notify(message);service.refresh()}}finally{inFlight.current=false;if(live.current)setCancelBusy(false)}};
  async function grant(fileId:string,actor:string,action:string){
   try{
-   const response=await transport('/api/learning-execution/files/'+encodeURIComponent(fileId)+'/'+action,{method:'POST',redirect:'error',headers:{'Content-Type':'application/json'},body:JSON.stringify({actor,days:snapshot?.retention})});
+   const path='/api/learning-execution/files/'+encodeURIComponent(fileId)+'/'+action;
+   const response=await transport(path,{method:'POST',redirect:'error',headers:{'Content-Type':'application/json'},body:requestBody(path,{actor,days:snapshot?.retention})});
    if(!response.ok)throw Error();
    service.refresh();notify('已更新产物');
   }catch{notify('产物操作失败，请刷新后重试')}

@@ -105,6 +105,12 @@ test('deployment must return the checked site and fetch the nested asset exactly
 test('PR and teaching branch checks retain deep links without publishing Pages',()=>{
  assert.deepEqual(workflow.on.push.branches,['main']);
  const upload=build.steps.find(step=>step.uses?.startsWith('actions/upload-pages-artifact@'));
+ assert.equal(upload.if,deploy.if);
+ assert.equal(workflow.on.workflow_dispatch.inputs.confirm_preview.default,false);
+ assert.match(deploy.if,/github\.event_name == 'push' && !contains\(github\.event\.head_commit\.message, '\[skip pages\]'\)/);
+ assert.match(deploy.if,/github\.event_name == 'workflow_dispatch' && inputs\.confirm_preview == true/);
+ assert.equal(build.if,undefined);
+ assert.equal(workflow.jobs.browser.if,undefined);
  for(const step of [upload,deploy]){
   assert.match(step.if,/^github\.ref == 'refs\/heads\/main' && github\.event_name != 'pull_request'(?: && |$)/);
  }

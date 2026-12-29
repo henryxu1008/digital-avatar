@@ -1,6 +1,6 @@
 export type Actor={iss:string;sub:string;role:'学生端'|'教师端'|'管理端';courseIds:number[];permissions?:string[]};
 
-export function experimentAdmin(actor:Actor){
+export function experimentAdmin(actor:Pick<Actor,'role'|'permissions'>){
  return actor.role==='管理端'&&Array.isArray(actor.permissions)&&
   actor.permissions.includes('experiments:manage')&&actor.permissions.includes('experiments:finalize');
 }

@@ -116,7 +116,8 @@ try{
  await button('签发测试票据').click();await p.getByLabel('测试票据').waitFor();await button('验证测试票据').click();await p.getByText('验证票据 200').waitFor();
  await button('验证测试票据').click();await p.getByText('验证票据 409').waitFor();
  await button('退出登录').click();await button('学生端').click();await p.getByLabel('校园账号',{exact:true}).fill('S001');await p.getByPlaceholder('请输入密码').fill('Student@2026');await button('登录').click();await button('退出登录').waitFor();
- await p.goto(origin+'/#/'+encodeURIComponent('学生端')+'/'+encodeURIComponent('资源广场'));
+ await p.getByRole('heading',{name:'你好，学生甲'}).waitFor();
+ await switchWorkspacePage(p,origin,'学生端','资源广场');
  await p.getByText('校园助手',{exact:true}).waitFor();await button('打开模拟对话').click();await p.getByLabel('测试问题').fill('如何复习');await button('发送模拟问题').click();await p.getByText(/本地模拟响应/).waitFor();
  await p.getByLabel('测试问题').fill('下一步呢');await button('发送模拟问题').click();await p.getByText(/本地模拟响应.*下一步呢/).waitFor();
  assert.deepEqual(errors,[]);console.log('Open platform browser flow passed');

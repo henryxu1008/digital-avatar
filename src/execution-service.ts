@@ -1,3 +1,4 @@
+import {requestBody} from '../shared/request-limits.mjs';
 // Proposed same-origin integration contract. Server authentication, isolation and execution are mandatory.
 export const executionBackends=['JavaScript','Python','Node.js','无头浏览器'] as const;
 export type ExecutionBackend=typeof executionBackends[number];
@@ -49,7 +50,7 @@ export async function submitExecution(principalId:string,input:{idempotencyKey:s
  if(!token(input.idempotencyKey)||!executionBackends.includes(input.backend)||!['持久工作区','临时实例'].includes(input.workspace)||!input.script.trim()||input.script.length>20000)throw Error('请检查脚本及执行参数');
  if(input.parameters!==undefined&&(!record(input.parameters)||JSON.stringify(input.parameters).length>8000))throw Error('测试参数必须为不超过 8000 字符的 JSON 对象');
  if(input.experimentRunId!==undefined&&!token(input.experimentRunId))throw Error('实验标识无效');
- const r=await request('/tasks',{method:'POST',headers:{'Content-Type':'application/json','Idempotency-Key':input.idempotencyKey},body:JSON.stringify({backend:input.backend,workspace:input.workspace,script:input.script,...(input.parameters!==undefined?{parameters:input.parameters}:{}),...(input.experimentRunId?{experimentRunId:input.experimentRunId}:{})})},transport);
+ const r=await request('/tasks',{method:'POST',headers:{'Content-Type':'application/json','Idempotency-Key':input.idempotencyKey},body:requestBody(root+'/tasks',{backend:input.backend,workspace:input.workspace,script:input.script,...(input.parameters!==undefined?{parameters:input.parameters}:{}),...(input.experimentRunId?{experimentRunId:input.experimentRunId}:{})})},transport);
  const result=parseExecutionSnapshot(await r.json(),principalId);if(result.submittedTaskId){const task=result.receipts.find(t=>t.id===result.submittedTaskId)!;if(task.backend!==input.backend||task.workspace!==input.workspace||(input.experimentRunId!==undefined&&task.experimentRunId!==input.experimentRunId))throw Error('提交回执与请求不一致')}return result;
 }
 export async function cancelExecution(principalId:string,id:string,transport:typeof fetch=fetch){

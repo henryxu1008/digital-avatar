@@ -1,4 +1,5 @@
 import {productReference} from './directory-state.ts';
+import {tokenUsageUnits} from '../shared/token-points.mjs';
 import {canManageAdminPage} from './admin-roles.ts';
 import type {Store,User} from './identity.ts';
 import {activeUser,courseIds,isFull,audit} from './identity.ts';
@@ -94,4 +95,4 @@ export function serviceFreeReason(s:Store,buyerId:string,ownerId:string,p:Traini
 }
 // The local prototype has no model usage receipt. This estimate is explicitly labelled in the UI.
 export function estimateTokens(text:string){return Math.max(1,Math.ceil(Array.from(text).length/2))}
-export function serviceCost(p:ServicePolicy,input:number,output:number){const raw=input*Number(p.inputRate)+output*Number(p.outputRate);return raw>0?Math.max(0.0001,Math.round(raw*10)/10000):0}
+export function serviceCost(p:ServicePolicy,input:number,output:number){return tokenUsageUnits(p,input,output)/10000}

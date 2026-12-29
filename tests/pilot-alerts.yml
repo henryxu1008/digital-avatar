@@ -1,0 +1,39 @@
+rule_files:
+  - ../deploy/pilot-alerts.yml
+evaluation_interval: 15s
+tests:
+  - interval: 15s
+    input_series:
+      - series: 'up{job="school-pilot",instance="test"}'
+        values: '1+0x12'
+      - series: 'digital_avatar_watch_timestamp_seconds{job="school-pilot",instance="test"}'
+        values: '0+0x12'
+      - series: 'digital_avatar_watch_ok{job="school-pilot",instance="test",check="database"}'
+        values: '1 0 1+0x10'
+    alert_rule_test:
+      - eval_time: 15s
+        alertname: SchoolCheckFailed
+        exp_alerts:
+          - exp_labels: {job: school-pilot, instance: test, check: database, severity: critical}
+            exp_annotations: {summary: '学校巡检未通过 database'}
+      - eval_time: 60s
+        alertname: SchoolCheckFailed
+        exp_alerts: []
+      - eval_time: 120s
+        alertname: SchoolObserverMissing
+        exp_alerts: []
+      - eval_time: 135s
+        alertname: SchoolObserverMissing
+        exp_alerts:
+          - exp_labels: {job: school-pilot, instance: test, severity: critical}
+            exp_annotations: {summary: '学校独立监控失联或采样时间异常'}
+  - interval: 15s
+    input_series:
+      - series: 'up{job="school-pilot",instance="empty"}'
+        values: '1+0x2'
+    alert_rule_test:
+      - eval_time: 15s
+        alertname: SchoolObserverMissing
+        exp_alerts:
+          - exp_labels: {job: school-pilot, instance: empty, severity: critical}
+            exp_annotations: {summary: '学校独立监控失联或采样时间异常'}

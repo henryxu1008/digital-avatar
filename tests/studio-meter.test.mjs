@@ -21,21 +21,24 @@ const scope=(side,batch,step)=>({
 test('Studio upgrades a 019 ledger without losing old receipts or counting document continuations as items',async t=>{
  const {pool}=await teachingDatabase(t);
  await installTeachingRelease(t,pool,19);
- const quiz=scope('legacy','quiz',1),legacy=studioMeter(pool,quiz,[]);
+ const quiz=scope('legacy','quiz',1),invocation=randomUUID(),id=randomUUID();
  const call=phase=>({phase,provider:'local-compatible',model:'fixture'});
  const record=async(meter,phase)=>{
   await meter.start(call(phase));
   await meter.observe({outcome:'received',input:42,output:14});
  };
  assert.equal(await studioDocumentsReady(pool),false);
- await record(legacy,'generation');
- await legacy.verdict(true,[]);
- await confirmStudioCalls(pool,quiz,legacy.id);
- const before=await studioCalls(pool,iss,quiz.batchKey);
- assert.equal(before.rows[0].receipt_confirmed,true);
+ // Exercise the actual 019 schema, before the dispatch budget columns existed.
+ await pool.query(`INSERT INTO teaching.studio_provider_calls
+  (call_id,invocation_id,iss,batch_key,course_id,model_id,revision,kind,step,phase,provider,model,
+   receipt_confirmed,input_tokens,output_tokens,outcome)
+  VALUES ($1,$2,$3,$4,42,9,1,'自测题',1,'generation','local-compatible','fixture',true,42,14,'validated')`,
+ [id,invocation,iss,quiz.batchKey]);
  await migrate(pool);
  assert.equal(await studioDocumentsReady(pool),true);
- assert.deepEqual(await studioCalls(pool,iss,quiz.batchKey),before);
+ const [receipt]=(await studioCalls(pool,iss,quiz.batchKey)).rows;
+ assert.deepEqual([receipt.call_id,receipt.invocation_id,receipt.receipt_confirmed],[id,invocation,true]);
+ const legacy=studioMeter(pool,quiz,[],invocation);
  await pool.query('ALTER INDEX teaching.studio_provider_calls_single_phase RENAME TO missing_phase_guard');
  assert.equal(await studioDocumentsReady(pool),false);
  await pool.query('ALTER INDEX teaching.missing_phase_guard RENAME TO studio_provider_calls_single_phase');

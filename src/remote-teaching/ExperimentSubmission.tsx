@@ -1,4 +1,5 @@
 import {useEffect,useRef,useState} from 'react';
+import {schoolFetch} from '../school-session.ts';
 import {Download} from 'lucide-react';
 import {experimentInputs,type ExperimentRun} from '../../shared/experiment-api';
 import type {Me} from '../../shared/teaching-api';
@@ -90,7 +91,7 @@ export function ExperimentHistory({me,run,revalidate}:{me:Me;run:ExperimentRun;r
   warn('');setWaiting(file.id);
   try{
    const path=experimentRunPath(run.courseId,run.id)+'/attachments/'+encodeURIComponent(file.id);
-   const response=await fetch(base+path,{headers:{'X-Teaching-Actor':actorKey(me)},cache:'no-store',
+   const response=await schoolFetch(base+path,{headers:{'X-Teaching-Actor':actorKey(me)},cache:'no-store',
     credentials:'same-origin',redirect:'error',signal:AbortSignal.any([controller.signal,AbortSignal.timeout(30000)])});
    if([401,403,404].includes(response.status)){revalidate();return}
    if(!response.ok)throw Error();

@@ -1,6 +1,9 @@
 import {createHash} from 'node:crypto';
 import {readdir,readFile} from 'node:fs/promises';
 import type {Pool,PoolClient} from 'pg';
+import {checkAlertHistory,pilotUpgrade} from './alert-upgrade.ts';
+import {alternateStudio,checkStudioHistory,finishStudioUpgrade,prepareStudioUpgrade,studioUpgrade} from './studio-upgrade.ts';
+export {studioDocumentsReady} from './studio-upgrade.ts';
 import {experimentAdmin,knowledgeAdmin,fail,type Actor} from './context.ts';
 
 export async function inTransaction<T>(pool:Pool,run:(client:PoolClient)=>Promise<T>):Promise<T>{
@@ -27,9 +30,78 @@ export function snapshot<T>(pool:Pool,run:(client:PoolClient)=>Promise<T>){
  });
 }
 
-export async function migrate(pool:Pool,root=new URL('./migrations/',import.meta.url)):Promise<void>{
+export type Migration={version:number;filename:string;digest:string};
+async function migrationFiles(root=new URL('./migrations/',import.meta.url)){
  const files=(await readdir(root)).filter(name=>/^\d{3}_[a-z0-9_]+\.sql$/.test(name)).sort();
  if(!files.length||new Set(files.map(name=>name.slice(0,3))).size!==files.length)throw Error('Invalid teaching migration sequence');
+ return Promise.all(files.map(async filename=>{
+  const version=Number(filename.slice(0,3));
+  const sql=(await readFile(new URL(filename,root),'utf8')).replaceAll('\r\n','\n');
+  return {version,filename,sql,digest:createHash('sha256').update(sql).digest('hex')};
+ }));
+}
+async function installedMigrations(client:PoolClient){
+ const {rows}=await client.query<Migration>('SELECT version,filename,digest FROM teaching.migrations ORDER BY version');
+ return rows;
+}
+const matches=(file:Migration,row:Migration)=>file.version===row.version&&file.filename===row.filename&&file.digest===row.digest;
+
+export async function verifyStudioLedger(client:PoolClient,installed?:Migration[]){
+ await checkStudioHistory(client,installed??await installedMigrations(client));
+}
+
+// Restoring without privileges resets PostgreSQL functions to a default
+// PUBLIC execute grant. A matching migration ledger does not catch this.
+// Use role names in checkpoints since role OIDs change across clusters.
+export async function teachingOperatorGrants(client:PoolClient){
+ const {rows}=await client.query(`
+  SELECT p.oid::regprocedure::text COLLATE "C" AS routine,
+   pg_get_userbyid(p.proowner) AS owner,pg_get_userbyid(a.grantor)::text COLLATE "C" AS grantor,
+   CASE WHEN a.grantee<>0 THEN pg_get_userbyid(a.grantee)::text END COLLATE "C" AS grantee,
+   a.grantee=0 AS unrestricted,a.is_grantable AS grantable
+  FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace
+  LEFT JOIN LATERAL aclexplode(coalesce(p.proacl,acldefault('f',p.proowner))) a ON a.privilege_type='EXECUTE'
+  WHERE n.nspname='teaching' AND p.prosecdef
+  ORDER BY routine,grantee,grantor,grantable`);
+ if(rows.some(row=>row.unrestricted))throw Error('Unsafe PUBLIC access to privileged teaching routines');
+ return rows;
+}
+
+// Every recorded migration must belong to the ordered release, including
+// intentional gaps. An old binary cannot approve a newer database.
+async function checkHistory(client:PoolClient,files:Migration[],installed:Migration[]){
+ let fromPilot=false;
+ for(const [i,row] of installed.entries()){
+  const file=files[i];
+  if(!file||row.version<file.version)throw Error('Unexpected teaching migration: '+row.version);
+  if(row.version>file.version)throw Error('Missing earlier teaching migration: '+file.filename);
+  if(matches(file,row))continue;
+  if(studioUpgrade(file,row,files)&&installed.some(m=>m.version===30))continue;
+  if(!pilotUpgrade(file,row,files))throw Error('Modified teaching migration: '+file.filename);
+  fromPilot=true;
+ }
+ const converted=installed.some(m=>m.filename==='020_alert_history_index.sql'||m.version===30);
+ if(fromPilot&&(!converted&&installed.at(-1)?.version!==10||installed.some(alternateStudio)))
+  throw Error('Unexpected teaching migration after pilot 010');
+ if(files.some(m=>m.version===20)&&installed.some(m=>m.version===10))
+  await checkAlertHistory(client,fromPilot,converted);
+ await verifyStudioLedger(client,installed);
+ await teachingOperatorGrants(client);
+}
+
+// Verify the application being restored without invoking its installer.
+// A database may be a valid upgrade source but unsuitable for that binary.
+export async function verifyTeachingRelease(pool:Pool,root:URL){
+ const files=await migrationFiles(root);
+ await snapshot(pool,async client=>{
+  const installed=await installedMigrations(client);
+  if(files.length!==installed.length)throw Error('Rollback release does not match teaching database version');
+  await checkHistory(client,files,installed);
+ });
+}
+
+export async function migrate(pool:Pool,root?:URL):Promise<void>{
+ const files=await migrationFiles(root);
  await inTransaction(pool,async client=>{
   await client.query("SELECT pg_advisory_xact_lock(hashtext('teaching.migrations')::bigint)");
   await client.query(`CREATE SCHEMA IF NOT EXISTS teaching;
@@ -37,20 +109,81 @@ export async function migrate(pool:Pool,root=new URL('./migrations/',import.meta
     version integer PRIMARY KEY, filename text NOT NULL, digest text NOT NULL,
     installed_at timestamptz NOT NULL DEFAULT clock_timestamp()
    )`);
-  const installed=await client.query<{version:number;filename:string;digest:string}>('SELECT version,filename,digest FROM teaching.migrations');
-  for(const filename of files){
-   const version=Number(filename.slice(0,3));
-   const sql=(await readFile(new URL(filename,root),'utf8')).replaceAll('\r\n','\n');
-   const digest=createHash('sha256').update(sql).digest('hex');
-   const previous=installed.rows.find(r=>r.version===version);
-   if(previous){
-    if(previous.filename!==filename||previous.digest!==digest)throw Error('Modified teaching migration: '+filename);
-    continue;
-   }
-   if(installed.rows.some(r=>r.version>version))throw Error('Missing earlier teaching migration: '+filename);
+  const installed=await installedMigrations(client);
+  const previous=installed.at(-1),alerts=files[installed.length-1];
+  const convert=previous&&alerts&&studioUpgrade(alerts,previous,files);
+  if(convert){
+   // Validate every preceding entry against this release before touching 020.
+   await checkHistory(client,files,installed.slice(0,-1));
+   await prepareStudioUpgrade(client,alerts.sql);
+  }else await checkHistory(client,files,installed);
+  for(const file of files.slice(installed.length)){
+   const {version,filename,sql,digest}=file;
    await client.query(sql);
    await client.query('INSERT INTO teaching.migrations (version,filename,digest) VALUES ($1,$2,$3)',[version,filename,digest]);
+   if(convert&&version===30)await finishStudioUpgrade(client);
   }
+  if(installed.length<files.length){
+   const updated=await installedMigrations(client);
+   if(updated.length!==files.length)throw Error('Incomplete teaching migration history');
+   await checkHistory(client,files,updated);
+  }
+ });
+}
+
+// Serving an older binary against a newer database can silently lose fields.
+// Require an exact release match, including intentional gaps in the numbering.
+// Only cache the immutable release manifest. Always re-read the live ledger.
+let release:Promise<Migration[]>|undefined;
+export async function teachingDatabaseReady(pool:Pool,issuer:string,studioEnabled:boolean,accountingEnabled=false){
+ const expected=await (release??=migrationFiles()
+  .then(files=>files.map(({version,filename,digest})=>({version,filename,digest})))
+  .catch(error=>{release=undefined;throw error}));
+ return snapshot(pool,async client=>{
+  await client.query("SET LOCAL statement_timeout = '1500ms'");
+  const installed=await installedMigrations(client);
+  if(installed.length!==expected.length)return false;
+  await checkHistory(client,expected,installed);
+  // A committed school revision proves that the roster import finished. Empty
+  // classes and inactive courses are legitimate. Never read individual records.
+  const school=await client.query(`SELECT 1 FROM teaching.schools WHERE iss=$1 AND revision>0
+   AND NOT pg_is_in_recovery() AND current_setting('default_transaction_read_only')='off'
+   AND has_table_privilege('teaching.works','UPDATE')
+   AND has_table_privilege('teaching.receipts','INSERT')
+   AND has_table_privilege('teaching.receipts','UPDATE')
+   AND has_table_privilege('teaching.events','INSERT')`,[issuer]);
+  if(!school.rowCount)return false;
+  // Resolve columns and check SELECT access even when a restore has a valid
+  // migration ledger but missing or inaccessible application tables.
+  await client.query(`
+   SELECT a.id,c.id,m.account_id,t.teacher_id,k.course_id FROM teaching.accounts a,teaching.classes c,
+    teaching.class_members m,teaching.course_teachers t,teaching.courses k LIMIT 0;
+   SELECT a.id,w.revision,r.result,e.request_id,q.work_revision FROM teaching.assignments a,teaching.works w,
+    teaching.receipts r,teaching.events e,teaching.assignment_review_requests q LIMIT 0;
+   SELECT q.id,v.definition,d.groups,a.graded_correct,c.homework_item FROM teaching.questions q,
+    teaching.question_versions v,teaching.question_disclosures d,teaching.quiz_attempts a,teaching.discussions c LIMIT 0`);
+  if(studioEnabled)await client.query(`SELECT batch_key FROM teaching.studio_batches LIMIT 0;
+   SELECT call_id FROM teaching.studio_provider_calls LIMIT 0`);
+  if(accountingEnabled){
+   // Verify runtime privileges only. Editing limits is a separate operator role.
+   const grants=await client.query(`SELECT 1 WHERE
+    has_table_privilege('teaching.studio_provider_calls','INSERT')
+    AND has_table_privilege('teaching.studio_provider_calls','UPDATE')
+    AND has_table_privilege('teaching.ai_settlements','INSERT')
+    AND has_table_privilege('teaching.ai_settlements','UPDATE')
+    AND has_table_privilege('teaching.ai_denials','INSERT')`);
+   if(!grants.rowCount)return false;
+   await client.query(`
+    SELECT call_id,invocation_id,iss,batch_key,course_id,model_id,revision,kind,step,phase,provider,model,
+     started_at,responded_at,http_status,outcome,input_tokens,output_tokens,cached_tokens,reasoning_tokens,
+     pricing,price_version,cost_nano_usd,issues,receipt_confirmed,channel,account_key,ordinal,reserve_nano_usd,lease_until,
+     provider_project_id,provider_request_id
+     FROM teaching.studio_provider_calls LIMIT 0;
+    SELECT invocation_id,iss,request_key,step,units,state,created_at,updated_at FROM teaching.ai_settlements LIMIT 0;
+    SELECT iss,scope,subject,daily_calls,daily_nano_usd,concurrency FROM teaching.ai_limits LIMIT 0;
+    SELECT iss,created_at,reason FROM teaching.ai_denials LIMIT 0`);
+  }
+  return true;
  });
 }
 
@@ -68,11 +201,24 @@ export async function account(client:PoolClient,actor:Actor):Promise<{name:strin
  return rows[0];
 }
 
-// Every command locks the school before taking receipt or work locks. The
-// roster importer takes the exclusive counterpart before changing any scope.
+// Request and login readers take the same school lock. Roster imports
+// and account-wide sign-outs serialize against new session issuance.
+export async function lockRoster(client:PoolClient,iss:string,exclusive=false){
+ const school=await client.query('SELECT iss FROM teaching.schools WHERE iss=$1 FOR '+(exclusive?'UPDATE':'SHARE'),[iss]);
+ return school.rows.length>0;
+}
+
+// Keep request-local session evidence out of Actor, JSON, queues and logs.
+// A trusted non-OIDC actor still uses the ordinary roster checks below.
+const sessionChecks=new WeakMap<Actor,(client:PoolClient)=>Promise<void>>();
+export function bindSchoolSession(actor:Actor,check:(client:PoolClient)=>Promise<void>){
+ sessionChecks.set(actor,check);
+}
+
 export async function lockSchool(client:PoolClient,actor:Actor):Promise<void>{
- const school=await client.query('SELECT iss FROM teaching.schools WHERE iss=$1 FOR SHARE',[actor.iss]);
- if(!school.rows.length)fail(404,'教学账户不存在。');
+ if(!await lockRoster(client,actor.iss))fail(404,'教学账户不存在。');
+ const recheck=sessionChecks.get(actor);
+ if(recheck)await recheck(client);
  await account(client,actor);
 }
 
@@ -85,6 +231,25 @@ export async function lockCourseActivity(client:PoolClient,courseIds:number[],mo
   ORDER BY course_id FOR ${mode==='exclusive'?'NO KEY UPDATE':'SHARE'}`,[courseIds]);
 }
 
+// A school login discovers its current course IDs here. All subsequent
+// operations also intersect that list with the membership predicates.
+const rosterCourses=`
+  JOIN teaching.accounts a ON a.iss=c.iss AND a.id=$2
+  WHERE c.iss=$1 AND c.linked AND a.enabled AND a.role=$3
+    AND (a.role='管理端' OR (
+      EXISTS (SELECT 1 FROM teaching.class_members m
+              WHERE m.iss=c.iss AND m.class_id=c.class_id AND m.account_id=a.id)
+      AND (a.role='学生端' OR (a.role='教师端' AND EXISTS (
+        SELECT 1 FROM teaching.course_teachers t
+        WHERE t.iss=c.iss AND t.course_id=c.course_id AND t.teacher_id=a.id)))))`;
+
+export async function rosterCourseIds(client:PoolClient,actor:Actor):Promise<number[]>{
+ if(actor.role==='管理端'&&!experimentAdmin(actor))return [];
+ const {rows}=await client.query<{course_id:number}>(
+  'SELECT c.course_id FROM teaching.courses c '+rosterCourses+' ORDER BY c.course_id',[actor.iss,actor.sub,actor.role]);
+ return rows.map(row=>row.course_id);
+}
+
 // Only identity and experiment reads allow a platform reviewer. Classroom
 // queries must keep their membership requirement even when called off HTTP.
 export async function identityCourses(client:PoolClient,actor:Actor,courseId?:number):Promise<CourseRow[]>{
@@ -95,15 +260,8 @@ export async function identityCourses(client:PoolClient,actor:Actor,courseId?:nu
   FROM teaching.courses c
   JOIN teaching.schools s ON s.iss=c.iss
   JOIN teaching.classes k ON k.iss=c.iss AND k.id=c.class_id
-  JOIN teaching.accounts a ON a.iss=c.iss AND a.id=$2
-  WHERE c.iss=$1 AND c.linked AND a.enabled AND a.role=$3
+  ${rosterCourses}
     AND c.course_id=ANY($4::int[]) AND ($5::int IS NULL OR c.course_id=$5)
-    AND (a.role='管理端' OR (
-      EXISTS (SELECT 1 FROM teaching.class_members m
-              WHERE m.iss=c.iss AND m.class_id=c.class_id AND m.account_id=a.id)
-      AND (a.role='学生端' OR (a.role='教师端' AND EXISTS (
-        SELECT 1 FROM teaching.course_teachers t
-        WHERE t.iss=c.iss AND t.course_id=c.course_id AND t.teacher_id=a.id)))))
   ORDER BY c.course_id`,[actor.iss,actor.sub,actor.role,actor.courseIds,courseId??null]);
  return rows;
 }

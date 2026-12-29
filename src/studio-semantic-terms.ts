@@ -13,6 +13,14 @@ const rejected=/^(?:此|例如|比如|如下|参考|详见|参见|见图|注释|
 const clean=(s:string)=>s.trim().replace(/^[“‘「《"']|[”’」》"']$/gu,'').trim();
 const key=(s:string)=>acronym.test(s)?s:s.normalize('NFC').replace(/\s+/gu,' ').toLowerCase();
 
+// Apply the glossary's identifier and case rules to saved reading suggestions.
+// The original sampler and its digest also cover historical paid documents.
+export function matchesAcronymUse(uses:string,source:string){
+ if(!acronym.test(uses.toUpperCase()))return true;
+ const operand=key(uses);
+ return (source.match(/[A-Za-z0-9_]+/gu)??[]).some(word=>key(word)===operand);
+}
+
 function valid(s:string){
  return s.length>=2&&s.length<=64&&!rejected.test(s)&&
   !/^(?:而|将|这|对于|根据|在|个|第|当|代码|如何|希望|然后|最后|目前|该|其他|运行|可能|可以|多个|使用|比如|许多|一些|最小化|最大化|了|使|用)|(?:参数|列表|部分|一致|情况|之前|之后|时|开始|程序设计语言)$/u.test(s)&&

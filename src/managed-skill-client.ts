@@ -1,3 +1,5 @@
+import {gatewayClientTimeoutMs} from '../shared/gateway-limits.mjs';
+import {gatewayBody} from '../shared/request-limits.mjs';
 export type ManagedSkillPolicy={enabled:boolean;roles:('教师端'|'学生端')[];instructions:string;examples:string[]};
 export type ManagedSkillConfig={kind:'cloud-compatible'|'local-compatible'|'anthropic'|'gemini'|'ollama'|'grsai';
  endpoint:string;model:string;inputRate:string;outputRate:string;policy:ManagedSkillPolicy;hasKey:boolean;revision:number};
@@ -12,11 +14,12 @@ export class ManagedSkillError extends Error{
 async function call<T>(body?:unknown,signal?:AbortSignal):Promise<T>{
  if(staticSkillPreview)throw new ManagedSkillError('当前站点为静态版本，AI 生成服务尚未接入。请管理员部署技能网关并配置模型、身份和积分服务。',503);
  const action=body&&typeof body==='object'&&'action' in body?body.action:'';
- const timeout=AbortSignal.timeout(action==='generate'?175000:action==='test'?105000:15000);
+ const payload=body?gatewayBody(body,()=>new ManagedSkillError('请求过大，请减少本次发送的内容。',413)):undefined;
+ const timeout=AbortSignal.timeout(action==='generate'?gatewayClientTimeoutMs:action==='test'?105000:15000);
  const requestSignal=signal?AbortSignal.any([signal,timeout]):timeout;
  let response:Response;
  try{response=await fetch(endpoint,{method:body?'POST':'GET',credentials:'include',cache:'no-store',
-  headers:body?{'Content-Type':'application/json'}:undefined,body:body?JSON.stringify(body):undefined,signal:requestSignal})}
+  headers:body?{'Content-Type':'application/json'}:undefined,body:payload,signal:requestSignal})}
  catch(e){if(signal?.aborted)throw e;if(timeout.aborted)throw Error('平台服务响应超时，请查询本次结果或稍后重试。');throw Error('无法连接平台技能服务，请联系管理员。')}
  let data;try{data=await response.json()}catch{
   if(signal?.aborted)throw Error('请求已停止。');

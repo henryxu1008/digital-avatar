@@ -24,6 +24,7 @@ export async function installTeachingRelease(t,pool,through){
   if(Number(file.slice(0,3))<=through)await copyFile(new URL(file,src),new URL(file,root));
  }
  await migrate(pool,root);
+ return root;
 }
 
 // Never read TEACHING_DATABASE_URL from the developer's machine. Each test
@@ -37,7 +38,7 @@ export async function teachingDatabase(t){
  t.after(async()=>{
   try{await pool.end()}finally{await container.stop()}
  });
- return {pool,connectionString};
+ return {pool,connectionString,container};
 }
 
 // Each suite has an isolated database. Keep its competing HTTP requests

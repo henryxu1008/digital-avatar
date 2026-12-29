@@ -1,3 +1,4 @@
+import {requestBody} from '../shared/request-limits.mjs';
 export const normalizeContact=(value:string)=>value.trim().toLowerCase();
 export function contactKind(value:string):'sms'|'email'|undefined{
  const v=normalizeContact(value);
@@ -11,7 +12,7 @@ export async function sendVisitorCode(value:string):Promise<VerificationChalleng
  const contact=normalizeContact(value);
  if(!contactKind(contact))throw Error('请输入有效手机号或邮箱');
  if(endpoint){
-  const response=await fetch(endpoint,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'send',contact})});
+  const response=await fetch(endpoint,{method:'POST',headers:{'Content-Type':'application/json'},body:requestBody('/api/verification',{action:'send',contact})});
   const data=await response.json().catch(()=>({}));
   if(!response.ok)throw Error(data.error||'验证码发送失败，请稍后重试');
  }
@@ -30,7 +31,7 @@ export async function checkVisitorCode(challenge:VerificationChallenge|undefined
  if(Date.now()>=challenge.expiresAt)throw Error('验证码已过期，请重新发送');
  if(!/^\d{6}$/.test(code))throw Error('请输入六位验证码');
  if(endpoint){
-  const response=await fetch(endpoint,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'check',contact,code})});
+  const response=await fetch(endpoint,{method:'POST',headers:{'Content-Type':'application/json'},body:requestBody('/api/verification',{action:'check',contact,code})});
   const data=await response.json().catch(()=>({}));
   if(!response.ok||!data.verified)throw Error(data.error||'验证码错误或已过期');
  }else if(code!==challenge.demoCode)throw Error('验证码错误');

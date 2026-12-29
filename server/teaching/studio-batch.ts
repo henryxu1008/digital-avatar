@@ -9,7 +9,8 @@ import {documentOutput,documentPlanIssue,isDocumentPlan,studioBatchOutput,studio
 import {fail,type Actor} from './context.ts';
 import {authorizeCourse,inTransaction,snapshot} from './db.ts';
 import {assertBatchAccess,batchRecord,batchView,findBatch,insertBatch,listBatches,publicReceipt,type Task} from './studio-records.ts';
-import {confirmStudioCalls,studioDocumentsReady,studioMeter} from './studio-cost.ts';
+import {confirmStudioCalls,requireDocumentLedger,studioMeter} from './studio-cost.ts';
+import {recoveryLog} from './recovery-log.ts';
 
 type Watch={signal:AbortSignal;check:()=>void;progress:(view:StudioProgress)=>void};
 const {Queue,Worker,QueueEvents}=withBackend(createPostgresBackend);
@@ -92,17 +93,18 @@ export async function migrateStudio(pool:Pool){
 
 // PostgreSQL owns the task. BullMQ owns execution leases, stall recovery
 // and notifications. Its seven-day retention never determines idempotency.
-export async function studioBatches(pool:Pool,connectionString:string,issuer:string,invoke:StudioGateway,review=false){
+export async function studioBatches(pool:Pool,connectionString:string,issuer:string,invoke:StudioGateway,review=false,
+ log=recoveryLog('studio'),lifetime?:AbortSignal){
  // An old queue schema alone cannot support supplier accounting. Refuse
  // admission before reserving credits or consuming pending jobs.
- await pool.query('SELECT call_id FROM teaching.studio_provider_calls LIMIT 0');
+ await pool.query('SELECT call_id,account_key,lease_until,provider_project_id,provider_request_id FROM teaching.studio_provider_calls LIMIT 0');
  await pool.query('SELECT batch_key FROM teaching.studio_batches LIMIT 0');
  if(review&&!(await pool.query("SELECT 1 FROM teaching.migrations WHERE filename='012_studio_review.sql'")).rowCount)
   throw Error('Studio review requires the provider review migration');
  const name='studio-v1-'+hash(issuer).slice(0,24);
  // BullMQ sets search_path for its own SQL functions on new connections.
  // Never change the teaching pool's search_path or reserve its slots for LISTEN.
- const connection={connectionString,max:4,connectionTimeoutMillis:5000};
+ const connection={connectionString,max:4,connectionTimeoutMillis:5000,statement_timeout:15000,keepAlive:true};
  const queue=new Queue<Task>(name,{connection});
  const key=(actor:Actor,id:string)=>hash(JSON.stringify([actor.iss,actor.sub,actor.role,id]));
  async function authorize(actor:Actor,plan:StudioPlan){
@@ -154,7 +156,7 @@ export async function studioBatches(pool:Pool,connectionString:string,issuer:str
    if(!saved.rowCount)throw Error('Studio checkpoint superseded');
    // Notifications are hints. Every reader loads a committed, authorized
    // snapshot, even if the connection drops between these two operations.
-   await job.updateProgress({event:type,step,done:steps.length,total:plan.count}).catch(unavailable);
+   await job.updateProgress({event:type,step,done:steps.length,total:plan.count}).catch(unavailable('queue'));
   };
   try{
    const {titles,items,append,output}=verifiedSteps(data);
@@ -170,7 +172,7 @@ export async function studioBatches(pool:Pool,connectionString:string,issuer:str
     await verify();
     const request=studioRequest(plan,titles),index=steps.length+1;
     const lookup=()=>invoke(owner,request,verify,true);
-    const scope={iss:issuer,batchKey:id,plan,step:index};
+    const scope={iss:issuer,batchKey:id,plan,step:index,sub:owner.sub};
     let result:PrivateReceipt|undefined,recovered=false;
     if(data.pendingSince){
      const saved=await lookup();
@@ -185,7 +187,7 @@ export async function studioBatches(pool:Pool,connectionString:string,issuer:str
      // the supplier call confirmed. Even an explicit retry cannot distinguish
      // that from an unpaid validated result if Redis has evicted the receipt.
      else if((await pool.query(`SELECT 1 FROM teaching.studio_provider_calls
-      WHERE iss=$1 AND batch_key=$2 AND step=$3 AND phase IN ('generation','repair','continuation')
+      WHERE iss=$1 AND channel='studio' AND batch_key=$2 AND step=$3 AND phase<>'review'
        AND (receipt_confirmed OR outcome='validated') LIMIT 1`,[issuer,id,index])).rowCount)
       fail(409,'原回执不可用，无法排除已结算，请先核对积分用量。');
     }
@@ -235,13 +237,14 @@ export async function studioBatches(pool:Pool,connectionString:string,issuer:str
    throw Error(data.error);
   }
  }
- let lastError=0;
- const unavailable=(error:Error)=>{
-  if(Date.now()-lastError<30000)return;
-  lastError=Date.now();
-  console.error('Studio queue unavailable',error.name);
+ const closing=new AbortController();
+ let missedFailures=false;
+ const unavailable=(dependency:'worker'|'events'|'queue'|'postgres')=>(error:unknown)=>{
+  if(closing.signal.aborted)return;
+  if(dependency==='events'||dependency==='postgres')missedFailures=true;
+  log.failure(dependency,error);
  };
- queue.on('error',unavailable);
+ queue.on('error',unavailable('queue'));
  // Adopt pre-upgrade jobs through BullMQ's public API. Do not depend on its
  // schema or write any of its tables. A retained job never replaces a newer
  // worker checkpoint, including during parallel service starts.
@@ -269,10 +272,15 @@ export async function studioBatches(pool:Pool,connectionString:string,issuer:str
     AND batch_key||coalesce('-'||(data->>'attemptBase'),'')=ANY($2::text[])`,
   [ids.map(id=>id.split('-')[0]),ids]);
  }
+ async function reconcileFailed(start:number){
+  const failed=await queue.getRanges(['failed'],start,start+99,true);
+  await markInterrupted(failed);
+  return failed;
+ }
  async function importRetained(){
   for(let start=0;;start+=100){
-   const failed=await queue.getRanges(['failed'],start,start+99,true);
-   await markInterrupted(failed);
+   lifetime?.throwIfAborted();
+   const failed=await reconcileFailed(start);
    const ids=[...failed,...await queue.getRanges(['completed','active','wait','delayed'],start,start+99,true)];
    if(!ids.length)return;
    const {rows}=await pool.query<{id:string}>(`SELECT id FROM unnest($1::text[]) AS id
@@ -281,13 +289,64 @@ export async function studioBatches(pool:Pool,connectionString:string,issuer:str
    if(ids.length<100)return;
   }
  }
- try{await queue.waitUntilReady();await importRetained()}catch(error){await queue.close();throw error}
- const worker=new Worker<Task>(name,run,{connection,concurrency:3,lockDuration:leaseMs});
- worker.on('error',unavailable);
- // One PostgreSQL-backed QueueEvents connection per service, shared by all
- // browsers. Events only wake the matching readers. Never forward their payloads.
- const events=new QueueEvents(name,{connection,blockingTimeout:2000});
- events.on('error',unavailable);
+ let worker:InstanceType<typeof Worker<Task>>,events:InstanceType<typeof QueueEvents>;
+ let ended=false,shutdown:Promise<void>|undefined;
+ // A transient connection error is retried by BullMQ. A settled run loop
+ // (including a clean unexpected exit) has no such retry. QueueEvents has
+ // no public isRunning(), so observe both loop promises directly.
+ function stopped(){
+  return ended||closing.signal.aborted||!!worker.closing||!!events.closing||!!queue.closing||
+   (!worker.isRunning()&&!worker.isPaused());
+ }
+ function supervise(kind:'worker'|'events',loop:Promise<void>){
+  const exit=(error?:unknown)=>{
+   if(closing.signal.aborted||kind==='worker'&&worker.isPaused())return;
+   ended=true;
+   log.failure(kind,error??Object.assign(Error(),{code:'LOOP_EXIT'}));
+  };
+  void loop.then(()=>exit(),exit);
+ }
+ // BullMQ's PostgreSQL backend parks calls made after disconnect. Fence
+ // new operations and drain admissions before closing their producer, so
+ // no in-flight teaching transaction gets stranded on getJob/add.
+ const operations=new Set<Promise<unknown>>();
+ async function tracked<T>(operation:()=>Promise<T>){
+  if(stopped())fail(503,'生成服务正在恢复，请稍后查询原任务。');
+  const promise=operation();
+  operations.add(promise);
+  try{return await promise}finally{operations.delete(promise)}
+ }
+ function close(){
+  return shutdown??=(async()=>{
+   closing.abort();
+   const [consumer,listener,producer]=await Promise.allSettled([worker?.close(),events?.close(),
+    Promise.allSettled(operations).then(()=>queue.close())]);
+   // Producer/listener cleanup failures must not permanently poison the
+   // cache. A consumer whose shutdown is unconfirmed still fences restart.
+   if(listener.status==='rejected')log.failure('events',listener.reason);
+   if(producer.status==='rejected')log.failure('queue',producer.reason);
+   if(consumer.status==='rejected')throw consumer.reason;
+  })();
+ }
+ // BullMQ memoizes a failed connection bootstrap. Discard all partially
+ // initialized connections so the next recovery attempt gets fresh ones.
+ // Neither consumer may take work before both have connected.
+ try{
+  await queue.waitUntilReady();
+  lifetime?.throwIfAborted();
+  await importRetained();
+  lifetime?.throwIfAborted();
+  worker=new Worker<Task>(name,run,{connection,concurrency:3,lockDuration:leaseMs,autorun:false});
+  worker.on('error',unavailable('worker'));
+  await worker.waitUntilReady();
+  lifetime?.throwIfAborted();
+  events=new QueueEvents(name,{connection,blockingTimeout:2000,autorun:false});
+  events.on('error',unavailable('events'));
+  await events.waitUntilReady();
+  lifetime?.throwIfAborted();
+ }catch(error){await close();throw error}
+ // Share one QueueEvents connection across browsers. Events only wake the
+ // matching readers. Never forward their payloads.
  const readers=new Map<string,Set<()=>void>>();
  function notify({jobId}:{jobId:string}){
   for(const wake of readers.get(jobId.split('-')[0])??[])wake();
@@ -295,9 +354,10 @@ export async function studioBatches(pool:Pool,connectionString:string,issuer:str
  events.on('progress',notify);
  events.on('completed',notify);
  events.on('failed',event=>{
-  void markInterrupted([event.jobId]).catch(unavailable).finally(()=>notify(event));
+  void markInterrupted([event.jobId]).catch(unavailable('postgres')).finally(()=>notify(event));
  });
- const closing=new AbortController();
+ supervise('events',events.run());
+ supervise('worker',worker.run());
 
  async function observe(actor:Actor,request:z.infer<typeof command>,jobId:string,watch:Watch){
   const listeners=readers.get(jobId)??new Set<()=>void>();
@@ -356,8 +416,7 @@ export async function studioBatches(pool:Pool,connectionString:string,issuer:str
    fail(400,'生成任务与请求摘要不匹配。');
   if(context&&plan&&isDocumentPlan(plan)&&(context.mode!==plan.document.mode||context.difficulty!==plan.document.difficulty))
    fail(400,'生成任务的模式或难度与导图、课件计划不匹配。');
-  if(op==='submit'&&plan&&isDocumentPlan(plan)&&!await studioDocumentsReady(pool))
-   fail(503,'导图和课件后台生成需要先升级教学数据库。');
+  if(op==='submit'&&plan&&isDocumentPlan(plan))await requireDocumentLedger(pool);
   const transaction=op==='read'?snapshot:inTransaction;
   return transaction(pool,async client=>{
    const course=await authorizeCourse(client,actor,courseId,op!=='read');
@@ -375,7 +434,7 @@ export async function studioBatches(pool:Pool,connectionString:string,issuer:str
      if(course.phase!=='进行中')fail(409,'仅进行中的课程可以生成学习资源。');
      // A job already purged before this upgrade cannot be reconstructed.
      // Existing supplier calls still prohibit a second purchase under its ID.
-     if((await client.query('SELECT 1 FROM teaching.studio_provider_calls WHERE iss=$1 AND batch_key=$2 LIMIT 1',
+     if((await client.query("SELECT 1 FROM teaching.studio_provider_calls WHERE channel='studio' AND iss=$1 AND batch_key=$2 LIMIT 1",
       [issuer,jobId])).rowCount)fail(409,'原任务已过期，请先核对积分用量。');
      const owner={iss:issuer,sub:actor.sub,role:actor.role,courseIds:[courseId]};
      const data:Task={owner,plan,digest,context,steps:[],events:[]};
@@ -407,8 +466,28 @@ export async function studioBatches(pool:Pool,connectionString:string,issuer:str
  function enqueue(jobId:string,data:Task){
   return queue.add('generate',data,{jobId,removeOnComplete:{age:7*86400},removeOnFail:{age:7*86400}});
  }
- return {handle,async close(){
-  closing.abort();
-  try{await events.close()}finally{try{await worker.close()}finally{await queue.close()}}
- }};
+ async function ready(expectedIssuer:string){
+  if(expectedIssuer!==issuer||stopped()||worker.isPaused())return false;
+  const paused=await tracked(()=>queue.isPaused());
+  return !paused&&!stopped()&&!worker.isPaused();
+ }
+ let sampling:Promise<void>|undefined;
+ function monitor(){
+  if(stopped())return;
+  return sampling??=tracked(async()=>{
+   // LISTEN may reconnect without replaying a missed terminal event. Reuse
+   // the startup reconciliation, never re-enqueue or repeat a purchase.
+   if(missedFailures){
+    missedFailures=false;
+    try{
+     for(let start=0;!stopped();start+=100)if((await reconcileFailed(start)).length<100)break;
+    }catch(error){unavailable('postgres')(error);return}
+   }
+   if(stopped())return;
+   const {waiting,delayed,active,failed}=await queue.getJobCounts('waiting','delayed','active','failed');
+   const paused=worker.isPaused()||await queue.isPaused();
+   if(!stopped()&&!missedFailures)log.success({pending:waiting+delayed,waiting,delayed,active,retainedFailed:failed,paused:Number(paused)});
+  }).catch(unavailable('queue')).finally(()=>{sampling=undefined});
+ }
+ return {handle:(...args:Parameters<typeof handle>)=>tracked(()=>handle(...args)),ready,close,stopped,monitor};
 }

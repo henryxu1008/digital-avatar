@@ -7,6 +7,8 @@ import {studioStep,documentOutput,studioPlanInput,documentPlanIssue} from '../sh
 import {chapterSources,readOutlineResult,publishOutline} from '../shared/studio-outline.mjs';
 import {studioDocumentResponse} from '../server/studio-response.mjs';
 import {courseSuggestions} from '../src/studio-course-markdown.ts';
+import {reviewCoursePair} from '../src/studio-relation-review.ts';
+import {textId} from '../src/learning-summary.ts';
 import {displayFormula,lessonParagraphs} from '../src/studio-lesson-text.ts';
 
 test('bilingual quotations keep the original spacing, editable math and complete unsupported TeX',()=>{
@@ -119,6 +121,41 @@ test('a method can be used without a chapter reference, across books and part bo
  const ambiguous=structuredClone(sources);
  ambiguous[1].section='第二章 加权平均值';
  assert.deepEqual(sample(ambiguous).courseIndex.inferred,[]);
+});
+
+test('cross-book recommendations respect glossary acronym case without rewriting the saved course or receipts',()=>{
+ for(const uses of ['ai','Ai','AI']){
+  const {courseIndex:index,coverage}=courseSample({...book,sources:[
+   {material:'教材甲',section:'人工智能',text:'人工智能（AI）是模拟人类智能的方法。'},
+   {material:'教材乙',section:'网络性能',text:'网络数据使用 '+uses+' 进行参数更新。'}
+  ]});
+  const sameCase=uses==='AI';
+  assert.equal(index.terms[0].mentions.some(m=>m.chapter===2),sameCase);
+  assert.equal(index.inferred[0].uses,uses);
+  const saved=structuredClone(index);
+  assert.deepEqual(courseSuggestions(index),sameCase?index.inferred:[]);
+  // Imported and manually selected chapters have no extraction metadata.
+  for(const pair of [index.inferred[0],{...index.inferred[0],uses:undefined}]){
+   assert.equal(reviewCoursePair(index,pair).status,sameCase?'supported':'uncertain');
+  }
+  const reviewed={...index,reviewed:{points:[],prerequisites:[],declined:[[1,2,'infer']]}};
+  assert.deepEqual(courseSuggestions(reviewed,[index.inferred[0]]),[]);
+  assert.equal(courseMarkdown(index).includes('隐含先修'),sameCase);
+  assert.deepEqual(index,saved);
+  assert.equal(textId(JSON.stringify(index)),coverage.course.digest);
+ }
+ const {courseIndex:index}=courseSample(book);
+ const claim={from:1,to:2,kind:'infer',term:'语言学',other:'应用',left:'自然语言处理（NLP）是一门交叉学科。',
+  right:'本例使用 nlp 处理文档。',uses:'nlp',reason:'模型建议'};
+ const receipt=structuredClone(claim);
+ assert.deepEqual(courseSuggestions(index,[claim]),[]);
+ assert.doesNotMatch(courseMarkdown(index,[claim]),/模型建议/);
+ assert.deepEqual(claim,receipt);
+ const title={...claim,term:'NLP',left:'自然语言处理是一门交叉学科。',uses:'NLP',right:'本例使用 NLP 处理文档。'};
+ assert.deepEqual(courseSuggestions(index,[title]),[title]);
+ assert.deepEqual(courseSuggestions(index,[{...title,term:'NLP_extra'}]),[]);
+ const ordinary={...claim,left:'Precision measures the fraction of true positives.',uses:'precision',right:'Uses precision.'};
+ assert.deepEqual(courseSuggestions(index,[ordinary]),[ordinary]);
 });
 
 test('Markdown keeps alias evidence and review status, escapes active text, and does not mutate the index',()=>{

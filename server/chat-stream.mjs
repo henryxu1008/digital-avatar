@@ -1,3 +1,5 @@
+import {maxChatStreamOffset} from '../shared/gateway-limits.mjs';
+
 // A subscriber may go away without cancelling the paid request. Only the
 // authenticated control action can stop it. Never store drafts in Redis.
 const invalid=(status,message)=>Object.assign(Error(message),{status});
@@ -8,7 +10,7 @@ export function chatRequest(body){
  if(body?.action!=='chat-stream-control')return body;
  const {chatAction,streamControl,streamOffset=0,...request}=body;
  if(!actions.has(chatAction)||!['cancel','resume'].includes(streamControl)||
-    !Number.isSafeInteger(streamOffset)||streamOffset<0||streamOffset>100000)
+    !Number.isSafeInteger(streamOffset)||streamOffset<0||streamOffset>maxChatStreamOffset)
   throw invalid(400,'对话恢复请求无效。');
  return {...request,action:chatAction};
 }

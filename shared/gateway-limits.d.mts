@@ -1,3 +1,9 @@
+export const gatewayProviderTimeoutMs:number;
+export const gatewayContinuationMs:number;
+export const gatewayClientTimeoutMs:number;
+export const memoryGatewayTimeoutMs:number;
+export const memoryClientTimeoutMs:number;
+export const gatewayProxyTimeoutMs:number;
 export const defaultGatewayBytes:number;
 export const maxSkillGatewayBytes:number;
 export const maxChatStreamOffset:number;

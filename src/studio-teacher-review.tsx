@@ -7,6 +7,7 @@ import {readReviewIndex} from './studio-outline-input';
 import {StudioVectorPanel} from './studio-vector-panel';
 import {readReviewCandidates} from './studio-review-exchange';
 import {reviewCoursePair} from './studio-relation-review';
+import {courseSuggestions} from './studio-course-markdown';
 import {applyReview,isReviewDeclined,reviewDraft,reviewPoint,saveStudioReview,type ReviewDraft} from './studio-knowledge-review';
 import './studio-teacher-review.css';
 
@@ -75,7 +76,7 @@ function suggestions(index:CourseIndex){
    left:a.evidence,right:b.evidence,kind:'same',reason:'两章提及同一组术语，请核对含义与适用条件。'});
  }
  const links=index.links.map(({from,to,kind,evidence})=>({...manual(index,from,to,kind==='requires'?'infer':'related'),right:evidence}));
- return {infer:index.inferred??[],terms,links};
+ return {infer:courseSuggestions(index),terms,links};
 }
 const categories={infer:'隐含先修',terms:'术语对照',links:'教材引用',vector:'本机向量',file:'导入候选',manual:'手选章节'};
 type Group=keyof typeof categories;

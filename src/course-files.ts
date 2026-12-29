@@ -73,10 +73,13 @@ export async function loadCourseSections(asset:MaterialAsset){
 export async function loadCourseChapterSections(asset:MaterialAsset,signal?:AbortSignal):Promise<ChapterSection[]>{
  signal?.throwIfAborted();
  if(asset.demo||asset.kind!=='docx'&&asset.kind!=='pdf')return loadCourseSections(asset);
- const {blob,sections}=await loadCourseFile(asset);
+ return courseChapterSections(await loadCourseFile(asset),asset.kind,signal);
+}
+// A citation preview already has the original stored document in memory.
+export async function courseChapterSections({blob,sections}:LocalDocument,kind:'docx'|'pdf',signal?:AbortSignal):Promise<ChapterSection[]>{
  signal?.throwIfAborted();
  try{
-  if(asset.kind==='docx'){
+  if(kind==='docx'){
    const bytes=new Uint8Array(await blob.arrayBuffer());
    signal?.throwIfAborted();
    const {files,read}=officeParts(bytes,name=>name==='word/document.xml'||name==='word/styles.xml');

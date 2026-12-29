@@ -1,0 +1,18 @@
+[Unit]
+Description=School audit archive export
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=digital-avatar-audit-export
+Group=digital-avatar-audit-export
+WorkingDirectory=/opt/digital-avatar
+EnvironmentFile=/etc/digital-avatar/audit-export.env
+ExecStart=/usr/bin/node --experimental-strip-types server/teaching/audit-export.ts export
+TimeoutStartSec=90s
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+UMask=0077

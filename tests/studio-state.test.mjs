@@ -279,6 +279,77 @@ test('a change from PDF chapters to pages cannot change a confirmed part before 
  assert.equal(studioRetryAllowed({...selected,status:'失败',error:'预览后的资料已变更，请重新确认生成范围。'}),false);
 });
 
+test('pre-inference v2 previews and retries retain their exact plan, while new companion tasks keep the new index',async t=>{
+ const vite=await createServer({configFile:false,optimizeDeps:{noDiscovery:true,include:[]},server:{middlewareMode:true,hmr:false,ws:false,watch:null},appType:'custom'});
+ t.after(()=>vite.close());
+ const {prepareOutline}=await vite.ssrLoadModule('/src/studio-outline-input.ts');
+ const {s,user,task,spec,output,finish,sample}=outlineFixture('思维导图');
+ const digest=value=>createHash('sha256').update(JSON.stringify(value)).digest('hex');
+ const sampler=createOutlineSampler({course:true,semantic:true});
+ for(const {material:name,section:label,text} of sample.sources)
+  sampler.add({name,assetId:task.versions[name],sections:[{label,text}]});
+ const current=sampler.result(),legacy=structuredClone(current);
+ assert.ok(Array.isArray(current.courseIndex.inferred));
+ delete legacy.courseIndex.inferred;
+ legacy.coverage.course.digest=digest(legacy.courseIndex);
+ const preview=row=>digest([row.sources,row.coverage]);
+ const source=row=>digest([row.sources,row.coverage.course]);
+ function start(state,kind,row){
+  state=createStudioTasks(state,user,{...spec,kinds:[kind],batchId:'semantic-'+kind,courseVersion:2,outlinePreviewDigest:preview(row)});
+  const [{id}]=studioTasksFor(state,user);
+  state=startStudioTask(state,user,id);
+  return [state,runningTask(state,user,id,1)];
+ }
+ const [started,old]=start(s,'思维导图',legacy);
+ const first=await prepareOutline(started,user,old,current);
+ assert.deepEqual(first.courseIndex,legacy.courseIndex);
+ assert.deepEqual(first.coverage,legacy.coverage);
+ assert.equal(first.sourceDigest,source(legacy));
+ const pinned=pinOutline(started,user,old,{scope:first.scope,sourceDigest:first.sourceDigest,courseIndex:first.courseIndex});
+ const state=startStudioTask(failStudioTask(pinned,user,old.id,'响应中断'),user,old.id);
+ const retry=runningTask(state,user,old.id,2);
+ for(const record of [retry,{...retry,outlinePreviewDigest:undefined}]){
+  assert.deepEqual(await prepareOutline(state,user,record,current),first);
+  const changed=structuredClone(current);
+  changed.sources[0].text+='修订内容';
+  await assert.rejects(prepareOutline(state,user,record,changed),/资料已变更/);
+  const renamed=structuredClone(current);
+  renamed.courseIndex.chapters[0].section+='（修订）';
+  renamed.coverage.course.digest=digest(renamed.courseIndex);
+  await assert.rejects(prepareOutline(state,user,record,renamed),/资料已变更/);
+  const inconsistent=structuredClone(current);
+  inconsistent.coverage.course.digest='f'.repeat(64);
+  await assert.rejects(prepareOutline(state,user,record,inconsistent),/资料已变更/);
+ }
+ const changedCoverage=structuredClone(current);
+ changedCoverage.coverage.files[0].totalChunks++;
+ changedCoverage.coverage.totalChunks++;
+ await assert.rejects(prepareOutline(state,user,retry,changedCoverage),/重新确认生成范围/);
+ await assert.rejects(prepareOutline(state,user,{...retry,outlinePreviewDigest:preview(current)},current),/资料已变更/);
+ await assert.rejects(prepareOutline(state,user,{...retry,pendingOutline:{...retry.pendingOutline,sourceDigest:source(current)}},current),/资料已变更/);
+ const saved=finish(state,{...output,sourceDigest:first.sourceDigest,coverage:{...first.coverage,courseIndex:first.courseIndex}},old.id);
+ const [next,deck]=start(saved,'课件PPT',current);
+ const companion=await prepareOutline(next,user,deck,current);
+ assert.deepEqual(companion.input.outline,output.outline);
+ assert.deepEqual(companion.courseIndex,current.courseIndex);
+ assert.equal(companion.sourceDigest,source(current));
+ assert.notEqual(companion.sourceDigest,first.sourceDigest);
+ const linked=createOutlineSampler({course:true,semantic:true});
+ for(const [i,name] of task.materials.entries())linked.add({name,assetId:task.versions[name],sections:[
+  i?{label:'模型评价',text:'模型评价使用线性回归计算目标变量的预测值。'}:{label:'线性回归',text:'线性回归用直线拟合样本的输入和输出。'}
+ ]});
+ const latest=linked.result(),prior=structuredClone(latest);
+ assert.equal(latest.courseIndex.inferred.length,1);
+ delete prior.courseIndex.inferred;
+ prior.coverage.course.digest=digest(prior.courseIndex);
+ const [initial,document]=start(s,'思维导图',prior);
+ const restored=await prepareOutline(initial,user,document,latest);
+ const planInput=coverage=>studioPlanInput({...document,count:1,modelId:1,revision:1,avoidQuestion:'',sources:latest.sources,
+  document:{version:2,mode:document.mode,difficulty:document.difficulty,coverage}});
+ assert.notEqual(planInput(prior.coverage),planInput(latest.coverage));
+ assert.equal(planInput(restored.coverage),planInput(prior.coverage));
+});
+
 test('v2 retry retains the pinned plan after deleting the original map and rejects a changed outline',async t=>{
  const vite=await createServer({configFile:false,optimizeDeps:{noDiscovery:true,include:[]},server:{middlewareMode:true,hmr:false,ws:false,watch:null},appType:'custom'});
  t.after(()=>vite.close());

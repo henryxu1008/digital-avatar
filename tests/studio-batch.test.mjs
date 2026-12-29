@@ -11,7 +11,6 @@ import {teachingTestServer} from './teaching-test-server.mjs';
 import {teachingSnapshot} from './teaching-fixture.ts';
 import {replaceRoster} from '../server/teaching/roster.ts';
 import {migrateStudio} from '../server/teaching/studio-batch.ts';
-import {studioDocumentsReady} from '../server/teaching/studio-cost.ts';
 import {studioReport,studioCalls} from '../server/teaching/studio-report.ts';
 import {live,passages,savedOutput} from './studio-live-cases.mjs';
 import {reviewFixture} from './studio-review-fixture.mjs';
@@ -75,7 +74,7 @@ test('Studio background batches use PostgreSQL jobs and real Redis settlement',a
   return Response.json({choices:[{message:{content:JSON.stringify(data)}}],usage:{prompt_tokens:100,completion_tokens:50}});
  }
  async function start(){
-  const gateway=createSkillGateway({env,redis,fetcher:infer,studioDocumentsReady:()=>studioDocumentsReady(pool)});
+  const gateway=createSkillGateway({env,redis,fetcher:infer,teachingPool:async()=>pool});
   server=createProductionServer({env,redis,gateway});
   server.listen(0,'127.0.0.1');await once(server,'listening');
  }
@@ -108,7 +107,7 @@ test('Studio background batches use PostgreSQL jobs and real Redis settlement',a
  const plan=make();
  await t.test('a pre-document ledger keeps legacy batches available and declines document admission',async()=>{
   // Temporarily hide the migration marker in this disposable database.
-  await pool.query('ALTER TABLE teaching.studio_provider_calls RENAME CONSTRAINT studio_provider_calls_document_kind_check TO prior_kind_check');
+  await pool.query('ALTER TABLE teaching.studio_provider_calls RENAME CONSTRAINT studio_provider_calls_channel_kind_check TO prior_kind_check');
   try{
    const available=(await api({action:'course-ai-available'})).data;
    assert.equal(available.studioBatch,true);
@@ -120,7 +119,7 @@ test('Studio background batches use PostgreSQL jobs and real Redis settlement',a
    assert.equal((await api(request(map,'submit',{context}))).status,503);
    assert.equal(inputs.length,0);
   }finally{
-   await pool.query('ALTER TABLE teaching.studio_provider_calls RENAME CONSTRAINT prior_kind_check TO studio_provider_calls_document_kind_check');
+   await pool.query('ALTER TABLE teaching.studio_provider_calls RENAME CONSTRAINT prior_kind_check TO studio_provider_calls_channel_kind_check');
   }
  });
  await t.test('membership and inputs are checked before enqueue',async()=>{
@@ -516,9 +515,27 @@ test('Studio documents finish offline, recover one receipt and reuse a saved out
  assert.equal(again.state,'failed');
  assert.equal(await f.redis(['EXISTS','course-ai:receipt:S001:'+deck.id+'-step-1']),0);
  await charges(2,1,200);
+ // A migrated document can have only a continuation left as evidence.
+ // Explicit resume must not redispatch even if the Redis receipt is gone.
+ const prior=await f.pool.query(`UPDATE teaching.studio_provider_calls
+   SET phase='continuation',ordinal=2,outcome='validated' WHERE kind='课件PPT' RETURNING call_id`);
+ assert.equal(prior.rowCount,1);
+ const uncertain=await f.run(deck,'S001',again.attempt);
+ assert.equal(uncertain.state,'failed');
+ assert.match(uncertain.error,/无法排除已结算/);
+ await charges(2,1,200);
+ await f.pool.query(`UPDATE teaching.studio_provider_calls SET phase='generation',ordinal=1,outcome='rejected'
+   WHERE call_id=$1`,[prior.rows[0].call_id]);
+ // A restored database may lose a guard while the job is already queued.
+ await f.pool.query('ALTER INDEX teaching.studio_provider_calls_single_phase RENAME TO offline_guard');
+ const offline=await f.run(deck,'S001',uncertain.attempt);
+ assert.equal(offline.state,'failed');
+ assert.match(offline.error,/升级教学数据库/);
+ await charges(2,1,200);
+ await f.pool.query('ALTER INDEX teaching.offline_guard RENAME TO studio_provider_calls_single_phase');
  // The provider stops for length midway through a slide. Both pieces of
  // the resumed invocation must share a single receipt and wallet entry.
- await disconnect(deck,post=>send(post,deck,'resume',{attempt:again.attempt}),splitResponse(JSON.stringify({slides})),f.drop);
+ await disconnect(deck,post=>send(post,deck,'resume',{attempt:offline.attempt}),splitResponse(JSON.stringify({slides})),f.drop);
  const result=await restore(deck);
  assert.deepEqual(result.slides,slides);
  assert.deepEqual(result.outline,saved.outline);

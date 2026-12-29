@@ -1,10 +1,11 @@
+import {requestBody} from '../shared/request-limits.mjs';
 
 import type {CommunityWork} from './community';
 export type LearningView={works?:CommunityWork[];ids?:string[];actorId:string};
 async function request(user:string,token:string,path:string,body?:unknown):Promise<any>{
  const response=await fetch('/api/community-learning'+path,{method:body===undefined?'GET':'POST',credentials:'same-origin',redirect:'error',cache:'no-store',
   headers:{'X-Community-Actor':user,...(token?{Authorization:'Bearer '+token}:{}),...(body!==undefined?{'Content-Type':'application/json'}:{})},
-  ...(body!==undefined?{body:JSON.stringify(body)}:{}),signal:AbortSignal.timeout(20000)});
+  ...(body!==undefined?{body:requestBody('/api/community-learning',body)}:{}),signal:AbortSignal.timeout(20000)});
  const data=await response.json();
  if(!response.ok)throw Error(data.error||'教学共享服务暂不可用。');
  if(data.actorId!==user)throw Error('服务端会话与当前账号不一致。');

@@ -1,3 +1,4 @@
+import {requestBody} from '../shared/request-limits.mjs';
 import {creditsChanged} from './account-credits-client';
 export type VoiceChoice={kind:'preset'|'clone';id:string}|null;
 export type VoicePreset={id:string;name:string;description:string};
@@ -28,9 +29,10 @@ export async function voiceRequest<T>(body?:unknown,signal?:AbortSignal):Promise
  if(import.meta.env.VITE_STATIC_PREVIEW==='true'&&!import.meta.env.VITE_VOICE_API_URL)
   throw Error('当前静态站点未接入声音服务，请联系管理员部署声音网关。');
  const timeout=AbortSignal.timeout(105000),combined=signal?AbortSignal.any([signal,timeout]):timeout;
+ const payload=body?requestBody('/api/avatar-voice',body,()=>new VoiceServiceError('声音请求过大，请缩减内容后重试。',413)):undefined;
  let response:Response;
  try{response=await fetch(endpoint,{method:body?'POST':'GET',credentials:'include',cache:'no-store',
-  ...(body?{headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}:{}),signal:combined})}
+  ...(body?{headers:{'Content-Type':'application/json'},body:payload}:{}),signal:combined})}
  catch(e){if(signal?.aborted)throw e;throw Error('无法连接声音服务，请检查网络和平台配置。')}
  let data;try{data=await response.json()}catch{throw Error('当前环境未接入声音服务，请联系管理员部署声音网关。')}
  if(!response.ok){

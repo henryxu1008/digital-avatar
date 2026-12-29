@@ -13,6 +13,7 @@ import {studioTasksFor} from './studio-tasks';
 import {applyReviewedCourse} from './studio-reviewed-course';
 
 type Snapshot=ReturnType<typeof outlineSnapshot>;
+type OutlineSample=Snapshot['sample'];
 export const courseIndexLimit=1000;
 async function exchange(worker:Worker,job:OutlineWork,signal:AbortSignal){
  signal.throwIfAborted();
@@ -111,8 +112,32 @@ async function collectOutline(course:Course,materials:string[],signal:AbortSigna
 
 // The same asset can fall back from PDF bookmarks to page numbers on a
 // later read. Bind both the excerpts and the range the user confirmed.
-function previewDigest({sources,coverage}:Awaited<ReturnType<typeof sampleOutline>>){
+function previewDigest({sources,coverage}:OutlineSample){
  return textId(JSON.stringify([sources,coverage]));
+}
+function digestSources({sources,coverage}:OutlineSample){
+ return textId(JSON.stringify(coverage.course?[sources,coverage.course]:sources));
+}
+
+// The first v2 sampler did not include private inferred reading suggestions.
+// Recreate just that projection from the current authorized scan. Never use
+// a saved index or digest as the source of the replacement course window.
+function beforeInferred({sources,coverage,courseIndex}:OutlineSample):OutlineSample|undefined{
+ const {course}=coverage;
+ if(course?.version!==2||!courseIndex||!Array.isArray(courseIndex.inferred)||course.digest!==textId(JSON.stringify(courseIndex)))return;
+ const {inferred,...index}=courseIndex;
+ return {sources,courseIndex:index,coverage:{...coverage,course:{...course,digest:textId(JSON.stringify(index))}}};
+}
+
+function confirmedSample(task:StudioTask,sample:OutlineSample){
+ const preview=task.outlinePreviewDigest;
+ const matches=(s:OutlineSample)=>preview!==undefined?previewDigest(s)===preview:
+  !task.pendingOutline||task.pendingOutline.sourceDigest===digestSources(s);
+ if(matches(sample))return sample;
+ const previous=task.courseVersion===2?beforeInferred(sample):undefined;
+ if(previous&&matches(previous))return previous;
+ if(preview!==undefined)throw Error('预览后的资料已变更，请重新确认生成范围。');
+ throw Error('任务资料已变更，请核对原生成记录。');
 }
 
 // A past decision must never be counted as a new passage from the textbook.
@@ -139,14 +164,13 @@ export async function sampleOutline(course:Course,task:StudioTask,signal:AbortSi
  return applyReviewedCourse(course,sample,task.pendingOutline?.courseIndex);
 }
 
-export async function prepareOutline(store:Store,user:User,task:StudioTask,sample:Awaited<ReturnType<typeof sampleOutline>>){
+export async function prepareOutline(store:Store,user:User,task:StudioTask,scan:OutlineSample){
  if(!isOutlineKind(task.kind)||task.templateVersion!==2)throw Error('生成模板不匹配。');
+ const sample=confirmedSample(task,scan);
  const {sources,coverage}=sample;
- if(task.outlinePreviewDigest!==undefined&&task.outlinePreviewDigest!==previewDigest(sample))
-  throw Error('预览后的资料已变更，请重新确认生成范围。');
  if((coverage.selection?.part??0)!==(task.outlinePart??0))throw Error('任务资料已变更，请核对原生成记录。');
  if(!sources.length)throw Error('所选资料没有可提取文本，请更换资料。');
- const sourceDigest=textId(JSON.stringify(coverage.course?[sources,coverage.course]:sources));
+ const sourceDigest=digestSources(sample);
  const input:OutlineInput={question:'生成'+task.kind,kind:task.kind,outlineVersion:2,
   mode:task.mode,goal:task.goal,difficulty:task.difficulty,sources,...(coverage.course?{course:coverage.course}:{})};
  const scope=outlineScope(user,task);
@@ -162,7 +186,9 @@ export async function prepareOutline(store:Store,user:User,task:StudioTask,sampl
    const summary=artifactsFor(store,user).find(a=>a.id===from);
    if(!summary)throw Error('原知识大纲已不可用，请刷新核对。');
    const body=await loadArtifactBody(store,user,summary);
-   if(body.studio?.outline&&body.studio.sourceDigest===sourceDigest){
+   const previous=task.courseVersion===2&&body.studio?.outline&&body.studio.sourceDigest!==sourceDigest?
+    beforeInferred(sample):undefined;
+   if(body.studio?.outline&&(body.studio.sourceDigest===sourceDigest||previous&&body.studio.sourceDigest===digestSources(previous))){
     input.outline=body.studio.outline;
     if(body.studio.semantic)input.semantic=body.studio.semantic;
    }

@@ -1,11 +1,9 @@
-import {spawn} from 'node:child_process';
+import {startDemoServer} from './demo-vite.mjs';
 import {chromium} from 'playwright';
 import assert from 'node:assert/strict';
-const origin='http://127.0.0.1:4318';
-const server=spawn(process.execPath,['node_modules/vite/bin/vite.js','--host','127.0.0.1','--port','4318','--strictPort'],{stdio:'ignore'});
+const server=await startDemoServer('student-dashboard-panels'),{origin}=server;
 let browser;
 try{
- for(let i=0;i<80;i++){try{if((await fetch(origin)).ok)break}catch{}await new Promise(r=>setTimeout(r,250))}
  browser=await chromium.launch();const page=await browser.newPage();await page.goto(origin,{waitUntil:'commit'});
  await page.waitForFunction(()=>localStorage.getItem('digital-avatar-demo-v2')!==null,undefined,{timeout:60000});
  await page.evaluate(async()=>{
@@ -34,4 +32,4 @@ try{
  await page.keyboard.press('Escape');await button(notices,'查看全部 →').click();
  assert.equal(await dialog.getByRole('button',{name:/教学通知/}).getAttribute('aria-pressed'),'true');
  console.log('Student dashboard tasks and notifications passed');
-}finally{await browser?.close();server.kill()}
+}finally{await browser?.close();await server.close()}

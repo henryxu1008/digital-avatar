@@ -1,5 +1,6 @@
-import {browserShardFlag} from './browser-reaper.mjs';
+import {isBrowserShard} from './browser-reaper.mjs';
 import assert from 'node:assert/strict';
+import {existsSync} from 'node:fs';
 import {readFile} from 'node:fs/promises';
 import {chromium} from 'playwright';
 import {createServer} from 'vite';
@@ -7,21 +8,29 @@ import {courseSample} from './studio-course-cases.mjs';
 import {markdownInline,coursePosition} from '../src/studio-course-markdown.ts';
 import {studioBrowserCache,studioReactDeps} from './studio-browser-cache.mjs';
 
-// Manual integration: the installed local ONNX model and paired textbooks
-// are not shipped with a checkout. Never install or fetch either in this test.
-if(process.argv.includes(browserShardFlag)||process.env.DA_BROWSER_RUNNER_PID===String(process.ppid)){
- console.log('Manual local vector panel test. Run this file directly with the paired materials and model installed.');
- process.exit(0);
+// Shards always use synthetic chapters, even on a machine with the optional
+// model installed. A direct, provisioned run still checks the paired books.
+const runtime='/studio-vectors/transformers.min.js';
+const provisioned=!isBrowserShard()&&existsSync('public'+runtime);
+async function cases(){
+ if(!provisioned)return {combined:{
+  chapters:[
+   {id:1,part:1,material:'导论.pdf',section:'损失函数',focus:'计算误差'},
+   {id:2,part:1,material:'练习.pdf',section:'参数更新',focus:'按梯度更新参数'}
+  ],terms:[],links:[{from:1,to:2,kind:'requires',evidence:'更新参数前计算损失函数。'}],repeats:[]
+ }};
+ const book=JSON.parse(await readFile('local-data/studio-semantic-books/paired.json','utf8'));
+ const sample=sources=>courseSample({...book,sources,sampling:{course:true,semantic:true}}).courseIndex;
+ const combined=sample(book.sources),single=sample(book.sources.filter(s=>s.material===book.sources[0].material));
+ assert.equal(combined.chapters.length,12);
+ assert.equal(single.chapters.length,5);
+ assert.equal(new Set(combined.chapters.map(c=>c.material)).size,2);
+ return {combined,single};
 }
-const book=JSON.parse(await readFile('local-data/studio-semantic-books/paired.json','utf8'));
-const sample=sources=>courseSample({...book,sources,sampling:{course:true,semantic:true}}).courseIndex;
-const combined=sample(book.sources),single=sample(book.sources.filter(s=>s.material===book.sources[0].material));
-assert.equal(combined.chapters.length,12);
-assert.equal(single.chapters.length,5);
-assert.equal(new Set(combined.chapters.map(c=>c.material)).size,2);
+const {combined,single}=await cases();
 const screenshot='local-data/studio-semantic-graph.png';
 const cache=await studioBrowserCache(),entry='/studio-vector-panel-fixture.js';
-const server=await createServer({configFile:false,envFile:false,cacheDir:cache.cacheDir,logLevel:'error',
+const server=await createServer({configFile:false,envFile:false,publicDir:provisioned?'public':false,cacheDir:cache.cacheDir,logLevel:'error',
  esbuild:{jsx:'automatic'},optimizeDeps:studioReactDeps('src/studio-course-view.tsx'),
  server:{host:'127.0.0.1',port:0,hmr:false,ws:false,watch:null,
   headers:{'Content-Security-Policy':"default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; connect-src 'self'; worker-src 'self'; style-src 'self' 'unsafe-inline'"}},
@@ -42,12 +51,13 @@ const server=await createServer({configFile:false,envFile:false,cacheDir:cache.c
 const button=(root,name)=>root.getByRole('button',{name,exact:true});
 let browser;
 const release=Promise.withResolvers();
+async function checkPanel(){
 try{
  await server.listen();
  const origin=new URL(server.resolvedUrls.local[0]).origin;
  browser=await chromium.launch({channel:process.env.DIGITAL_AVATAR_BROWSER_CHANNEL});
  const context=await browser.newContext({serviceWorkers:'block',viewport:{width:1360,height:980},deviceScaleFactor:1.5});
- const page=await context.newPage(),errors=[],foreign=[],assets=new Set();
+ const page=await context.newPage(),errors=[],foreign=[],assets=new Set(),missing=[];
  const loading=Promise.withResolvers();
  let hold=true;
  page.on('pageerror',e=>errors.push(e.message));
@@ -59,13 +69,19 @@ try{
   }
   if(url.pathname==='/fixture')return route.fulfill({contentType:'text/html',body:
    '<!doctype html><html lang="zh-CN"><meta charset="utf-8"><title>Studio</title><body><main style="margin:0 auto;max-width:1240px;width:96%"></main></body></html>'});
+  if(url.pathname.startsWith('/studio-vectors/')){
+   assets.add(url.pathname);
+   if(!provisioned){
+    missing.push(url.pathname);
+    return route.fulfill({status:404,body:'Not found'});
+   }
+  }
   // Pause the first actual load so cancel is deterministic on fast machines.
-  if(hold&&url.pathname==='/studio-vectors/transformers.min.js'){
+  if(hold&&url.pathname===runtime){
    hold=false;loading.resolve();
    await release.promise;
    return route.abort();
   }
-  if(url.pathname.startsWith('/studio-vectors/'))assets.add(url.pathname);
   return route.continue();
  });
  await page.goto(origin+'/fixture');
@@ -86,6 +102,25 @@ try{
  await button(course,'课程知识图谱').click();
  await search.waitFor();
  assert.equal(assets.size,0,'Opening the local graph must not start model inference');
+ const status=course.locator('.studio-course-export [role="status"]');
+ if(!provisioned){
+  await search.click();
+  await status.waitFor();
+  assert.match(await status.innerText(),/本机向量模型不可用，仍可查阅术语和章节关系/);
+  await search.waitFor();
+  assert.deepEqual(missing,[runtime]);
+  assert.equal(await suggestions.count(),0);
+  await graph.getByRole('searchbox').fill('参数更新');
+  assert.equal(await select.locator('option').count(),1);
+  assert.match(await select.innerText(),/参数更新/);
+  const text=await download();
+  assert.ok(text.includes('参数更新')&&!text.includes('本机向量余弦相似度'));
+  await button(graph,'查看章节').click();
+  await course.locator('.studio-course-topic:focus').filter({hasText:'参数更新'}).waitFor();
+  assert.deepEqual(foreign,[]);assert.deepEqual(errors,[]);
+  console.log('Offline panel passed. A missing local model leaves filtering, export and chapter navigation available.');
+  return;
+ }
  const [worker]=await Promise.all([page.waitForEvent('worker'),search.click()]);
  await Promise.race([loading.promise,page.waitForTimeout(30000).then(()=>{throw Error('Local model did not start loading')})]);
  const cancel=course.getByRole('button',{name:/取消检索/});
@@ -97,7 +132,6 @@ try{
  assert.ok(!(await download()).includes('本机向量余弦相似度'));
 
  await search.click();
- const status=course.locator('.studio-course-export [role="status"]');
  await status.waitFor({timeout:150000});
  const message=await status.innerText();
  assert.match(message,/本机检索完成/);
@@ -177,3 +211,5 @@ try{
  release.resolve();
  await browser?.close();await server.close();await cache.close();
 }
+}
+await checkPanel();

@@ -7,6 +7,8 @@ import {prepareBankSeparation} from './disclosure.ts';
 import {convertUpstream} from './upstream-bank.ts';
 import {fail} from './context.ts';
 import {inTransaction,normalizeCourseQAQuestion} from './db.ts';
+import {directoryAudit,readDirectory} from './directory-state.ts';
+import {oidcSubject,syncSchoolIdentities} from './school-sessions.ts';
 
 const label=z.string().refine(s=>!/[\u0000\ud800-\udfff]/u.test(s));
 const text=(max:number)=>label.trim().min(1).max(max);
@@ -21,15 +23,27 @@ const question=z.strictObject({
 }).refine(q=>q.correct<q.options.length);
 export const importedQuestionSchema=z.union([question,bankQuestionSchema]);
 export type ImportedQuestion=z.infer<typeof importedQuestionSchema>;
-export const rosterSchema=z.strictObject({
- iss:text(512),timeZone:text(128),revision,
+const permissions=z.array(z.enum(['knowledge:manage','experiments:manage','experiments:finalize']))
+ .max(3).refine(unique).refine(values=>values.includes('experiments:manage')===values.includes('experiments:finalize'))
+ .transform(values=>values.sort());
+export const directorySchema=z.strictObject({
+ iss:text(512),revision,
  accounts:z.array(z.strictObject({
-  id:key.regex(/^[-\w.:]+$/),name:text(256),role:z.enum(['教师端','学生端','管理端']),enabled:z.boolean()
- })),
+  id:key.regex(/^[-\w.:]+$/),name:text(256),role:z.enum(['教师端','学生端','管理端']),enabled:z.boolean(),
+  oidcSubject:oidcSubject.optional(),oidcPermissions:permissions.optional()
+ }).refine(a=>a.oidcPermissions===undefined||a.role==='管理端'&&!!a.oidcSubject)),
  classes:z.array(z.strictObject({id:key,name:text(256),teacherIds:ids,studentIds:ids})),
  courses:z.array(z.strictObject({
   externalId:key,classId:key,courseCode:key,term:key,groupId:key,name:text(256),linked:z.boolean(),
-  phase:z.enum(['未开始','进行中','已结束']),teacherIds:ids,materials:z.array(text(512)).refine(unique),
+  phase:z.enum(['未开始','进行中','已结束']),teacherIds:ids
+ }))
+});
+export type SchoolDirectory=z.infer<typeof directorySchema>;
+export const rosterSchema=z.strictObject({
+ iss:directorySchema.shape.iss,timeZone:text(128),revision,
+ accounts:directorySchema.shape.accounts,classes:directorySchema.shape.classes,
+ courses:z.array(directorySchema.shape.courses.element.extend({
+  materials:z.array(text(512)).refine(unique),
   questions:z.array(importedQuestionSchema),
   resources:z.array(z.strictObject({
    id:key,version:revision,title:text(512),content:text(100000),enabled:z.boolean().optional()
@@ -43,14 +57,13 @@ export type RosterSnapshot=z.infer<typeof rosterSchema>;
 type Course=RosterSnapshot['courses'][number];
 const digest=(value:unknown)=>createHash('sha256').update(JSON.stringify(value)).digest('hex');
 
-function validate(input:unknown){
- const parsed=rosterSchema.safeParse(input);
- if(!parsed.success)fail(400,'校方教学数据格式无效。');
- const data=parsed.data;
+export function directoryRelations(data:SchoolDirectory){
  const users=new Map(data.accounts.map(a=>[a.id,a]));
  const classes=new Map(data.classes.map(c=>[c.id,c]));
  if(users.size!==data.accounts.length||classes.size!==data.classes.length||!unique(data.courses.map(c=>c.externalId)))
   fail(400,'校方账号、班级或教学班编号重复。');
+ if(!unique(data.accounts.flatMap(a=>a.oidcSubject?[a.oidcSubject]:[])))
+  fail(400,'校方登录身份重复。');
  for(const c of data.classes){
   if(c.teacherIds.some(id=>users.get(id)?.role!=='教师端')||c.studentIds.some(id=>users.get(id)?.role!=='学生端'))
    fail(400,'班级成员与校方账号不匹配。');
@@ -58,6 +71,16 @@ function validate(input:unknown){
  for(const c of data.courses){
   if(!classes.has(c.classId)||c.teacherIds.some(id=>users.get(id)?.role!=='教师端'))
    fail(400,'教学班与校方账号或班级不匹配。');
+ }
+ return {users,classes};
+}
+
+function validate(input:unknown){
+ const parsed=rosterSchema.safeParse(input);
+ if(!parsed.success)fail(400,'校方教学数据格式无效。');
+ const data=parsed.data;
+ const {users,classes}=directoryRelations(data);
+ for(const c of data.courses){
   if(!unique(c.questions.map(q=>q.id))||c.questions.some(q=>q.enabled&&q.material&&!c.materials.includes(q.material)))
    fail(400,'教学班题库编号重复或资料不可用。');
   const resources=c.resources??[],faqs=c.faqs??[];
@@ -122,6 +145,76 @@ async function syncLegacyQuestions(client:PoolClient,courseId:number,questions:C
  if(result.rowCount!==questions.length)fail(409,'题库版本过期、同版本内容不一致或题目用途变更。');
 }
 
+export async function writeDirectoryPeople(client:PoolClient,data:SchoolDirectory,installed:boolean,
+ removed?:{accounts:string[];classes:string[];courses:string[]}){
+ const {iss,revision}=data;
+ const externalIds=data.courses.map(c=>c.externalId);
+ const changes=removed?[...removed.accounts,...data.accounts.map(a=>a.id)]:undefined;
+ if(removed){
+  await client.query(`DELETE FROM teaching.course_teachers t USING teaching.courses c
+   WHERE t.iss=$1 AND t.course_id=c.course_id AND (c.external_id=ANY($2::text[]) OR t.teacher_id=ANY($3::text[]))`,
+    [iss,[...externalIds,...removed.courses],removed.accounts]);
+  await client.query(`DELETE FROM teaching.class_members WHERE iss=$1
+   AND (class_id=ANY($2::text[]) OR account_id=ANY($3::text[]))`,
+    [iss,[...removed.classes,...data.classes.map(c=>c.id)],removed.accounts]);
+  await client.query('UPDATE teaching.accounts SET enabled=false WHERE iss=$1 AND enabled AND id=ANY($2::text[])',[iss,removed.accounts]);
+ }else{
+  await client.query('DELETE FROM teaching.course_teachers WHERE iss=$1',[iss]);
+  await client.query('DELETE FROM teaching.class_members WHERE iss=$1',[iss]);
+  await client.query('UPDATE teaching.accounts SET enabled=false WHERE iss=$1 AND enabled',[iss]);
+ }
+ await client.query(`
+  INSERT INTO teaching.accounts (iss,id,name,role,enabled)
+  SELECT $1,a.* FROM jsonb_to_recordset($2::jsonb) AS a(id text,name text,role text,enabled boolean)
+  ON CONFLICT (iss,id) DO UPDATE SET name=excluded.name,role=excluded.role,enabled=excluded.enabled`,
+  [iss,JSON.stringify(data.accounts.map(({id,name,role,enabled})=>({id,name,role,enabled})))]);
+ const revoked=installed?await syncSchoolIdentities(client,iss,data.accounts,changes):0;
+ await client.query(`
+  INSERT INTO teaching.classes (iss,id,name)
+  SELECT $1,c.* FROM jsonb_to_recordset($2::jsonb) AS c(id text,name text)
+  ON CONFLICT (iss,id) DO UPDATE SET name=excluded.name`,[iss,JSON.stringify(data.classes)]);
+ const members=data.classes.flatMap(c=>[...c.teacherIds,...c.studentIds].map(id=>({class_id:c.id,account_id:id})));
+ await client.query(`
+  INSERT INTO teaching.class_members (iss,class_id,account_id)
+  SELECT $1,m.* FROM jsonb_to_recordset($2::jsonb) AS m(class_id text,account_id text)`,[iss,JSON.stringify(members)]);
+ await client.query(`UPDATE teaching.courses SET linked=false,roster_digest='',roster_version=$3
+  WHERE iss=$1 AND linked AND (external_id=ANY($2::text[]))=$4`,[iss,removed?.courses??externalIds,revision,!!removed]);
+ return revoked;
+}
+
+type Section=SchoolDirectory['courses'][number];
+export async function writeSection(client:PoolClient,iss:string,revision:number,section:Section,
+ {users,classes}:ReturnType<typeof directoryRelations>,bankData?:Course){
+ const {questions,materials}=bankData??{questions:[],materials:[]};
+ const cls=classes.get(section.classId)!;
+ // PostgreSQL returns member sets in ID order. Ignore directory ordering
+ // when deciding whether an in-progress teacher publication is still valid.
+ const teacherIds=[...cls.teacherIds].sort(),studentIds=[...cls.studentIds].sort();
+ const scope=digest([{...section,teacherIds:[...section.teacherIds].sort()},{...cls,teacherIds,studentIds},
+  [...teacherIds,...studentIds].map(id=>users.get(id)?.enabled)]);
+ // Practice has separate versioned attempts. Only assignment-bank changes
+ // should invalidate a teacher's in-progress batch publication.
+ const bank=digest([materials,questions.filter(assignmentUse)]);
+ // A section identifier cannot be moved to another class, course or term.
+ const changed=await client.query<{course_id:number}>(`
+  INSERT INTO teaching.courses AS old
+   (iss,external_id,class_id,course_code,term,group_id,name,linked,phase,materials,roster_version,bank_version,roster_digest,bank_digest)
+  VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$11,$12,$13)
+  ON CONFLICT (iss,external_id) DO UPDATE SET
+   group_id=excluded.group_id,name=excluded.name,linked=excluded.linked,phase=excluded.phase,materials=CASE WHEN $14 THEN excluded.materials ELSE old.materials END,
+   roster_version=CASE WHEN old.roster_digest=excluded.roster_digest THEN old.roster_version ELSE excluded.roster_version END,
+   bank_version=CASE WHEN NOT $14 OR old.bank_digest=excluded.bank_digest THEN old.bank_version ELSE excluded.bank_version END,
+   roster_digest=excluded.roster_digest,bank_digest=CASE WHEN $14 THEN excluded.bank_digest ELSE old.bank_digest END
+  WHERE old.class_id=excluded.class_id AND old.course_code=excluded.course_code AND old.term=excluded.term
+  RETURNING course_id`,[iss,section.externalId,section.classId,section.courseCode,section.term,section.groupId,
+   section.name,section.linked,section.phase,materials,revision,scope,bank,!!bankData]);
+ if(!changed.rows.length)fail(409,'教学班编号不能跨班级、课程或学期复用。');
+ const courseId=changed.rows[0].course_id;
+ await client.query(`INSERT INTO teaching.course_teachers (iss,course_id,teacher_id)
+  SELECT $1,$2,unnest($3::text[])`,[iss,courseId,section.teacherIds]);
+ return courseId;
+}
+
 // Trusted server-side import only. A snapshot is COMPLETE for its issuer:
 // absence revokes access. Never call this with a browser-supplied partial roster.
 export async function replaceRoster(pool:Pool,input:unknown):Promise<Map<string,number>>{
@@ -132,11 +225,21 @@ export async function replaceRoster(pool:Pool,input:unknown):Promise<Map<string,
  const {prior}=converted;
  const {iss,revision,timeZone}=data,checksum=digest(prior.length?{data,prior}:data);
  return inTransaction(pool,async client=>{
-  const zone=await client.query<{versioned:boolean;upgraded:boolean}>(`SELECT to_regclass('teaching.question_versions') IS NOT NULL AS versioned,
-   to_regclass('teaching.question_disclosures') IS NOT NULL AS upgraded
+  const zone=await client.query<{versioned:boolean;upgraded:boolean;identities:boolean;sessions:boolean;installed:boolean;audited:boolean;policy:boolean}>(`
+   SELECT to_regclass('teaching.question_versions') IS NOT NULL AS versioned,
+   to_regclass('teaching.question_disclosures') IS NOT NULL AS upgraded,
+   to_regclass('teaching.school_identities') IS NOT NULL AS identities,
+   to_regclass('teaching.school_sessions') IS NOT NULL AS sessions,
+   EXISTS (SELECT 1 FROM teaching.migrations WHERE version=23) AS installed,
+   EXISTS (SELECT 1 FROM teaching.migrations WHERE version=24) AS audited,
+   EXISTS (SELECT 1 FROM teaching.migrations WHERE version=25) AS policy
    FROM pg_timezone_names WHERE name=$1`,[timeZone]);
   if(!zone.rows.length)fail(400,'学校时区无效。');
-  const {versioned}=zone.rows[0];
+  const {versioned,identities,sessions,installed}=zone.rows[0];
+  // Keep historical imports reproducible, but never ignore a binding or
+  // treat a damaged 023 release as a pre-login database, even on replay.
+  if(installed!==identities||installed!==sessions||!installed&&data.accounts.some(a=>a.oidcSubject))
+   fail(409,'校方登录身份需要完整的数据库迁移 023。');
   const writeQuestions=versioned?syncQuestions:syncLegacyQuestions;
   const inserted=await client.query(`
    INSERT INTO teaching.schools (iss,timezone,revision,source_digest) VALUES ($1,$2,$3,$4)
@@ -151,57 +254,27 @@ export async function replaceRoster(pool:Pool,input:unknown):Promise<Map<string,
     'SELECT external_id,course_id FROM teaching.courses WHERE iss=$1 AND external_id=ANY($2::text[])',[iss,externalIds]);
    return new Map(existing.rows.map(c=>[c.external_id,c.course_id]));
   }
+  const previous=zone.rows[0].audited?await readDirectory(client,iss):undefined;
   const upgrade=bankUpgradeIssue(data.courses,prior.length>0,zone.rows[0]);
   if(upgrade)fail(409,upgrade);
   const checkSeparation=zone.rows[0].upgraded?await prepareBankSeparation(client,data,prior):undefined;
   await client.query('UPDATE teaching.schools SET timezone=$2,revision=$3,source_digest=$4 WHERE iss=$1',[iss,timeZone,revision,checksum]);
-  await client.query('DELETE FROM teaching.course_teachers WHERE iss=$1',[iss]);
-  await client.query('DELETE FROM teaching.class_members WHERE iss=$1',[iss]);
-  await client.query('UPDATE teaching.accounts SET enabled=false WHERE iss=$1 AND enabled',[iss]);
-  await client.query(`
-   INSERT INTO teaching.accounts (iss,id,name,role,enabled)
-   SELECT $1,a.* FROM jsonb_to_recordset($2::jsonb) AS a(id text,name text,role text,enabled boolean)
-   ON CONFLICT (iss,id) DO UPDATE SET name=excluded.name,role=excluded.role,enabled=excluded.enabled`,[iss,JSON.stringify(data.accounts)]);
-  await client.query(`
-   INSERT INTO teaching.classes (iss,id,name)
-   SELECT $1,c.* FROM jsonb_to_recordset($2::jsonb) AS c(id text,name text)
-   ON CONFLICT (iss,id) DO UPDATE SET name=excluded.name`,[iss,JSON.stringify(data.classes)]);
-  const members=data.classes.flatMap(c=>[...c.teacherIds,...c.studentIds].map(id=>({class_id:c.id,account_id:id})));
-  await client.query(`
-   INSERT INTO teaching.class_members (iss,class_id,account_id)
-   SELECT $1,m.* FROM jsonb_to_recordset($2::jsonb) AS m(class_id text,account_id text)`,[iss,JSON.stringify(members)]);
-  await client.query(`UPDATE teaching.courses SET linked=false,roster_digest='',roster_version=$3
-   WHERE iss=$1 AND linked AND NOT(external_id=ANY($2::text[]))`,[iss,externalIds,revision]);
+  await writeDirectoryPeople(client,data,installed);
   const result=new Map<string,number>();
   for(const course of data.courses){
    const {questions,materials,resources,faqs,...section}=course;
-   const cls=classes.get(course.classId)!;
-   const scope=digest([section,cls,[...cls.teacherIds,...cls.studentIds].map(id=>users.get(id)?.enabled)]);
-   // Practice has separate versioned attempts. Only assignment-bank changes
-   // should invalidate a teacher's in-progress batch publication.
-   const bank=digest([materials,questions.filter(assignmentUse)]);
-   // A section identifier cannot be moved to another class, course or term.
-   const changed=await client.query<{course_id:number}>(`
-    INSERT INTO teaching.courses AS old
-     (iss,external_id,class_id,course_code,term,group_id,name,linked,phase,materials,roster_version,bank_version,roster_digest,bank_digest)
-    VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$11,$12,$13)
-    ON CONFLICT (iss,external_id) DO UPDATE SET
-     group_id=excluded.group_id,name=excluded.name,linked=excluded.linked,phase=excluded.phase,materials=excluded.materials,
-     roster_version=CASE WHEN old.roster_digest=excluded.roster_digest THEN old.roster_version ELSE excluded.roster_version END,
-     bank_version=CASE WHEN old.bank_digest=excluded.bank_digest THEN old.bank_version ELSE excluded.bank_version END,
-     roster_digest=excluded.roster_digest,bank_digest=excluded.bank_digest
-    WHERE old.class_id=excluded.class_id AND old.course_code=excluded.course_code AND old.term=excluded.term
-    RETURNING course_id`,[iss,course.externalId,course.classId,course.courseCode,course.term,course.groupId,
-     course.name,course.linked,course.phase,materials,revision,scope,bank]);
-   if(!changed.rows.length)fail(409,'教学班编号不能跨班级、课程或学期复用。');
-   const courseId=changed.rows[0].course_id;
+   const courseId=await writeSection(client,iss,revision,section,{users,classes},course);
    result.set(course.externalId,courseId);
-   await client.query(`INSERT INTO teaching.course_teachers (iss,course_id,teacher_id)
-    SELECT $1,$2,unnest($3::text[])`,[iss,courseId,course.teacherIds]);
    await writeQuestions(client,courseId,questions);
    await syncLearning(client,courseId,resources,faqs);
   }
   await checkSeparation?.();
+  if(previous)await directoryAudit(client,iss,revision,previous,'roster.manual');
+  // A manual revision is not proof of an up-to-date automated feed.
+  if(zone.rows[0].policy){
+   const reset=await client.query('UPDATE teaching.school_sync_policy SET verified_at=NULL,last_digest=NULL WHERE iss=$1',[iss]);
+   if(reset.rowCount)await client.query('DELETE FROM teaching.school_sessions WHERE iss=$1',[iss]);
+  }
   return result;
  });
 }

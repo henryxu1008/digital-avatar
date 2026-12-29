@@ -1,17 +1,29 @@
 import {randomUUID} from 'node:crypto';
-import type {Pool} from 'pg';
+import type {Pool,PoolClient} from 'pg';
 import {getTokenCosts} from '@tokenlens/helpers/context';
-import type {StudioCard,StudioQuestion,StudioPlan} from '../../shared/studio-batch.mjs';
+import {isDocumentPlan,type StudioCard,type StudioQuestion,type StudioPlan} from '../../shared/studio-batch.mjs';
 import {screenStudioItem} from '../../shared/studio-quality.mjs';
-import {fail} from './context.ts';
+import {fail,TeachingError} from './context.ts';
+import {accountKey,admitCall,LimitExceeded} from './ai-limits.ts';
+import {inTransaction,studioDocumentsReady} from './db.ts';
+export {studioDocumentsReady};
 
-type Call={provider:string;model:string;phase:'generation'|'repair'|'review'|'continuation'};
+export async function requireDocumentLedger(db:Pool|PoolClient){
+ if(!await studioDocumentsReady(db))fail(503,'导图和课件后台生成需要先升级教学数据库。');
+}
+
+type Call={provider:string;model:string;phase:'generation'|'repair'|'review'|'continuation';
+ payloadBytes?:number;maxOutputTokens?:number;timeoutMs?:number;projectId?:string};
 type Observation={
+ service?:boolean;requestId?:string;
  outcome:'received'|'network'|'http-error'|'invalid-response';
  status?:number;model?:string;tier?:string;input?:number;output?:number;cached?:number;reasoning?:number;
 };
 type Item=StudioQuestion|StudioCard;
-type Scope={iss:string;batchKey:string;plan:StudioPlan;step:number};
+type Scope={iss:string;batchKey:string;plan:StudioPlan;step:number;sub?:string};
+type Dispatch={iss:string;batchKey:string;step:number;sub?:string;channel:string;kind:string;
+ courseId?:number;modelId?:number;revision?:number;documentCall?:boolean};
+
 type Price={
  input:number|null;output:number|null;cached:number|null;reasoning:number|null;
  pricing:'unknown'|'unpriced'|'local'|'estimated';version?:string;nanoUSD?:number;
@@ -22,6 +34,14 @@ type Price={
 const snapshot='gpt-5.4-mini-2026-03-17';
 // https://developers.openai.com/api/docs/models/gpt-5.4
 const judge='gpt-5.4-2026-03-05';
+// Only this catalog can price standard service. Pin the matching wire
+// requests to that tier before computing their size and reserving money.
+export function standardTextModel(model:string){
+ return model==='gpt-5.4-mini'?snapshot:model===snapshot||model===judge?model:undefined;
+}
+export function standardTextVersion(snapshot:string){
+ return snapshot+'/standard-text-v1';
+}
 const catalog={openai:{id:'openai',models:{
  [snapshot]:{id:snapshot,name:snapshot,cost:{input:0.75,cache_read:0.075,output:4.5}},
  [judge]:{id:judge,name:judge,cost:{input:2.5,cache_read:0.25,output:15}}
@@ -36,8 +56,8 @@ export function studioPrice(call:Pick<Call,'provider'|'model'>,r:Observation):Pr
  if(['local-compatible','ollama'].includes(call.provider))return {...tokens,pricing:'local'};
  // Never guess the price of a lookalike model on a different endpoint,
  // a different serving tier, an unknown snapshot or a missing cache count.
- const rate=call.model===judge&&r.model===judge&&input<=272000?judge:
-  ([snapshot,'gpt-5.4-mini'].includes(call.model)&&r.model===snapshot?snapshot:null);
+ const requested=standardTextModel(call.model);
+ const rate=requested===r.model&&(requested!==judge||input<=272000)?requested:null;
  if(call.provider==='openai'&&rate&&r.tier==='default'&&tokens.cached!==null){
   // Chat Completions includes cache hits in input and reasoning in output.
   // TokenLens charges cache reads separately. Never add reasoning twice.
@@ -45,40 +65,52 @@ export function studioPrice(call:Pick<Call,'provider'|'model'>,r:Observation):Pr
    {input:input-tokens.cached,output,cacheReads:tokens.cached,total:input+output},catalog);
   if(cost.totalUSD!==undefined){
    const nanoUSD=Math.round(cost.totalUSD*1e9);
-   if(count(nanoUSD))return {...tokens,pricing:'estimated',nanoUSD,version:rate+'/standard-text-v1'};
+   if(count(nanoUSD))return {...tokens,pricing:'estimated',nanoUSD,version:standardTextVersion(rate)};
   }
  }
  return {...tokens,pricing:'unpriced'};
 }
 
-// The same pool can reconnect to a restored database. Check both the
-// installed migration and the active constraints before advertising support.
-export async function studioDocumentsReady(pool:Pool){
- const result=await pool.query(`SELECT 1 FROM pg_constraint
-  WHERE conrelid=to_regclass('teaching.studio_provider_calls') AND contype='c' AND convalidated
-   AND conname IN ('studio_provider_calls_document_kind_check','studio_provider_calls_document_phase_check')
-   AND EXISTS (SELECT 1 FROM pg_index WHERE indrelid=conrelid AND indisvalid AND indisunique
-    AND indexrelid=to_regclass('teaching.studio_provider_calls_single_phase'))
-   AND EXISTS (SELECT 1 FROM teaching.migrations WHERE filename='020_studio_documents.sql')`);
- return result.rowCount===2;
+// Estimate a conservative dispatch hold from the serialized text request
+// (one token per byte plus framing), without cache discounts. The original
+// price snapshot is used for both reservation and actual reported usage.
+export function reservePrice(call:Call){
+ if(['local-compatible','ollama'].includes(call.provider))return 0;
+ if(!count(call.payloadBytes)||!count(call.maxOutputTokens)||!call.maxOutputTokens)return;
+ return studioPrice(call,{outcome:'received',model:standardTextModel(call.model),
+  tier:'default',input:call.payloadBytes+1024,output:call.maxOutputTokens,cached:0}).nanoUSD;
 }
 
-// Only the in-process queue worker creates a meter. A retry gets a new
-// invocation; a receipt lookup, lease check or wallet deferral gets no row.
-export function studioMeter(pool:Pool,scope:Scope,previous:Item[],id=randomUUID()){
- const {iss,batchKey,plan,step}=scope;
+export function providerMeter(pool:Pool,scope:Dispatch,id:string,ordinal:number){
+ const {iss,batchKey,step,channel,courseId}=scope;
+ const account=scope.sub?accountKey(iss,scope.sub):undefined;
  let current:(Call&{callId:string})|undefined;
- // Each continuation has its own supplier record. Validation and billing
- // only happen once, for the document assembled from all received parts.
- const awaitingValidation:string[]=[];
  async function start(call:Call){
-  const callId=randomUUID();
+  const callId=randomUUID(),reserve=reservePrice(call);
+  const lease=(count(call.timeoutMs)?call.timeoutMs:90000)+15000;
   try{
-   await pool.query(`INSERT INTO teaching.studio_provider_calls
-    (call_id,invocation_id,iss,batch_key,course_id,model_id,revision,kind,step,phase,provider,model)
-    VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)`,
-   [callId,id,iss,batchKey,plan.courseId,plan.modelId,plan.revision,plan.kind,step,call.phase,call.provider,call.model]);
-  }catch{
+   await inTransaction(pool,async client=>{
+    // A queued job may outlive a restore. Recheck each paid attempt, including
+    // continuations, without blocking read-only receipt recovery.
+    if(scope.documentCall)await requireDocumentLedger(client);
+    await admitCall(client,{iss,accountKey:account,courseId,provider:call.provider,model:call.model,
+     reserveNanoUSD:reserve,projectId:call.projectId});
+    if((await client.query(`SELECT 1 FROM teaching.ai_settlements
+     WHERE iss=$1 AND request_key=$2 AND step=$3 AND state<>'declined' LIMIT 1`,[iss,batchKey,step])).rowCount)
+     fail(409,'原请求已有结算记录，请核对回执。');
+    await client.query(`INSERT INTO teaching.studio_provider_calls
+     (call_id,invocation_id,iss,batch_key,course_id,model_id,revision,kind,step,phase,provider,model,
+      channel,account_key,ordinal,reserve_nano_usd,lease_until,provider_project_id)
+     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,clock_timestamp()+$17*interval '1 millisecond',$18)`,
+    [callId,id,iss,batchKey,courseId,scope.modelId,scope.revision,scope.kind,step,call.phase,call.provider,
+     call.model,channel,account,ordinal,reserve,lease,call.projectId]);
+   });
+  }catch(error){
+   if(error instanceof TeachingError){
+    if(error instanceof LimitExceeded)await pool.query('INSERT INTO teaching.ai_denials(iss,reason) VALUES ($1,$2)',[iss,error.reason])
+     .catch(()=>console.error('AI admission audit unavailable'));
+    throw error;
+   }
    fail(503,'供应商调用记录不可用，本次请求未发出。');
   }
   current={...call,callId};
@@ -87,14 +119,33 @@ export function studioMeter(pool:Pool,scope:Scope,previous:Item[],id=randomUUID(
  async function observe(r:Observation){
   if(!current)throw Error('Missing Studio dispatch');
   const price=studioPrice(current,r);
-  const outcome=r.outcome==='received'&&price.pricing==='unknown'?'invalid-response':r.outcome;
+  const outcome=r.outcome==='received'&&!r.service&&price.pricing==='unknown'?'invalid-response':r.outcome;
   const result=await pool.query(`UPDATE teaching.studio_provider_calls SET
    responded_at=clock_timestamp(),outcome=$2,http_status=$3,input_tokens=$4,output_tokens=$5,
-   cached_tokens=$6,reasoning_tokens=$7,pricing=$8,price_version=$9,cost_nano_usd=$10
+   cached_tokens=$6,reasoning_tokens=$7,pricing=$8,price_version=$9,cost_nano_usd=$10,provider_request_id=$11
    WHERE call_id=$1 AND outcome='dispatched'`,
-  [current.callId,outcome,r.status,price.input,price.output,price.cached,price.reasoning,price.pricing,price.version,price.nanoUSD]);
+  [current.callId,outcome,r.status,price.input,price.output,price.cached,price.reasoning,price.pricing,price.version,price.nanoUSD,r.requestId]);
   if(result.rowCount!==1)throw Error('Studio observation missing');
-  if(outcome==='received')awaitingValidation.push(current.callId);
+  return outcome;
+ }
+ return {start,observe,get callId(){return current?.callId}};
+}
+
+// Studio additionally records item-level validation and reviewer findings.
+export function studioMeter(pool:Pool,scope:Scope,previous:Item[],id=randomUUID()){
+ const {plan}=scope;
+ const dispatch={...scope,channel:'studio',kind:plan.kind,documentCall:isDocumentPlan(plan),courseId:plan.courseId,
+  modelId:plan.modelId,revision:plan.revision};
+ let ordinal=1,meter=providerMeter(pool,dispatch,id,ordinal);
+ const awaitingValidation:string[]=[];
+ // Continuations are separate supplier calls. Only the assembled document
+ // can be validated, and the entire invocation still has one wallet receipt.
+ function start(call:Call){
+  if(call.phase==='continuation')meter=providerMeter(pool,dispatch,id,++ordinal);
+  return meter.start(call);
+ }
+ async function observe(r:Observation){
+  if(await meter.observe(r)==='received'&&meter.callId)awaitingValidation.push(meter.callId);
  }
  async function verdict(passed:boolean,issues:string[]){
   if(!awaitingValidation.length)return;
@@ -116,13 +167,16 @@ export function studioMeter(pool:Pool,scope:Scope,previous:Item[],id=randomUUID(
   const other=studioMeter(pool,scope,previous,id);
   return {start:other.start,observe:other.observe,verdict:other.verdict};
  }
- return {id,start,observe,decide,verdict,reviewer};
+ return {id,start,observe,decide,verdict,reviewer,billing:{pool,iss:scope.iss,requestKey:scope.batchKey,step:scope.step,id}};
 }
 
 // A Redis response can be lost after commit. The private marker in the
 // recovered receipt binds both generation and repair to that exact charge.
 export async function confirmStudioCalls(pool:Pool,scope:Scope,id:string){
- await pool.query(`UPDATE teaching.studio_provider_calls SET receipt_confirmed=true
-  WHERE iss=$1 AND batch_key=$2 AND step=$3 AND invocation_id=$4 AND NOT receipt_confirmed
+ await pool.query(`WITH recovered AS (
+  UPDATE teaching.ai_settlements SET state='confirmed',updated_at=clock_timestamp()
+  WHERE iss=$1 AND request_key=$2 AND step=$3 AND invocation_id=$4 AND state='pending'
+ ) UPDATE teaching.studio_provider_calls SET receipt_confirmed=true
+  WHERE iss=$1 AND channel='studio' AND batch_key=$2 AND step=$3 AND invocation_id=$4 AND NOT receipt_confirmed
    AND outcome IN ('validated','rejected')`,[scope.iss,scope.batchKey,scope.step,id]);
 }

@@ -3,6 +3,7 @@ import type {Pool,PoolClient} from 'pg';
 import type {ExperimentReward} from '../../shared/experiment-api.ts';
 import {fail,type Actor} from './context.ts';
 import {authorizedCourses} from './db.ts';
+import {deliveryFailures,deliveryRecovery,type DeliveryFailure,type RecoveryContext} from './recovery-log.ts';
 
 type Acceptance={
  iss:string;courseId:number;assignmentId:string;runId:string;studentId:string;teacherId:string;
@@ -74,9 +75,9 @@ redis.call('LPUSH',KEYS[3],ARGV[3])
 redis.call('SET',KEYS[1],ARGV[1])
 return 1`;
 
-export function experimentRewards(pool:Pool,issuer:string,redis:Redis){
+export function experimentRewards(pool:Pool,issuer:string,redis:Redis,context?:RecoveryContext){
  const prefix='teaching:reward:'+createHash('sha256').update(issuer).digest('hex')+':';
- async function deliver(row:Delivery){
+ async function deliver(row:Delivery):Promise<DeliveryFailure|'insufficient'|'processed'|undefined>{
   const {id,course_id:courseId,recipient_id:recipient,payer_id:payer,units}=row;
   const keys=[prefix+id,'wallet:units:'+recipient,'account:ledger:'+recipient];
   const entry={id,courseId,time:new Date().toISOString()};
@@ -86,15 +87,17 @@ export function experimentRewards(pool:Pool,issuer:string,redis:Redis){
    keys.push('wallet:units:'+payer,'account:ledger:'+payer);
    args.push(JSON.stringify({...entry,accountId:payer,units:-units,kind:'transfer-out'}));
   }
-  const status=Number(await redis(['EVAL',settle,keys.length,...keys,...args]));
-  if(status===0)return; // insufficient funds, leave the obligation pending
-  if(status!==1)throw Error('Invalid experiment reward settlement');
-  await pool.query(`
+  let status:unknown;
+  try{status=await redis(['EVAL',settle,keys.length,...keys,...args])}
+  catch{return 'redisFailed'}
+  if(status===0||status==='0')return 'insufficient';
+  if(status!==1&&status!=='1')return 'invalid';
+  const {rowCount}=await pool.query(`
    UPDATE teaching.experiment_rewards SET credited_at=statement_timestamp()
    WHERE id=$1 AND iss=$2 AND credited_at IS NULL`,[id,issuer]);
+  if(rowCount===1)return 'processed'; // another worker may have credited it first
  }
- async function batch(){
-  const {rows}=await pool.query<Delivery>(`
+ const scan=()=>pool.query<Delivery>(`
    WITH pending AS (
     SELECT id FROM teaching.experiment_rewards WHERE iss=$1 AND credited_at IS NULL
     ORDER BY last_attempt_at NULLS FIRST,created_at,id LIMIT 100 FOR UPDATE SKIP LOCKED
@@ -102,11 +105,25 @@ export function experimentRewards(pool:Pool,issuer:string,redis:Redis){
    UPDATE teaching.experiment_rewards r SET last_attempt_at=statement_timestamp()
    FROM pending WHERE pending.id=r.id
    RETURNING r.id,r.course_id,r.recipient_id,r.payer_id,(r.points*10000)::float8 AS units`,[issuer]);
+ return deliveryRecovery('experiment-rewards','postgres',scan,async ({rows})=>{
+  const failures=deliveryFailures();
+  let processed=0,insufficient=0;
   for(let i=0;i<rows.length;i+=8){
+   if(context?.signal.aborted)return;
    const results=await Promise.allSettled(rows.slice(i,i+8).map(deliver));
-   if(results.some(r=>r.status==='rejected'))console.error('Experiment reward delivery pending');
+   for(const result of results){
+    if(result.status==='rejected')failures.record('postgresFailed');
+    else if(result.value==='insufficient')insufficient++;
+    else if(result.value==='processed')processed++;
+    else if(result.value)failures.record(result.value);
+   }
   }
- }
- let running:Promise<void>|undefined;
- return {drain:()=>running??=batch().finally(()=>{running=undefined})};
+  if(context?.signal.aborted)return;
+  // Include locked rows and obligations beyond the current 100-row batch.
+  const {rows:[{pending}]}=await pool.query<{pending:number}>(`
+   SELECT count(*)::float8 AS pending FROM teaching.experiment_rewards
+   WHERE iss=$1 AND credited_at IS NULL`,[issuer]);
+  if(!Number.isSafeInteger(pending)||pending<0)throw Error('Invalid pending reward count');
+  return {pending,processed,insufficient,...failures.counts};
+ },context);
 }

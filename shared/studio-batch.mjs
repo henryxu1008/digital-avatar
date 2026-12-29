@@ -121,8 +121,4 @@ export function studioDigestInput(b){
  return JSON.stringify([b.action,b.modelId,b.revision,b.courseId,b.input]);
 }
 
-// A unit is 1/10,000 of a point. Use the gateway's exact rounding at both
-// ends, including the minimum charge for fractional model prices.
-export function courseUsageUnits(rates,inputTokens,outputTokens){
- return Math.max(1,Math.round((inputTokens*Number(rates.inputRate)+outputTokens*Number(rates.outputRate))*10));
-}
+export {tokenUsageUnits as courseUsageUnits} from './token-points.mjs';

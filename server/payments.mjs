@@ -1,5 +1,5 @@
 import {createHash,createHmac,createSign,createVerify,createDecipheriv,createCipheriv,createPrivateKey,createPublicKey,randomBytes,timingSafeEqual} from 'node:crypto';
-import {redisClient} from './skill-gateway.mjs';
+import {redisClient,authenticate} from './skill-gateway.mjs';
 import QRCode from 'qrcode';
 import {AlipaySdk} from 'alipay-sdk';
 
@@ -12,6 +12,11 @@ function rsaVerify(text,signature,key){
 }
 function equal(a,b){const x=Buffer.from(a||''),y=Buffer.from(b||'');return x.length===y.length&&timingSafeEqual(x,y)}
 export function paymentActor(headers,env){
+ if(env.SCHOOL_OIDC_ISSUER){
+  const actor=authenticate({headers},env);
+  if(actor.role!=='管理端')throw fail(403,'此账号未授权支付管理。');
+  return actor;
+ }
  const token=(headers.authorization||'').replace(/^Bearer /,'')||
   (headers.cookie||'').split(';').map(x=>x.trim()).find(x=>x.startsWith('skill_session='))?.slice(14);
  if(!token||!env.SKILL_SESSION_SECRET||!env.SKILL_SESSION_ISSUER||!env.SKILL_SESSION_AUDIENCE)throw fail(401,'请使用平台服务端登录会话。');

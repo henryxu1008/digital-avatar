@@ -1,12 +1,10 @@
-import {spawn} from 'node:child_process';
+import {startDemoServer} from './demo-vite.mjs';
 import {chromium} from 'playwright';
 import assert from 'node:assert/strict';
 
-const origin='http://127.0.0.1:4318';
-const server=spawn(process.execPath,['node_modules/vite/bin/vite.js','--host','127.0.0.1','--port','4318','--strictPort'],{stdio:'ignore'});
+const server=await startDemoServer('resource-admin-width'),{origin}=server;
 let browser;
 try {
- for(let i=0;i<80;i++){try{if((await fetch(origin)).ok)break}catch{}await new Promise(r=>setTimeout(r,200))}
  browser=await chromium.launch();const page=await browser.newPage({viewport:{width:1920,height:1000}});
  page.setDefaultTimeout(15000);
  const button=name=>page.getByRole('button',{name,exact:true});
@@ -28,4 +26,4 @@ try {
   }
  }
  console.log('Resource administration widths aligned across desktop and mobile');
-} finally {await browser?.close();server.kill()}
+} finally {await browser?.close();await server.close()}

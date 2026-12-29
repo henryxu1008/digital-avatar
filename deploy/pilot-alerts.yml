@@ -1,0 +1,20 @@
+groups:
+  - name: school-pilot
+    interval: 15s
+    rules:
+      - alert: SchoolCheckFailed
+        expr: digital_avatar_watch_ok{job="school-pilot"} == 0
+        labels:
+          severity: critical
+        annotations:
+          summary: '学校巡检未通过 {{ $labels.check }}'
+      - alert: SchoolObserverMissing
+        expr: |
+          (up{job="school-pilot"} == 0)
+          or (up{job="school-pilot"} unless on(job,instance) digital_avatar_watch_timestamp_seconds{job="school-pilot"})
+          or (abs(time() - digital_avatar_watch_timestamp_seconds{job="school-pilot"}) > 120)
+          or absent(up{job="school-pilot"})
+        labels:
+          severity: critical
+        annotations:
+          summary: '学校独立监控失联或采样时间异常'

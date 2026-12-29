@@ -23,6 +23,8 @@ test('verification API validates origin, limits sends and checks provider result
  try{
   assert.equal((await api.fetch(request({action:'send',contact:'13800138000'},'https://other.example'))).status,403);
   assert.equal((await api.fetch(request({action:'send',contact:'invalid'}))).status,400);
+  assert.equal((await api.fetch(request({action:'send',contact:'测'.repeat(350)}))).status,413);
+  assert.equal(calls.length,0);
   const sent=await api.fetch(request({action:'send',contact:'13800138000'}));
   assert.equal(sent.status,200);assert.deepEqual(await sent.json(),{sent:true});
   assert.equal(calls.at(-1).options.body.get('To'),'+8613800138000');

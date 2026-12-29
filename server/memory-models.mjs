@@ -1,6 +1,7 @@
 // Only server-persisted provider slots are eligible. Client endpoints and secrets
 // never enter an inference request, including when an administrator saves a route.
 import providers from './providers.json' with {type:'json'};
+import {meterService} from './ai-accounting.mjs';
 const fail=(status,message)=>{throw Object.assign(Error(message),{status})};
 export function binding(value,kind){
  const p=providers.find(x=>x.name===value?.provider);
@@ -9,29 +10,35 @@ export function binding(value,kind){
   fail(400,'请选择兼容的已配置模型');
  return {provider:p.name,model:value.model};
 }
-export function memoryModels({credential,callModel,env,fetcher,onModel}){
+export function memoryModels({credential,callModel,timeoutMs,env,fetcher,onModel}){
  return async (route,kind,data)=>{
   const {provider,model}=binding(route[kind],kind);
   const p=providers.find(x=>x.name===provider);
   const {token,workspace}=await credential(route.publisher,p);
   if(workspace)fail(409,'记忆服务暂不支持独立业务空间，请选择默认空间模型');
+  const text=kind==='chat'||kind==='extract';
+  const remaining=timeoutMs(text?90000:25000);
   onModel?.(p.name);
-  if(kind==='chat'||kind==='extract'){
-   const result=await callModel({...p,model},JSON.stringify(data.input),env,fetcher,{system:data.system,credential:token});
+  if(text){
+   const result=await callModel({...p,model},JSON.stringify(data.input),env,fetcher,{system:data.system,credential:token},undefined,undefined,{timeoutMs:remaining});
    if(result.text.includes(token))fail(502,'模型返回敏感信息');
    return result.text;
   }
+  // Embeddings and reranking have no matching standard-text reservation or
+  // completion usage bucket in the single-school profile.
+  if(env.PILOT_ISOLATION==='true'&&p.name==='OpenAI')fail(503,'OpenAI 记忆向量与重排序尚未纳入试点核账。');
   const vector=kind==='vector';
-  let result;
-  try{
-   const res=await fetcher(p.endpoint+(vector?'/embeddings':'/rerank'),{
-    method:'POST',redirect:'error',signal:AbortSignal.timeout(25000),
-    headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},
-    body:JSON.stringify(vector?{model,input:data}:{model,query:data.query,documents:data.documents,top_n:data.documents.length})
-   });
-   if(!res.ok)throw Error();
-   result=await res.json();
-  }catch{fail(502,vector?'向量模型调用失败，请核对供应商协议和模型权限':'重排序调用失败，请检查接口或关闭重排序')}
+  const result=await meterService(p.name,model,async request=>{
+   try{
+    const res=await request(p.endpoint+(vector?'/embeddings':'/rerank'),{
+     method:'POST',redirect:'error',signal:AbortSignal.timeout(remaining),
+     headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},
+     body:JSON.stringify(vector?{model,input:data}:{model,query:data.query,documents:data.documents,top_n:data.documents.length})
+    });
+    if(!res.ok)throw Error();
+    return await res.json();
+   }catch{fail(502,vector?'向量模型调用失败，请核对供应商协议和模型权限':'重排序调用失败，请检查接口或关闭重排序')}
+  },{fetcher,timeoutMs:remaining,inputOnly:true});
   if(vector){
    const v=result?.data?.[0]?.embedding;
    if(!Array.isArray(v)||!v.length||v.length>16384||!v.every(Number.isFinite))fail(502,'无效向量');

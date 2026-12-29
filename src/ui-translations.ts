@@ -112,6 +112,8 @@ export const extraTranslations=`
 全屏放映|Present full screen
 课件放映|Slide show
 课件预览|Slide preview
+未能定位引用“|Could not locate the reference “
+”，请在原文中核对。|”. Check the original document.
 跳转到课件页|Go to slide
 退出放映|End slide show
 正在排版课件…|Preparing slides…

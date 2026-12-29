@@ -39,7 +39,7 @@ STUDIO_BATCH_REVIEW_MODEL_IDS=9
 
 ## 启用和查账
 
-仅覆盖自托管的 Studio 后台队列。浏览器直接发起的开发环境模型调用、普通网关请求及其他业务未计入。升级时按[自托管步骤](studio-batch.md#自托管启用)备份 PostgreSQL、设置 `STUDIO_BATCH_ENABLED=true` 并运行 `npm run teaching:migrate`，确认已执行 [011 迁移](../server/teaching/migrations/011_studio_provider_calls.sql) 和 [029 迁移](../server/teaching/migrations/029_studio_documents.sql) 后再重启。未能登记请求时，Worker 会在发出前停止。已有历史任务不自动补账。
+仅覆盖自托管的 Studio 后台队列。浏览器直接发起的开发环境模型调用、普通网关请求及其他业务未计入。升级时按[自托管步骤](studio-batch.md#自托管启用)备份 PostgreSQL、设置 `STUDIO_BATCH_ENABLED=true` 并运行 `npm run teaching:migrate`，确认已执行 [011 迁移](../server/teaching/migrations/011_studio_provider_calls.sql) 和 [029 迁移](../server/teaching/migrations/029_studio_documents.sql)、[030 迁移](../server/teaching/migrations/030_studio_document_phases.sql) 后再重启。未能登记请求时，Worker 会在发出前停止。已有历史任务不自动补账。
 
 在受信任的服务端环境提供 `TEACHING_DATABASE_URL` 和对应学校的 `SKILL_SESSION_ISSUER`。报表只读，按签发方隔离，输出 JSON。可为报表单独配置有查询权限的数据库账号。
 

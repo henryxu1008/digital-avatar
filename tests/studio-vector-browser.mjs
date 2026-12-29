@@ -1,4 +1,4 @@
-import {browserShardFlag} from './browser-reaper.mjs';
+import {browserSuiteArgs,isBrowserShard} from './browser-reaper.mjs';
 import assert from 'node:assert/strict';
 import {existsSync} from 'node:fs';
 import {readFile} from 'node:fs/promises';
@@ -7,12 +7,12 @@ import {createServer} from 'vite';
 import {createOutlineSampler} from '../src/studio-outline-sources.ts';
 import {studioBrowserCache} from './studio-browser-cache.mjs';
 
-const supplied=process.argv.slice(2).find(arg=>arg!==browserShardFlag);
+const [supplied]=browserSuiteArgs();
 const fixture=supplied??'local-data/studio-semantic-books/paired.json';
 const textbook='local-data/studio-books/learning.json';
 const files=['transformers.min.js','ort-wasm-simd-threaded.jsep.mjs','ort-wasm-simd-threaded.jsep.wasm',
  'model/config.json','model/tokenizer_config.json','model/tokenizer.json','model/onnx/model_quantized.onnx'];
-const ready=files.every(f=>existsSync('public/studio-vectors/'+f));
+const ready=!isBrowserShard()&&files.every(f=>existsSync('public/studio-vectors/'+f));
 async function course(path){
  const {sources}=JSON.parse(await readFile(path,'utf8'));
  const sampler=createOutlineSampler({course:true,semantic:true});
@@ -41,7 +41,7 @@ function verify(rows,part,result){
 }
 const cache=await studioBrowserCache();
 const server=await createServer({
- configFile:false,envFile:false,cacheDir:cache.cacheDir,logLevel:'error',optimizeDeps:{noDiscovery:true},
+ configFile:false,envFile:false,publicDir:ready?'public':false,cacheDir:cache.cacheDir,logLevel:'error',optimizeDeps:{noDiscovery:true},
  server:{host:'127.0.0.1',port:0,hmr:false,ws:false,watch:null,
   headers:{'Content-Security-Policy':"default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; connect-src 'self'; worker-src 'self'"}},
  plugins:[{name:'vector-test',configureServer(vite){
@@ -119,7 +119,7 @@ try{
   }
   for(const file of files)assert.ok(requested.has('/studio-vectors/'+file),file);
   assert.equal(weights,1);
- }else console.log('Local model or course material is absent. Only offline failure handling was checked.');
+ }else console.log('Offline vector worker checks passed. No model quality evaluation performed.');
  assert.deepEqual(foreign,[]);
 }finally{
  await browser?.close();

@@ -24,7 +24,11 @@ export function memory(){
   if(op==='LLEN')return (lists.get(a[0])||[]).length;
   if(op==='LRANGE')return (lists.get(a[0])||[]).slice(a[1],a[2]+1);
   if(op==='EVAL'){
-   const [script,count,...args]=a;
+   let [script,count,...args]=a;
+   if(script.includes('ai:proof:')&&String(args[count-1]).startsWith('ai:proof:')){
+    args.splice(--count,1);
+    args.pop();
+   }
    const leased=courseLease(data,script,args);
    if(leased!==undefined)return leased;
    if(script.includes('-- skill-configure')){

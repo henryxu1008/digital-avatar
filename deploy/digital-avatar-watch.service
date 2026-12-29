@@ -1,0 +1,20 @@
+[Unit]
+Description=Observe a school from its independent monitoring host
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=digital-avatar-watch
+Group=digital-avatar-monitor
+SupplementaryGroups=digital-avatar-audit-status
+WorkingDirectory=/opt/digital-avatar
+EnvironmentFile=/etc/digital-avatar/watch.env
+ExecStart=/usr/bin/node --experimental-strip-types deploy/pilot-watch.mjs
+TimeoutStartSec=45s
+NoNewPrivileges=true
+ProtectSystem=strict
+ReadWritePaths=/var/lib/digital-avatar-watch
+PrivateTmp=true
+ProtectHome=true
+UMask=0027

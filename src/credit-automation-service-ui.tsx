@@ -1,3 +1,4 @@
+import {requestBody} from '../shared/request-limits.mjs';
 import {useMemo,useState} from 'react';
 import {useRead} from './artifact-reader';
 import {activityPartial} from './activity-records';
@@ -28,7 +29,7 @@ export function CreditAutomationServiceUI({store,user,setStore,notify,dirty}:{st
  const eligibleIds=new Set(eligible.map(a=>a.id));
  async function request(body?:unknown):Promise<Status>{
   if(location.protocol!=='https:'&&!['localhost','127.0.0.1','[::1]'].includes(location.hostname))throw Error('请通过 HTTPS 连接调度服务。');
-  const response=await fetch('/api/credit-automation',{method:body?'POST':'GET',headers:{Authorization:'Bearer '+token,...(body?{'Content-Type':'application/json'}:{})},...(body?{body:JSON.stringify(body)}:{}),cache:'no-store',signal:AbortSignal.timeout(20000)});
+  const response=await fetch('/api/credit-automation',{method:body?'POST':'GET',headers:{Authorization:'Bearer '+token,...(body?{'Content-Type':'application/json'}:{})},...(body?{body:requestBody('/api/credit-automation',body)}:{}),cache:'no-store',signal:AbortSignal.timeout(20000)});
   if(!response.headers.get('content-type')?.includes('application/json'))throw Error('当前站点没有提供自动调度服务，请检查服务端部署。');
   const data=await response.json();
   if(!response.ok)throw Error(data.error||'调度服务不可用');

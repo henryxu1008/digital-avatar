@@ -1,4 +1,5 @@
 import {prependLedger} from './ledger-index.ts';
+import {matchesTokenReceipt} from '../shared/token-points.mjs';
 import type {Store,User} from './identity.ts';
 import {nextLedgerId,roundPoints} from './identity.ts';
 import {debitParts} from './wallet-allocation.ts';
@@ -45,11 +46,10 @@ export function saveStudioItem(s:Store,u:User,task:StudioTask,stepId:string,item
  const {inputTokens,outputTokens}=usage,{inputRate,outputRate,modelId,model}=run;
  if(!validModelPointRates(run)||model!==usage.model||![inputTokens,outputTokens].every(v=>Number.isSafeInteger(v)&&v>=0)||
   inputTokens+outputTokens===0)throw Error('模型或用量与生成记录不匹配。');
- const units=courseUsageUnits(run,inputTokens,outputTokens);
- const points=units/10000;
- if(!Number.isSafeInteger(units)||run.backend!=='local'&&(usage.points!==points||
+ if(run.backend!=='local'&&(usage.points===undefined||!matchesTokenReceipt(run,inputTokens,outputTokens,usage.points)||
   Number(usage.inputRate)!==Number(inputRate)||Number(usage.outputRate)!==Number(outputRate)))
   throw Error('结算回执与生成时的费率不一致，请核对积分用量。');
+ const points=run.backend==='local'?courseUsageUnits(run,inputTokens,outputTokens)/10000:usage.points!;
  const p=s.personal[u.id],time=remoteBalance?Date.now():nextLedgerId(p.ledger);
  let personal=p;
  // Production balances are loaded from the wallet. The snapshot can arrive

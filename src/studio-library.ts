@@ -4,8 +4,9 @@ import {isPersonalUser} from './personal-access.ts';
 import {studioArtifact,studioTasksFor,type StudioTask} from './studio-tasks.ts';
 import {savedCount} from './studio-batch-state.ts';
 import {courseAIGateway} from './course-ai-gateway.ts';
-import {courseUsageUnits,documentOutput,documentPlanIssue,isDocumentPlan,studioDigestInput,studioMaterials,studioPlanInput,
+import {documentOutput,documentPlanIssue,isDocumentPlan,studioDigestInput,studioMaterials,studioPlanInput,
  studioRequest,type StudioRecord,type StudioSummary} from '../shared/studio-batch.mjs';
+import {matchesTokenReceipt} from '../shared/token-points.mjs';
 import {validModelPointRates} from './model-point-pricing.ts';
 
 export function listStudioRecords(ownerId:string,courseId:number,signal:AbortSignal,before?:string){
@@ -34,11 +35,8 @@ async function checkDocumentRecord({plan,context,steps,artifact}:StudioRecord){
  if(!step||step.digest!==await studioHash(studioDigestInput(studioRequest(plan,[])))||
   typeof step.model!=='string'||!step.model.trim()||
   ![step.inputTokens,step.outputTokens].every(n=>Number.isSafeInteger(n)&&n>=0)||
-  !step.inputTokens&&!step.outputTokens||
-  !validModelPointRates(step))
-  throw Error('生成回执与原任务不匹配，请核对积分用量。');
- const units=courseUsageUnits(step,step.inputTokens,step.outputTokens);
- if(!Number.isSafeInteger(units)||step.points!==units/10000)
+  !step.inputTokens&&!step.outputTokens||!validModelPointRates(step)||
+  !matchesTokenReceipt(step,step.inputTokens,step.outputTokens,step.points))
   throw Error('生成回执与原任务不匹配，请核对积分用量。');
  const expected=documentOutput(plan,step.text);
  // JSONB preserves array positions, but can reorder every object's keys.

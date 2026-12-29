@@ -1,5 +1,7 @@
+import {requestBytes} from '../shared/request-limits.mjs';
 import {createHmac} from 'node:crypto';
 
+const maxBytes=requestBytes('/api/verification');
 const contactType=value=>/^1[3-9]\d{9}$/.test(value)?'sms':value.length<=254&&/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value)?'email':null;
 const digest=value=>createHmac('sha256',process.env.OTP_RATE_SECRET).update(value).digest('hex');
 async function redis(command){
@@ -27,9 +29,9 @@ export default {async fetch(request){
  if(request.method==='OPTIONS')return new Response(null,{status:204,headers});
  if(request.method!=='POST')return reply(405,{error:'请求方式错误'});
  if(!['TWILIO_ACCOUNT_SID','TWILIO_AUTH_TOKEN','TWILIO_VERIFY_SERVICE_SID','UPSTASH_REDIS_REST_URL','UPSTASH_REDIS_REST_TOKEN','OTP_RATE_SECRET'].every(k=>process.env[k]))return reply(503,{error:'验证码服务尚未配置'});
- if(Number(request.headers.get('content-length')||0)>1024)return reply(413,{error:'请求过大'});
+ if(Number(request.headers.get('content-length')||0)>maxBytes)return reply(413,{error:'请求过大'});
  try{
-  const raw=await request.text();if(raw.length>1024)return reply(413,{error:'请求过大'});
+  const raw=await request.text();if(Buffer.byteLength(raw)>maxBytes)return reply(413,{error:'请求过大'});
   let body;try{body=JSON.parse(raw)}catch{return reply(400,{error:'请求格式错误'})}
   const contact=typeof body.contact==='string'?body.contact.trim().toLowerCase():'',kind=contactType(contact);
   if(!kind||!['send','check'].includes(body.action)||(body.action==='check'&&!/^\d{6}$/.test(String(body.code||''))))return reply(400,{error:'请输入有效联系方式和验证码'});

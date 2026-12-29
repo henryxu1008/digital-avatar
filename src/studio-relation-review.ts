@@ -1,12 +1,14 @@
 import {Graph,alg} from '@dagrejs/graphlib';
 import type {CourseIndex,SemanticPair,SemanticTerm} from '../shared/studio-course.mjs';
 import {studioEvidenceConflict} from '../shared/studio-evidence.mjs';
+import {matchesAcronymUse} from './studio-semantic-terms.ts';
 
 export type PairReview={status:'supported'|'uncertain'|'conflict';reason:string};
 const supported=(reason:string):PairReview=>({status:'supported',reason});
 const uncertain=(reason:string):PairReview=>({status:'uncertain',reason});
 const conflict=(reason:string):PairReview=>({status:'conflict',reason});
-const normalize=(s:string)=>s.normalize('NFKC').trim().replace(/\s+/gu,' ').toLowerCase();
+const compact=(s:string)=>s.normalize('NFKC').trim().replace(/\s+/gu,' ');
+const normalize=(s:string)=>compact(s).toLowerCase();
 const title=(s:string)=>normalize(s).replace(/^(?:第\s*[\d一二三四五六七八九十百千零〇两]+\s*[章节]|(?:chapter\s+)?\d+(?:\.\d+)*\b)[\s.:：、-]*/u,'')
  .replace(/\s*·\s*第\s*\d+(?:[–-]\d+)?\s*页$/u,'').trim();
 const names=(term:SemanticTerm)=>[term.name,...term.aliases].map(normalize);
@@ -87,7 +89,8 @@ function broader(a:string,b:string,terms:SemanticTerm[]){
 }
 const operation=/(?:使用|利用|基于|沿用|依赖于?|改进了?|扩展了?|用到|采用|最小化|最大化|调用|需要|借助|根据|(?:\b(?:based on|depends? on|builds? on|computed (?:from|using)|uses?|using|requires?|derived from|extensions? of|(?:limitations?|problems?|drawbacks?|improvements?) (?:of|over)|(?:weighted |harmonic |geometric |arithmetic )*(?:mean|average|sum|product|ratio) of)\s+)(?:the )?)\s*$/u;
 const generic=/^(?:model|models|training|definition|table|section|sample|examples?|data|method|results?|this|that|using|模型|数据|方法|概念|基本概念|注意事项|训练|指标|问题|结果|分析|使用)$/u;
-function application(source:string,target:string,heading:string,topics:SemanticTerm[],uses:string){
+function application(left:string,right:string,section:string,topics:SemanticTerm[],uses:string){
+ const source=normalize(left),original=compact(right),target=original.toLowerCase(),heading=title(section);
  const keys=new Set<string>();
  if(!/(?:本章|本节).{0,8}(?:介绍|讨论|列出|提到)|未涉及|不涉及|不讨论|[?？]|\b(?:introduces|lists|mentions)\b/u.test(source))keys.add(heading);
  for(const group of topics){
@@ -101,6 +104,9 @@ function application(source:string,target:string,heading:string,topics:SemanticT
  for(const key of keys){
   if((uses&&key!==uses)||key.length<2||generic.test(key))continue;
   for(const i of occurrences(target,key)){
+   // A manually selected or imported pair has no "uses" hint. Compare
+   // the actual token at the verb, before treating it as evidence.
+   if(!matchesAcronymUse(original.slice(i,i+key.length),section+'\n'+left))continue;
    const before=target.slice(0,i).split(/[。！？；;.!?\n]/u).at(-1)!;
    if(/(?:无需|无须|禁止|禁止使用|不使用|不需要|不依赖于?|不采用|不必|\b(?:without|does not require|does not use)\s+(?:the )?)\s*$/u.test(before))return 'denied';
    const cue=operation.exec(before);
@@ -161,8 +167,8 @@ export function reviewCoursePair(index:CourseIndex,pair:SemanticPair):PairReview
   return uncertain('共同术语或相近表述不足以证明同一事实。');
  }
  const use=normalize(pair.uses??'');
- const forward=application(x,y,first,aTerms,use);
- const reverse=application(y,x,second,bTerms,'');
+ const forward=application(left,right,a.section,aTerms,use);
+ const reverse=application(right,left,b.section,bTerms,'');
  if(kind==='infer'){
   if(forward==='denied')return conflict('原文明确否定了该依赖。');
   if(reverse==='used'&&forward!=='used')return conflict(reversed);

@@ -12,11 +12,11 @@ import '../workspace-layout.css';
 import './campus.css';
 
 type Props={
- me:Me;course?:TeachingCourse;list?:WorksPage;change:(n:number)=>void;open:(id:number)=>void;
+ me:Me;course?:TeachingCourse;list?:WorksPage;change:(n:number)=>void;open:(id:number)=>void;account?:ReactNode;
  home:()=>void;create?:()=>void;children:ReactNode;followLink:React.MouseEventHandler<HTMLAnchorElement>;
 };
 
-export default function Campus({me,course,list,change,open,home,create,children,followLink}:Props){
+export default function Campus({me,course,list,change,open,home,create,children,followLink,account}:Props){
  const teacher=me.role==='教师端';
  const studentStatus=(work:WorkSummary)=>studentWorkStatus(work,course&&{teachingStatus:course.phase});
  const link=(page:'list'|'study'|'quiz'|'interventions')=>appHref(teachingPath({courseId:course?.id,page}));
@@ -42,7 +42,7 @@ export default function Campus({me,course,list,change,open,home,create,children,
   </aside>
   <main>
    <header><div className="crumb">{me.role} <ChevronRight size={14}/> 作业与测验</div>
-    <div className="top-right"><span>{me.name} · {me.userId}</span><small>{me.school}</small></div>
+    <div className="top-right"><span>{me.name} · {me.userId}</span><small>{me.school}</small>{account}</div>
    </header>
    <div className="content">
     <div className="campus-heading"><h1>作业与测验</h1>

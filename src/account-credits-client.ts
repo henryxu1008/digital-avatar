@@ -1,3 +1,4 @@
+import {requestBody} from '../shared/request-limits.mjs';
 import {nextLedgerId} from './identity.ts';
 import {prependLedger,ledgerIndex} from './ledger-index.ts';
 // Static previews and the development demo retain their local teaching data.
@@ -8,7 +9,7 @@ export const remoteAccountId=(id:string,role:string)=>role==='访客端'?'visito
 
 async function request<T>(body?:object):Promise<T>{
  const response=await fetch('/api/account-credits',{method:body?'POST':'GET',credentials:'include',cache:'no-store',
-  ...(body?{headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}:{}),signal:AbortSignal.timeout(30000)});
+  ...(body?{headers:{'Content-Type':'application/json'},body:requestBody('/api/account-credits',body)}:{}),signal:AbortSignal.timeout(30000)});
  const data=await response.json().catch(()=>null);
  if(!response.ok||!data)throw Error(data?.error||'账户积分服务暂不可用，请联系管理员。');
  return data as T;

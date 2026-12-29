@@ -1,4 +1,5 @@
 import {coursePartSize,type CourseIndex,type SemanticPair} from '../shared/studio-course.mjs';
+import {matchesAcronymUse} from './studio-semantic-terms.ts';
 import {resolvedPair,reviewedTerm} from './studio-reviewed-course.ts';
 import {reviewCoursePair} from './studio-relation-review.ts';
 
@@ -42,15 +43,15 @@ export function courseConnections(index:CourseIndex,part?:number){
 }
 
 export function courseSuggestions(index:CourseIndex,semantic:SemanticPair[]=[],vectors:SemanticPair[]=[]){
- const local=(index.inferred??[]).filter(p=>!resolvedPair(index,p));
+ const matchesUse=({kind,uses,term,left}:SemanticPair)=>kind!=='infer'||!uses||matchesAcronymUse(uses,term+'\n'+left);
+ const local=(index.inferred??[]).filter(p=>matchesUse(p)&&!resolvedPair(index,p));
  const links=new Set(local.map(p=>[p.from,p.to].sort().join('/')));
  // A paid receipt contains the proposed pairs. Only this private projection
  // can compare their scope with aliases across the entire course. Never
  // reinterpret a reference to an API name as a definition of its variants.
  const implementation=/(?:\bis implemented (?:in|by|as) [\w.]+|(?:参见|实现见|详见)\s*[\w.]+)[.。]?$/iu;
  const shown=semantic.filter(p=>{
-  if(resolvedPair(index,p))return false;
-  if(!index.chapters[p.from-1]||!index.chapters[p.to-1])return false;
+  if(!index.chapters[p.from-1]||!index.chapters[p.to-1]||!matchesUse(p)||resolvedPair(index,p))return false;
   if(p.kind!=='same'&&links.has([p.from,p.to].sort().join('/')))return false;
   if(implementation.test(p.left)||implementation.test(p.right))return false;
   if(p.kind!=='same')return true;

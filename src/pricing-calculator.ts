@@ -1,4 +1,5 @@
 import {validModelPointRates} from './model-point-pricing.ts';
+import {quoteTokenPoints} from '../shared/token-points.mjs';
 import type {ModelPointRates,ProviderCosts} from './model-point-pricing.ts';
 
 export type PricingCalculator={
@@ -95,8 +96,8 @@ export function calculatePricing(d:PricingCalculator,local:boolean):PricingCalcu
 export function estimatePricingUsage(d:PricingCalculator,result:PricingCalculation,input:number,output:number){
  const ratio=Number(d.pointsPerYuan);
  if(!Number.isFinite(ratio)||ratio<=0||![input,output].every(n=>Number.isSafeInteger(n)&&n>=0))return;
- const raw=input*Number(result.rates.inputRate)+output*Number(result.rates.outputRate);
- const points=raw>0?Math.max(0.0001,Math.round(raw*10)/10000):0;
+ const points=quoteTokenPoints(result.rates,input,output);
+ if(points===undefined)return;
  const revenue=points/ratio,cost=(input*result.costs.input+output*result.costs.output)/1000000;
  return {points,revenue,cost,profit:revenue-cost,margin:revenue>0?(revenue-cost)/revenue*100:undefined};
 }

@@ -24,11 +24,11 @@ const server=await createServer({configFile:false,envFile:false,cacheDir:cache.c
    const files=[
     {name:'统计教材.pptx',assetId:'theory',sections:[
      {label:'第一章 加权平均值',text:'加权平均值是各样本与相应权重乘积之和除以总权重。'},
-     {label:'第二章 模型评估',text:'精确率（precision，又称查准率）是正确预测的正例占全部预测正例的比例。'}
+     {label:'第二章 模型评估',text:'精确率（precision，又称查准率）是正确预测的正例占全部预测正例的比例。人工智能（AI）是模拟人类智能的方法。'}
     ]},
     {name:'实训手册.pptx',assetId:'practice',sections:[
      {label:'第三章 库存成本',text:'结算时采用加权平均值计算每件商品的成本。'},
-     {label:'第四章 正例评估',text:'计算 precision 时，只考虑预测为正例的样本。'}
+     {label:'第四章 正例评估',text:'计算 precision 时，只考虑预测为正例的样本。网络数据使用 ai 进行参数更新。'}
     ]}
    ];
    let store=legacySeedStore();
@@ -119,6 +119,7 @@ try{
  await button(desk,'读取教材').click();
  await pick.waitFor();
  assert.equal(await pick.inputValue(),'infer');
+ assert.equal(await pick.locator('option[value=infer]').textContent(),'隐含先修 · 1','Do not present ai as AI');
  const originalCitations=await pick.locator('option[value=links]').textContent();
  assert.equal(await desk.locator('.str-source').count(),2);
  assert.match(await desk.innerText(),/统计教材.*第一章/);

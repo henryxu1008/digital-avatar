@@ -13,7 +13,7 @@ import {currentExperimentQuestion,experimentAdviceFor,sameExperimentSubmission} 
 import type {ExperimentReviewRef} from './experiment-review.ts';
 import {experimentReviewSystem,parseExperimentAdvice} from '../shared/experiment-review.mjs';
 import {teachingInput} from './teaching-turn-recovery.ts';
-import {courseUsageUnits} from '../shared/studio-batch.mjs';
+import {matchesTokenReceipt,tokenUsageUnits} from '../shared/token-points.mjs';
 import {teachingIntent,teachingQuizInstructions,teachingQuizDraft} from '../shared/teaching-format.mjs';
 import type {QuizType} from './course-quiz.ts';
 
@@ -34,7 +34,6 @@ const instructions:Record<Exclude<TeachingMode,'实验验收'>,string>={
  批阅:'依据教师提供的匿名作答和评分标准提出逐项建议。未提供作答时仅整理评分标准，不给出实际成绩。',
  学情分析:'依据教师提供的匿名班级汇总统计，或已匿名化的单人学习记录分析课程表现。班级分析不得推断任何个人；个人分析只描述该学生记录可支持的表现，不推断人格、能力、动机或心理状态，不编造数据。区分数据事实与可能原因，标明样本量和局限，提出可执行的教学建议；不得把相关性写成因果关系。'
 };
-const cost=(input:number,output:number,r:{inputRate:string;outputRate:string})=>roundPoints((input*Number(r.inputRate)+output*Number(r.outputRate))/1000);
 const text=(v:unknown,max:number)=>typeof v==='string'?v.trim().slice(0,max):'';
 function hideInternalSourceIds(value:string){return value.replace(/\bD\d+(?:\s*[-–,，、]\s*D\d+)*\b/gi,'本轮资料')}
 function queryTerms(question:string){
@@ -271,8 +270,8 @@ export function commitTeachingTurn(s:Store,u:User,input:TeachingTurnInput,{remot
  // Direct development connections do not issue a gateway receipt.
  const charged=input.result.points;
  if(remoteAccountCredits&&charged===undefined)return s;
- if(charged!==undefined&&charged!==courseUsageUnits(rates,inputTokens,outputTokens)/10000)return s;
- const points=charged??cost(inputTokens,outputTokens,rates),p=s.personal[actor.id]||emptyPersonal();
+ if(charged!==undefined&&!matchesTokenReceipt(rates,inputTokens,outputTokens,charged))return s;
+ const points=charged??tokenUsageUnits(rates,inputTokens,outputTokens,0)/10000,p=s.personal[actor.id]||emptyPersonal();
  if(!Number.isFinite(points)||points<0)return s;
  const time=nextLedgerId(p.ledger,p.courseChats);
  // The account snapshot may already reflect the gateway debit when a lost

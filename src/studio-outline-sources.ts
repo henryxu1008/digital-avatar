@@ -39,7 +39,7 @@ function spread<T>(rows:T[],count:number):T[]{
  return Array.from({length:count},(_,i)=>rows[Math.round(i*(rows.length-1)/(count-1))]);
 }
 
-function chapterLabel(label:string,used:Map<string,number>){
+export function chapterLabel(label:string,used:Map<string,number>){
  const base=label.slice(0,safeEnd(label,150));
  let name=base,n=used.get(base)??1;
  while(used.has(name)){

@@ -1,15 +1,18 @@
 import type {Provider} from './provider-catalog'
+import {gatewayClientTimeoutMs} from '../shared/gateway-limits.mjs'
+import {gatewayBody} from '../shared/request-limits.mjs'
 const endpoint=import.meta.env?.VITE_SKILL_GATEWAY_URL||'/api/skill-gateway'
 const staticOnly=import.meta.env?.VITE_STATIC_PREVIEW==='true'&&!import.meta.env?.VITE_SKILL_GATEWAY_URL
 export async function providerCall<T>(owner:string,action:string,params:object={},signal?:AbortSignal):Promise<T>{
  if(staticOnly)throw Error('静态预览未接入网关')
  const url=new URL(endpoint,location.href)
  if(url.protocol!=='https:'&&!['localhost','127.0.0.1','[::1]'].includes(url.hostname))throw Error('网关需要 HTTPS')
+ const body=gatewayBody({owner,action:'provider-'+action,...params})
  for(let attempt=0;;attempt++){
-  const timeout=AbortSignal.timeout(action==='chat'?175000:30000)
+  const timeout=AbortSignal.timeout(action==='chat'?gatewayClientTimeoutMs:30000)
   let res:Response
   try{res=await fetch(url,{method:'POST',credentials:'include',redirect:'error',cache:'no-store',headers:{'Content-Type':'application/json'},
-   signal:signal?AbortSignal.any([timeout,signal]):timeout,body:JSON.stringify({owner,action:'provider-'+action,...params})})}
+   signal:signal?AbortSignal.any([timeout,signal]):timeout,body})}
   catch(e){if(signal?.aborted)throw e;if(action==='chat'&&attempt<3)continue;throw Error(timeout.aborted?'平台模型响应超时，生成进度已保留。':'无法连接供应商网关')}
   const data=await res.json().catch(()=>null)
   if(action==='chat'&&attempt<8&&(!res.ok&&typeof data?.error==='string'&&(/已自动保存续写进度/.test(data.error)||/请求正在处理中/.test(data.error)))){

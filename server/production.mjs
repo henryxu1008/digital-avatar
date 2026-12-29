@@ -1,4 +1,10 @@
 import {serveSkillGateway} from './chat-stream.mjs';
+import {parseExecutionUrl,parseWebConfig,pilotIdentity,pilotRelease,pilotExpired,restrictedDelivery} from './deployment-config.mjs';
+import {pilotRedis,executionSite,pilotStores,pilotStudioStep,verifyPilotDatabase} from './pilot-isolation.mjs';
+import {readBuildMode,studioVectorAsset} from './build-profile.mjs';
+import {webReadiness} from './readiness.mjs';
+import {schoolLogin} from './school-login.mjs';
+import {recoveryLog} from './teaching/recovery-log.ts';
 import {serviceSharing} from './service-sharing.mjs';
 import {communityLearning} from './community-learning.mjs';
 import {communityPublications} from './community-publications.mjs';
@@ -10,7 +16,8 @@ import http from 'node:http';
 import {readFile,stat} from 'node:fs/promises';
 import {resolve,extname,sep} from 'node:path';
 import {fileURLToPath,pathToFileURL} from 'node:url';
-import {authenticate,createSkillGateway,maxSkillGatewayBytes,parseSkillGatewayBody,redisClient} from './skill-gateway.mjs';
+import {body,jsonBody} from './http-body.mjs';
+import {authenticate,createSkillGateway,parseSkillGatewayBody,redisClient} from './skill-gateway.mjs';
 import {handleGrsai} from './grsai-proxy.mjs';
 import {createCreditAutomationService} from './credit-automation.mjs';
 import {createAvatarVoiceService} from './avatar-voice.mjs';
@@ -34,26 +41,17 @@ const types={'.html':'text/html; charset=utf-8','.js':'text/javascript; charset=
  '.css':'text/css; charset=utf-8','.json':'application/json','.svg':'image/svg+xml','.png':'image/png','.jpg':'image/jpeg',
  '.jpeg':'image/jpeg','.webp':'image/webp','.wasm':'application/wasm','.woff2':'font/woff2','.ico':'image/x-icon','.pdf':'application/pdf'};
 const json=(res,status,data)=>{res.writeHead(status,{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff'});res.end(JSON.stringify(data))};
-async function body(req,limit=65536){
- let size=0;const chunks=[];
- for await(const chunk of req){size+=chunk.length;if(size>limit)throw Object.assign(Error('请求过大'),{status:413});chunks.push(chunk)}
- return Buffer.concat(chunks);
-}
 export function createProductionServer({env=process.env,dist=root,redis,gateway:providedGateway,grsai=handleGrsai,verify=verification.fetch}={}){
- const gateway=providedGateway??createSkillGateway({env,redis,studioDocumentsReady:async()=>
-  (await teachingService()).studioDocumentsReady()});
- let execution;
- if(env.SKILL_EXECUTION_URL){
-  const u=new URL(env.SKILL_EXECUTION_URL);
-  if(u.protocol!=='http:'||!['127.0.0.1','localhost','[::1]'].includes(u.hostname)||u.username||u.password||u.pathname!=='/'||u.search||u.hash)
-   throw Error('执行服务地址必须为本机 HTTP 根地址');
-  execution=u;
- }
+ const pilot=pilotIdentity(env,{service:true});
+ const deployment=pilotRelease(env),restricted=restrictedDelivery(env);
+ const site=pilot&&executionSite({...pilot,key:env.PILOT_BINDING_KEY});
+ if(pilot)redis??=pilotRedis(env);
+ const execution=env.SKILL_EXECUTION_URL?parseExecutionUrl(env.SKILL_EXECUTION_URL):undefined;
  const publicOrigin=env.PLATFORM_ORIGIN?new URL(env.PLATFORM_ORIGIN).origin:'http://127.0.0.1';
  let teaching;
  const teachingWallet=env.TEACHING_DATABASE_URL&&env.SKILL_SESSION_ISSUER&&
   (redis||env.SKILL_REDIS_URL&&env.SKILL_REDIS_TOKEN)?
-  {issuer:env.SKILL_SESSION_ISSUER,redis:redis??redisClient(env)}:undefined;
+  {issuer:env.SKILL_SESSION_ISSUER,redis:redis??redisClient(env),allowRecovery:canRecover}:undefined;
  // Only identical publication rules may reuse catalog verdicts. Never cache
  // account or library grants, or the text being reviewed.
  let libraryPolicy;
@@ -68,22 +66,51 @@ export function createProductionServer({env=process.env,dist=root,redis,gateway:
   }
   return libraryPolicy.check;
  }:undefined;
+ const bootstrap=recoveryLog('teaching');
  const teachingService=()=>teaching??=import('./teaching/http.ts').then(({teachingHttp})=>
-  teachingHttp(env.TEACHING_DATABASE_URL,publicOrigin,request=>authenticate(request,env),teachingWallet,publicationCheck));
- let chat;
- const courseChat=env.TEACHING_DATABASE_URL?async()=>chat??=(await teachingService()).chat(
-  env.SKILL_SESSION_ISSUER,redis??redisClient(env)):undefined;
+  teachingHttp(env.TEACHING_DATABASE_URL,publicOrigin,request=>authenticate(request,env),teachingWallet,publicationCheck,
+   pilot?client=>verifyPilotDatabase(env,client):undefined))
+  .catch(error=>{teaching=undefined;bootstrap.failure('teaching',error);throw error});
+ const teachingPool=async()=>(await teachingService()).accountingPool();
+ const school=schoolLogin(env,redis,teachingPool);
+ // Share only simultaneous checks. A failed binding must also stop the
+ // background drains when this factory runs without the CLI entry point.
+ let verifying;
+ async function checkPilot(){
+  if(pilotExpired(deployment))throw Object.assign(Error('Pilot ended'),{code:'PILOT_ENDED'});
+  parseWebConfig(env,await readBuildMode(dist,true));
+  await pilotStores(env,{pool:await teachingPool(),redis,ready:false});
+ }
+ const binding=recoveryLog('pilot');
+ const isolated=()=>verifying??=checkPilot().then(()=>{
+  binding.success({});
+  return true;
+ },error=>{
+  binding.failure('isolation',error);
+  return false;
+ }).finally(()=>{verifying=undefined});
+ async function canRecover(){
+  if(!server.listening||pilot&&!await isolated())return false;
+  return server.listening&&!pilotExpired(deployment);
+ }
+ const gateway=providedGateway??createSkillGateway({env,redis,teachingPool});
+ const ready=webReadiness({env,dist,redis,teachingService,school});
+ const courseChat=env.TEACHING_DATABASE_URL?async()=>(await teachingService()).chat():undefined;
  const experimentReview=env.TEACHING_DATABASE_URL?async(actor,target)=>
   (await teachingService()).experimentReview(actor,target):undefined;
  const assignmentReview=env.TEACHING_DATABASE_URL?async(actor,target)=>
   (await teachingService()).assignmentReview(actor,target):undefined;
  const enableStudio=env.STUDIO_BATCH_ENABLED==='true';
  if(enableStudio&&(!teachingWallet||!gateway.studioStep))throw Error('Studio 后台生成需要教学数据库、平台会话和积分网关。');
- const studio=async()=> (await teachingService()).studio(teachingWallet.issuer,gateway.studioStep,
-  Boolean(env.STUDIO_BATCH_REVIEW_MODEL_IDS?.trim()));
+ const studioStep=pilot&&enableStudio?pilotStudioStep(isolated,gateway.studioStep):gateway.studioStep;
+ const studio=async()=>{
+  const service=await teachingService();
+  if(!server.listening)throw Error('Teaching service closed');
+  return service.studio(teachingWallet.issuer,studioStep,Boolean(env.STUDIO_BATCH_REVIEW_MODEL_IDS?.trim()));
+ };
  const studioBatch=enableStudio?async(actor,b,watch)=>(await studio()).handle(actor,b,watch):undefined;
  const ops=createOperations(env);
- const voiceConfig=createVoiceConfigStore(env),voices=createAvatarVoiceService({env,configStore:voiceConfig});
+ const voiceConfig=createVoiceConfigStore(env),voices=createAvatarVoiceService({env,redis,teachingPool,configStore:voiceConfig});
  const accountCredits=createAccountCredits({env});
  const automation=createCreditAutomationService({env});
  let payments;const paymentService=()=>payments??=createPaymentService({env});
@@ -91,6 +118,35 @@ export function createProductionServer({env=process.env,dist=root,redis,gateway:
  const server=http.createServer(async(req,res)=>{
   try{
    const url=new URL(req.url||'/',publicOrigin);
+   if(url.pathname==='/healthz'||url.pathname==='/readyz'){
+    if(deployment)res.setHeader('x-pilot-release',deployment.tag);
+    if(deployment?.deliveryId)res.setHeader('x-pilot-delivery',deployment.deliveryId);
+    if(deployment?.endsAt)res.setHeader('x-pilot-ends-at',deployment.endsAt);
+    if(!['GET','HEAD'].includes(req.method)){
+     res.setHeader('Allow','GET, HEAD');
+     return json(res,405,{error:'请求方式无效'});
+    }
+    const ok=url.pathname==='/healthz'||!pilotExpired(deployment)&&await ready();
+    return json(res,ok?200:503,{status:ok?'ok':'unavailable'});
+   }
+   if(pilot){
+    if(pilotExpired(deployment))return json(res,503,{error:'试点已到期，请联系学校管理员。'});
+    if(req.headers.host!==new URL(publicOrigin).host||req.headers.origin&&req.headers.origin!==publicOrigin)
+     return json(res,403,{error:'试点站点来源不匹配。'});
+    if(url.pathname.startsWith('/api/')&&!await isolated())return json(res,503,{error:'试点隔离校验未通过。'});
+   }
+   if(school&&url.pathname.startsWith('/api/')){
+    // Independent machine endpoints keep their own credential contracts.
+    // In particular never forward a login cookie to the execution server.
+    if(url.pathname.startsWith('/api/learning-execution/')||
+       ['/api/learning-source-registry','/api/credit-automation','/api/payments/notify/alipay','/api/payments/notify/wechat'].includes(url.pathname)){
+     delete req.headers.cookie;
+    }else return await school.handle(req,res,url,json,()=>dispatch(req,res,url));
+   }
+   return await dispatch(req,res,url);
+  }catch(e){if(!res.headersSent)json(res,e.status||500,{error:e.status?e.message:'服务暂不可用'});else res.destroy()}
+ });
+ async function dispatch(req,res,url){
    if(url.pathname.startsWith('/api/teaching/v1/')){
     if(!env.TEACHING_DATABASE_URL)return json(res,503,{error:'尚未配置远程教学服务。'});
     return await (await teachingService()).handle(req,res);
@@ -106,7 +162,7 @@ export function createProductionServer({env=process.env,dist=root,redis,gateway:
      return json(res,200,{actorId:actor.sub,rows:svc.list(actor,view==='review')});
     }
     if(req.method!=='POST')return json(res,405,{error:'请求方式无效。'});
-    let b;try{b=JSON.parse((await body(req,256*1024)).toString('utf8'))}catch(e){if(e.status)throw e;return json(res,400,{error:'JSON 无效。'})}
+    const b=await jsonBody(req,url.pathname);
     if(b.action==='visit'||b.action==='lead'){
      if(!req.headers.origin&&!req.headers.authorization)return json(res,403,{error:'请求来源无效。'});
      const remote=req.socket.remoteAddress||'unknown',now=Date.now(),bucket=shareLimits.get(remote);
@@ -124,12 +180,12 @@ export function createProductionServer({env=process.env,dist=root,redis,gateway:
    }
    if(url.pathname==='/api/account-credits'){
     if(!['GET','POST'].includes(req.method))return json(res,405,{error:'请求方式无效。'});
-    let parsed;if(req.method==='POST'){try{parsed=JSON.parse((await body(req,256*1024)).toString('utf8'))}catch{return json(res,400,{error:'JSON 无效。'})}}
+    const parsed=req.method==='POST'?await jsonBody(req,url.pathname):undefined;
     return json(res,200,await accountCredits(req,parsed));
    }
    if(url.pathname.startsWith('/api/payments')){
     const service=await paymentService();if(!service)return json(res,503,{error:'支付服务尚未配置'});
-    const raw=await body(req),result=await service.handle({method:req.method,path:url.pathname,headers:req.headers,raw:raw.toString('utf8')});
+    const raw=await body(req,url.pathname),result=await service.handle({method:req.method,path:url.pathname,headers:req.headers,raw:raw.toString('utf8')});
     if(result.text!==undefined){res.writeHead(result.status,{'Content-Type':result.type+'; charset=utf-8','Cache-Control':'no-store'});return res.end(result.text)}
     return json(res,result.status,result.data);
    }
@@ -137,7 +193,7 @@ export function createProductionServer({env=process.env,dist=root,redis,gateway:
    if(url.pathname==='/api/learning-source-registry'){
     if(req.method!=='POST')return json(res,405,{error:'请求方式无效'});
     if(req.headers.origin)return json(res,403,{error:'仅允许可信服务调用。'});
-    let parsed;try{parsed=JSON.parse((await body(req,1024*1024)).toString('utf8'))}catch(e){if(e.status)throw e;return json(res,400,{error:'JSON 无效'})}
+    const parsed=await jsonBody(req,url.pathname);
     return json(res,200,{result:communityLearning(env).registry(req,parsed)});
    }
    if(url.pathname==='/api/community-learning'){
@@ -149,7 +205,7 @@ export function createProductionServer({env=process.env,dist=root,redis,gateway:
      const kind=url.searchParams.get('view'),course=Number(url.searchParams.get('course'));
      return json(res,200,{...service.view(actor,kind,course),actorId:actor.sub});
     }
-    let parsed;try{parsed=JSON.parse((await body(req,1024*1024)).toString('utf8'))}catch(e){if(e.status)throw e;return json(res,400,{error:'JSON 无效'})}
+    const parsed=await jsonBody(req,url.pathname);
     if(parsed?.action==='favorite')communityPublications(env).initialize();
     return json(res,200,{actorId:actor.sub,result:service.execute(actor,parsed,key=>communityPublications(env).isVisible(key))});
    }
@@ -163,54 +219,49 @@ export function createProductionServer({env=process.env,dist=root,redis,gateway:
      const actor=view==='public'?undefined:service.authorize(req);
      return json(res,200,{works:service.list(view,actor),...(actor?{actorId:actor.sub}:{})});
     }
-    const actor=service.authorize(req);if(req.headers['x-community-actor']&&req.headers['x-community-actor']!==actor.sub)return json(res,403,{error:'服务端会话与当前账号不一致。'});let parsed;
-    try{parsed=JSON.parse((await body(req,512*1024)).toString('utf8'))}catch(e){if(e.status)throw e;return json(res,400,{error:'JSON 无效'})}
+    const actor=service.authorize(req);if(req.headers['x-community-actor']&&req.headers['x-community-actor']!==actor.sub)return json(res,403,{error:'服务端会话与当前账号不一致。'});
+    const parsed=await jsonBody(req,url.pathname);
     return json(res,200,{result:service.execute(actor,parsed)});
    }
    if(url.pathname==='/api/content-safety'){
     if(!['GET','POST'].includes(req.method))return json(res,405,{error:'请求方式无效'});
     const safety=serverSafety(env),actor=safety.authorize(req);
     if(req.method==='GET'){const v=url.searchParams.get('version');if(v!==null&&(!/^\d+$/.test(v)||!Number.isSafeInteger(Number(v))))return json(res,400,{error:'版本编号无效'});return json(res,200,{versions:safety.versions(),current:safety.read(),...(v!==null?{snapshot:safety.readVersion(Number(v))}:{})})}
-    let parsed;try{parsed=JSON.parse((await body(req,2*1024*1024)).toString('utf8'))}catch{return json(res,400,{error:'JSON 无效'})}
+    const parsed=await jsonBody(req,url.pathname);
     const current=safety.save(actor,parsed);return json(res,200,{versions:safety.versions(),current});
    }
    if(url.pathname==='/api/voice-management'){
     if(!['GET','POST'].includes(req.method))return json(res,405,{error:'请求方式无效'});
-    voiceConfig.authorize(req);
+    const actor=voiceConfig.authorize(req);
     if(req.method==='GET')return json(res,200,{config:voiceConfig.publicConfig(voiceConfig.read()),history:voiceConfig.history(),privateCount:voiceConfig.privateCount()});
-    let b;try{b=JSON.parse((await body(req)).toString('utf8'))}catch{return json(res,400,{error:'JSON 无效'})}
-if(b?.action==='save'){
- const actor=voiceConfig.authorize(req);await voices.validateModel(actor,b);
- return json(res,200,{config:voiceConfig.save(actor,b),history:voiceConfig.history()});
-}
-    if(b?.action==='test')return json(res,200,await voices.testPreset(b.id));
-    if(b?.action==='test-draft')return json(res,200,await voices.testDraft(voiceConfig.authorize(req),b));
+    const b=await jsonBody(req,url.pathname);
+    if(b?.action==='save'){
+     await voices.validateModel(actor,b);
+     return json(res,200,{config:voiceConfig.save(actor,b),history:voiceConfig.history()});
+    }
+    if(b?.action==='test')return json(res,200,await voices.testPreset(b.id,actor));
+    if(b?.action==='test-draft')return json(res,200,await voices.testDraft(actor,b));
     if(b?.action==='catalog')return json(res,200,await voices.availablePresets());
     return json(res,400,{error:'操作无效'});
    }
    if(url.pathname==='/api/avatar-voice'){
     if(!['GET','POST'].includes(req.method))return json(res,405,{error:'请求方式无效'});
-    let parsed;
-    if(req.method==='POST'){
-     const raw=await body(req,4*1024*1024+32768);
-     try{parsed=JSON.parse(raw.toString('utf8'))}catch{return json(res,400,{error:'JSON 无效'})}
-    }
+    const parsed=req.method==='POST'?await jsonBody(req,url.pathname):undefined;
     return json(res,200,await voices.handle(req,parsed));
    }
    const classify=ops.observe(url.pathname,res);
-   if(url.pathname==='/healthz')return json(res,200,{status:'ok'});
    if(url.pathname==='/api/credit-automation'){
     if(!automation)return json(res,503,{error:'自动调度服务尚未配置'});
     const result=await automation.handle(req);return json(res,result.status,result.data);
    }
    if(url.pathname==='/api/skill-gateway'){
-    const parsed=parseSkillGatewayBody(await body(req,maxSkillGatewayBytes));
+    const parsed=parseSkillGatewayBody(await body(req,url.pathname));
     return await serveSkillGateway(gateway,{method:req.method,headers:req.headers,body:parsed,onModel:classify,courseChat,experimentReview,assignmentReview,studioBatch,isClosing:()=>!server.listening},res);
    }
    if(url.pathname.startsWith('/api/learning-execution/')){
     if(!execution)return json(res,503,{error:'执行服务尚未配置'});
-    const upstream=http.request({hostname:execution.hostname,port:execution.port||80,path:req.url,method:req.method,
-     headers:{...req.headers,host:new URL(publicOrigin).host},timeout:15000},response=>{
+    const upstream=http.request(execution,{path:req.url,method:req.method,
+     headers:{...req.headers,host:new URL(publicOrigin).host,...(pilot?{'x-pilot-site':site}:{})},timeout:15000},response=>{
       res.writeHead(response.statusCode||502,response.headers);response.pipe(res);
      });
     upstream.on('timeout',()=>upstream.destroy(Error('timeout')));
@@ -218,7 +269,7 @@ if(b?.action==='save'){
     req.pipe(upstream);return;
    }
    if(url.pathname==='/api/grsai'||url.pathname==='/api/verification'){
-    const raw=await body(req),request=new Request(publicOrigin+url.pathname,{method:req.method,headers:req.headers,
+    const raw=await body(req,url.pathname),request=new Request(publicOrigin+url.pathname,{method:req.method,headers:req.headers,
      ...(!['GET','HEAD','OPTIONS'].includes(req.method)?{body:raw}:{})});
     const response=await (url.pathname==='/api/grsai'?grsai(request,{env}):verify(request));
     res.writeHead(response.status,Object.fromEntries(response.headers));return res.end(Buffer.from(await response.arrayBuffer()));
@@ -228,28 +279,32 @@ if(b?.action==='save'){
    let decoded;try{decoded=decodeURIComponent(url.pathname)}catch{return json(res,400,{error:'路径无效'})}
    const base=resolve(dist),file=resolve(base,'.'+(appEntry(url.pathname)?'/index.html':decoded));
    if(!file.startsWith(base+sep)||decoded.includes('\\')||decoded.includes('\0'))return json(res,403,{error:'路径无效'});
+   if(restricted&&studioVectorAsset(file.slice(base.length+1)))return json(res,404,{error:'文件不存在'});
    let info;try{info=await stat(file)}catch{return json(res,404,{error:'文件不存在'})}
    if(!info.isFile())return json(res,404,{error:'文件不存在'});
-   const content=await readFile(file);
+   let content=await readFile(file);
+   if(school&&file===resolve(base,'index.html')){
+    content=Buffer.from(content.toString('utf8').replace('<head>','<head><meta name="school-login" content="oidc">'));
+    res.setHeader('Referrer-Policy','no-referrer');
+   }
    res.writeHead(200,{'Content-Type':types[extname(file)]||'application/octet-stream','X-Content-Type-Options':'nosniff',
     'Cache-Control':decoded.startsWith('/assets/')?'public, max-age=31536000, immutable':'no-cache'});
    res.end(req.method==='HEAD'?undefined:content);
-  }catch(e){if(!res.headersSent)json(res,e.status||500,{error:e.status?e.message:'服务暂不可用'});else res.destroy()}
- });
- const recoverTeaching=()=>{
-  if(!teachingWallet)return;
-  courseChat().then(service=>service.drain()).catch(()=>console.error('Course answer recovery unavailable'));
-  teachingService().then(service=>service.recoverRewards()).catch(()=>console.error('Experiment reward recovery unavailable'));
+ }
+ // Each drain owns its single-flight promise and records failures at the
+ // dependency boundary. Keep independent recoveries running during outages.
+ const recoverTeaching=async()=>{
+  if(!teachingWallet||!await canRecover())return;
+  void Promise.allSettled([
+   courseChat().then(service=>service.drain()),
+   teachingService().then(service=>service.recoverRewards()),
+   teachingService().then(service=>service.recoverAccounting()),
+   enableStudio&&studio().then(service=>service.monitor())
+  ]);
  };
  server.once('listening',recoverTeaching);
  if(!providedGateway)server.once('close',()=>gateway.close().catch(()=>console.error('Skill gateway shutdown failed')));
- // A transient connection failure on startup must not strand already
- // admitted batches until a browser happens to visit the application.
- const recoverStudio=()=>{
-  if(enableStudio)studio().catch(()=>console.error('Studio worker unavailable'));
- };
- server.once('listening',recoverStudio);
- const timer=setInterval(()=>{ops.collect().catch(()=>{});recoverTeaching();recoverStudio()},60000);
+ const timer=setInterval(()=>{ops.collect().catch(()=>{});recoverTeaching()},60000);
  server.teachingClosed=new Promise(resolve=>server.once('close',()=>{
   resolve(teaching?.then(service=>service.close()).catch(()=>console.error('Teaching shutdown failed')));
  }));
@@ -259,7 +314,7 @@ if(b?.action==='save'){
  return server;
 }
 if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){
- const host=process.env.HOST||'127.0.0.1',port=Number(process.env.PORT||4310);
- if(!process.env.PLATFORM_ORIGIN)throw Error('请配置 PLATFORM_ORIGIN');
+ const {host,port}=parseWebConfig(process.env,await readBuildMode(root,process.env.PILOT_ISOLATION==='true'));
+ await pilotStores(process.env,{startup:true});
  createProductionServer().listen(port,host,()=>console.log('平台服务已监听 '+host+':'+port));
 }

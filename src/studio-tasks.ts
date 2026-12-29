@@ -14,6 +14,7 @@ import {validQuizCount} from './quiz-counts.ts';
 import type {QuizCount} from './quiz-counts.ts';
 import {roundPoints} from './identity.ts';
 import {courseUsageUnits,type StudioEvent} from '../shared/studio-batch.mjs';
+import {matchesTokenReceipt} from '../shared/token-points.mjs';
 import type {GrsaiResult} from './grsai-client';
 import type {LearningArtifact} from './learning-artifacts.ts';
 export const studioKinds=['自测题','记忆闪卡','思维导图','课件PPT','音频播客','知识信息图','知识卡片与学习笔记'] as const;
@@ -160,9 +161,11 @@ export function completeAIStudioCards(s:Store,u:User,id:string,output:StudioOutp
  }else if(!s.models.some(m=>m.id===modelId&&m.enabled))return s;
  const rates=run?{inputRate:run.inputRate,outputRate:run.outputRate}:modelPointRates(s,modelId),p=s.personal[a.id];
  if(!rates||![result.inputTokens,result.outputTokens].every(n=>Number.isSafeInteger(n)&&n>=0)||result.inputTokens+result.outputTokens<=0)return s;
- const usageId='studio-cards-'+id,units=courseUsageUnits(rates,result.inputTokens,result.outputTokens);
- if(!Number.isSafeInteger(units)||run&&result.points!==units/10000||s.tokenUsage?.some(entry=>entry.id===usageId))return s;
- const points=units/10000,time=remoteBalance?Date.now():nextLedgerId(p.ledger);
+ const usageId='studio-cards-'+id;
+ if(s.tokenUsage?.some(entry=>entry.id===usageId)||result.points!==undefined&&
+  !matchesTokenReceipt(rates,result.inputTokens,result.outputTokens,result.points))return s;
+ const points=result.points??courseUsageUnits(rates,result.inputTokens,result.outputTokens)/10000;
+ const time=remoteBalance?Date.now():nextLedgerId(p.ledger);
  const next=completeStudioTask(s,a,id,output);if(next===s)return s;
  const saved:Store={...next,tokenUsage:[{id:usageId,userId:a.id,modelId,modelName:result.model,scene:t.mode,inputTokens:result.inputTokens,outputTokens:result.outputTokens,...rates,points,time:new Date(time).toISOString(),account:'个人'},...(next.tokenUsage||[])]};
  // A production wallet snapshot may already include this settlement.
