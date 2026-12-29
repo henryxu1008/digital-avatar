@@ -59,7 +59,7 @@ export async function reviewStudio({item,prior,fetcher,credential,meter,timeout}
  let outcome;
  try{
   outcome=await classifyStudio(item,prior,async payload=>{
-   const body=JSON.stringify(payload),timeoutMs=Math.min(timeout,reviewDeadline);
+   const body=JSON.stringify({...payload,service_tier:'default'}),timeoutMs=Math.min(timeout,reviewDeadline);
    const id=await judge.start({phase:'review',provider:'openai',model:studioJudge,
     payloadBytes:Buffer.byteLength(body),maxOutputTokens:payload.max_output_tokens,timeoutMs});
    let response;

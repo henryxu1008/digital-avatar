@@ -58,6 +58,38 @@ export class LimitExceeded extends TeachingError{
  }
 }
 
+// One UTC window and one spend calculation for admission and reporting.
+// Expand each dispatch into its matching dimensions so a school-wide report
+// can join by key rather than comparing every account rule with every call.
+function policyTotals(forCall:boolean){
+ return `
+  WITH calls AS (
+   SELECT d.scope,d.subject,
+    started_at BETWEEN date_trunc('day',statement_timestamp(),'UTC') AND statement_timestamp() AS today,
+    outcome='dispatched' AND lease_until>statement_timestamp() AS active,
+    CASE WHEN pricing='local' OR provider=ANY($2::text[]) THEN 0 ELSE cost_nano_usd END AS estimated,
+    nullif(reserve_nano_usd,0) AS reserved
+   FROM teaching.studio_provider_calls
+   CROSS JOIN LATERAL (VALUES ('school','*'),('course',course_id::text),
+    ('account',account_key),('model',model)) AS d(scope,subject)
+   WHERE iss=$1
+  ), totals AS (
+   SELECT r.scope,r.subject,r.daily_calls,r.concurrency,r.daily_nano_usd,
+    count(*) FILTER (WHERE c.today) AS attempts,
+    count(*) FILTER (WHERE c.active) AS active,
+    coalesce(sum(c.estimated) FILTER (WHERE c.today),0) AS estimated_nano_usd,
+    coalesce(sum(c.reserved) FILTER (WHERE c.today AND c.estimated IS NULL),0) AS reserved_nano_usd,
+    count(*) FILTER (WHERE c.today AND c.estimated IS NULL) AS unpriced,
+    count(*) FILTER (WHERE c.today AND c.estimated IS NULL AND c.reserved IS NULL) AS unbounded
+   FROM teaching.ai_limits r
+   LEFT JOIN calls c ON (c.today OR c.active) AND c.scope=r.scope AND c.subject=r.subject
+   WHERE r.iss=$1 ${forCall?`AND (
+    (r.scope='school' AND r.subject='*') OR (r.scope='course' AND r.subject=$3::integer::text)
+    OR (r.scope='account' AND r.subject=$4) OR (r.scope='model' AND r.subject=$5))`:''}
+   GROUP BY r.iss,r.scope,r.subject
+  )`;
+}
+
 // The caller inserts the dispatch before committing this same READ COMMITTED
 // transaction. A separate statement after the lock sees the previous winner.
 export async function admitCall(client:PoolClient,scope:CallScope):Promise<void>{
@@ -66,33 +98,38 @@ export async function admitCall(client:PoolClient,scope:CallScope):Promise<void>
  // A local call costs zero. A paid call with no reliable bound must stay NULL.
  const reserve=localProviders.includes(provider)?0:
   reserveNanoUSD!==undefined&&Number.isSafeInteger(reserveNanoUSD)&&reserveNanoUSD>0?reserveNanoUSD:null;
- const denied=await client.query<{reason:string}>(`
-  WITH calls AS (
-   SELECT course_id,account_key,model,
-    started_at BETWEEN date_trunc('day',statement_timestamp(),'UTC') AND statement_timestamp() AS today,
-    outcome='dispatched' AND lease_until>statement_timestamp() AS active,
-    CASE WHEN pricing='local' OR provider=ANY($6::text[]) THEN 0
-     ELSE coalesce(cost_nano_usd,nullif(reserve_nano_usd,0)) END AS spend
-   FROM teaching.studio_provider_calls WHERE iss=$1
-  ), policies AS (
-  SELECT r.scope,CASE
-   WHEN count(*) FILTER (WHERE c.today)>=r.daily_calls THEN 'daily_calls'
-   WHEN count(*) FILTER (WHERE c.active)>=r.concurrency THEN 'concurrency'
-   WHEN r.daily_nano_usd IS NOT NULL AND $5::bigint IS DISTINCT FROM 0 THEN CASE
-    WHEN $5 IS NULL OR bool_or(c.today AND c.spend IS NULL) THEN 'unknown_cost'
-    WHEN coalesce(sum(c.spend) FILTER (WHERE c.today),0)+$5>r.daily_nano_usd THEN 'daily_budget'
+ const denied=await client.query<{reason:string}>(`${policyTotals(true)}, policies AS (
+  SELECT scope,CASE
+   WHEN attempts>=daily_calls THEN 'daily_calls'
+   WHEN active>=concurrency THEN 'concurrency'
+   WHEN daily_nano_usd IS NOT NULL AND $6::bigint IS DISTINCT FROM 0 THEN CASE
+    WHEN $6 IS NULL OR unbounded>0 THEN 'unknown_cost'
+    WHEN estimated_nano_usd+reserved_nano_usd+$6>daily_nano_usd THEN 'daily_budget'
    END
   END AS denial
-  FROM teaching.ai_limits r
-  LEFT JOIN calls c ON (c.today OR c.active) AND (
-   r.scope='school' OR (r.scope='course' AND c.course_id=$2::integer)
-   OR (r.scope='account' AND c.account_key=$3) OR (r.scope='model' AND c.model=$4))
-  WHERE r.iss=$1 AND (
-   (r.scope='school' AND r.subject='*') OR (r.scope='course' AND r.subject=$2::integer::text)
-   OR (r.scope='account' AND r.subject=$3) OR (r.scope='model' AND r.subject=$4))
-  GROUP BY r.iss,r.scope,r.subject
+  FROM totals
   )
   SELECT scope||'/'||denial AS reason FROM policies WHERE denial IS NOT NULL
-  ORDER BY scope LIMIT 1`,[iss,courseId,accountKey,model,reserve,localProviders]);
+  ORDER BY scope LIMIT 1`,[iss,localProviders,courseId,accountKey,model,reserve]);
  if(denied.rowCount)throw new LimitExceeded(denied.rows[0].reason);
+}
+
+// One read-only statement. The clock row also timestamps an empty rule set.
+// Keep bigint and numeric amounts as decimal strings, including overages.
+export async function aiBudgets(pool:Pool,iss:string){
+ if(!issuer.safeParse(iss).success)fail(400,'AI 预算查询范围无效。');
+ const {rows}=await pool.query(`${policyTotals(false)}
+  SELECT statement_timestamp() AS as_of,scope,
+   CASE WHEN scope='account' THEN CASE WHEN subject ~ '^[a-f0-9]{64}$' THEN left(subject,16) END
+    ELSE subject END AS subject,
+   daily_calls,attempts::int,
+   CASE WHEN daily_calls IS NOT NULL THEN greatest(daily_calls-attempts,0)::int END AS remaining_calls,
+   concurrency,active::int,
+   CASE WHEN concurrency IS NOT NULL THEN greatest(concurrency-active,0)::int END AS available_slots,
+   daily_nano_usd,estimated_nano_usd,reserved_nano_usd,unpriced::int,unbounded::int,
+   CASE WHEN daily_nano_usd IS NOT NULL AND unbounded=0
+    THEN greatest(daily_nano_usd-estimated_nano_usd-reserved_nano_usd,0) END AS remaining_nano_usd
+  FROM (SELECT 1) clock LEFT JOIN totals ON true ORDER BY scope,totals.subject`,[iss,localProviders]);
+ const asOf=rows[0].as_of.toISOString();
+ return {asOf,utcDay:asOf.slice(0,10),rows:rows.filter(r=>r.scope).map(({as_of,...row})=>row)};
 }

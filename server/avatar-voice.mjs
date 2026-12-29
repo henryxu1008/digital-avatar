@@ -5,6 +5,7 @@ import {dirname} from 'node:path';
 import {authenticate,redisClient,resolveVoiceModelProvider,resolveVoiceModelRate,resolveVoiceModelConfig,resolveDefaultVoiceCloneModel,reserveScript,reserveSpeechScript,releaseScript,settleScript,recoverScript,freeRecordScript} from './skill-gateway.mjs';
 import {synthesizeQwen,QwenSpeechError,qwenVoiceEnrollment,createQwenVoice} from './qwen-speech.mjs';
 import {createVoiceConfigStore} from './voice-config.mjs';
+import {tokenUsageUnits} from '../shared/token-points.mjs';
 import {gatewayAccounting,meterService} from './ai-accounting.mjs';
 
 const fail=(status,message)=>Object.assign(Error(message),{status});
@@ -297,7 +298,7 @@ export function createAvatarVoiceService({env=process.env,fetcher=fetch,redis,da
   const lockSeconds=qwenModel&&b.action==='clone'?enrollmentTimeoutMs/1000+60:180;
   const holdId=id+':'+randomUUID();
   if(await dbCall(['SET',lock,holdId,'NX','EX',lockSeconds])!=='OK')throw fail(409,'请求正在处理中。');
-  let units=tokenSpeech?Math.max(1,Math.round((Buffer.byteLength(b.text||'','utf8')*Number(speechConfig.inputRate)+1024*Number(speechConfig.outputRate))*10)):
+  let units=tokenSpeech?tokenUsageUnits(speechConfig,Buffer.byteLength(b.text||'','utf8'),1024):
    b.action==='clone'?config.cloneRate:modelRate!==null?Math.round(modelRate*10000):config.previewRate,seconds,tokenUsage;
   const wallet='wallet:units:'+actor.sub,hold='skill:hold:'+actor.sub;
   let reserved=false,created,settling=false,result,audio;
@@ -325,7 +326,7 @@ export function createAvatarVoiceService({env=process.env,fetcher=fetch,redis,da
      tokenUsage={inputTokens:response.inputTokens,outputTokens:response.outputTokens};
      const latest=await resolveVoiceModelConfig(config.modelRef,env,redis);
      if(JSON.stringify(latest)!==JSON.stringify(speechConfig))throw fail(409,'语音模型配置已更新，请重新试听。');
-     units=Math.max(1,Math.round((tokenUsage.inputTokens*Number(speechConfig.inputRate)+tokenUsage.outputTokens*Number(speechConfig.outputRate))*10));
+     units=tokenUsageUnits(speechConfig,tokenUsage.inputTokens,tokenUsage.outputTokens);
     }
     if(!['audio/wav','audio/mpeg'].includes(response.mime)||typeof response.audioBase64!=='string'||
      response.audioBase64.length>Math.ceil(10*1024*1024/3)*4)throw fail(502,'声音服务未返回有效音频。');

@@ -101,12 +101,20 @@ try{
    }catch{throw Error('AI limit update failed. Check the rule file and database configuration.')}
   }else{
    try{
-    const {values}=parseArgs({args:process.argv.slice(3),options:{days:{type:'string'},exceptions:{type:'boolean'}}});
-    const {aiReport}=await import('./studio-report.ts');
-    console.log(JSON.stringify(await aiReport(pool,issuer,{
-     days:Number(values.days??7),exceptions:values.exceptions
-    }),null,2));
-   }catch{throw Error('AI report failed. Check ai-report [--days 1..365] [--exceptions] and database configuration.')}
+    const {values}=parseArgs({args:process.argv.slice(3),options:{
+     days:{type:'string'},exceptions:{type:'boolean'},budgets:{type:'boolean'}
+    }});
+    if(values.budgets){
+     if(Object.keys(values).length!==1)throw Error('Use --budgets on its own');
+     const {aiBudgets}=await import('./ai-limits.ts');
+     console.log(JSON.stringify(await aiBudgets(pool,issuer),null,2));
+    }else{
+     const {aiReport}=await import('./studio-report.ts');
+     console.log(JSON.stringify(await aiReport(pool,issuer,{
+      days:Number(values.days??7),exceptions:values.exceptions
+     }),null,2));
+    }
+   }catch{throw Error('AI report failed. Check ai-report [--days 1..365] [--exceptions] or ai-report --budgets and database configuration.')}
   }
  }else if(command==='roster'&&path){
   const data=JSON.parse(await readFile(path,'utf8'));

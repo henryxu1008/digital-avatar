@@ -28,6 +28,11 @@ type Price={
 const snapshot='gpt-5.4-mini-2026-03-17';
 // https://developers.openai.com/api/docs/models/gpt-5.4
 const judge='gpt-5.4-2026-03-05';
+// Only this catalog can price standard service. Pin the matching wire
+// requests to that tier before computing their size and reserving money.
+export function standardTextModel(model:string){
+ return model==='gpt-5.4-mini'?snapshot:model===snapshot||model===judge?model:undefined;
+}
 const catalog={openai:{id:'openai',models:{
  [snapshot]:{id:snapshot,name:snapshot,cost:{input:0.75,cache_read:0.075,output:4.5}},
  [judge]:{id:judge,name:judge,cost:{input:2.5,cache_read:0.25,output:15}}
@@ -42,8 +47,8 @@ export function studioPrice(call:Pick<Call,'provider'|'model'>,r:Observation):Pr
  if(['local-compatible','ollama'].includes(call.provider))return {...tokens,pricing:'local'};
  // Never guess the price of a lookalike model on a different endpoint,
  // a different serving tier, an unknown snapshot or a missing cache count.
- const rate=call.model===judge&&r.model===judge&&input<=272000?judge:
-  ([snapshot,'gpt-5.4-mini'].includes(call.model)&&r.model===snapshot?snapshot:null);
+ const requested=standardTextModel(call.model);
+ const rate=requested===r.model&&(requested!==judge||input<=272000)?requested:null;
  if(call.provider==='openai'&&rate&&r.tier==='default'&&tokens.cached!==null){
   // Chat Completions includes cache hits in input and reasoning in output.
   // TokenLens charges cache reads separately. Never add reasoning twice.
@@ -63,7 +68,7 @@ export function studioPrice(call:Pick<Call,'provider'|'model'>,r:Observation):Pr
 export function reservePrice(call:Call){
  if(['local-compatible','ollama'].includes(call.provider))return 0;
  if(!count(call.payloadBytes)||!count(call.maxOutputTokens)||!call.maxOutputTokens)return;
- return studioPrice(call,{outcome:'received',model:call.model==='gpt-5.4-mini'?snapshot:call.model,
+ return studioPrice(call,{outcome:'received',model:standardTextModel(call.model),
   tier:'default',input:call.payloadBytes+1024,output:call.maxOutputTokens,cached:0}).nanoUSD;
 }
 

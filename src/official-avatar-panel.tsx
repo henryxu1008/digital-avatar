@@ -1,4 +1,5 @@
 import {serviceProductUsed} from './commerce-index.ts';
+import {quoteTokenPoints} from '../shared/token-points.mjs';
 import {revokeProductShare} from './service-sharing-client';
 import {useEffect,useRef,useState} from 'react';
 import {Bot,BookOpen,Layers,MessageSquare,Plus} from 'lucide-react';
@@ -142,10 +143,10 @@ export function OfficialAvatarPanel({store,user,agents,setStore,notify,leaveGuar
  const pricingModel=pricingModelId===undefined?automaticTextModels(store,'general',false,true)[0]:store.models.find(m=>m.id===pricingModelId&&m.enabled&&configuredModel(m));
  const estimateRates=draft?.pricingMode==='model'?modelPointRates(store,pricingModel?.id):draft?{inputRate:draft.inputRate,outputRate:draft.outputRate}:undefined;
  const estimateInput=Number(estimateInputTokens),estimateOutput=Number(estimateOutputTokens);
- const hasValidEstimate=validModelPointRates(estimateRates)&&Number.isSafeInteger(estimateInput)&&estimateInput>=0&&Number.isSafeInteger(estimateOutput)&&estimateOutput>=0;
+ const estimatedTurnPoints=estimateRates&&validModelPointRates(estimateRates)?quoteTokenPoints(estimateRates,estimateInput,estimateOutput):undefined;
+ const hasValidEstimate=estimatedTurnPoints!==undefined;
  const estimatedInputPoints=hasValidEstimate?estimateInput*Number(estimateRates?.inputRate)/1000:0;
  const estimatedOutputPoints=hasValidEstimate?estimateOutput*Number(estimateRates?.outputRate)/1000:0;
- const estimatedTurnPoints=hasValidEstimate?Math.round((estimateInput*Number(estimateRates?.inputRate)+estimateOutput*Number(estimateRates?.outputRate))*10)/10000:0;
  return <section className="official-panel">
   <div className="official-toolbar"><div><h2>官方智能分身</h2><p>配置人格、知识与技能，完成测试后发布到资源广场。</p></div><button className="primary" onClick={()=>open()}><Plus size={16}/> 创建官方分身</button></div>
   <div className="official-filters"><input aria-label="搜索官方分身" placeholder="搜索名称、用途或分类" value={query} onChange={e=>{setQuery(e.target.value);setPage(0)}}/><select aria-label="分身状态" value={status} onChange={e=>{setStatus(e.target.value);setPage(0)}}>{['全部','已发布','待修复','草稿或已下架'].map(x=><option key={x}>{x}</option>)}</select><small>共 {filtered.length} 个</small></div>

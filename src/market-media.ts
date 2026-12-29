@@ -1,4 +1,5 @@
 import type {Store} from './identity.ts';
+import {tokenUsageUnits} from '../shared/token-points.mjs';
 import type {MarketPrincipal} from './market-conversations.ts';
 import {principalKey,resolveMarketEntry,marketSessions} from './market-conversations.ts';
 import type {DiscoverAgent} from './agent-directory.ts';
@@ -41,7 +42,7 @@ export function marketMediaQuote(s:Store,p:MarketPrincipal,platform:DiscoverAgen
  if(!Number.isSafeInteger(units)||units<1||units>(task==='image-generation'?1:120))return {error:'生成时长超出限制。'};
  const tokenRates=model.mediaBilling.tokenRates;
  const rate=tokenSpeech?'Token':model.mediaBilling.rates[task]!;
- const points=tokenSpeech&&tokenRates?Math.max(1,Math.round((new TextEncoder().encode(marketMediaInput(prompt)).length*Number(tokenRates.inputRate)+1024*Number(tokenRates.outputRate))*10))/10000:mediaPoints(rate,units);
+ const points=tokenSpeech&&tokenRates?tokenUsageUnits(tokenRates,new TextEncoder().encode(marketMediaInput(prompt)).length,1024)/10000:mediaPoints(rate,units);
  const wallet=s.personal[buyer],visitor='visitorId' in p?s.visitorAccounts?.find(v=>v.id===p.visitorId):undefined;
  const balance=visitor?visitor.points:wallet?Math.min(wallet.points,spendablePoints(wallet.ledger,product.policy.courseId)):0;
  if(!Number.isFinite(points)||(tokenSpeech?balance<=0:points>balance))return {error:'可用积分不足，请补充积分。'};

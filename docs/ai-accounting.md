@@ -1,10 +1,12 @@
 # AI 调用额度与对账
 
+上线前按[学校 AI 生产预算策略](ai-production-budgets.md)核对学校、课程和账号三层额度。用 `npm run ai:report -- --budgets` 查看当前签发方已配置的规则与 UTC 当日余量。该选项单独使用，不与滚动窗口或异常明细混用。
+
 ## 启用与权限
 
 1. 按[教学库恢复流程](teaching-recovery.md)暂停写入和付费派发，在同一恢复点备份 PostgreSQL、Redis 钱包、回执和队列。保留旧版程序、配置与规则文件。
 2. 在受信任的服务端配置 `TEACHING_DATABASE_URL` 和本校 `SKILL_SESSION_ISSUER`。新库运行 `npm run teaching:migrate`，已有库按恢复流程升级候选库。确认[迁移 021](../server/teaching/migrations/021_ai_accounting.sql)已生效，再切换网关和工作进程。
-3. 报表账号只读 `teaching` 下的 `studio_provider_calls`、`ai_settlements` 和 `ai_denials`。规则维护账号需读写 `teaching.ai_limits`。命令仅操作当前签发方的数据。限制数据库凭据、规则文件和异常明细的访问，避免将其提交到仓库。
+3. 统计和异常报表账号只读 `teaching` 下的 `studio_provider_calls`、`ai_settlements` 和 `ai_denials`。查看预算另需读取 `ai_limits`。规则维护账号需读写 `teaching.ai_limits`。命令仅操作当前签发方的数据。限制数据库凭据、规则文件和异常明细的访问，避免将其提交到仓库。
 
 [统一计量](../server/ai-accounting.mjs)在配置 `TEACHING_DATABASE_URL` 后启用。运行账号需要读取上述四张表，并能插入和更新调用与结算、插入拒绝记录。只读检查会验证这些权限。缺少计量表或无法登记时会停止派发。未配置教学库的独立网关沿用原流程。
 
@@ -71,6 +73,20 @@ npm run ai:report -- --days 7 --exceptions
 - `ai-settlements` 报告 PostgreSQL 或 Redis 核账依赖异常和恢复。Redis 暂不可用时仍读取教学库积压。
 - `ai-accounting` 以 `snapshot`、`backlog`、`unavailable`、`recovered` 报告健康变化。待核实、凭证不符、未确认、在途与租约过期统计不设 24 小时截止线。未知用量、无价调用和额度拒绝滚动看 24 小时。采样失败时不能推断积压为零。
 - 出现持续积压时，先确认依赖与数据库权限，再用 `--exceptions` 扩大时间范围核对。超过凭证保留期或有冲突时，依照钱包流水和供应商账单逐笔人工确认。后台不会重新调用模型、补扣积分或退款。
+
+## 真实模型费用验收
+
+常规 `npm run test:ai-accounting` 用临时数据库、Redis 和模拟模型测试，不需要供应商密钥。独立验收入口会发出付费请求。先核对 [GPT-5.4 mini 官方报价](https://developers.openai.com/api/docs/models/gpt-5.4-mini)，确认当前费率与[计量目录](../server/teaching/studio-cost.ts)和[独立验收公式](../tests/ai-cost-fixture.mjs)一致。费率变化时先暂停验收并复核两处计算。
+
+在独立工作副本和可用的本机 Docker 环境中，沿用批阅验收的 `REVIEW_OPENAI_ENV` 指向已授权的配置文件。也可由受信任的进程提供 `OPENAI_API_KEY`。仅在获得本次费用授权后执行，输出文件须是仓库外受限目录中的新文件。
+
+```sh
+node --experimental-strip-types tests/ai-cost-live.mjs --live-openai /private/evidence/one-call.jsonl
+```
+
+- 只允许一次官方 Chat Completions 文本请求，固定模型快照、标准服务档位、合成课程材料、请求字节数及输出上限。脚本独立检查单次预留不超过 0.05 美元，再用供应商返回的模型、档位、输入、缓存、输出和推理计数核对账本。已定价的 OpenAI 请求显式使用标准档，避免项目默认档位与预算价格不一致。[服务档位说明](https://developers.openai.com/api/reference/resources/chat/subresources/completions/methods/create)
+- 同一次调用模拟 Redis 扣款后的响应丢失。检查结算由 `pending` 恢复至 `confirmed`、两个网关重放原回执、钱包仅扣一笔、三级额度只保留实际估算。按每千 token 的积分费率定点计算，两类费用合计后舍入至 0.0001 积分。旧回执按原金额核对，不追补差额。
+- 输出只包含核账元数据，含内部调用编号和供应商请求编号。出现超时或只留下预留记录时，请先核实原请求；不要更换文件名自动重跑。每个新文件对应一次单独的费用授权。请求的用量与估价不能证明最终实付，`invoiceNanoUSD` 留空表示尚未独立核实账单。按 [OpenAI 用量与账单说明](https://help.openai.com/en/articles/10478918-reviewing-api-usage-and-costs) 对照同一项目、模型、档位及 UTC 时段的 Usage 和 Spend，并扣除其他流量影响。
 
 ## 版本回滚
 

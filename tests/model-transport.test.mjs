@@ -49,6 +49,7 @@ test('generation and repair each meter their exact outgoing bytes and limits, re
   payloadBytes:Buffer.byteLength(sent[i].body),maxOutputTokens:2048,timeoutMs:i===0?gatewayProviderTimeoutMs:15000})));
  for(const [i,options] of sent.entries()){
   assert.equal(JSON.parse(options.body).max_completion_tokens,2048);
+  assert.equal(JSON.parse(options.body).service_tier,undefined,'unknown model keeps its configured tier');
   assert.equal(options.headers['X-Client-Request-Id'],'call-'+(i+1));
  }
  assert.deepEqual(observations.map(r=>[r.outcome,r.input,r.output]),[['received',70,30],['received',70,30]]);
@@ -142,6 +143,7 @@ test('the independent judge meters its own request once, even on a provider erro
   }});
  assert.equal(outcome,'unavailable');
  assert.equal(sent.length,1);
+ assert.equal(JSON.parse(sent[0].body).service_tier,'default');
  assert.deepEqual(calls,[{model:studioJudge,phase:'review',provider:'openai',payloadBytes:Buffer.byteLength(sent[0].body),
   maxOutputTokens:JSON.parse(sent[0].body).max_output_tokens,timeoutMs:reviewDeadline}]);
  assert.deepEqual(observations.map(r=>[r.outcome,r.status,r.input,r.output]),[['http-error',429,30,2]]);
