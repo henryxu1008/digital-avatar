@@ -9,6 +9,7 @@ import {documentOutput,documentPlanIssue,isDocumentPlan,studioBatchOutput,studio
 import {fail,type Actor} from './context.ts';
 import {authorizeCourse,inTransaction,snapshot} from './db.ts';
 import {assertBatchAccess,batchRecord,batchView,findBatch,insertBatch,listBatches,publicReceipt,type Task} from './studio-records.ts';
+import {checkDocumentPatch,previousDocument} from './studio-previous.ts';
 import {confirmStudioCalls,requireDocumentLedger,studioMeter} from './studio-cost.ts';
 import {recoveryLog} from './recovery-log.ts';
 
@@ -38,6 +39,8 @@ const command=z.strictObject({
  from:z.number().int().min(0).max(20).default(0)
 });
 const operation=z.union([command,z.strictObject({...scopeFields,op:z.literal('list'),before:z.uuid().optional()}),
+ z.strictObject({...scopeFields,op:z.literal('previous'),kind:z.enum(['思维导图','课件PPT']),
+  revision:courseNumber,part:z.int().min(0).max(84)}),
  z.strictObject({...scopeFields,op:z.literal('restore'),id:z.uuid()})]);
 type PrivateReceipt=StudioReceipt&{studioInvocation?:string};
 type Lookup={state:'pending'|'unknown'}|{state:'complete';result:PrivateReceipt};
@@ -85,6 +88,7 @@ function verifiedSteps({steps,plan,digest}:Task){
  }
  return {items,titles,append,output};
 }
+const verifiedOutput=(data:Task)=>verifiedSteps(data).output();
 
 export async function migrateStudio(pool:Pool){
  const client=await pool.connect();
@@ -192,6 +196,14 @@ export async function studioBatches(pool:Pool,connectionString:string,issuer:str
       fail(409,'原回执不可用，无法排除已结算，请先核对积分用量。');
     }
     if(!result){
+     // The graph can advance while a job waits in BullMQ. Only a fresh
+     // dispatch needs this check. A settled receipt still belongs to the
+     // original immutable request, even after another edition is published.
+     if(plan.document?.patch)await inTransaction(pool,async client=>{
+      const course=await authorizeCourse(client,owner,plan.courseId);
+      if(course.phase!=='进行中')fail(409,'仅进行中的课程可以生成学习资源。');
+      await checkDocumentPatch(client,owner,course,plan,verifiedOutput);
+     });
      const firstDispatch=!data.pendingSince;
      data.pendingSince??=Date.now();
      await save('dispatched',index);
@@ -397,6 +409,12 @@ export async function studioBatches(pool:Pool,connectionString:string,issuer:str
    !Array.isArray(actor.courseIds)||!actor.courseIds.includes(courseId))fail(403,'请使用原账号和课程查看任务。');
   if(request.op==='list')return snapshot(pool,async client=>
    listBatches(client,actor,await authorizeCourse(client,actor,courseId,false),request.before));
+  if(request.op==='previous')return snapshot(pool,async client=>{
+   const course=await authorizeCourse(client,actor,courseId,false);
+   const previous=await previousDocument(client,actor,course,request,verifiedOutput);
+   if(!previous)fail(404,'未找到该生成任务。');
+   return {record:previous.record,chapters:previous.chapters};
+  });
   const id=key(actor,request.id);
   if(request.op==='restore')return snapshot(pool,async client=>{
    const course=await authorizeCourse(client,actor,courseId,false);
@@ -432,6 +450,7 @@ export async function studioBatches(pool:Pool,connectionString:string,issuer:str
     if(!row){
      if(!studioMaterials(plan).every(name=>course.materials.includes(name)))fail(404,'任务来源不可用。');
      if(course.phase!=='进行中')fail(409,'仅进行中的课程可以生成学习资源。');
+     await checkDocumentPatch(client,actor,course,plan,verifiedOutput);
      // A job already purged before this upgrade cannot be reconstructed.
      // Existing supplier calls still prohibit a second purchase under its ID.
      if((await client.query("SELECT 1 FROM teaching.studio_provider_calls WHERE channel='studio' AND iss=$1 AND batch_key=$2 LIMIT 1",
@@ -453,6 +472,7 @@ export async function studioBatches(pool:Pool,connectionString:string,issuer:str
    const view=batchView(row,from);
    if(op==='resume'&&row.state==='failed'&&attempt===row.attempt){
     if(course.phase!=='进行中')fail(409,'仅进行中的课程可以生成学习资源。');
+    await checkDocumentPatch(client,actor,course,row.data.plan,verifiedOutput);
     row.data.attemptBase=attempt;
     row.data.failedAttempt=attempt;
     await client.query(`UPDATE teaching.studio_batches SET state='waiting',data=$2,updated_at=clock_timestamp()

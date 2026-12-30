@@ -1,12 +1,11 @@
+import {validModelPointRates,validPointRate,type ModelPointRates} from './model-point-rates.ts';
+export {validModelPointRates,validPointRate,type ModelPointRates};
 import type {Model,Store} from './identity.ts';
 import type {ServicePolicy} from './service-policy.ts';
 import {usesModelRates,validMarkupMultiplier} from './service-policy.ts';
 import {configuredModel} from './model-connection.ts';
-export type ModelPointRates={inputRate:string;outputRate:string};
 export type ProviderCosts={input:number;output:number};
 export function validProviderCosts(c?:ProviderCosts){return !!c&&Number.isFinite(c.input)&&Number.isFinite(c.output)&&c.input>=0&&c.output>=0}
-export const validPointRate=(v:string)=>/^\d{1,4}(?:\.\d{1,4})?$/.test(v)&&Number(v)>0;
-export function validModelPointRates(r?:ModelPointRates){return !!r&&validPointRate(r.inputRate)&&validPointRate(r.outputRate)}
 function calculatedModelPointRates(m?:Model):ModelPointRates|undefined{
  const costs=m?.providerCosts,calculator=m?.pricingCalculator;
  const basis=Number(calculator?.pointsPerYuan),multiplier=Number(calculator?.multiplier);

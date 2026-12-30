@@ -15,7 +15,7 @@ const sentences=typeof Intl.Segmenter==='function'?new Intl.Segmenter('zh',{gran
 function safeEnd(text:string,end:number){
  return end<text.length&&/[\uD800-\uDBFF]/.test(text[end-1])?end-1:end;
 }
-function* chunks(text:string,legacy:boolean){
+export function* chunks(text:string,legacy:boolean){
  for(let start=0;start<text.length;){
   let end=Math.min(text.length,start+chunkSize);
   if(end<text.length){

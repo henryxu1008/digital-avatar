@@ -1,7 +1,7 @@
 import {Graph,alg} from '@dagrejs/graphlib';
 import type {CourseIndex,CourseWindow,SemanticPair,SemanticTerm} from '../shared/studio-course.mjs';
 import type {Course} from './identity.ts';
-import {reviewDraft,type ReviewSource} from './studio-knowledge-review.ts';
+import {reviewDraft,type ReviewSource} from './studio-review-draft.ts';
 import {textId} from './learning-summary.ts';
 
 type Reviewed=NonNullable<CourseIndex['reviewed']>;

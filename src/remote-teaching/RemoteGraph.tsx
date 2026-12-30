@@ -1,4 +1,4 @@
-import {useEffect,useMemo,useState} from 'react';
+import {lazy,Suspense,useEffect,useMemo,useState} from 'react';
 import {History as HistoryIcon,Settings2,Undo2} from 'lucide-react';
 import {courseGraphSchema,graphPath,graphVersionsSchema,type CourseGraph,type GraphVersions} from '../../shared/knowledge-api';
 import {validateRemoteGraph,type KnowledgeModel} from '../../shared/knowledge-model';
@@ -11,10 +11,14 @@ import {GraphHistory} from './GraphHistory';
 import {Practice,History} from './Learning';
 import type {GraphProps} from './RemoteGraphButton';
 import {graphBody,remoteGraph,resumeGraph} from './graph-data';
+import {PublishedStudio} from './PublishedStudio';
+import type {ReviewBody} from './RemoteGraphReview';
 import './remote-graph.css';
 
+const RemoteGraphReview=lazy(()=>import('./RemoteGraphReview'));
 type Mode={view:'current'}|{view:'history';page:number}|{view:'preview';page:number;revision:number;expected:number}
  |{view:'edit';source:CourseGraph;draft?:KnowledgeModel}
+ |{view:'review';source:CourseGraph}
  |{view:'practice';questions:Map<string,number>;page:number};
 const current={view:'current'} as const;
 const empty={nodes:[],edges:[]};
@@ -25,6 +29,7 @@ export default function RemoteGraph({course,me,sync,target,tick,close,refresh}:G
  const [paths,setPaths]=useState(false),[dirty,setDirty]=useState(false);
  const [snapshot,setSnapshot]=useState<Snapshot>(),[error,setError]=useState('');
  const [reload,retry]=useState(0),[saved,setSaved]=useState(false);
+ const [reviewed,setReviewed]=useState(false);
  const compact=useCompactGraph();
  const courseId=course.id,path=graphPath(courseId);
  const row=sync.rows[target.key],entry=row&&sync.available(row)?row:undefined;
@@ -33,6 +38,7 @@ export default function RemoteGraph({course,me,sync,target,tick,close,refresh}:G
  const canEdit=teacher&&latest?.canEdit&&course.phase!=='已结束';
  const draft=useMemo(()=>entry?.fields.graph&&latest?resumeGraph(entry.fields,latest):undefined,[entry,latest]);
  const editing=mode.view==='edit'&&canEdit?mode:undefined;
+ const reviewing=mode.view==='review'&&canEdit?mode.source:undefined;
  const preview=mode.view==='preview'&&snapshot?.preview?.model.revision===mode.revision?snapshot.preview:undefined;
  const visible=editing?.source??preview??latest;
  const graph=useMemo(()=>visible?remoteGraph(visible,course.name):empty,[visible,course.name]);
@@ -40,6 +46,10 @@ export default function RemoteGraph({course,me,sync,target,tick,close,refresh}:G
  const busy=sync.busy||!!entry?.attempt;
  const locked=busy||!!sync.storageError||!sync.ready;
  const stale=!!editing&&latest?.model.revision!==editing.source.model.revision;
+ const reviewStale=!!reviewing&&(!latest||latest.model.revision!==reviewing.model.revision||
+  latest.materialsDigest!==reviewing.materialsDigest||
+  latest.pending?.id!==reviewing.pending?.id||latest.pending?.mine!==reviewing.pending?.mine||
+  JSON.stringify(latest.questions)!==JSON.stringify(reviewing.questions));
  useManagementLeaveGuard(dirty,undefined,{busy:false,notify:()=>{}});
 
  useEffect(()=>{
@@ -72,7 +82,10 @@ export default function RemoteGraph({course,me,sync,target,tick,close,refresh}:G
     return next;
    });
    setError('');
-   if(!latest.canEdit&&mode.view==='edit'){setDirty(false);setMode(current)}
+   if(!latest.canEdit&&mode.view==='edit'||mode.view==='review'&&(!latest.canEdit||
+    JSON.stringify(mode.source.materials)!==JSON.stringify(latest.materials))){
+    setDirty(false);setMode(current);
+   }
   }
   void load().catch(e=>{
    if(signal.aborted)return;
@@ -90,13 +103,23 @@ export default function RemoteGraph({course,me,sync,target,tick,close,refresh}:G
   if(!next||next===receipt)return;
   setReceipt(next);
   if((next.kind==='graph'||next.kind==='restoreGraph')&&next.targets[0].courseId===courseId){
-   setDirty(false);setMode(current);setPaths(true);setSaved(true);setSnapshot(undefined);retry(v=>v+1);
+   const review=mode.view==='review'||!!entry?.fields.studio;
+   setReviewed(review);setDirty(false);setMode(current);setPaths(true);setSaved(!review);setSnapshot(undefined);retry(v=>v+1);
   }
- },[sync.receipt,receipt,courseId]);
+ },[sync.receipt,receipt,courseId,mode.view,entry]);
 
  function begin(){
   if(!canEdit||!latest||locked||entry&&(!draft||draft.stale))return;
-  setSaved(false);setMode({view:'edit',source:latest,draft:draft?.model});
+  setReviewed(false);setSaved(false);setMode({view:'edit',source:latest,draft:draft?.model});
+ }
+ function review(body:ReviewBody){
+  if(!reviewing||!latest||reviewStale||locked||entry||error||body.expectedRevision!==latest.model.revision)return;
+  const {studio}=body;
+  if(studio.action==='propose'?!!latest.pending:!latest.pending||studio.id!==latest.pending.id||
+    latest.pending.mine!==(studio.action==='withdraw'))return;
+  // The journal keeps the complete command and original request ID. Never
+  // treat an unconfirmed proposal as an editable ordinary graph draft.
+  void sync.send(target,{studio:studio.action,说明:studio.note},{kind:'graph',courseId,body});
  }
  function finish(next?:KnowledgeModel){
   if(!next){
@@ -104,49 +127,56 @@ export default function RemoteGraph({course,me,sync,target,tick,close,refresh}:G
    return;
   }
   if(!editing||locked||stale)return;
+  if(latest?.pending&&!window.confirm('保存普通图谱会使待审提案失效，仍要保存吗？'))return;
   const body=graphBody(next,editing.source);
   void sync.send(target,{graph:JSON.stringify(body)},{kind:'graph',courseId,body});
  }
  function restore(){
   if(!preview||mode.view!=='preview'||!canEdit||locked||entry||mode.expected!==latest?.model.revision)return;
-  if(!window.confirm('将版本 '+mode.revision+' 恢复为新版本？现有历史会保留，已失效的自测题关联会跳过。'))return;
+  if(!window.confirm('将版本 '+mode.revision+' 恢复为新版本？将同时恢复该版可用的教材与标注，待审提案会失效。现有历史会保留，已失效的自测题关联会跳过。'))return;
   setSaved(false);
   void sync.send(target,{恢复版本:String(mode.revision)},
    {kind:'restoreGraph',courseId,body:{revision:mode.revision,expectedRevision:mode.expected}});
  }
- const history=(page=1)=>{setMode({view:'history',page});setSaved(false)};
+ const history=(page=1)=>{setMode({view:'history',page});setSaved(false);setReviewed(false)};
  const previous=mode.view==='preview'?mode.page:1;
- const actions=teacher&&latest?<div className="kg-actions">
-  {mode.view==='preview'?<>
+ const actions=latest&&(teacher||latest.studio)?<div className="kg-actions">
+  {mode.view==='current'&&latest.studio&&<PublishedStudio source={latest} me={me}/>}
+  {teacher&&(mode.view==='preview'?<>
    <button onClick={()=>history(previous)}>返回版本历史</button>
    {canEdit&&mode.revision!==latest.model.revision&&<button className="kg-manage"
     disabled={locked||!!entry||mode.expected!==latest.model.revision} onClick={restore}><Undo2 size={15}/>恢复此版本</button>}
   </>:<>
+   {canEdit&&latest.materialsDigest&&<button disabled={locked||!!entry||!!error} onClick={()=>{
+    setReviewed(false);setSaved(false);setMode({view:'review',source:latest});
+   }}>{latest.pending?'查看待审提案':'协同复核'}</button>}
    <button onClick={()=>history()}><HistoryIcon size={15}/>版本历史</button>
    {canEdit&&<button className="kg-manage" disabled={locked||!!entry&&(!draft||draft.stale)} onClick={begin}>
     <Settings2 size={16}/>{draft&&!draft.stale?'继续编辑':'管理图谱'}
    </button>}
-  </>}
+  </>)}
  </div>:null;
  const problem=sync.storageError||error||entry?.issue;
  const notice=latest&&teacher&&entry&&!editing&&!entry.attempt;
- const banner=problem||notice||entry?.attempt||draft?.stale||stale||preview&&mode.view==='preview'&&mode.expected!==latest?.model.revision?
+ const banner=problem||notice||entry?.attempt||draft?.stale||stale||reviewStale||preview&&mode.view==='preview'&&mode.expected!==latest?.model.revision?
   <div className="kg-info" role="alert">
    {problem&&<span>{problem}</span>}
    {error&&<button onClick={()=>{retry(n=>n+1);refresh()}}>重新加载</button>}
+   {reviewStale&&<span>提案、教材、图谱或关联试题已更新。请返回当前图谱，重新核对后再提交。</span>}
    {(stale||draft?.stale||mode.view==='preview'&&mode.expected!==latest?.model.revision)&&
     <span>版本或关联试题已更新。请核对最新内容，旧稿不会覆盖新版本。</span>}
    {entry?.attempt&&latest?<><span>{sync.busy?'正在保存…':sync.notice||'上次保存待核对。'}</span>
     {!sync.busy&&<>
      <button onClick={()=>void sync.check(entry)}>核对回执</button>
-     <button onClick={()=>{if(window.confirm('核对回执后，按原内容和原请求编号重试？'))void sync.check(entry,true)}}>按原内容重试</button>
+     <button disabled={!canEdit||!!error||reviewStale} onClick={()=>{if(window.confirm('核对回执后，按原内容和原请求编号重试？'))void sync.check(entry,true)}}>按原内容重试</button>
     </>}
    </>:notice?<><span>{draft?'已保留本机草稿':entry.fields.graph?'无法继续编辑本机草稿，请先下载备份。':'上次操作未完成'}</span>
     {entry.fields.graph&&<a download={'graph-'+courseId+(draft?'-v'+draft.model.revision:'-draft')+'.json'}
      href={'data:application/json;charset=utf-8,'+encodeURIComponent(draft?JSON.stringify(draft.model,null,2):entry.fields.graph)}>下载草稿</a>}
     <button disabled={sync.busy} onClick={()=>void sync.discard(entry)}>删除本机草稿</button>
    </>:null}
-  </div>:null;
+  </div>:teacher&&latest&&mode.view==='current'&&(latest.pending||reviewed)?
+   <div className="kg-info" role="status">{latest.pending?'当前有待审提案。直接修改图谱可能使提案失效。':'复核操作已确认。'}</div>:null;
 
  const versions=snapshot?.versions;
  const title=course.name+' · '+course.className+(preview?' · 预览版本 '+preview.model.revision:
@@ -159,7 +189,10 @@ export default function RemoteGraph({course,me,sync,target,tick,close,refresh}:G
    const questions=new Map(latest.questions.filter(q=>wanted.has(q.id)).map(q=>[q.id,q.version]));
    setMode({view:'practice',questions,page:0});
   }:undefined}>
-  {!latest?loading:editing?<KnowledgeEditor original={editing.source.model} initialDraft={editing.draft} validate={validateRemoteGraph}
+  {!latest?loading:reviewing?<Suspense fallback={loading}>
+    <RemoteGraphReview source={reviewing} disabled={locked||!!entry||reviewStale||!!error}
+     send={review} onDirty={setDirty} back={()=>{if(discard()){setDirty(false);setMode(current)}}}/>
+   </Suspense>:editing?<KnowledgeEditor original={editing.source.model} initialDraft={editing.draft} validate={validateRemoteGraph}
     graph={graph} scope="course" compact={compact} onDirty={setDirty} onFinish={finish} disabled={locked||stale||draft?.stale}
     onDraft={next=>sync.edit(target,{graph:JSON.stringify(graphBody(next,editing.source))})}/>:
    mode.view==='history'?<GraphHistory versions={versions} page={mode.page} revision={latest.model.revision}

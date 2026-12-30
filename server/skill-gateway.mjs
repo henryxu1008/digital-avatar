@@ -641,6 +641,8 @@ async function courseAIAction(b,actor,env,db,fetcher,{deadline=Date.now()+gatewa
    verifyStudio&&batchStep?studioResponse(env,config,b.modelId,input,
    {...studioContext,openAI:isOpenAI(config),earlierTopics:topics?.prompt}):undefined;
   if(reviewEnabled&&!structured)throw fail(409,'独立复核需要为该课程模型启用 Studio 结构化输出。');
+  if(outlineRequest&&input.patch&&(!documentStep||!structured))
+   throw fail(409,'局部修订需要启用章节结构化输出的后台模型。');
   if(structured?.unavailable)throw fail(400,'没有可引用的原文段落，请检查资料后重试。');
   if(structured)modelInput=structured.input;
   const intent=teaching?teachingIntent(input.mode,input.question):'other';

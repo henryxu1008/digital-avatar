@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import {existsSync} from 'node:fs';
 import test from 'node:test';
 import {studioOutputFromPublication} from '../src/learning-artifacts.ts';
 import {outlineText,slideCitations} from '../src/studio-outline.ts';
@@ -7,7 +8,7 @@ import {chromium} from 'playwright';
 import {createServer} from 'vite';
 import PptxGenJS from 'pptxgenjs';
 import {buildPresentation,presentationBlob} from '../src/studio-deck-pptx.ts';
-import {deck,publish,topics} from './studio-citation-fixture.mjs';
+import {comparisonDeck,deck,publish,topics} from './studio-citation-fixture.mjs';
 
 test('each citation is clickable and long page references still resolve after pagination and PPTX export',async t=>{
  const entry='/citation-check.js';
@@ -69,4 +70,37 @@ test('each citation is clickable and long page references still resolve after pa
  const publicDeck=studioOutputFromPublication(publish(large));
  assert.equal(outlineText(publicDeck),outlineText(large));
  assert.ok((await show(publicDeck,'public')).length>=large.cards.length);
+
+ async function checkComparisons(output,key){
+  const slides=await show(output,key);
+  const pptx=await presentationBlob(buildPresentation(PptxGenJS,'章节对照',slides));
+  const zip=unzipSync(new Uint8Array(await pptx.arrayBuffer()));
+  const branch=page.locator('svg.studio-deck-page .studio-deck-branch text');
+  const heading=id=>output.outline[id-1].heading;
+  const parents=output.outline.filter(t=>t.parent==='K1').map(t=>t.heading);
+  assert.deepEqual((await branch.allTextContents()).map(flat),[heading(1),...parents].map(flat));
+  for(const [cardIndex,first,last] of [[2,3,7],[8,9,13]]){
+   const index=slides.findIndex(p=>p.cardIndex===cardIndex);
+   await select.selectOption(String(index));
+   const expected=[heading(cardIndex),heading(first),heading(last)].map(flat);
+   assert.deepEqual((await branch.allTextContents()).map(flat),expected);
+   const refs=[first,last].map(i=>({source:output.cards[i].source,label:output.cards[i].label}));
+   const labels=refs.map(r=>r.source+' · '+r.label);
+   assert.deepEqual(await origins.allTextContents(),labels);
+   for(const button of await origins.all())await button.click();
+   assert.deepEqual(await page.evaluate(()=>window.clicked.slice(-2)),refs);
+   const footer=flat('来源：'+labels.join('；'));
+   assert.ok(flat(await page.locator('svg.studio-deck-page').textContent()).includes(footer));
+   const slide=strFromU8(zip['ppt/slides/slide'+(index+1)+'.xml']);
+   // Check individual native shapes, not mentions of both names in the question.
+   const shapes=[...slide.matchAll(/<p:sp>[\s\S]*?<\/p:sp>/gu)].map(m=>flat(m[0].replace(/<[^>]+>/gu,'')));
+   for(const text of [...expected,footer])assert.ok(shapes.includes(text),text);
+  }
+ }
+ await checkComparisons(comparisonDeck(),'comparisons');
+ if(existsSync('local-data/studio-semantic-books/paired.json')){
+  const {replayRevision}=await import('./studio-revision-replay.mjs');
+  const {results}=await replayRevision();
+  await checkComparisons(results.find(r=>r.output.slides).output,'textbooks');
+ }
 });

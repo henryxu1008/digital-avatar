@@ -172,7 +172,7 @@ export const studySchema=z.strictObject({
 }).openapi('Study');
 export const studyResponseSchema=z.union([studySchema,studySummarySchema]);
 const receiptTarget=z.strictObject({
- courseId:id,assignmentId:z.uuid().optional(),workId:id.optional(),revision:id,
+ courseId:id,assignmentId:z.uuid().optional(),workId:id.optional(),revision,
  learningId:labelId.optional(),version:id.optional(),withdrawAnswers:withdrawals,
 });
 export const receiptSchema=z.strictObject({
@@ -181,6 +181,8 @@ export const receiptSchema=z.strictObject({
   'expSubmit','expAsk','expAnswer','expReview','expFinalize']),committedAt:timestamp,
  targets:z.array(receiptTarget).min(1),
 }).refine(({targets,kind})=>targets.every(t=>{
+ // Review submissions and returns before the first publication keep version 0.
+ if(!t.revision&&kind!=='graph')return false;
  if(t.withdrawAnswers&&(kind!=='publish'||!t.workId||targets.length!==1))return false;
  if(kind==='graph'||kind==='restoreGraph'){
   return targets.length===1&&!t.assignmentId&&!t.learningId&&!t.version&&!t.workId;

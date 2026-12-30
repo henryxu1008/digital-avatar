@@ -1,4 +1,4 @@
-import {useEffect,useId,useMemo,useRef,useState} from 'react';
+import {useEffect,useId,useMemo,useRef,useState,type ReactNode} from 'react';
 import type {CourseIndex,CourseWindow,SemanticPair} from '../shared/studio-course.mjs';
 import {outlinePartSize} from './studio-outline-sources';
 import {translate} from './i18n';
@@ -10,6 +10,7 @@ import {StudioSemanticView} from './studio-semantic-view';
 import './studio-course.css';
 
 type Chapter=CourseIndex['chapters'][number];
+type ChapterNavigation={id:string;target?:{chapter:number};actions:(chapter:number)=>ReactNode};
 const position=(chapter:Chapter)=>coursePosition(chapter,translate('第{part}册第{item}项'));
 const pageSize=5;
 
@@ -37,12 +38,14 @@ function relationLabel(kind:CourseConnection['kind'],incoming:boolean){
  }
 }
 
-function Connections({chapter,items,chapters,jump}:{
+function Connections({chapter,items,chapters,jump,actions}:{
  chapter:Chapter;items:CourseConnection[];chapters:Chapter[];jump:(c:Chapter)=>void
+ actions?:ChapterNavigation['actions']
 }){
  const [page,setPage]=useState(0);
  const pages=Math.ceil(items.length/pageSize);
  return <>
+  {actions?.(chapter.id)}
   {chapter.focus&&<div className="studio-course-focus"><b>本章重点</b><p>{chapter.focus}</p></div>}
   {!items.length&&<p>未找到明确的跨章联系。</p>}
   {items.slice(page*pageSize,(page+1)*pageSize).map((item,i)=>{
@@ -56,6 +59,7 @@ function Connections({chapter,items,chapters,jump}:{
      {position(target)} · {target.section}<small>{target.material}</small>
     </button>
     {item.confirmed&&<small>教师已确认先修关系</small>}
+    {actions?.(target.id)}
     {item.evidence&&<details>
      <summary>查看依据</summary>
      <blockquote>{item.evidence}<cite>{source.material} · {source.section}</cite></blockquote>
@@ -70,8 +74,10 @@ function Connections({chapter,items,chapters,jump}:{
  </>;
 }
 
-export function StudioCourseView({index,part,available,selectPart,allowed,semantic,window:scope}:{
+export function StudioCourseView({index,part,available,selectPart,allowed,semantic,window:scope,beforeDownload,navigation}:{
  window?:CourseWindow;
+ navigation?:ChapterNavigation;
+ beforeDownload?:()=>Promise<boolean>;
  index:CourseIndex;part:number;available:number;selectPart?:(part:number)=>void;allowed?:()=>boolean;semantic?:SemanticPair[]
 }){
  const {chapters}=index,total=Math.ceil(chapters.length/outlinePartSize);
@@ -83,19 +89,22 @@ export function StudioCourseView({index,part,available,selectPart,allowed,semant
  const pairs=useMemo(()=>courseSuggestions(index,semantic,currentVectors),[index,semantic,currentVectors]);
  const [error,setError]=useState('');
  const prefix=useId(),focus=useRef<number|undefined>(undefined);
+ const outline=useRef<HTMLDetailsElement>(null),target=navigation?.target;
  const first=(view-1)*outlinePartSize,previous=chapters[first-1],next=chapters[first+outlinePartSize];
  const visible=chapters.slice(first,first+outlinePartSize);
  const relations=useMemo(()=>courseConnections(index,view),[index,view]);
- function exportCandidates(){
+ async function exportCandidates(){
   try{
+   if(beforeDownload&&!await beforeDownload())return;
    if(!allowed?.()){setError(translate('原资料已不可访问，无法下载全课程大纲。'));return}
    const file=new Blob([writeReviewCandidates(index,pairs)],{type:'application/json'});
    downloadStudioFile(file,translate('待复核关系')+'.json');
    setError('');
   }catch{setError(translate('候选文件导出失败，请缩小教材范围。'))}
  }
- function download(){
+ async function download(){
   try{
+   if(beforeDownload&&!await beforeDownload())return;
    if(!allowed?.()){setError(translate('原资料已不可访问，无法下载全课程大纲。'));return}
    const file=new Blob([courseMarkdown(index,semantic,currentVectors)],{type:'text/markdown;charset=utf-8'});
    downloadStudioFile(file,translate('全课程大纲')+'.md');
@@ -106,14 +115,21 @@ export function StudioCourseView({index,part,available,selectPart,allowed,semant
   focus.current=chapter.id;showGraph(false);browse(chapter.part);expand(chapter.id);
  }
  useEffect(()=>{
-  if(focus.current!==undefined){
-   document.getElementById(prefix+'-chapter-'+focus.current)?.focus();
-   focus.current=undefined;
-  }
- },[prefix,view,active,graph]);
+  const chapter=target&&chapters[target.chapter-1];
+  if(!chapter||chapter.id!==target?.chapter||!outline.current)return;
+  outline.current.open=true;
+  jump(chapter);
+ },[target,chapters]);
+ useEffect(()=>{
+  // A return from a quotation can target the already open chapter, or one
+  // in another volume whose button appears only after the next render.
+  if(focus.current===undefined||focus.current!==active||graph)return;
+  document.getElementById(prefix+'-chapter-'+focus.current)?.focus();
+  focus.current=undefined;
+ },[prefix,view,active,graph,target]);
  if(!chapters.length)return null;
  function turn(n:number){browse(n);expand(undefined)}
- return <details className="studio-course-outline">
+ return <details className="studio-course-outline" ref={outline} id={navigation?.id}>
   <summary>全课程大纲 · {chapters.length}{available>chapters.length&&<>/{available}</>} 章 · {total} 册</summary>
   <div className="studio-course-panel">
    {!!index.reviewed?.points.length&&scope&&<small className="studio-course-note">
@@ -150,7 +166,7 @@ export function StudioCourseView({index,part,available,selectPart,allowed,semant
         <span aria-hidden="true">{open?'−':'+'}</span>
        </button>
        {open&&<div id={id+'-body'} className="studio-course-body">
-        <Connections chapter={chapter} items={items} chapters={chapters} jump={jump}/>
+        <Connections chapter={chapter} items={items} chapters={chapters} jump={jump} actions={navigation?.actions}/>
        </div>}
       </li>;
      })}

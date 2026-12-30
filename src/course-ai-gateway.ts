@@ -146,8 +146,8 @@ async function readChat<T>(response:Response,signal:AbortSignal,onDelta:(text:st
 }
 
 // Subscription requests cannot submit, resume, or carry course material.
-export async function* studioProgress(params:{id:string;digest:string;ownerId:string;courseId:number;from:number},signal:AbortSignal):AsyncGenerator<StudioProgress>{
- const action='course-ai-studio-batch',url=gatewayURL();
+export async function* studioProgress(params:{id:string;digest:string;ownerId:string;courseId:number;from:number},signal:AbortSignal,options?:GatewayOptions):AsyncGenerator<StudioProgress>{
+ const action='course-ai-studio-batch',url=gatewayURL(options);
  const waiting=AbortSignal.any([signal,AbortSignal.timeout(110000)]);
  try{
   const res=await schoolFetch(url,{method:'POST',credentials:'include',redirect:'error',cache:'no-store',signal:waiting,

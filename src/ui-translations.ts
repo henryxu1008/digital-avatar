@@ -1,4 +1,159 @@
 export const extraTranslations=`
+原件与校方文本核对|Check the original file against the school’s text
+文件指纹由提交设备计算。校方文本匹配仅核对章节节选，不能证明原件相同。|The submitting device calculates the file fingerprint. A match with the school’s text covers only chapter excerpts and cannot prove that the files are identical.
+原件指纹相同|The file fingerprints match
+文件已变化，提取的章节内容相同|The file changed, but the extracted chapters are identical
+文件与章节内容均有变化|Both the file and the chapter content changed
+校方资源|School resource
+· 版本|· Version
+节选匹配|Matching excerpts
+部分节选在校方文本中未匹配，请对照原件核实。|Some excerpts were missing from the school’s text. Check them against the original file.
+没有可比对的校方文本|No school text is available for comparison
+提交后由服务端核对校方文本|The server will check the excerpts against the school’s text after submission
+查看完整指纹|Show full fingerprints
+文件 SHA-256|File SHA-256
+目录 SHA-256|Catalogue SHA-256
+请重新选择教材原件以更新文件指纹。|Select the original textbook file again to update its fingerprint.
+所选资料没有可提取文本，请更换资料。|No text could be extracted. Choose another file.
+本地预览版仅支持 25MB 以内的非空文件|Local preview requires a nonempty file of up to 25 MB.
+自测题已变更、停用或知识点不匹配，请重新选择。|The practice question changed, was disabled or no longer matches the concept. Choose another question.
+近期审核 ·|Recent reviews ·
+关联自测 ·|Linked practice ·
+变更|Changed
+保留|Retained
+· 变更|· Changed
+· 保留|· Retained
+章节改名|Renamed chapters
+顺序调整|Reordered chapters
+以下线索仅供复核，不会自动迁移标注。请核对完整教材。|These suggestions are for review only. They do not carry annotations over automatically. Check the full textbook.
+复核线索|Suggestions for review
+可能拆分|Possible chapter split
+可能合并|Possible chapter merge
+节选相似|Similar excerpts
+对应不唯一|Multiple possible matches
+旧版章节|Chapters in the previous version
+新版章节|Chapters in the new version
+本次仅更新教材。|Only the textbooks have changed.
+思维导图|Mind map
+课件PPT|PowerPoint slides
+排队中|Queued
+生成中|Generating
+生成失败|Generation failed
+请重新加载。|Please reload.
+正在读取图谱…|Loading the graph…
+云端生成记录与原任务不匹配。|The saved generation record does not match the original task.
+上一版没有可用的同册个人记录。|You have no available record for this volume in the previous version.
+没有可安全局部更新的章节组合，请核对分册、学习目标和章节结构。|The chapters could not be aligned for a partial update. Check the volume, learning goal and chapter structure.
+只修订列出的章节并按实际用量扣除积分？|Update only the listed chapters and charge points based on usage?
+对比上一版|Compare with previous version
+取消局部修订|Cancel partial update
+确认局部修订|Confirm partial update
+局部修订 · 版本|Partial update · Version
+章 · 修订|chapters · Updated
+沿用原有模块，按当前先修关系重排，重新核对导航与练习。若课程结构或教学目标已变，请整册生成。|Existing modules will be reordered to reflect current prerequisites. Navigation and exercises will be checked again. If the course structure or learning goals have changed, regenerate the entire volume.
+局部修订与本册教材不匹配|The partial update does not match this volume.
+局部修订遗漏章节|The partial update omitted chapters.
+局部修订改写了保留的章节|The partial update changed chapters that should have been retained.
+局部修订需要启用章节结构化输出的后台模型。|Partial updates require a server model with structured chapter output enabled.
+学习目标 ·|Learning goal ·
+学习目标（可选）|Learning goal (optional)
+· 每千 token 输入|· Per 1,000 tokens, input
+· 核对原文|· Check source
+核对章节原文 ·|Check chapter excerpts ·
+建议结合上下文核对 ·|Check in context ·
+建议核对 ·|Review suggested ·
+定位导图节点|Go to mind map node
+返回全课程大纲|Back to the course outline
+课件页|Slide
+同章补充依据，供核对|Additional evidence from the same chapter
+来源与当前教材章节不匹配。|The source does not match the current textbook chapter.
+当前章节中未找到连续的原文引文。|The quotation does not appear as a continuous passage in this chapter.
+引文在当前章节中出现多次，无法唯一定位。|The quotation appears more than once in this chapter. Its exact location is unclear.
+引文未写明标题中的范数，请核对 L1 或 L2。|The quotation omits the norm named in the heading. Check whether L1 or L2 applies.
+引文只列出实现名称，请核对用途或原理。|The quotation only names the implementation. Check what it does or how it works.
+引文指向前文的问题或条件，请核对具体所指。|The quotation refers to earlier issues or conditions. Check what it refers to.
+引文引用了图表，请核对具体步骤或条件。|The quotation refers to a figure or table. Check the specific steps or conditions.
+引文截取了部分句子，请核对完整语境。|The quotation covers only part of a sentence. Read the full context.
+数值或单位与引文不一致。|A value or unit differs from the quotation.
+公式、符号或范数与引文不一致。|A formula, symbol or norm differs from the quotation.
+适用条件、否定或限定语与引文不一致。|A condition, negation or qualifier differs from the quotation.
+具体方法与上位概念的范围可能不同。|The specific method and the broader concept may differ in scope.
+首尾填空与答案无法还原本节原句。|The opening exercise and closing answer do not reconstruct the original sentence in this section.
+先修方向为甲章到乙章。完成标注后请提交提案，由另一位教师审核。|Chapter A precedes chapter B. Submit your annotations for another teacher to review.
+完成标注|Finish annotating
+返回提案|Back to proposal
+协同复核|Peer review
+待审提案|Pending proposal
+查看待审提案|Review pending proposal
+通过并发布|Approve and publish
+撤回提案|Withdraw proposal
+近期审核|Recent reviews
+提案预览|Preview proposal
+撤回说明|Reason for withdrawal
+提案说明|Proposal notes
+请等待另一位教师审核。作者只能撤回自己的提案。|Waiting for another teacher to review. Authors can only withdraw their own proposals.
+请对照原文、知识点和关系变更后再决定是否发布。|Check the source passages, concepts and relationships before publishing.
+可只更新教材，也可复核知识点与先修关系。|Update the materials alone or also review concepts and prerequisites.
+重选教材会放弃本次标注，继续吗？|Changing materials discards these annotations. Continue?
+每份文档对应一项课程资料。只替换选中的教材，其他已发布教材将保留。|Each document corresponds to one course material. Other published books will be retained.
+请说明本次变更。|Describe the changes.
+可选填撤回原因。|You may explain why you are withdrawing.
+退回时必须填写意见。|A comment is required when returning a proposal.
+选择教材文件|Select textbook files
+支持 PDF、DOCX 和 PPTX。原件留在本机。提交时上传文件指纹、大小、格式、解析版本、目录和章节指纹、每章最多 700 个字符的原文节选及图谱标注。|PDF, DOCX and PPTX originals stay on this device. Submission sends the file fingerprint, size, format, parser version, chapter list and fingerprints, excerpts of up to 700 characters per chapter and graph annotations.
+原任务的模型版本已变更，请核对生成记录。|The original model version has changed. Check the generation record.
+核对章节原文|Check chapter excerpts
+课件将沿用本册导图的大纲与学习目标。|The slides will reuse the outline and learning goal of this volume’s mind map.
+建议结合上下文核对|Read in context
+建议核对|Check context
+当前章节中未找到这段引文。|This quote could not be found in the current chapter.
+当前教学班暂无课程资料。|No materials are available for this class.
+返回当前图谱|Back to current graph
+提交提案|Submit proposal
+沿用已发布教材|Use published materials
+读取并预览|Load and preview
+复核操作已确认。|Review action confirmed.
+保存普通图谱会使待审提案失效，仍要保存吗？|Saving the graph invalidates the pending proposal. Continue?
+当前有待审提案。直接修改图谱可能使提案失效。|Editing this graph may invalidate the pending proposal.
+提案、教材、图谱或关联试题已更新。请返回当前图谱，重新核对后再提交。|The proposal, materials, graph or linked questions changed. Return to the current graph and check before submitting.
+教材变更|Textbook changes
+受影响的知识点|Affected concepts
+章节与原文|Chapters and source text
+之前的原文|Previous excerpt
+移除的章节|Removed chapters
+关系与标注|Relationships and annotations
+移除关系|Removed relationships
+保留关系|Retained relationships
+知识点与依据|Concepts and evidence
+之前的知识点|Previous concept
+已拒绝的建议|Declined suggestions
+关联自测|Linked practice
+教材依据|Textbook evidence
+已发布教材|Published materials
+已发布教材 · 版本|Published materials · Version
+本页使用教师已发布的章节摘录。可在其他设备打开同一版本，查看本人的生成记录。|This page uses excerpts published by your teachers. Open the same version on another device to see your own results.
+生成模型|Generation model
+刷新记录|Refresh records
+确认生成|Confirm generation
+下载 PPTX|Download PPTX
+使用所选模型生成本册内容并按实际用量扣除积分？|Generate this part with the selected model and charge points based on usage?
+当前未提供可用的后台生成模型，仍可查看已发布的章节与图谱。|No generation model is available. You can still read the published chapters and graph.
+每千 token 输入|Per 1,000 tokens, input
+教材复核最多支持 1000 个章节。|Up to 1,000 chapters can be reviewed.
+教材目录与生成范围不一致。|The textbook catalogue and generation scope do not match.
+当前教学班尚未发布教材复核结果。|No textbook review has been published for this class.
+请先选择教材。|Select materials first.
+请选择 PDF、DOCX 或 PPTX 教材。|Select a PDF, DOCX or PPTX textbook.
+教材超出完整读取范围，请分册后再复核。|This file exceeds the reading limit. Split it into volumes before review.
+请先升级教学数据库再提交教师复核。|Upgrade the teaching database before submitting for peer review.
+当前版本已有待复核提案。|This version already has a pending proposal.
+复核标注与课程资料或图谱不匹配。|The annotations do not match the materials or graph.
+请保留当前版本仍可访问的已复核教材。|Keep all reviewed textbooks still available in this version.
+复核决定不能改写提案。|A review decision cannot modify the proposal.
+复核提案已过期或已处理，请刷新。|This proposal has expired or was already reviewed. Refresh the page.
+只能撤回自己的提案，复核需要另一位任课教师。|You may withdraw only your own proposal. Another course teacher must review it.
+请填写退回理由。|Enter a reason for returning the proposal.
+已复核知识点的变更需提交教师复核。|Changes to approved concepts require peer review.
 教师复核 · 本次讲解|Teacher review · Chapters in this lesson
 章，知识点回顾|chapters, including recaps in
 查看向量候选|View embedding suggestions

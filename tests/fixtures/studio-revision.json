@@ -1,0 +1,29 @@
+{
+  "source": "Independent Codex session responses to the isolated C7 prompts. No provider invocation or usage record.",
+  "cases": [
+    {
+      "schema": "studio_revision_map",
+      "requestHash": "545bd3d8de82c539407baa425428f35730465c4586de1ae2cd6129fad5587c43",
+      "response": {
+        "lessons": {
+          "C7": {
+            "ref": "C7.1",
+            "heading": "岭回归对系数施加ℓ₂范数惩罚"
+          }
+        }
+      }
+    },
+    {
+      "schema": "studio_revision_deck",
+      "requestHash": "706f0bb53d7f914d924708fb791553790ea22b0acf3ba41adf50179d1121ae75",
+      "response": {
+        "lessons": {
+          "C7": {
+            "focus": "Ridge regression",
+            "type": "concept"
+          }
+        }
+      }
+    }
+  ]
+}

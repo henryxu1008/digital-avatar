@@ -67,6 +67,14 @@ function norm(s:string){
  const text=s.replace(/欧氏范数|euclidean norm/gu,' l2');
  return new Set([...text.matchAll(/(?<![a-z0-9])(?:l|\\ell|\\\||‖)\s*_?\s*\{?([12])(?!\d)/gu)].map(m=>m[1]));
 }
+// These are reasons to read the surrounding text, not evidence of a false claim.
+export function citationContext(heading:string,evidence:string){
+ const normalized=evidence.normalize('NFKC').toLowerCase();
+ const cited=norm(normalized);
+ return {implementation:implementation.test(normalized),
+  figure:/(?:[图表]\s*\d|\b(?:fig(?:ure)?\.?|table)\s*\d)/iu.test(normalized),
+  missingNorms:[...norm(heading.normalize('NFKC').toLowerCase())].filter(n=>!cited.has(n))};
+}
 const penalty=/(?:惩罚项?|正则化|罚项|\b(?:penalt(?:y|ies)|regulari[sz]ation|penali[sz]\w+)\b)/iu;
 function quantityConflict(a:string,b:string){
  const x=norm(a),y=norm(b);
@@ -86,6 +94,31 @@ function broader(a:string,b:string,terms:SemanticTerm[]){
     !names(topic).some(name=>contains(b,name)))return true;
  }
  return false;
+}
+
+// A short title need not restate all the conditions of a lesson. Check
+// for a change of polarity or an omitted qualification in assertions.
+export function citationDifferences(claim:string,evidence:string,terms:SemanticTerm[],heading:boolean){
+ const a=normalize(claim),b=normalize(evidence);
+ const x=norm(a),y=norm(b);
+ const mismatch=x.size>0&&y.size>0&&[...x].some(n=>!y.has(n));
+ const limit=/(?:不超过|不低于|不少于|不高于|低于|高于|小于|大于|至多|至少|超过|[<>≤≥]=?|\b(?:above|below|at least|at most)\b)/gu;
+ const qualifier=(s:string)=>[s.match(conditional)?.[0]??'',...s.match(limit)??[]].join('|');
+ // The generic receipt checker deliberately skips bounds. Here a direct
+ // change to the *same* stated limit is worth surfacing for review.
+ const bounds=(s:string)=>[...s.matchAll(limit)].flatMap(m=>{
+  const n=s.slice(m.index+m[0].length).match(/^\s*([+-]?\d+(?:\.\d+)?)\s*([^\d\s，。,.!;；]*)/u);
+  return n?[{unit:n[2],amount:Number(n[1])}]:[];
+ });
+ const left=bounds(a),right=bounds(b);
+ const changed=left.length===1&&right.length===1&&left[0].unit===right[0].unit&&left[0].amount!==right[0].amount;
+ const strong=/(?:必须|必然|总是|一定|所有|一律|\b(?:must|always|all)\b)/iu;
+ const premise=/(?:如果|若|当.{1,36}时|在.{1,36}(?:情况下|条件下|前提下)|\b(?:if|when|provided that)\b)/iu;
+ const condition=!heading&&(denial.test(a)!==denial.test(b)||qualifier(a)!==qualifier(b)||
+  strong.test(a)&&!strong.test(b)||premise.test(b)&&!premise.test(a));
+ const family=(s:string)=>s.replace(/(?:多项|二元|二分类|多类|加权)(?=\p{Script=Han}{2})|\b(?:multinomial|binary|multiclass|weighted) (?=[a-z])/gu,'');
+ return {condition,norm:mismatch,quantity:changed||!mismatch&&quantityConflict(a,b),
+  scope:a!==b&&family(a)===family(b)||broader(a,b,terms)||broader(b,a,terms)};
 }
 const operation=/(?:使用|利用|基于|沿用|依赖于?|改进了?|扩展了?|用到|采用|最小化|最大化|调用|需要|借助|根据|(?:\b(?:based on|depends? on|builds? on|computed (?:from|using)|uses?|using|requires?|derived from|extensions? of|(?:limitations?|problems?|drawbacks?|improvements?) (?:of|over)|(?:weighted |harmonic |geometric |arithmetic )*(?:mean|average|sum|product|ratio) of)\s+)(?:the )?)\s*$/u;
 const generic=/^(?:model|models|training|definition|table|section|sample|examples?|data|method|results?|this|that|using|模型|数据|方法|概念|基本概念|注意事项|训练|指标|问题|结果|分析|使用)$/u;

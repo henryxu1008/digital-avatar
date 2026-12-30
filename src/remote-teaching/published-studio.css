@@ -1,0 +1,24 @@
+.kg-overlay.published-studio{z-index:1300;display:grid;place-items:center;padding:clamp(6px,2vw,22px);background:#151c346b}
+.published-reader{width:min(1100px,96vw);max-height:94dvh;display:flex;flex-direction:column;overflow:hidden;background:#fff;border-radius:16px;color:#202946;font-size:14px;text-align:left;box-shadow:0 12px 64px #18254633}
+.published-reader>header,.published-reader .ps-row{display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap}
+.published-reader>header{padding:14px 18px;border-bottom:1px solid #dee3f1}
+.published-reader .ps-content{padding:16px;overflow:auto;min-height:0;overflow-wrap:anywhere}
+.published-reader .ps-row{justify-content:flex-start;margin:12px 0}
+.published-reader .ps-row select,.published-reader .ps-row button,.published-reader>header button{max-width:100%;padding:8px 12px;border:1px solid #cbd2ed;background:#fff;color:#353e75;border-radius:8px}
+.published-reader .ps-row button.primary{background:#4f46c4;color:#fff;border-color:#4f46c4}
+.published-reader button:disabled{opacity:.6}
+.published-reader .ps-row label{max-width:100%;display:flex;flex-wrap:wrap;align-items:center;gap:6px}
+.published-reader .ps-citation{white-space:normal;font-size:12px;color:#485778}
+.published-reader button.ps-citation{border:0;background:transparent;text-align:start;color:#3735ac;cursor:pointer;padding:6px 0;overflow-wrap:anywhere}
+.published-reader .ps-original code{display:block;font-size:11px;overflow-wrap:anywhere;color:#606881;margin-bottom:12px}
+.published-reader .ps-patch,.published-reader .ps-support{background:#eef7f6;color:#174e47;border-radius:10px;padding:12px 16px;margin-bottom:12px;line-height:1.6}
+.published-reader .ps-flags{padding-inline-start:20px;line-height:1.65;color:#814708}
+.published-reader .ps-note{color:#536183}
+.published-reader .ps-goal{display:grid;gap:5px}
+.published-reader .ps-goal input{min-width:0;padding:8px;border:1px solid #cbd2ed;border-radius:8px}
+.published-reader [role=alert]{color:#963c24}
+.published-reader .ps-original{background:#f6f8ff;border-radius:10px;margin-block:12px;padding:6px 14px}
+.published-reader .ps-original summary{cursor:pointer;line-height:1.6;padding:6px 0}
+.published-reader .ps-original details{border-top:1px solid #dbe1ed}
+.published-reader .ps-original strong{color:#874700}
+.published-reader .ps-original blockquote{white-space:pre-wrap;line-height:1.65;margin:8px 0 16px;padding-inline-start:10px;border-inline-start:3px solid #b3bfd8}

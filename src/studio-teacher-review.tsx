@@ -3,16 +3,19 @@ import {ArrowLeft,ArrowLeftRight,Check,Undo2} from 'lucide-react';
 import type {Course,Store,User} from './identity';
 import type {CourseIndex,SemanticPair} from '../shared/studio-course.mjs';
 import {translate} from './i18n';
-import {readReviewIndex} from './studio-outline-input';
 import {StudioVectorPanel} from './studio-vector-panel';
 import {readReviewCandidates} from './studio-review-exchange';
 import {reviewCoursePair} from './studio-relation-review';
 import {courseSuggestions} from './studio-course-markdown';
-import {applyReview,isReviewDeclined,reviewDraft,reviewPoint,saveStudioReview,type ReviewDraft} from './studio-knowledge-review';
+import {applyReview,isReviewDeclined,reviewDraft,reviewPoint,type ReviewDraft} from './studio-review-draft';
 import './studio-teacher-review.css';
 
 type Props={store:Store;user:User;course:Course;onDirty:(value:boolean)=>void;onBack:()=>void;onSave:(store:Store)=>void};
 type Session={index:CourseIndex;initial:ReviewDraft;versions:[string,string][]};
+type LocalSession=Session&{save:typeof import('./studio-knowledge-review')['saveStudioReview']};
+type Desk=Session&Pick<Props,'course'|'onDirty'|'onBack'>&{
+ reset?:()=>void;commit:(draft:ReviewDraft)=>void;remote?:boolean;locked?:boolean;
+};
 type Chapter=CourseIndex['chapters'][number];
 type Action=Parameters<typeof applyReview>[3]['action'];
 const fail=(e:unknown)=>translate(e instanceof Error?e.message:'资料读取失败，请核对原文后重试。');
@@ -24,7 +27,7 @@ export default function StudioTeacherReview(props:Props){
  const {course,onBack}=props;
  const files=course.materials.filter(name=>!!course.materialAssets?.[name]?.id);
  const [selected,setSelected]=useState<string[]>([]);
- const [session,setSession]=useState<Session>(),[error,setError]=useState('');
+ const [session,setSession]=useState<LocalSession>(),[error,setError]=useState('');
  const [loading,setLoading]=useState(false);
  const request=useRef<AbortController|null>(null);
  useEffect(()=>()=>request.current?.abort(),[]);
@@ -35,15 +38,20 @@ export default function StudioTeacherReview(props:Props){
   const job=new AbortController();
   request.current=job;setLoading(true);setError('');
   try{
+   // The remote editor shares the desk, but neither the local file store nor
+   // the demo identity and authorization layer.
+   const [{readReviewIndex},{saveStudioReview}]=await Promise.all([import('./studio-outline-input'),import('./studio-knowledge-review')]);
+   job.signal.throwIfAborted();
    const index=await readReviewIndex(course,names,job.signal);
    job.signal.throwIfAborted();
    if(!sameFiles(course,versions))throw Error(changed);
    if(!index||index.chapters.length<2)throw Error('需要至少两个有正文的章节，请补选教材。');
-   setSession({index,initial:reviewDraft(course),versions});
+   setSession({index,initial:reviewDraft(course),versions,save:saveStudioReview});
   }catch(e){if(!job.signal.aborted)setError(fail(e))}
   finally{if(request.current===job){request.current=null;setLoading(false)}}
  }
- if(session)return <ReviewDesk {...props} {...session} reset={()=>{props.onDirty(false);setSession(undefined)}}/>;
+ if(session)return <ReviewDesk {...props} {...session} reset={()=>{props.onDirty(false);setSession(undefined)}}
+  commit={draft=>props.onSave(session.save(props.store,props.user,course.id,draft))}/>;
  return <section className="str-panel" aria-label="复核教材关系">
   <div className="str-scroll">
    <div className="str-start">
@@ -85,7 +93,7 @@ const names={infer:'隐含先修',same:'可能同义',related:'相关概念'};
 type Fields={name:string;other:string;description:string;aliases:string;conditions:string;counterexample:string};
 const canonical=(s:string)=>s.normalize('NFKC').trim().toLowerCase();
 
-function ReviewDesk({course,store,user,onSave,onBack,onDirty,initial,versions,index,reset}:Props&Session&{reset:()=>void}){
+export function ReviewDesk({course,onBack,onDirty,initial,versions,index,reset,commit,remote,locked}:Desk){
  const local=useMemo(()=>suggestions(index),[index]);
  const [file,setFile]=useState<SemanticPair[]>([]),[vector,setVector]=useState<SemanticPair[]>([]);
  const [part,setPart]=useState(1);
@@ -98,7 +106,7 @@ function ReviewDesk({course,store,user,onSave,onBack,onDirty,initial,versions,in
  const [message,setMessage]=useState(''),[error,setError]=useState('');
  const [importing,setImporting]=useState(false);
  const live=useRef(true);
- const allowed=()=>live.current&&sameFiles(course,versions);
+ const allowed=()=>live.current&&!locked&&sameFiles(course,versions);
  const editing=!!Object.keys(fields).length,dirty=draft!==initial||editing;
  useEffect(()=>{live.current=true;return()=>{live.current=false}},[]);
  useEffect(()=>{onDirty(dirty)},[dirty,onDirty]);
@@ -166,7 +174,7 @@ function ReviewDesk({course,store,user,onSave,onBack,onDirty,initial,versions,in
  function save(){
   try{
    if(!allowed())throw Error(changed);
-   onSave(saveStudioReview(store,user,course.id,draft));
+   commit(draft);
   }catch(e){setError(fail(e))}
  }
  function side(c:Chapter,left:boolean){
@@ -195,12 +203,12 @@ function ReviewDesk({course,store,user,onSave,onBack,onDirty,initial,versions,in
  }
  const options=lists[group],parts=index.chapters.at(-1)!.part;
  return <section className="str-panel" aria-label="复核教材关系">
-  <div className="str-scroll str-desk" inert={importing}>
+  <div className="str-scroll str-desk" inert={importing||locked}>
    <div className="str-tools">
     <h3>复核教材关系</h3>
     <div className="str-row">
      <small>{versions.length} 份教材 · {index.chapters.length} 章</small>
-     <button type="button" onClick={()=>{if(!dirty||window.confirm('放弃尚未保存的图谱修改？'))reset()}}>重选教材</button>
+     {reset&&<button type="button" onClick={()=>{if(!dirty||window.confirm('放弃尚未保存的图谱修改？'))reset()}}>重选教材</button>}
     </div>
     <label>候选来源
      <select value={group} onChange={e=>choose(e.target.value as Group)}>
@@ -233,7 +241,7 @@ function ReviewDesk({course,store,user,onSave,onBack,onDirty,initial,versions,in
      <StudioVectorPanel index={index} part={part} allowed={allowed} complete={setVector}/>
      {!!vector.length&&<button type="button" onClick={()=>choose('vector')}>查看向量候选</button>}
     </details>
-    <small>先修方向为甲章到乙章。操作先进入草稿，保存后更新课程图谱。</small>
+    <small>{remote?'先修方向为甲章到乙章。完成标注后请提交提案，由另一位教师审核。':'先修方向为甲章到乙章。操作先进入草稿，保存后更新课程图谱。'}</small>
    </div>
    <div className="str-main">
     <div className="str-row">
@@ -270,13 +278,13 @@ function ReviewDesk({course,store,user,onSave,onBack,onDirty,initial,versions,in
    </div>
   </div>
   <div className="str-footer">
-   <button type="button" onClick={onBack}><ArrowLeft size={15}/>返回图谱</button>
+   <button type="button" onClick={onBack}><ArrowLeft size={15}/>{remote?'返回提案':'返回图谱'}</button>
    {error?<small role="alert">{error}</small>:<small role="status">
     {editing?'请先应用编辑或选择复核操作。':message}
    </small>}
    <div className="str-actions">
-    <button type="button" disabled={!history.length} onClick={undo}><Undo2 size={15}/>撤销上一步</button>
-    <button type="button" className="primary" disabled={draft===initial||editing||importing} onClick={save}><Check size={15}/>保存复核</button>
+    <button type="button" disabled={locked||!history.length} onClick={undo}><Undo2 size={15}/>撤销上一步</button>
+    <button type="button" className="primary" disabled={locked||draft===initial||editing||importing} onClick={save}><Check size={15}/>{remote?'完成标注':'保存复核'}</button>
    </div>
   </div>
  </section>;

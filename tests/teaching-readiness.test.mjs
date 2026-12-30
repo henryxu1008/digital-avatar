@@ -83,6 +83,12 @@ test('a read-only primary or account cannot accept grades; no elevated permissio
   await pool.query(`GRANT UPDATE ON teaching.works TO grade_reader;
    GRANT INSERT,UPDATE ON teaching.receipts TO grade_reader;
    GRANT INSERT ON teaching.events TO grade_reader`);
+  // Upgrading the schema without granting the new graph writes leaves
+  // this role able to grade, but unable to serve the complete teaching API.
+  assert.equal(await limited.ready(issuer,false),false);
+  await pool.query(`GRANT INSERT ON teaching.graph_proposals,teaching.graph_decisions,
+    teaching.graph_publications,teaching.graph_pending TO grade_reader;
+   GRANT DELETE,UPDATE(proposal_id) ON teaching.graph_pending TO grade_reader`);
   assert.equal(await limited.ready(issuer,false),true);
   const gateway=connect('role=grade_reader',{issuer,redis:async()=>assert.fail('Readiness must not access a wallet')});
   try{

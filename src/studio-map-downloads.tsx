@@ -7,9 +7,10 @@ import {mapBounds} from './studio-map-layout';
 import {MapGraphic} from './studio-map-graphic';
 import {mapImage,mapMarkdown} from './studio-map-export';
 
-export function StudioMapDownloads({title,output,nodes,direction,allowed,notify}:{
+export function StudioMapDownloads({title,output,nodes,direction,allowed,notify,beforeDownload}:{
  title:string;output:StudioOutput;nodes:MapTopic[];direction:MapDirection;
  allowed:()=>boolean;notify:(message:string)=>void
+ beforeDownload?:()=>Promise<boolean>
 }){
  const snapshot=useRef<SVGSVGElement>(null),[busy,setBusy]=useState(false);
  const box=mapBounds(nodes);
@@ -21,6 +22,7 @@ export function StudioMapDownloads({title,output,nodes,direction,allowed,notify}
   try{
    const file=format==='md'?new Blob([mapMarkdown(output,title)],{type:'text/markdown;charset=utf-8'}):await mapImage(graphic,format);
    // A PNG can finish after the dialog closes or the course is revoked.
+   if(beforeDownload&&!await beforeDownload())return;
    if(snapshot.current!==graphic||!allowed())return;
    downloadStudioFile(file,(title.replace(/[\\/:*?"<>|]/g,'_').slice(0,90)||'思维导图')+'.'+format);
   }catch(error){

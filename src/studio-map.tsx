@@ -14,11 +14,13 @@ import './studio-map.css';
 type Props={
  title:string;output:StudioOutput;source:(card:StudioOutput['cards'][number])=>ReactNode;
  evidenceAllowed:(name:string)=>boolean;allowed?:()=>boolean;notify:(message:string)=>void
+ beforeDownload?:()=>Promise<boolean>
+ jumpTo?:{index:number}
 };
 type Viewport=ReturnType<typeof installGraphViewport>;
 const none=new Set<number>();
 
-export function StudioMap({title,output,source,evidenceAllowed,allowed,notify}:Props){
+export function StudioMap({title,output,source,evidenceAllowed,allowed,notify,beforeDownload,jumpTo}:Props){
  const topics=useMemo(()=>mapTopics(output.cards),[output.cards]);
  const [direction,setDirection]=useState<MapDirection>('LR'),[closed,setClosed]=useState(none);
  const [selected,setSelected]=useState(0),[full,setFull]=useState(false),[scale,setScale]=useState(100);
@@ -110,6 +112,7 @@ export function StudioMap({title,output,source,evidenceAllowed,allowed,notify}:P
   pendingCenter.current=index;
   setMoved(null);setClosed(next);
  }
+ useLayoutEffect(()=>{if(jumpTo)locate(jumpTo.index)},[jumpTo]);
  function keyboard(e:KeyboardEvent<SVGGElement>,node:MapTopic){
   if(e.key==='Enter'||e.key===' '){e.preventDefault();setSelected(node.index);return}
   if(e.key==='+'||e.key==='-'){
@@ -192,7 +195,7 @@ export function StudioMap({title,output,source,evidenceAllowed,allowed,notify}:P
   </div>
   <div className="studio-map-footer">
    <small>{tree?'拖动画布平移，滚轮缩放。拖动节点可临时调整位置。':'历史导图未记录层级，按独立主题显示。'}</small>
-   {allowed&&<StudioMapDownloads title={title} output={output} nodes={all} direction={direction} allowed={allowed} notify={notify}/>}
+   {allowed&&<StudioMapDownloads title={title} output={output} nodes={all} direction={direction} allowed={allowed} notify={notify} beforeDownload={beforeDownload}/>}
   </div>
  </div>
 }

@@ -43,9 +43,14 @@ export function schoolGrants(key,login){
    'class_members','school_identities','ai_limits','resources','faqs','learning_events','practice_events',
    'question_uses','protected_questions','past_question_uses','prior_course_groups','studio_batches');
   tables('SELECT,INSERT,DELETE','school_sessions');
+  // Only the live pointer can change. The proposal, decision and published
+  // annotations are immutable, like the corresponding graph revision.
+  tables('SELECT,INSERT,DELETE','graph_pending');
+  grant('UPDATE','teaching.graph_pending',['proposal_id']);
   tables('SELECT,INSERT','events','batches','quiz_attempts','chat_receipts','resource_progress_history',
    'intervention_batches','alert_decisions','experiment_submissions','experiment_attachments','experiment_reviews',
    'question_versions','question_disclosures','graph_versions','graph_questions','graph_entities','graph_relations',
+   'graph_proposals','graph_decisions','graph_publications',
    'library_versions','library_receipts','ai_denials');
   tables('SELECT,INSERT,UPDATE','assignments','works','receipts','assignment_review_requests','discussions',
    'resource_progress','interventions','experiment_templates','experiment_assignments','experiment_runs',

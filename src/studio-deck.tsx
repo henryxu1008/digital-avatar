@@ -1,4 +1,4 @@
-import {Fragment,useMemo,useState,type KeyboardEvent,type ReactNode} from 'react';
+import {Fragment,useLayoutEffect,useMemo,useState,type KeyboardEvent,type ReactNode} from 'react';
 import {ChevronLeft,ChevronRight,Maximize,Minimize} from 'lucide-react';
 import {useDialogKeyboard} from './use-dialog-keyboard';
 import {deckFont,deckPages,type DeckItem,type DeckPage} from './studio-deck-layout';
@@ -51,14 +51,19 @@ export function DeckGraphic({page}:{page:DeckPage}){
  </svg>
 }
 
-type Props={output:StudioOutput;source:(citation:SlideCitation)=>ReactNode};
-export default function StudioDeck({output,source}:Props){
+type Props={output:StudioOutput;source:(citation:SlideCitation)=>ReactNode;jumpTo?:{index:number}};
+export default function StudioDeck({output,source,jumpTo}:Props){
  const result=useMemo(()=>{
   try{return {pages:deckPages(output)}}catch(error){
    return {error:error instanceof Error?error.message:'课件排版失败'};
   }
  },[output]);
  const [index,setIndex]=useState(0),[full,setFull]=useState(false);
+ useLayoutEffect(()=>{
+  if(!jumpTo)return;
+  const page=result.pages?.findIndex(p=>p.cardIndex===jumpTo.index)??-1;
+  if(page>=0)setIndex(page);
+ },[jumpTo,result]);
  const dialog=useDialogKeyboard(full,()=>setFull(false));
  const citations=(i:number)=>slideCitations(output,i).map((c,j)=><Fragment key={j}>{source(c)}</Fragment>);
  if(!result.pages)return <div className="studio-deck-plain">

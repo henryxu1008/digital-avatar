@@ -4,7 +4,7 @@ import {overviewIssue,type OutlineKind} from '../shared/studio-outline.mjs';
 import type {User} from './identity.ts';
 import {textId} from './learning-summary.ts';
 import {outlinePartSize} from './studio-outline-sources.ts';
-import {courseBridge} from '../shared/studio-course.mjs';
+import {chapterQuestion,courseBridge} from '../shared/studio-course.mjs';
 
 export function isOutlineKind(kind:string):kind is OutlineKind{
  return kind==='思维导图'||kind==='课件PPT';
@@ -129,13 +129,55 @@ function bridgeCitations(output:StudioOutput,index:number){
  return refs;
 }
 
-// A composite page stores the first topic on its card. Use the matching
-// lesson pages to resolve all the other locations without exposing evidence.
-export function slideCitationIndices(output:StudioOutput,index:number):number[]{
+// Older chapter decks use the first lesson as the section's receipt anchor.
+// Reconstruct only the exact navigation questions emitted by chapterSlides.
+// A mention in arbitrary prose is not evidence for another citation.
+function questionCitations(output:StudioOutput,index:number){
+ const {slides,cards,outline,coverage}=output,slide=slides?.[index],card=cards[index];
+ if(output.kind!=='课件PPT'||!Array.isArray(slides)||slides.length!==cards.length||
+    slide?.type!=='concept'||slide.bulletTopics||!Array.isArray(slide.bullets)||slide.bullets.length!==1||
+    slide.bullets[0]!==card.text||slide.heading!==card.heading||
+    !Array.isArray(outline)||outline.length<3||outline.length>16)return;
+ const root=outline[0],row=outline.find(t=>t?.id===slide.topic);
+ if(!root||!row||row.heading!==card.heading||row.text!==card.text||!row.evidence||row.evidence!==card.evidence||
+    !outline.some(t=>t?.parent===row.id))return;
+ const known=new Set<string>(),names=new Set<string>();
+ for(const [i,t] of outline.entries()){
+  if(!t||t.id!=='K'+(i+1)||(i===0?t.parent!==null:!t.parent||!known.has(t.parent))||
+     typeof t.heading!=='string'||!t.heading.trim())return;
+  const name=t.heading.normalize('NFKC').replace(/\s+/gu,'');
+  if(names.has(name))return;
+  names.add(name);
+  known.add(t.id);
+ }
+ const parents=new Set(outline.map(t=>t.parent));
+ const lessons=outline.filter(t=>!parents.has(t.id)&&(row===root||t.parent===row.id));
+ if(lessons.length<2)return;
+ const first=lessons[0],last=lessons[lessons.length-1];
+ const question=chapterQuestion(row===root?'course':'theme',lessons,row.evidence);
+ if(!question.compares||question.text!==row.text||first.source!==row.source||first.evidence!==row.evidence||
+    coverage&&(!Array.isArray(coverage.files)||!outlineLeafCitations(output,coverage)))return;
+ const refs:number[]=[];
+ for(const lesson of [first,last]){
+  const pages=slides.flatMap((s,i)=>s?.topic===lesson.id&&s.type!=='objective'&&s.type!=='summary'?[i]:[]);
+  if(pages.length!==1)return;
+  const i=pages[0],body=cards[i],page=slides[i];
+  if(!body?.source||!body.label||!body.evidence||body.evidence!==lesson.evidence||
+     page.heading!==lesson.heading||body.heading!==page.heading||!Array.isArray(page.bullets)||
+     page.bullets.join('\n')!==body.text)return;
+  refs.push(i);
+ }
+ if(cards[refs[0]].source!==card.source||cards[refs[0]].label!==card.label)return;
+ return refs;
+}
+
+// Keep all referenced topics here. Two distinct questions can refer to the
+// same location, so deduplicate locations only when formatting the footer.
+function lessonIndices(output:StudioOutput,index:number):number[]{
  const {cards,slides}=output,card=cards[index];
  if(!card)return [];
- const bridge=bridgeCitations(output,index);
- if(bridge)return bridge;
+ const related=bridgeCitations(output,index)??questionCitations(output,index);
+ if(related)return related;
  const single=[index];
  const slide=slides?.[index],topics=slide?.bulletTopics;
  if(output.kind!=='课件PPT'||!Array.isArray(slides)||slides.length!==cards.length||
@@ -149,10 +191,19 @@ export function slideCitationIndices(output:StudioOutput,index:number):number[]{
   const i=slides.findIndex(s=>s?.topic===topic&&s.type!=='objective'&&s.type!=='summary');
   const row=slides[i],body=cards[i];
   if(!body||row.heading!==body.heading||!Array.isArray(row.bullets)||row.bullets.join('\n')!==body.text)return single;
-  const {source,label}=body;
-  if(!refs.some(j=>cards[j].source===source&&cards[j].label===label))refs.push(i);
+  if(!refs.includes(i))refs.push(i);
  }
  return refs;
+}
+
+export function slideLessonTopics(output:StudioOutput,index:number):string[]{
+ const rows=output.kind==='课件PPT'?output.slides:output.nodes;
+ return lessonIndices(output,index).flatMap(i=>rows?.[i]?.topic?[rows[i].topic]:[]);
+}
+
+export function slideCitationIndices(output:StudioOutput,index:number):number[]{
+ return lessonIndices(output,index).filter((i,n,refs)=>refs.findIndex(j=>
+  output.cards[j].source===output.cards[i].source&&output.cards[j].label===output.cards[i].label)===n);
 }
 
 export function slideCitations(output:StudioOutput,index:number):SlideCitation[]{
