@@ -447,7 +447,20 @@ async function courseAIAction(b,actor,env,db,fetcher,onModel){
     }
    }
   if(!data){await db(['DEL',partialKey]);throw fail(502,'模型已返回内容，但无法解析为自测题 JSON，本次不扣平台积分。')}
-   const issue=courseQuizValidationIssue(data,input.count,input.sources,input.avoidQuestion,input.type||"单选题");
+   let issue=courseQuizValidationIssue(data,input.count,input.sources,input.avoidQuestion,input.type||"单选题");
+   if(issue==='correct-index'&&(input.type||'单选题')==='多选题'&&Array.isArray(data?.questions)&&data.questions.length===input.count){
+    const repairTokens=2048,repairSystem='你是课程多选题答案审核器。原题的 correctAnswers 缺失、只有一个答案或编号越界。请逐项核对题干、四个选项和所给课程原文，重新判断所有正确项。必须给出至少两个不同的正确项，索引从 0 开始；不要沿用无效答案，不要改题干和选项。解析须说明各项判断依据，资料引用必须逐字来自所给原文。只输出 JSON：{"questions":[{"question":"原题干","options":["原选项A","原选项B","原选项C","原选项D"],"correctAnswers":[0,2],"explanation":"逐项说明","source":"D1","evidence":"原文连续摘录"}]}。禁止输出 correct 字段。';
+    const repairInput=JSON.stringify({type:'多选题',expectedQuestionCount:input.count,questions:data.questions,sources:input.sources}),repairEstimate=courseUnits(Buffer.byteLength(repairInput+repairSystem,'utf8')+256,repairTokens),extended=Number(await db(['EVAL',extendHoldScript,2,wallet,holdKey,id,repairEstimate,Date.now()]));
+    if(extended!==1){await db(['DEL',partialKey]);throw fail(extended===-1?402:409,extended===-1?'多选答案需要自动复核，但可用积分不足；本次未扣平台积分。':'多选答案修正暂存状态已失效，请重新生成。')}
+    try{
+     const repaired=await callModel(config,repairInput,env,fetcher,undefined,repairSystem,undefined,{maxOutputTokens:repairTokens,timeoutMs:30000,stage:'quiz-answer-repair'}),repairedData=parseCourseQuizJson(repaired.text),repairIssue=repairedData?courseQuizValidationIssue(repairedData,input.count,input.sources,input.avoidQuestion,'多选题'):'unparseable';
+     if(repairIssue)throw Error(repairIssue);
+     data=repairedData;result={...repaired,text:repaired.text,inputTokens:result.inputTokens+repaired.inputTokens,outputTokens:result.outputTokens+repaired.outputTokens};issue=undefined;
+    }catch(e){
+     console.warn('[course-quiz] answer repair failed',JSON.stringify({model:config.model,reason:e?.message||e?.status||e?.name||'Error'}));
+     await db(['DEL',partialKey]);throw fail(502,'模型未能提供有效的多选答案，自动复核也未通过；本次不保存、不扣平台积分，请重试或改选单选题。');
+    }
+   }
    if(issue){
     console.warn('[course-quiz] validation failed',JSON.stringify({model:config.model,reason:issue,expectedCount:input.count,actualCount:Array.isArray(data?.questions)?data.questions.length:null}));
     const messages={'question-count':'模型返回题量与请求不一致','question-content':'模型返回的题干为空或过长','explanation':'模型未提供有效解析','options':'模型选项格式无效（需要四个不同选项）','correct-index':'模型返回的正确答案编号无效','evidence':'模型没有提供可用的原文依据','evidence-source-mismatch':'模型引用的原文依据无法在所选资料中匹配','duplicate-question':'模型返回了重复题目'};

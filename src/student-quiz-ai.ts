@@ -122,8 +122,22 @@ export async function generateStudentQuiz(store:Store,user:User,courseId:number,
   }
  }
  let rejectionReason='模型未返回完整且可核对的题目';
- const questions=parseAIQuiz(result.text,count,sources,avoidQuestion,type,reason=>{rejectionReason=reason});
- if(!questions){const parsed=extractAIQuizJson(result.text),first=Array.isArray(parsed?.questions)?parsed.questions[0] as Record<string,unknown>|undefined:undefined,answerFields=['correctAnswers','correct_answers','correctOptions','correct_options','correctAnswer','correct_answer','answer','correct'].filter(key=>first&&key in first),answerShape=answerFields.length?answerFields.map(key=>{const value=first![key];return key+'='+((Array.isArray(value)||typeof value==='string'||typeof value==='number')?JSON.stringify(value).slice(0,120):typeof value)}).join('；'):'未返回答案字段';console.warn('[student-quiz] model response rejected',{courseId,type,count,model:model.name,reason:rejectionReason,responseChars:result.text.length,returnedFields:first?Object.keys(first):[],answerShape});throw Error(`${rejectionReason}（${answerShape}）。请把括号中的答案格式反馈给管理员。`)}
+ let questions=parseAIQuiz(result.text,count,sources,avoidQuestion,type,reason=>{rejectionReason=reason});
+ if(!questions&&type==='多选题'&&rejectionReason==='多选题正确答案缺失或索引无效'){
+  const firstData=extractAIQuizJson(result.text),firstQuestion=Array.isArray(firstData?.questions)?firstData.questions[0]:undefined;
+  if(firstQuestion){
+   const repairSystem='你是课程测评答案校验器。只校验给定多选题的选项，不改题干、选项、解析或资料引用。逐项判断 A-D 是否符合题干及资料，必须返回至少两个正确选项。仅输出 JSON：{"questions":[{"question":"原题干","options":["原选项A","原选项B","原选项C","原选项D"],"correctAnswers":[0,2],"explanation":"逐项说明","source":"D1","evidence":"资料连续原文"}]}。索引从 0 开始；禁止输出 correct 字段。不得猜测资料事实。';
+   const repairInput=JSON.stringify({question:'校验并修复这道多选题。必须重新判断每个选项，并返回至少两个正确选项的 correctAnswers 索引数组。',type:'多选题',count:1,questionToRepair:firstQuestion,sources});
+   let repaired:GrsaiResult;
+   if(local)repaired=await requestModelConnection(connection,model.name,'',[{role:'system',content:repairSystem},{role:'user',content:repairInput}],undefined,true,undefined,quizOutputTokens(1));
+   else repaired=await courseAIGateway<GrsaiResult>('course-ai-quiz',{modelId:model.id,revision:shared!.revision,courseId,id:crypto.randomUUID(),input:repairInput,...(import.meta.env.DEV?{localDemoCourseIds:courseIds(store,user)}:{})});
+   let repairReason='修正请求仍未返回有效多选题';
+   questions=parseAIQuiz(repaired.text,1,sources,avoidQuestion,'多选题',reason=>{repairReason=reason});
+   result={...repaired,inputTokens:result.inputTokens+repaired.inputTokens,outputTokens:result.outputTokens+repaired.outputTokens};
+   if(!questions)rejectionReason=repairReason;
+  }
+ }
+ if(!questions){const parsed=extractAIQuizJson(result.text),first=Array.isArray(parsed?.questions)?parsed.questions[0] as Record<string,unknown>|undefined:undefined,answerFields=['correctAnswers','correct_answers','correctOptions','correct_options','correctAnswer','correct_answer','answer','correct'].filter(key=>first&&key in first),answerShape=answerFields.length?answerFields.map(key=>{const value=first![key];return key+'='+((Array.isArray(value)||typeof value==='string'||typeof value==='number')?JSON.stringify(value).slice(0,120):typeof value)}).join('；'):'未返回答案字段';console.warn('[student-quiz] model response rejected',{courseId,type,count,model:model.name,reason:rejectionReason,responseChars:result.text.length,returnedFields:first?Object.keys(first):[],answerShape});throw Error(`${rejectionReason}（${answerShape}）。修正后仍未通过安全校验，本次不会保存题目。`)}
  const quiz=questions.map(q=>{
   const source=sources.find(s=>s.id===q.source)!;
   return {type:q.type,question:q.question,options:q.options,answer:q.type==='多选题'?q.correctAnswers.map(index=>q.options[index]).join('、'):q.options[q.correct],correctAnswers:q.type==='多选题'?q.correctAnswers.map(index=>q.options[index]):[],explanation:q.explanation,evidence:q.evidence,source:source.material,label:source.section};
