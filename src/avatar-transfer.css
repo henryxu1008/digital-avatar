@@ -1,0 +1,26 @@
+.avatar-transfer {
+ width:min(590px, calc(100vw - 32px));
+ max-height: min(85dvh, 840px);
+ padding:22px;
+ border:1px solid #dfe4ed;
+ border-radius:16px;
+ color:inherit;
+ background:#fff;
+ overflow:auto;
+ overflow-wrap:anywhere;
+ box-shadow:0 20px 60px #121c3726;
+}
+.avatar-transfer::backdrop {background:rgb(19 31 57 / 38%)}
+.avatar-transfer header,.avatar-transfer footer {display:flex;align-items:center;justify-content:space-between;gap:12px}
+.avatar-transfer header h2 {margin:0;font-size:19px}
+.avatar-transfer footer {justify-content:flex-end;margin-top:18px}
+.avatar-transfer p {margin:12px 0;line-height:1.6}
+.avatar-transfer details {background:#f6f8fb;border-radius:10px;padding:12px 14px;margin:14px 0}
+.avatar-transfer summary {font-weight:600;cursor:pointer}
+.avatar-transfer dl {display:grid;grid-template-columns:minmax(90px,1fr) auto;gap:8px 16px;margin:12px 0}
+.avatar-transfer dd {margin:0;white-space:pre-wrap}
+.avatar-transfer .avatar-transfer-preview {grid-template-columns:minmax(72px,23%) minmax(0,1fr)}
+.avatar-transfer .avatar-transfer-preview dt {color:#52617b}
+.avatar-transfer select {margin:6px 0;width:100%;text-overflow:ellipsis}
+.avatar-transfer .avatar-transfer-confirm {display:flex;align-items:center;gap:8px}
+.avatar-transfer .avatar-transfer-confirm input {margin:0;width:auto}

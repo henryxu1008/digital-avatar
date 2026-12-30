@@ -27,6 +27,8 @@ import {StudyPage} from './Study';
 import './remote.css';
 
 const Campus=lazy(()=>import('./Campus'));
+const CampusCredit=lazy(()=>import('./CampusCredit'));
+const PrivateAvatars=lazy(()=>import('./PrivateAvatars'));
 const heartbeat=15000;
 const campusFor=(me:Me)=>mode==='campus'&&me.role!=='管理端';
 const campusPreview=import.meta.env.VITE_TEACHING_MODE!=='campus';
@@ -102,6 +104,7 @@ function Drafts({sync,course,work,learning,open,openQuestion,current,intervene,e
 }
 
 function Board({me,refresh,online,tick,disconnected,account}:{me:Me;refresh:()=>void;online:boolean;tick:number;disconnected:boolean;account?:ReactNode}){
+ const [avatarsOpen,setAvatarsOpen]=useState(false);
  const [view,setView]=useState(()=>readView(me));
  const {courseId,page}=view,course=me.courses.find(c=>c.id===courseId);
  const admin=me.role==='管理端',home=teachingHome(me),campus=campusFor(me);
@@ -249,9 +252,16 @@ function Board({me,refresh,online,tick,disconnected,account}:{me:Me;refresh:()=>
     <div className="rt-row">
      <span className="rt-online">{online&&!interrupted&&!disconnected?<Cloud/>:<CloudOff/>}{!online?'离线':disconnected||interrupted?'正在尝试重连':sync.busy?'正在同步':sync.saving?'正在保存草稿':sync.storageError?'本机存储异常':'已连接教学服务'}</span>
      {!campus&&(!admin||me.knowledgeManager)&&<LibraryButton me={me} tick={tick}/>}
+     {!admin&&<button aria-haspopup="dialog" onClick={()=>setAvatarsOpen(true)}>我的分身</button>}
+     {campus&&course&&me.role==='教师端'&&<Suspense fallback={null}>
+      <CampusCredit key={actorKey(me)+'/'+course.id} me={me} course={course}/>
+     </Suspense>}
      <button onClick={refresh} disabled={sync.busy||!online}><RefreshCw/>刷新</button>
     </div>
    </div>
+   {!admin&&avatarsOpen&&<Suspense fallback={<p role="status">正在打开我的分身…</p>}>
+    <PrivateAvatars me={me} close={()=>setAvatarsOpen(false)} refresh={refresh}/>
+   </Suspense>}
    {sync.storageError&&<p role="alert">{sync.storageError}</p>}
    {scopeMessage&&<div className="rt-row rt-end" role="alert">{scopeMessage}<button onClick={()=>setScopeMessage('')}>知道了</button></div>}
    {sync.notice&&<p role="status">{sync.notice}</p>}

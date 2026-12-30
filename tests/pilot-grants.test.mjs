@@ -86,6 +86,13 @@ test('DBA grants bind one school, initialize each role atomically and detect pri
   issuedAt:new Date().toISOString(),accounts,classes,
   courses:courses.map(({questions,materials,resources,faqs,...section})=>section)}));
  assert.equal(await as('web',db=>teachingDatabaseReady(db,iss,false,true)),true);
+ for(const [permission,table] of [['INSERT','avatar_receipts'],['SELECT','avatar_revisions'],['UPDATE(archived)','avatars']]){
+  await pool.query('REVOKE '+permission+' ON teaching.'+table+' FROM school_web');
+  assert.equal(await as('web',db=>teachingDatabaseReady(db,iss,false,true)),false);
+  await pool.query('GRANT '+permission+' ON teaching.'+table+' TO school_web');
+ }
+ await assert.rejects(as('web',db=>db.query('UPDATE teaching.avatars SET owner_id=owner_id')),{code:'42501'});
+ await assert.rejects(as('directory',db=>db.query('SELECT * FROM teaching.avatar_revisions')),{code:'42501'});
  const pause=db=>controlSchool(db,iss,{action:'suspend',scope:'school',ticket:'STOP-1'});
  await assert.rejects(as('web',pause));
  assert.equal((await as('emergency',pause)).active,true);

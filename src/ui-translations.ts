@@ -1,4 +1,45 @@
 export const extraTranslations=`
+Studio 任务|Studio jobs
+下载私人文本|Download private text
+不随文本迁移|Excluded from the transfer
+分身名称|Avatar name
+分身简介|Avatar introduction
+只导出你选中的名称、简介和人格文本。文件含私人内容，请妥善保管，在校园工作台确认后导入。|Only the selected name, introduction and personality text are exported. Keep this private file safe and confirm the import in your campus workspace.
+我已核对文本归属和内容，确认可以导出。|I reviewed the text and confirm I have permission to export it.
+技能|Skills
+文件引用|File references
+文件缺失、为空或无法核对|Missing, empty or unverified files
+文本待核对|Text to review
+本人分身|My avatars
+本机实训订单|Local training orders
+本机用量记录|Local usage records
+本机积分流水|Local credit transactions
+本机账号、权限、订单、余额和成绩不随文件迁移。|Local accounts, permissions, orders, balances and grades are excluded.
+本机资料已变化或无法读取。请关闭后重新核对。|Local data changed or is unavailable. Close and reopen to review it.
+本机资料清单|Local inventory
+来源授权待核对|Source access to review
+正在清点本机资料…|Checking local data…
+知识条目|Knowledge entries
+创建者不明的知识条目|Knowledge entries with unknown authors
+他人创建的知识条目|Knowledge entries created by others
+示例知识条目|Sample knowledge entries
+示例技能|Sample skills
+Studio 示例任务|Sample Studio jobs
+统计范围限本机当前账号。检查知识库原件和技能包当前文件，不含其他设备与历史版本。|This inventory covers the current account on this device, including original knowledge files and current skill packages. Other devices and older versions are excluded.
+请选择分身|Choose an avatar
+迁移分身文本|Transfer avatar text
+选择本机分身|Select a local avatar
+项目版本|Project revision
+技能包|Skill packages
+子分身|Child avatars
+MCP 工具|MCP tools
+音色绑定|Voice settings
+记忆|Memory
+分享授权|Sharing permissions
+缺失的关联|Missing links
+授权待核实|Access to verify
+分身迁移文件格式无效。|Invalid avatar transfer file.
+分身迁移文件过大。|Avatar transfer file is too large.
 原件与校方文本核对|Check the original file against the school’s text
 文件指纹由提交设备计算。校方文本匹配仅核对章节节选，不能证明原件相同。|The submitting device calculates the file fingerprint. A match with the school’s text covers only chapter excerpts and cannot prove that the files are identical.
 原件指纹相同|The file fingerprints match

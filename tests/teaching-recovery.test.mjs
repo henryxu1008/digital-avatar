@@ -11,6 +11,7 @@ import {Pool} from 'pg';
 import {digest,execute} from '../server/teaching/commands.ts';
 import {quizHistory} from '../server/teaching/learning-read.ts';
 import {getWork} from '../server/teaching/read.ts';
+import {executeAvatar,getAvatar,getAvatarReceipt} from '../server/teaching/avatars.ts';
 import {databaseCheckpoint,verifyCheckpoint} from '../server/teaching/recovery.ts';
 import {replaceRoster} from '../server/teaching/roster.ts';
 import {buildPaper,gradePaper} from '../shared/assignment-rules.ts';
@@ -134,10 +135,22 @@ test('restore both generations without losing a published grade or rolling past 
   const cutover=await databaseCheckpoint(candidate);
   const attempt={kind:'quiz',courseId,body:{questionId:'calc',version:1,format:2,answer:'0.4',expectedRevision:0}};
   const key=randomUUID(),receipt=await execute(candidate,student,key,attempt);
+  const sourceAlias={space:'a'.repeat(64),legacyId:17};
+  const create={kind:'create',body:{name:'恢复样本',intro:'',identity:'',style:'',values:'',boundaries:'',
+   source:sourceAlias,expectedRevision:0}};
+  const saved=await executeAvatar(candidate,student,randomUUID(),create);
+  const edit={kind:'save',avatarId:saved.avatarId,body:{name:'第二版',intro:'',identity:'',style:'',values:'',
+   boundaries:'',expectedRevision:1}};
+  const revised=await executeAvatar(candidate,student,randomUUID(),edit);
   await assert.rejects(verifyCheckpoint(candidate,cutover),/checkpoint mismatch/i);
   const after=await backup(candidate,'after');
   const retained=await restore(after,'retained');
   await verify(retained);
+  assert.deepEqual(await getAvatarReceipt(retained,student,saved.requestId),saved);
+  assert.deepEqual(await executeAvatar(retained,student,revised.requestId,edit),revised);
+  assert.equal((await getAvatar(retained,student,saved.avatarId)).name,'第二版');
+  assert.deepEqual(await executeAvatar(retained,student,saved.requestId,create),saved);
+  assert.equal((await retained.query('SELECT count(*)::int AS n FROM teaching.avatar_revisions')).rows[0].n,2);
   assert.deepEqual(await execute(retained,student,key,attempt),receipt);
   const history=await quizHistory(retained,student,courseId,1,10);
   assert.equal(history.total,1);

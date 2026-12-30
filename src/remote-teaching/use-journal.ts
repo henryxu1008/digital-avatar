@@ -1,5 +1,6 @@
 import {useEffect,useRef,useState} from 'react';
-import {createStore,get,update} from 'idb-keyval';
+import {get,update} from 'idb-keyval';
+import {teachingDrafts as db} from './draft-store.ts';
 import type {Command,Me,Receipt,WorkDetail} from '../../shared/teaching-api';
 import type {ExperimentKind} from '../../shared/experiment-api';
 import {actorKey,base,deliver,errorMessage,matchesReceipt,recoverAttempt,TeachingError} from './client';
@@ -21,7 +22,6 @@ const experimentNames:Record<ExperimentKind,string>={expTemplate:'保存实验�
 export const commandNames={graph:'保存图谱',restoreGraph:'恢复图谱',...experimentNames,batch:'布置作业',submit:'提交作业',grade:'保存批阅',publish:'发布成绩',deadline:'延长截止时间',
  ask:'提问',reply:'回复',quiz:'提交自测',progress:'保存进度',alertDecision:'记录预警处置',
  intervene:'发送干预',receive:'收件',learn:'完成学习',retest:'提交复测',feedback:'提交反馈'};
-const db=createStore('digital-avatar-remote-teaching-v1','drafts');
 const changed=()=>new TeachingError(409,'其他页面已更新此草稿。请先复制当前输入，再刷新页面核对。');
 const conflict='版本冲突，请核对最新记录。';
 

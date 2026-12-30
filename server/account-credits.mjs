@@ -103,7 +103,7 @@ redis.call('SET',KEYS[1],ARGV[1])
 return 1
 `;
 
-export function createAccountCredits({env=process.env,redis}={}){
+export function createAccountCredits({env=process.env,redis,teachingPool}={}){
  return async function handle(req,body){
   if(!env.PLATFORM_ORIGIN||req.headers.origin&&req.headers.origin!==new URL(env.PLATFORM_ORIGIN).origin||
    req.method==='POST'&&!req.headers.origin&&!req.headers.authorization)throw fail(403,'请求来源无效。');
@@ -188,7 +188,9 @@ export function createAccountCredits({env=process.env,redis}={}){
    }));
    return {balances};
   }
-  const transfer=body.action==='transfer'&&actor.role==='教师端';
+  const check=body.action==='transfer-status'&&!!env.SCHOOL_OIDC_ISSUER;
+  const transfer=(body.action==='transfer'||check)&&actor.role==='教师端';
+  const school=transfer&&!!env.SCHOOL_OIDC_ISSUER;
   if(!(body.action==='grant'&&manage)&&!transfer)throw fail(403,'无积分发放权限。');
   if(!validId(body.id)||!Array.isArray(body.ids)||!body.ids.length||body.ids.length>1000||
    !body.ids.every(validId)||new Set(body.ids).size!==body.ids.length||
@@ -196,24 +198,38 @@ export function createAccountCredits({env=process.env,redis}={}){
    Math.round(body.amount*10000)/10000!==body.amount||
    body.note!==undefined&&(typeof body.note!=='string'||body.note.length>200))throw fail(400,'发放参数无效。');
   const ids=[...body.ids].sort(),units=Math.round(body.amount*10000);
-  if(transfer&&(!Array.isArray(actor.creditStudentIds)||ids.some(id=>id===actor.sub||!actor.creditStudentIds.includes(id))))
+  if(transfer&&!school&&(!Array.isArray(actor.creditStudentIds)||ids.some(id=>id===actor.sub||!actor.creditStudentIds.includes(id))))
    throw fail(403,'所选学生不在服务端授权范围内。');
-  const fingerprint=hash(JSON.stringify([actor.sub,body.action,ids,units,body.note||'']));
+  const scope=school?[actor.iss,body.courseId,body.rosterVersion]:[];
+  const fingerprint=hash(JSON.stringify([actor.sub,transfer?'transfer':body.action,ids,units,body.note||'',...scope]));
   const time=new Date().toISOString(),keys=['account:grant:'+actor.sub+':'+body.id];
   if(transfer){
    const total=units*ids.length;
    if(!Number.isSafeInteger(total))throw fail(400,'发放总额超出范围。');
    keys.push('wallet:units:'+actor.sub,'account:ledger:'+actor.sub);
-   const entries=[JSON.stringify({id:body.id,actor:actor.sub,accountId:actor.sub,units:-total,kind:'transfer-out',note:body.note||'',time})];
+   const base={id:body.id,actor:actor.sub,note:body.note||'',time,
+    ...(school?{courseId:body.courseId,rosterVersion:body.rosterVersion}:{})};
+   const entries=[JSON.stringify({...base,accountId:actor.sub,units:-total,kind:'transfer-out'})];
    for(const id of ids){
     keys.push('wallet:units:'+id,'account:ledger:'+id);
-    entries.push(JSON.stringify({id:body.id,actor:actor.sub,accountId:id,units,kind:'transfer-in',note:body.note||'',time}));
+    entries.push(JSON.stringify({...base,accountId:id,units,kind:'transfer-in'}));
    }
-   const result=Number(await db(['EVAL',transferScript,keys.length,...keys,fingerprint,total,units,...entries]));
-   if(result===0)throw fail(402,'账户积分不足以完成本次发放。');
-   if(result===-1)throw fail(409,'发放编号已用于其他内容。');
-   if(result!==1&&result!==2)throw fail(503,'账户积分账本异常，请联系管理员。');
-   return {id:body.id,applied:result===1,count:ids.length};
+   async function settle(){
+    if(check){
+     const recorded=await db(['GET',keys[0]]);
+     if(recorded!==null&&recorded!==fingerprint)throw fail(409,'发放编号已用于其他内容。');
+     return {id:body.id,confirmed:recorded===fingerprint,count:ids.length};
+    }
+    const result=Number(await db(['EVAL',transferScript,keys.length,...keys,fingerprint,total,units,...entries]));
+    if(result===0)throw fail(402,'账户积分不足以完成本次发放。');
+    if(result===-1)throw fail(409,'发放编号已用于其他内容。');
+    if(result!==1&&result!==2)throw fail(503,'账户积分账本异常，请联系管理员。');
+    return {id:body.id,applied:result===1,count:ids.length};
+   }
+   if(!school)return settle();
+   if(!teachingPool)throw fail(503,'未配置校园教学服务。');
+   const {schoolTransfer}=await import('./teaching/credit-transfer.ts');
+   return schoolTransfer(await teachingPool(),actor,body.courseId,body.rosterVersion,ids,check,settle);
   }
   const entries=[];
   for(const id of ids){

@@ -47,6 +47,10 @@ export function schoolGrants(key,login){
   // annotations are immutable, like the corresponding graph revision.
   tables('SELECT,INSERT,DELETE','graph_pending');
   grant('UPDATE','teaching.graph_pending',['proposal_id']);
+  // Only the private avatar head moves. Ownership, import aliases, original
+  // revisions and request receipts must survive retries and restoration.
+  tables('SELECT,INSERT','avatars','avatar_revisions','avatar_receipts');
+  grant('UPDATE','teaching.avatars',['revision','archived']);
   tables('SELECT,INSERT','events','batches','quiz_attempts','chat_receipts','resource_progress_history',
    'intervention_batches','alert_decisions','experiment_submissions','experiment_attachments','experiment_reviews',
    'question_versions','question_disclosures','graph_versions','graph_questions','graph_entities','graph_relations',

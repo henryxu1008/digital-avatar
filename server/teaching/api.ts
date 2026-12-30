@@ -1,4 +1,9 @@
 import {getCourseGraph,graphVersions} from './knowledge-graph.ts';
+import {capabilities,listAvatars,getAvatar,getAvatarReceipt,executeAvatar} from './avatars.ts';
+import {
+ avatarPath,avatarSchema,avatarListSchema,avatarReceiptSchema,capabilitiesSchema,
+ createAvatarSchema,saveAvatarSchema,avatarStateSchema,
+} from '../../shared/avatar-api.ts';
 import {executeLibrary,getLibraryGraph,getLibraryReceipt,libraryVersions,listLibraries,type PublicationPolicy} from './library-graph.ts';
 import {
  libraryGraphSchema,libraryListSchema,libraryPath,libraryReceiptSchema,libraryScope,libraryVersionsSchema,libraryTag,
@@ -84,7 +89,7 @@ export function createTeachingApp(pool:Pool,authenticate:Auth,publicOrigin:strin
    // Experiment review and official library governance are independent grants.
    const library=knowledgeAdmin(actor)&&(path===libraryPath||path.startsWith(libraryPath+'/'));
    const experiments=experimentAdmin(actor)&&/^\/(?:receipts\/[^/]+|courses\/\d+\/experiments(?:\/.*)?)$/.test(path);
-   if(path!=='/me'&&path!=='/openapi.json'&&!library&&!experiments)fail(403,'没有此项教学操作的授权。');
+   if(path!=='/me'&&path!=='/capabilities'&&path!=='/openapi.json'&&!library&&!experiments)fail(403,'没有此项教学操作的授权。');
   }
   if(c.req.path!==prefix+'/me'&&c.req.header('x-teaching-actor')!==encodeURIComponent(JSON.stringify([actor.iss,actor.sub,actor.role])))
    fail(403,'登录身份已变化，请重新打开教学页面。');
@@ -336,6 +341,35 @@ export function createTeachingApp(pool:Pool,authenticate:Auth,publicOrigin:strin
   request:{headers:write,params:libraryParams,body:payload(restoreLibrarySchema)},responses:response(libraryReceiptSchema)}),
   async c=>c.json(libraryReceiptSchema.parse(await executeLibrary(pool,c.get('actor'),c.req.valid('header')['idempotency-key'],
    {kind:'restore',libraryId:c.req.valid('param').libraryId,body:c.req.valid('json')})),200));
+ app.openapi(createRoute({method:'get',path:'/capabilities',request:{headers},responses:response(capabilitiesSchema)}),
+  async c=>c.json(capabilitiesSchema.parse(await capabilities(pool,c.get('actor'))),200));
+ const avatarParams=z.object({avatarId:z.uuid()});
+ const avatar=`${avatarPath}/{avatarId}` as const;
+ const avatarQuery=pageQuery.extend({pageSize:integer.max(100).default(15),archived:z.enum(['true','false']).default('false')});
+ app.openapi(createRoute({method:'get',path:avatarPath,request:{headers,query:avatarQuery},
+  responses:response(avatarListSchema)}),async c=>{
+  const {archived,page,pageSize}=c.req.valid('query');
+  return c.json(avatarListSchema.parse(await listAvatars(pool,c.get('actor'),archived==='true',page,pageSize)),200);
+ });
+ app.openapi(createRoute({method:'get',path:`${avatarPath}/receipts/{requestId}`,
+  request:{headers,params:z.object({requestId:z.uuid()})},responses:response(avatarReceiptSchema)}),
+  async c=>c.json(avatarReceiptSchema.parse(await getAvatarReceipt(pool,c.get('actor'),c.req.valid('param').requestId)),200));
+ app.openapi(createRoute({method:'get',path:avatar,request:{headers,params:avatarParams},responses:response(avatarSchema)}),
+  async c=>c.json(avatarSchema.parse(await getAvatar(pool,c.get('actor'),c.req.valid('param').avatarId)),200));
+ app.openapi(createRoute({method:'post',path:avatarPath,request:{headers:write,body:payload(createAvatarSchema)},
+  responses:response(avatarReceiptSchema)}),async c=>
+  c.json(avatarReceiptSchema.parse(await executeAvatar(pool,c.get('actor'),c.req.valid('header')['idempotency-key'],
+   {kind:'create',body:c.req.valid('json')})),200));
+ app.openapi(createRoute({method:'post',path:avatar,request:{headers:write,params:avatarParams,body:payload(saveAvatarSchema)},
+  responses:response(avatarReceiptSchema)}),async c=>
+  c.json(avatarReceiptSchema.parse(await executeAvatar(pool,c.get('actor'),c.req.valid('header')['idempotency-key'],
+   {kind:'save',avatarId:c.req.valid('param').avatarId,body:c.req.valid('json')})),200));
+ for(const kind of ['archive','restore'] as const){
+  app.openapi(createRoute({method:'post',path:`${avatar}/${kind}`,
+   request:{headers:write,params:avatarParams,body:payload(avatarStateSchema)},responses:response(avatarReceiptSchema)}),
+   async c=>c.json(avatarReceiptSchema.parse(await executeAvatar(pool,c.get('actor'),c.req.valid('header')['idempotency-key'],
+    {kind,avatarId:c.req.valid('param').avatarId,body:c.req.valid('json')})),200));
+ }
  app.doc31('/openapi.json',{openapi:'3.1.0',info:{title:'Teaching',version:'1.0.0'}});
  return app;
 }

@@ -156,9 +156,12 @@ export async function teachingDatabaseReady(pool:Pool,issuer:string,studioEnable
    -- migration alone does not grant a school's existing Web role access.
    AND NOT EXISTS (
     SELECT 1 FROM (VALUES ('teaching.graph_proposals'),('teaching.graph_decisions'),
-     ('teaching.graph_publications'),('teaching.graph_pending')) AS graph(rel)
+     ('teaching.graph_publications'),('teaching.graph_pending'),('teaching.avatars'),
+     ('teaching.avatar_revisions'),('teaching.avatar_receipts')) AS writable(rel)
     WHERE NOT has_table_privilege(rel,'SELECT') OR NOT has_table_privilege(rel,'INSERT')
    )
+   AND has_column_privilege('teaching.avatars','revision','UPDATE')
+   AND has_column_privilege('teaching.avatars','archived','UPDATE')
    AND has_table_privilege('teaching.graph_revocations','SELECT')
    AND has_table_privilege('teaching.graph_pending','DELETE')
    AND has_column_privilege('teaching.graph_pending','proposal_id','UPDATE')`,[issuer]);
@@ -174,6 +177,8 @@ export async function teachingDatabaseReady(pool:Pool,issuer:string,studioEnable
     a.evidence,a.basis,a.note,a.watch_until,a.item_id,r.alert_decision_id
     FROM teaching.alert_decisions a,teaching.receipts r LIMIT 0;
    SELECT historical_at,stale_batches FROM teaching.graph_revocations LIMIT 0;
+   SELECT a.source_space,a.source_digest,a.legacy_id,v.values_text,r.request_id,r.digest
+    FROM teaching.avatars a,teaching.avatar_revisions v,teaching.avatar_receipts r LIMIT 0;
    SELECT q.id,v.definition,d.groups,a.graded_correct,c.homework_item FROM teaching.questions q,
     teaching.question_versions v,teaching.question_disclosures d,teaching.quiz_attempts a,teaching.discussions c LIMIT 0`);
   if(studioEnabled)await client.query(`SELECT batch_key FROM teaching.studio_batches LIMIT 0;

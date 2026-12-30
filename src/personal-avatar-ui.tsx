@@ -9,7 +9,7 @@ import {personalityFields} from './personality-fields';
 import {saveSoul} from './personal-avatar';
 import {persistEditorStore,persistResourceEdit} from './local-persistence';
 import {useManagementLeaveGuard,type ManagementLeaveGuard} from './use-management-leave-guard';
-import {useState,useRef,useEffect} from 'react';
+import {lazy,Suspense,useState,useRef,useEffect} from 'react';
 import type {Dispatch,SetStateAction} from 'react';
 import type {Avatar,Store,User} from './identity';
 import {avatarVisibilityLabel,saveAvatarProfile,defaultSoul,mountedKnowledge,saveAllAvatarCapabilities,saveAvatarKnowledgeGraph,removePersonalAvatar,personalAvatarRemovalIssue} from './personal-avatar';
@@ -35,15 +35,20 @@ import type {McpRef} from './platform-mcp';
 import {officialKnowledgeIssue} from './official-knowledge';
 import {AvatarOverviewCard} from './avatar-overview-card';
 import {AvatarServiceWorkspace} from './avatar-service-review';
+const AvatarTransferPanel=lazy(()=>import('./avatar-transfer-panel'));
 type Props={store:Store;user:User;setStore:Dispatch<SetStateAction<Store>>;notify:(s:string)=>void};
 export function AvatarFace({a}:{a:Pick<Avatar,'name'|'image'>}){return <div className="personal-avatar-face">{a.image?<img src={a.image} alt={a.name+'头像'}/>:<span>{a.name.trim().slice(0,1)||'AI'}</span>}</div>}
 export function PersonalAvatarList({store,user,setStore,notify,onChat,onConfig,leaveGuard}:{store:Store;user:User;setStore:Props['setStore'];notify:Props['notify'];onChat:(id:number)=>void;onConfig:(id:number,created?:boolean,voiceSetup?:boolean,initialTab?:Tab)=>void;leaveGuard?:ManagementLeaveGuard}){
  const avatars=store.personal[user.id]?.avatars||[],[draftAvatar,setDraftAvatar]=useState<Avatar|null>(null);
  const [testId,setTestId]=useState<number|null>(null);
  const [reviewId,setReviewId]=useState<number|null>(null);
+ const [transferring,setTransferring]=useState(false);
  const commit=(next:Store,label='配置已保存')=>{if(next===store){notify('未保存，请检查输入及权限');return false}try{if(!isCurrentStore(store)){setStore(currentProject());notify('数据已在其他页面更新，请重新确认后操作。');return false}persistEditorStore(next,store)}catch(e){notify(e instanceof Error?e.message:'存储失败，配置未保存');return false}setStore(next);notify(label);return true};
  if(draftAvatar)return <PersonalAvatarConfig store={store} user={user} setStore={setStore} notify={notify} avatar={draftAvatar} creatingDraft onDraftCreated={(id,tab)=>{setDraftAvatar(null);onConfig(id,true,false,tab)}} onLeads={()=>{}} onBack={()=>setDraftAvatar(null)} onChat={()=>{}} onKnowledge={()=>{}} onSkills={()=>{}} onMemory={()=>{}} onVoices={()=>{}} leaveGuard={leaveGuard}/>;
- return <><div className="heading"><div><h1>我的分身</h1><p>创建、配置分身，并将智能服务提交审核。</p></div><button className="primary" onClick={()=>setDraftAvatar({...defaultSoul,id:-1,name:'',intro:'',visibility:'仅自己'})}>＋ 创建分身</button></div>
+ return <><div className="heading"><div><h1>我的分身</h1><p>创建、配置分身，并将智能服务提交审核。</p></div><div className="actions">
+ <button type="button" onClick={()=>setTransferring(true)}>迁移分身文本</button>
+ <button className="primary" onClick={()=>setDraftAvatar({...defaultSoul,id:-1,name:'',intro:'',visibility:'仅自己'})}>＋ 创建分身</button></div></div>
+ {transferring&&<Suspense fallback={<p role="status">正在清点本机资料…</p>}><AvatarTransferPanel key={user.id} store={store} user={user} close={()=>setTransferring(false)}/></Suspense>}
  <div className="personal-avatar-grid">{avatars.map((a,i)=><AvatarOverviewCard key={a.id} avatar={a} primary={i===0} store={store} user={user} onTest={()=>setTestId(a.id)} onConfig={()=>onConfig(a.id)} onReview={()=>setReviewId(a.id)}/>)}</div>
  {!avatars.length&&<section className="empty">尚未创建分身，创建第一个分身后将自动设为主分身。</section>}
  {testId!==null&&avatars.some(a=>a.id===testId)&&<AvatarTestDialog store={store} user={user} avatar={avatars.find(a=>a.id===testId)!} setStore={setStore} onClose={()=>setTestId(null)}/>}

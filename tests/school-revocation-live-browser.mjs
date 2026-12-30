@@ -94,14 +94,34 @@ test('operator signout reaches two stationary browser sessions before their next
   await openClassroom(page,origin);
   await opened;
   assert.equal(await page.locator('[data-teaching-board]').count(),1);
-  await page.evaluate(()=>{
-   window.wakeEvents=[];
-   for(const name of ['focus','click','online','visibilitychange'])
-    window.addEventListener(name,()=>window.wakeEvents.push(name),true);
-  });
   return page;
  }
  const pages=await Promise.all([device(1280),device(390)]);
+ const avatarName='私人分身-'+randomUUID();
+ const button=(scope,name)=>scope.getByRole('button',{name,exact:true});
+ const avatars=page=>page.getByRole('dialog',{name:'我的分身',exact:true});
+ const [desktop,mobile]=pages;
+ const waitForAvatar=async page=>{
+  const row=avatars(page).getByRole('heading',{name:avatarName,exact:true});
+  const error=avatars(page).getByRole('alert').first();
+  await row.or(error).first().waitFor();
+  assert.equal(await row.isVisible(),true,await error.allTextContents().then(messages=>messages.join(' ')));
+ };
+ // Leave both the collection and an open editor on screen during signout.
+ await button(desktop,'我的分身').click();
+ await button(avatars(desktop),'新建分身').click();
+ await avatars(desktop).getByLabel('分身名称',{exact:true}).fill(avatarName);
+ await button(avatars(desktop),'保存分身').click();
+ await waitForAvatar(desktop);
+ await button(mobile,'我的分身').click();
+ await waitForAvatar(mobile);
+ await button(avatars(mobile),'编辑').click();
+ assert.equal(await avatars(mobile).getByLabel('分身名称',{exact:true}).inputValue(),avatarName);
+ await Promise.all(pages.map(page=>page.evaluate(()=>{
+  window.wakeEvents=[];
+  for(const name of ['focus','click','online','visibilitychange'])
+   window.addEventListener(name,()=>window.wakeEvents.push(name),true);
+ })));
  assert.equal(waiting.size,2);
  const start=performance.now();
  const observed=pages.map(async page=>{
@@ -110,6 +130,10 @@ test('operator signout reaches two stationary browser sessions before their next
   assert.deepEqual(await wake.json(),{changed:true});
   await page.getByRole('link',{name:'使用学校账号登录',exact:true}).waitFor({timeout:15000});
   assert.equal(await page.locator('[data-teaching-board]').count(),0);
+  // Check removal, including hidden nodes and form values left outside the board.
+  assert.equal(await page.locator('dialog').count(),0);
+  assert.equal(await page.evaluate(name=>document.body.textContent.includes(name)||
+   [...document.querySelectorAll('input,textarea')].some(el=>el.value.includes(name)),avatarName),false);
   assert.deepEqual(await page.evaluate(()=>window.wakeEvents),[]);
   return Math.round(performance.now()-start);
  });

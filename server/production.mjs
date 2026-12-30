@@ -111,7 +111,7 @@ export function createProductionServer({env=process.env,dist=root,redis,gateway:
  const studioBatch=enableStudio?async(actor,b,watch)=>(await studio()).handle(actor,b,watch):undefined;
  const ops=createOperations(env);
  const voiceConfig=createVoiceConfigStore(env),voices=createAvatarVoiceService({env,redis,teachingPool,configStore:voiceConfig});
- const accountCredits=createAccountCredits({env});
+ const accountCredits=createAccountCredits({env,redis,teachingPool});
  const automation=createCreditAutomationService({env});
  let payments;const paymentService=()=>payments??=createPaymentService({env});
  const shareLimits=new Map();

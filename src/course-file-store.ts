@@ -90,6 +90,16 @@ async function header(id:string):Promise<Header|undefined>{
 export function checkStoredCourseFiles(ids:string[]){
  return files('readonly',t=>Promise.all(ids.map(id=>request(t.getKey(id)))));
 }
+// Inventory must not upgrade v1 documents. Read one original at a time and
+// leave parsed sections and search indexes on disk.
+export function storedCourseFileSize(id:string){
+ return files('readonly',async table=>{
+  const head=await request<Header|LocalDocument|undefined>(table.get(id));
+  if(!head)return;
+  const blob='version' in head?await request<Blob|undefined>(table.get(['file',id,'blob'])):head.blob;
+  return blob?.size;
+ });
+}
 async function sections(id:string,head:Header,withRows:boolean){
  const result:DocumentSection[]=head.labels.map(label=>({label,text:''}));
  await files('readonly',async table=>{
