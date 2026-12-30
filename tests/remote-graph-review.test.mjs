@@ -347,6 +347,19 @@ test('the school web role can review and rebind a replaced book without permissi
  await pool.query(schoolGrants('web',url.username).sql);
  const db=new Pool({connectionString:url.href,max:1});
  try{
+  // A school may install 031 and still run with its pre-upgrade Web grants.
+  // Graph reads and proposals must work even with Studio generation disabled.
+  const ready=()=>teachingDatabaseReady(db,iss,false);
+  assert.equal(await ready(),true);
+  for(const [permission,table] of [
+   ['SELECT','graph_proposals'],['INSERT','graph_decisions'],['INSERT','graph_publications'],
+   ['DELETE','graph_pending'],['UPDATE(proposal_id)','graph_pending']
+  ]){
+   await pool.query('REVOKE '+permission+' ON teaching.'+table+' FROM school_web');
+   assert.equal(await ready(),false,permission+' on '+table);
+   await pool.query('GRANT '+permission+' ON teaching.'+table+' TO school_web');
+  }
+  assert.equal(await ready(),true);
   const user={iss,role:'教师端',sub:actor,courseIds:[courseId]};
   const get=()=>getCourseGraph(db,user,courseId);
   const send=(sub,body)=>execute(db,{...user,sub},randomUUID(),{kind:'graph',courseId,body});

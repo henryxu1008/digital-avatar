@@ -151,7 +151,16 @@ export async function teachingDatabaseReady(pool:Pool,issuer:string,studioEnable
    AND has_table_privilege('teaching.works','UPDATE')
    AND has_table_privilege('teaching.receipts','INSERT')
    AND has_table_privilege('teaching.receipts','UPDATE')
-   AND has_table_privilege('teaching.events','INSERT')`,[issuer]);
+   AND has_table_privilege('teaching.events','INSERT')
+   -- Graph publication is also available without Studio generation. A
+   -- migration alone does not grant a school's existing Web role access.
+   AND NOT EXISTS (
+    SELECT 1 FROM (VALUES ('teaching.graph_proposals'),('teaching.graph_decisions'),
+     ('teaching.graph_publications'),('teaching.graph_pending')) AS graph(rel)
+    WHERE NOT has_table_privilege(rel,'SELECT') OR NOT has_table_privilege(rel,'INSERT')
+   )
+   AND has_table_privilege('teaching.graph_pending','DELETE')
+   AND has_column_privilege('teaching.graph_pending','proposal_id','UPDATE')`,[issuer]);
   if(!school.rowCount)return false;
   // Resolve columns and check SELECT access even when a restore has a valid
   // migration ledger but missing or inaccessible application tables.
