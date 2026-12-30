@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {localModel,checkDelivery} from './p6-live.mjs';
 import {loadRedis} from './p6-load-redis.mjs';
+import {createConversationWorker} from '../server/conversation-worker.mjs';
 import {once} from 'node:events';
 import {Readable} from 'node:stream';
 import {createHash,randomUUID} from 'node:crypto';
@@ -89,7 +90,10 @@ test(useModel?'P6 local inference and replay':'P5 real market delivery, P3 conve
  }
  const env={...base,MARKET_ENABLED:'true',MARKET_SETTLEMENT_ENABLED:'true',TEACHING_DATABASE_URL:connectionString,
   PLATFORM_ORIGIN:base.SKILL_ALLOWED_ORIGIN,SERVICE_SHARING_DB:join(dir,'copies.sqlite')};
- const raw=useModel?(await loadRedis(t)).redis:await teachingTestWallet(t);
+ const store=useModel?await loadRedis(t):undefined;
+ const split=useModel&&process.argv.at(-1)==='--split';
+ if(split)Object.assign(env,store.env,{TEACHING_CONVERSATION_MODE:'external'});
+ const raw=store?.redis??await teachingTestWallet(t);
  let offline=false,lost=false,lostPayout=false,inference;
  const prompts=[];
  const redis=async cmd=>{
@@ -101,8 +105,8 @@ test(useModel?'P6 local inference and replay':'P5 real market delivery, P3 conve
   return result;
  };
  const wallet=walletClient({pool,issuer,redis});
- const live=useModel?await localModel(t,dir,raw,issuer,...process.argv.slice(3)):undefined;
- gateway=createSkillGateway({env,redis:wallet,teachingPool:()=>pool,fetcher:live?.fetcher??(async(url,opts)=>{
+ const live=useModel?await localModel(t,dir,raw,issuer,...process.argv.slice(3,split?-1:undefined)):undefined;
+ gateway=createSkillGateway({env,redis:wallet,teachingPool:()=>pool,fetcher:split?async()=>assert.fail('Web called model'):live?.fetcher??(async(url,opts)=>{
   prompts.push(opts.body);
   await inference?.();
   return stream();
@@ -177,7 +181,11 @@ test(useModel?'P6 local inference and replay':'P5 real market delivery, P3 conve
  const status=async taskId=>(await pool.query('SELECT status,points FROM teaching.conversation_tasks WHERE id=$1',[taskId])).rows[0];
  const form=write(teacher,{action:'submit',expectedRevision:0,name:'复习指导',description:'指导课后复习',avatarId,
   avatarRevision:1,mountRevision:1,modelId:17,modelRevision:1,inputRate:'2',outputRate:'4',allowOpen:true,audience:'public'});
- if(live)return checkDelivery(t,{form,api,teacher,manager,student,write,invoke,live,redis:raw,pool,env});
+ if(live){
+  const worker=split?await createConversationWorker({env,fetcher:live.fetcher}):undefined;
+  try{return await checkDelivery(t,{form,api,teacher,manager,student,write,invoke,live,redis:raw,pool,env})}
+  finally{await worker?.close()}
+ }
  const submitted=await Promise.all([api(teacher,form),api(teacher,form)]);
  assert.deepEqual(submitted[0],submitted[1]);
  const {id,version}=submitted[0],ref={id,version};
@@ -204,11 +212,21 @@ test(useModel?'P6 local inference and replay':'P5 real market delivery, P3 conve
   await api(student,{action:'market-ai-chat'},410,'/api/skill-gateway');
  });
  let first;
- await t.test('cross-device retry and SSE continuation, one model dispatch, one charge and one accrual',async()=>{
+ await t.test('cross-device retry, in-flight Web shutdown and SSE continuation, one dispatch, charge and accrual',async()=>{
   const command=invoke(ref);
-  const receipts=await Promise.all([api(student,command),api(student,command),api(student,command)]);
-  first=receipts[0];
-  assert.deepEqual(receipts,[first,first,first]);
+  const entered=Promise.withResolvers(),release=Promise.withResolvers();
+  inference=async()=>{entered.resolve();await release.promise};
+  try{
+   const receipts=await Promise.all([api(student,command),api(student,command),api(student,command)]);
+   first=receipts[0];
+   assert.deepEqual(receipts,[first,first,first]);
+   await Promise.race([entered.promise,wait(60000,undefined,{ref:false}).then(()=>assert.fail('no inference'))]);
+   server.close();
+   assert.equal(server.listening,false);
+  }finally{release.resolve();inference=undefined}
+  await server.teachingClosed;
+  assert.equal((await status(first.taskId)).status,'completed');
+  await restart();
   await api(student,{...command,text:'请求变化'},409);
   await api(teacher,{action:'task',taskId:first.taskId},404);
   const task=await done(first.taskId);

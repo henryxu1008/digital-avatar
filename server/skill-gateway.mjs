@@ -1499,13 +1499,13 @@ async function callModel(c,request,env,fetcher,provider,systemOverride,turns,opt
  return {text,inputTokens,outputTokens,model:c.model,...(finishReason?{finishReason}:{})};
 }
 // Authentication, configuration and wallet storage are server-side. No provider key is returned.
-export function createSkillGateway({env=process.env,fetcher=fetch,redis,teachingPool}={}){
+export function createSkillGateway({env=process.env,fetcher=fetch,redis,teachingPool,accountingPool=teachingPool}={}){
  let memory,closing,notifyIdle,active=0;
  // The standalone API has no production server to provide the shared wallet.
  const journal=!redis&&env.SKILL_REDIS_URL&&env.SKILL_REDIS_TOKEN&&env.TEACHING_DATABASE_URL?
   walletRuntime(env,redisClient(env,fetcher)):undefined;
  redis??=journal?.client;
- const accounting=gatewayAccounting(env,teachingPool,settleScript,freeRecordScript);
+ const accounting=gatewayAccounting(env,accountingPool,settleScript,freeRecordScript);
  const chatStreams=createChatStreams();
  async function handle(req){
   const deadline=Date.now()+(req.body?.action==='memory'?memoryGatewayTimeoutMs:gatewayContinuationMs);

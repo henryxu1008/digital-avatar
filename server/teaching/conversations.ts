@@ -161,7 +161,9 @@ export function writeRoom(pool:Pool,a:Actor,key:string,cmd:Write,policy?:Publica
     receipt.taskId=randomUUID();
     const inserted=await c.query(`INSERT INTO teaching.conversation_tasks
      (iss,author_id,author_role,id,room_id,course_id,plan,message_seq,session_ref,expires_at)
-     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,to_timestamp($10)) ON CONFLICT DO NOTHING`,
+     SELECT $1,$2,$3,$4,$5,$6,$7,$8,$9,to_timestamp($10) WHERE NOT EXISTS (
+      SELECT FROM teaching.conversation_tasks WHERE iss=$1 AND room_id=$5 AND status='uncertain')
+     ON CONFLICT DO NOTHING RETURNING pg_notify('digital_avatar_conversations','')`,
      [...who(a),receipt.taskId,id,room.courseId,generate,revision,taskSession(a),exp]);
     if(!inserted.rowCount)fail(409,'本会话还有生成中的任务，请先核对原任务。');
    }

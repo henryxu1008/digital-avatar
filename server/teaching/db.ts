@@ -296,12 +296,13 @@ export async function lockCourseActivity(client:PoolClient,courseIds:number[],mo
 
 // A school login discovers its current course IDs here. All subsequent
 // operations also intersect that list with the membership predicates.
+const classMember=`EXISTS (SELECT 1 FROM teaching.class_members m
+  WHERE m.iss=c.iss AND m.class_id=c.class_id AND m.account_id=a.id)`;
 const rosterCourses=`
   JOIN teaching.accounts a ON a.iss=c.iss AND a.id=$2
   WHERE c.iss=$1 AND c.linked AND a.enabled AND a.role=$3
     AND (a.role='管理端' OR (
-      EXISTS (SELECT 1 FROM teaching.class_members m
-              WHERE m.iss=c.iss AND m.class_id=c.class_id AND m.account_id=a.id)
+      ${classMember}
       AND (a.role='学生端' OR (a.role='教师端' AND EXISTS (
         SELECT 1 FROM teaching.course_teachers t
         WHERE t.iss=c.iss AND t.course_id=c.course_id AND t.teacher_id=a.id)))))`;
@@ -311,6 +312,29 @@ export async function rosterCourseIds(client:PoolClient,actor:Actor):Promise<num
  const {rows}=await client.query<{course_id:number}>(
   'SELECT c.course_id FROM teaching.courses c '+rosterCourses+' ORDER BY c.course_id',[actor.iss,actor.sub,actor.role]);
  return rows.map(row=>row.course_id);
+}
+
+export type ProfileCourse=Pick<CourseRow,'course_id'|'class_name'|'name'|'group_id'|'term'|'phase'|'roster_version'|'bank_version'>;
+type StudentRow={student_name:string}&({course_id:null}|(ProfileCourse&{pending:number}));
+
+// One SELECT has one MVCC snapshot. The outer join preserves an enabled
+// account with no visible classes, distinct from an absent or disabled one.
+// Count via pending_interventions only for sections in both the token and
+// the current roster. No materials, assessment data or other students.
+export async function studentProfile(pool:Pool,actor:Actor){
+ if(actor.role!=='学生端')fail(403,'需要学生身份。');
+ const {rows}=await pool.query<StudentRow>(`
+  SELECT a.name AS student_name,c.course_id,k.name AS class_name,c.name,c.group_id,c.term,
+         c.phase,c.roster_version,c.bank_version,
+         (SELECT count(*)::int FROM teaching.interventions i
+          WHERE i.student_id=a.id AND i.course_id=c.course_id AND i.feedback_at IS NULL) AS pending
+  FROM teaching.accounts a
+  LEFT JOIN (teaching.courses c JOIN teaching.classes k ON k.iss=c.iss AND k.id=c.class_id)
+    ON c.iss=a.iss AND c.linked AND c.course_id=ANY($3::int[]) AND ${classMember}
+  WHERE a.iss=$1 AND a.id=$2 AND a.role='学生端' AND a.enabled
+  ORDER BY c.course_id`,[actor.iss,actor.sub,actor.courseIds]);
+ if(!rows.length)fail(404,'教学账户不存在。');
+ return rows;
 }
 
 // Only identity and experiment reads allow a platform reviewer. Classroom

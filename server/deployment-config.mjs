@@ -144,6 +144,28 @@ function pilotProcess(env,secrets){
  }
 }
 
+// Budget only the shared teaching HTTP pool. Journal, metering and
+// consumer limits are accounted for separately per process.
+export function teachingWebPoolMax(env){
+ const value=env.TEACHING_WEB_POOL_MAX??'10';
+ if(typeof value!=='string'||!/^(?:[1-9]|[12]\d|3[0-2])$/.test(value))
+  throw Error('TEACHING_WEB_POOL_MAX 必须是 1 到 32 的整数');
+ return Number(value);
+}
+
+// Dispatch is a policy switch, independent of which process owns delivery.
+export function conversationOptions(env){
+ const mode=env.TEACHING_CONVERSATION_MODE??'integrated';
+ const slots=env.TEACHING_CONVERSATION_CONCURRENCY??'1';
+ if(!['integrated','external'].includes(mode))throw Error('TEACHING_CONVERSATION_MODE 必须为 integrated 或 external');
+ if(typeof slots!=='string'||!/^[1-8]$/.test(slots))throw Error('TEACHING_CONVERSATION_CONCURRENCY 必须是 1 到 8 的整数');
+ if(env.TEACHING_CONVERSATION_DISPATCH!==undefined&&!['true','false'].includes(env.TEACHING_CONVERSATION_DISPATCH))
+  throw Error('TEACHING_CONVERSATION_DISPATCH 必须为 true 或 false');
+ if(mode==='external'&&(env.TEACHING_REQUIRED==='false'||!env.TEACHING_DATABASE_URL||restrictedDelivery(env)))
+  throw Error('TEACHING_CONVERSATION_MODE 外置消费需要可运行会话的非受限教学后端');
+ return {external:mode==='external',concurrency:Number(slots)};
+}
+
 export function parseWebConfig(env,buildMode){
  const errors=[];
  const host=env.HOST||'127.0.0.1';
@@ -153,6 +175,8 @@ export function parseWebConfig(env,buildMode){
   if(env[key]!==undefined&&!['true','false'].includes(env[key]))errors.push(key+' 必须为 true 或 false');
  }
  const teachingRequired=env.TEACHING_REQUIRED!=='false';
+ try{teachingWebPoolMax(env)}catch(error){errors.push(error.message)}
+ try{conversationOptions(env)}catch(error){errors.push(error.message)}
  if(restrictedDelivery(env)&&env.MARKET_SETTLEMENT_ENABLED==='true')errors.push('受限试点禁止绩效结算。');
  if(env.MARKET_SETTLEMENT_ENABLED==='true'&&env.MARKET_ENABLED!=='true')errors.push('绩效结算需要启用统一服务市场。');
  if(env.MARKET_PAUSED==='true'&&env.MARKET_ENABLED!=='true')errors.push('暂停市场须保留 MARKET_ENABLED=true 以便撤权。');

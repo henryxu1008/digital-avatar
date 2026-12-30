@@ -59,7 +59,8 @@ export async function accept(c:PoolClient,a:Principal,b:z.infer<typeof invoke>,c
  const plan={modelId:model.modelId,revision:model.revision,selection,market:p.digest};
  await c.query(`INSERT INTO teaching.conversation_tasks
   (iss,author_id,author_role,id,room_id,plan,message_seq,session_ref,expires_at)
-  VALUES($1,$2,$3,$4,$5,$6,$7,$8,to_timestamp($9))`,
+  VALUES($1,$2,$3,$4,$5,$6,$7,$8,to_timestamp($9))
+  RETURNING pg_notify('digital_avatar_conversations','')`,
   [a.iss,a.sub,a.role,taskId,room,plan,revision,a.role==='访客端'?null:taskSession(a),(a as {exp?:number}).exp]);
  await c.query(`INSERT INTO teaching.conversation_messages(iss,room_id,seq,role,author_id,body,task_id)
   VALUES($1,$2,$3,'user',$4,$5,$6)`,[a.iss,room,revision,a.sub,b.text,taskId]);

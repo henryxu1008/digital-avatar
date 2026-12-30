@@ -1,8 +1,9 @@
-import {randomUUID} from 'node:crypto';
 import type {Pool,PoolClient} from 'pg';
+import {gatewayContinuationMs} from '../../shared/gateway-limits.mjs';
 import type {ConversationModels,ConversationTask,SendMessage} from '../../shared/conversation-api.ts';
 import {fail,TeachingError,type Actor} from './context.ts';
 import {inTransaction} from './db.ts';
+import {recoveryTask,transientBeforeDispatch} from './recovery-log.ts';
 import {digest} from './digest.ts';
 import {verifyTaskSession} from './school-sessions.ts';
 import {accessRoom,advance,permissionError,type Proof} from './conversations.ts';
@@ -20,7 +21,13 @@ export type ConversationGateway={
  lookup:(a:Actor,id:string)=>Promise<ModelReply|undefined>;
  ack:(a:Actor,id:string)=>Promise<void>;
 };
-export type ConversationConfig={market?:(c:PoolClient,id:string)=>Promise<Grant>;issuer:string;gateway:ConversationGateway;enabled:boolean;allowed:()=>Promise<boolean>};
+export type ConversationConfig={
+ market?:(c:PoolClient,id:string)=>Promise<Grant>;issuer:string;gateway:ConversationGateway;
+ enabled:boolean;allowed:()=>Promise<boolean>;accepting?:()=>boolean;
+ // Zero is a producer. The dispatch switch separately controls whether
+ // consumers may start a new call or only recover already-dispatched ones.
+ concurrency?:number;
+};
 type Job={
  id:string;room_id:string;iss:string;author_id:string;author_role:Actor['role'];course_id:number|null;
  plan:NonNullable<SendMessage['generate']>&{market?:string};message_seq:number;request_digest:string|null;lease:string;
@@ -62,19 +69,29 @@ async function append(c:PoolClient,id:string,kind:string,text:string){
  await c.query(`INSERT INTO teaching.conversation_events(task_id,seq,kind,body)
   SELECT $1,coalesce(max(seq),0)+1,$2,$3 FROM teaching.conversation_events WHERE task_id=$1`,[id,kind,text]);
 }
-async function claim(pool:Pool,config:ConversationConfig){
- const {rows:[j]}=await pool.query<Job>(`UPDATE teaching.conversation_tasks SET lease=$2,
-  lease_until=now()+interval '4 minutes',status=CASE WHEN status='queued' THEN 'running' ELSE status END
-  WHERE id=(SELECT id FROM teaching.conversation_tasks WHERE iss=$1 AND status IN ('queued','running','uncertain')
-    AND ($3 OR dispatched_at IS NOT NULL) AND (lease_until IS NULL OR lease_until<=now())
-    ORDER BY lease_until NULLS FIRST,created_at FOR UPDATE SKIP LOCKED LIMIT 1)
-  RETURNING *`,[config.issuer,randomUUID(),config.enabled]);
- return j;
+async function claim(pool:Pool,config:ConversationConfig,capacity:number){
+ // Only reserve slots that can run immediately. Under bursts, one round
+ // trip claims the available work without waiting for any other consumer.
+ // Older releases allowed a queued message behind an uncertain payment.
+ // Never let either a newer job or a locked row jump that room's head.
+ const {rows}=await pool.query<Job>(`WITH pending AS MATERIALIZED (
+   SELECT q.id FROM teaching.conversation_tasks q WHERE q.iss=$1 AND q.status IN ('queued','running','uncertain')
+    AND ($2 OR q.dispatched_at IS NOT NULL) AND (q.lease_until IS NULL OR q.lease_until<=now())
+    AND ($4 OR NOT (q.plan ? 'market'))
+    AND NOT EXISTS (SELECT FROM teaching.conversation_tasks earlier
+     WHERE earlier.iss=q.iss AND earlier.room_id=q.room_id AND earlier.message_seq<q.message_seq
+      AND earlier.status IN ('queued','running','uncertain'))
+    ORDER BY q.lease_until NULLS LAST,q.created_at FOR UPDATE OF q SKIP LOCKED LIMIT $3)
+  UPDATE teaching.conversation_tasks t SET lease=gen_random_uuid(),lease_until=now()+interval '4 minutes',
+   status=CASE WHEN t.status='queued' THEN 'running' ELSE t.status END
+  FROM pending p WHERE t.id=p.id RETURNING t.*`,[config.issuer,config.enabled,capacity,!!config.market]);
+ return rows;
 }
+class LostLease extends Error{}
 async function locked(c:PoolClient,j:Job){
  const result=await c.query(`SELECT id FROM teaching.conversation_tasks WHERE id=$1 AND lease=$2
   AND status IN ('running','uncertain') FOR NO KEY UPDATE`,[j.id,j.lease]);
- if(!result.rowCount)throw Error('Conversation ownership changed');
+ if(!result.rowCount)throw new LostLease('Conversation ownership changed');
 }
 
 async function prepare(pool:Pool,j:Job,config:ConversationConfig,policy?:PublicationPolicy){
@@ -113,18 +130,34 @@ async function acknowledge(pool:Pool,gateway:ConversationGateway,j:Job){
  await gateway.ack(owner(j),j.id);
  await pool.query('UPDATE teaching.conversation_tasks SET delivery_pending=false WHERE id=$1 AND delivery_pending',[j.id]);
 }
-async function sweep(pool:Pool,config:ConversationConfig){
+async function sweep(pool:Pool,config:ConversationConfig,signal:AbortSignal){
  const {rows}=await pool.query<Job>('SELECT * FROM teaching.conversation_tasks WHERE iss=$1 AND delivery_pending ORDER BY created_at LIMIT 32',[config.issuer]);
- for(const j of rows)await acknowledge(pool,config.gateway,j);
+ let failed=false;
+ for(const j of rows){
+  if(signal.aborted)break;
+  try{await acknowledge(pool,config.gateway,j)}catch{failed=true}
+ }
+ if(failed)throw Error('Conversation acknowledgement pending');
 }
 
 // Once dispatched_at commits, a lease handoff may only read the original
 // wallet delivery record. A missing proof is not permission to charge again.
 export async function runNextConversation(pool:Pool,config:ConversationConfig,policy?:PublicationPolicy,
  signal:AbortSignal=new AbortController().signal){
- if(signal.aborted||!await config.allowed())return false;
- const j=await claim(pool,config);
+ if(config.concurrency===0||signal.aborted||!await config.allowed()||config.accepting?.()===false)return false;
+ const [j]=await claim(pool,config,1);
  if(!j)return false;
+ await deliver(pool,config,policy,signal,j);
+ return true;
+}
+async function deliver(pool:Pool,config:ConversationConfig,policy:PublicationPolicy|undefined,signal:AbortSignal,j:Job){
+ try{await processJob(pool,config,policy,signal,j)}
+ catch(error){
+  // The new owner alone can publish the answer or decide its disposition.
+  if(!(error instanceof LostLease))throw error;
+ }
+}
+async function processJob(pool:Pool,config:ConversationConfig,policy:PublicationPolicy|undefined,signal:AbortSignal,j:Job){
  const actor=owner(j),gateway=config.gateway;
  const check=async()=>{
   signal.throwIfAborted();
@@ -136,20 +169,21 @@ export async function runNextConversation(pool:Pool,config:ConversationConfig,po
  };
  let result:ModelReply|undefined;
  try{
+  signal.throwIfAborted();
   if(j.request_digest)result=await gateway.lookup(actor,j.id);
   else{
    const {request,proof,emit}=await prepare(pool,j,config,policy);
    result=await gateway.invoke(actor,request,{signal,verify,delta:text=>emit('delta',text),
     // Linearize the final payment with withdrawal and roster changes.
     // The P4 journal uses its own pool and a durable original task id.
-    commit:j.plan.market?async run=>{
+    commit:async run=>{
      await check();
      return inTransaction(pool,async c=>{
       await authorize(c,j,config,policy);
       await locked(c,j);
       return run();
      });
-    }:undefined,
+    },
     begin:async checksum=>{
      await check();
      await inTransaction(pool,async c=>{
@@ -183,13 +217,17 @@ export async function runNextConversation(pool:Pool,config:ConversationConfig,po
   });
   await acknowledge(pool,gateway,j).catch(()=>{});
  }catch(error){
+  if(error instanceof LostLease)throw error;
   // Missing projection evidence closes access immediately. Before the
   // durable dispatch boundary it is safe to wait for repair on the same
   // task. After that boundary only receipt lookup is allowed.
-  if(j.plan.market&&!j.request_digest&&error instanceof TeachingError&&error.status===503){
-   const retry=await pool.query(`UPDATE teaching.conversation_tasks SET status='queued',lease=NULL,
-    lease_until=now()+interval '1 minute' WHERE id=$1 AND lease=$2 AND dispatched_at IS NULL`,[j.id,j.lease]);
-   if(retry.rowCount)return true;
+  if(!j.request_digest&&(signal.aborted||transientBeforeDispatch(error)||j.plan.market&&error instanceof TeachingError&&error.status===503)){
+   await pool.query(`UPDATE teaching.conversation_tasks SET status='queued',lease=NULL,
+    lease_until=CASE WHEN $3 THEN NULL ELSE now()+interval '1 minute' END
+    WHERE id=$1 AND lease=$2 AND dispatched_at IS NULL`,[j.id,j.lease,signal.aborted]);
+   // A COMMIT response may have been lost. Zero rows means the lease
+   // changed or dispatch actually committed. Only receipt recovery may run.
+   return;
   }
   const revoked=permissionError(error);
   const status=revoked?'revoked':j.request_digest?'uncertain':'failed';
@@ -204,25 +242,72 @@ export async function runNextConversation(pool:Pool,config:ConversationConfig,po
   });
   if(settled)await acknowledge(pool,gateway,j).catch(()=>{});
  }
- return true;
 }
 
 // The authoritative PG task row doubles as the transactional outbox. Web
 // requests only wake this drain; their socket is not the lifetime of a job.
 export function conversationService(pool:Pool,config:ConversationConfig,policy:PublicationPolicy|undefined,signal:AbortSignal){
- let work:Promise<void>|undefined,pending=false;
+ const slots=config.concurrency??1;
+ if(!Number.isInteger(slots)||slots<0||slots>8)throw Error('Invalid conversation concurrency');
+ const active=new Set<Promise<void>>();
+ const pending=()=>console.warn('Conversation delivery pending');
+ let nextSweep=0,stopped=false;
+ const acks=recoveryTask(async()=>{
+  try{if(await config.allowed())await sweep(pool,config,signal)}catch{pending()}
+ },signal);
+ let claiming:Promise<void>|undefined,requested=false;
  async function drain(){
-  pending=false;
-  if(!signal.aborted&&await config.allowed())await sweep(pool,config).catch(()=>{});
-  do{
-   pending=false;
-   while(!signal.aborted&&await runNextConversation(pool,config,policy,signal)){/* more work */}
-  }while(pending&&!signal.aborted);
+  while(requested&&!stopped&&!signal.aborted&&active.size<slots){
+   requested=false;
+   if(!await config.allowed()||stopped||signal.aborted||config.accepting?.()===false)return;
+   for(const job of await claim(pool,config,slots-active.size)){
+    const task=deliver(pool,config,policy,signal,job).catch(pending).finally(()=>{
+     active.delete(task);
+     schedule();
+    });
+    active.add(task);
+   }
+  }
+ }
+ // Coalesce wakeups during a claim, never during inference. Every freed
+ // slot rechecks the PG queue even if the pool was full when notified.
+ function schedule(){
+  if(stopped||signal.aborted||active.size>=slots)return;
+  requested=true;
+  claiming??=drain().catch(pending).finally(()=>{
+   claiming=undefined;
+   if(requested)schedule();
+  });
  }
  function kick(){
-  pending=true;
-  if(!work)work=drain().catch(()=>console.warn('Conversation delivery pending')).finally(()=>{work=undefined;if(pending&&!signal.aborted)kick()});
+  if(stopped||!slots||signal.aborted||config.accepting?.()===false)return;
+  // Do not scan once per notification, but allow periodic wakeups to
+  // reconcile a lost ACK even if there is always an active generation.
+  const now=Date.now();
+  if(now>=nextSweep){
+   nextSweep=now+5000;
+   void acks.drain();
+  }
+  schedule();
  }
- return {config,kick,idle:()=>work};
+ // A graceful scale-in first stops fetching, including any pending wake.
+ // Already-issued claims finish under their leases until the caller aborts.
+ function stop(){
+  stopped=true;
+  requested=false;
+ }
+ async function idle(){
+  while(claiming||active.size||acks.idle())await Promise.all([claiming,...active,acks.idle()]);
+ }
+ return {config,kick,idle,stop};
 }
 export type Conversations=ReturnType<typeof conversationService>;
+
+// Cover the full continuation window and allow time to commit and acknowledge.
+// A forced stop after dispatch still recovers only from the original proof.
+export async function drainConversations(service:Conversations|undefined,lifetime:AbortController){
+ if(!service)return;
+ service.stop();
+ const deadline=setTimeout(()=>lifetime.abort(Error('Conversation shutdown deadline')),gatewayContinuationMs+30000);
+ try{await service.idle()}finally{clearTimeout(deadline)}
+}

@@ -22,7 +22,7 @@ export async function until(read,check){
 
 export async function modelServer(t){
  let active=0,peak=0,gate;
- const calls=[];
+ const calls=[],streamMs=[];
  const model=createServer(async(req,res)=>{
   assert.equal(req.url,'/v1/chat/completions');
   assert.equal(req.headers.authorization,undefined);
@@ -32,6 +32,7 @@ export async function modelServer(t){
   assert.equal(stream,true);
   assert.match(JSON.stringify(messages),/课堂助教/);
   calls.push(req.headers['x-p6-web']);
+  const began=performance.now();
   peak=Math.max(++active,peak);
   const id='p6-'+calls.length;
   const frame=data=>'data: '+JSON.stringify({id,model:modelName,service_tier:'default',...data})+'\n\n';
@@ -47,38 +48,61 @@ export async function modelServer(t){
    frame({choices:[{index:0,delta:{},finish_reason:'stop'}]})+
    frame({choices:[],usage:{prompt_tokens:1000,prompt_tokens_details:{cached_tokens:0},
     completion_tokens:500,total_tokens:1500}})+'data: [DONE]\n\n');
+  streamMs.push(performance.now()-began);
   active--;
  });
  model.listen(0,'127.0.0.1');
  await once(model,'listening');
  t.after(()=>{gate?.release.resolve();model.close();model.closeAllConnections()});
  return {
-  url:'http://127.0.0.1:'+model.address().port,calls,get peak(){return peak},
+  url:'http://127.0.0.1:'+model.address().port,calls,streamMs,get peak(){return peak},
   reset(){assert.equal(active,0);peak=0},
   pause(expected=1){
    assert.equal(active,0);
-   gate={expected,started:Promise.withResolvers(),release:Promise.withResolvers()};
-   return {started:gate.started.promise,resume(){gate.release.resolve();gate=undefined}};
+   const current={expected,started:Promise.withResolvers(),release:Promise.withResolvers()};
+   gate=current;
+   return {started:current.started.promise,resume(){
+    if(gate===current){current.release.resolve();gate=undefined}
+   }};
   }
  };
 }
 
-export async function startWeb(t,node,{env,model,courseId,otherCourseId,http,worker=new URL('./p6-load-web.mjs',import.meta.url)}){
+async function startProcess(t,node,{env,model,worker=new URL('./p6-load-web.mjs',import.meta.url)},consumer){
  const child=fork(worker,[],{
   env:{},execArgv:['--experimental-strip-types'],stdio:['ignore','ignore','inherit','ipc']});
  const exit=once(child,'exit');
- const reply=payload=>{
-  const ready=once(child,'message',{signal:timeout()});
+ const message=()=>Promise.race([once(child,'message',{signal:timeout()}).then(([value])=>value),
+  exit.then(([code])=>{throw Error('Process '+node+' exited '+code)})]);
+ function reply(payload){
+  const ready=message();
   child.send(payload);
-  return Promise.race([ready.then(([result])=>result),exit.then(([code])=>{throw Error('Web '+node+' exited '+code)})]);
- };
- t.after(async()=>{
+  return ready;
+ }
+ async function stopped(){
+  // Bound teardown beyond the production drain deadline.
+  const alarm=setTimeout(()=>child.kill(),225000);
+  try{assert.deepEqual(await exit,[0,null])}finally{clearTimeout(alarm)}
+ }
+ async function stop(){
   if(!child.connected)return;
   child.send('stop');
-  const alarm=setTimeout(()=>child.kill(),10000);
-  try{assert.deepEqual(await exit,[0,null])}finally{clearTimeout(alarm)}
- });
- const {port}=await reply({env,model:model.url,node});
+  await stopped();
+ }
+ t.after(stop);
+ const ready=await reply({env,model:model.url,node,consumer});
+ assert.equal(ready.consumer,consumer);
+ assert.equal(Number.isInteger(ready.port),!consumer);
+ return {node,port:ready.port,exit,stop,stopped,reply,async armCrash(){
+  await reply('crash');
+  return {posted:message(),drop:()=>child.send('drop')};
+ }};
+}
+
+export async function startWeb(t,node,options){
+ const {env,courseId,otherCourseId,http}=options;
+ const server=await startProcess(t,node,options,false);
+ const {port}=server;
  const origin=env.PLATFORM_ORIGIN;
  const client=teachingTestClient({courseId,otherCourseId,origin,env,experiments:true});
  const request=client.requestFor(port,origin,env.SKILL_SESSION_ISSUER);
@@ -95,7 +119,32 @@ export async function startWeb(t,node,{env,model,courseId,otherCourseId,http,wor
    return data;
   }finally{http?.recordPost(path,process.hrtime.bigint()-started,status,expected)}
  }
- return {node,port,exit,reply,client,request,post,market:(sub,data,status)=>post(sub,'market',data,status)};
+ return {...server,client,request,post,market:(sub,data,status)=>post(sub,'market',data,status)};
+}
+
+export function workerGroup(t,context){
+ let counter=0,concurrency=0;
+ const members=[];
+ const start=()=>startProcess(t,'consumer-'+(++counter),{...context,env:{
+  ...context.env,TEACHING_CONVERSATION_CONCURRENCY:String(concurrency)
+ }},true);
+ return {members,
+  async scale(processes,slots){
+   const previous=members.splice(slots===concurrency?processes:0);
+   concurrency=slots;
+   while(members.length<processes)members.push(await start());
+   await Promise.all(previous.map(w=>w.stop()));
+  },
+  async drain(release){
+   const previous=members.splice(0);
+   const acknowledgements=await Promise.all(previous.map(w=>w.reply('drain')));
+   for(const ack of acknowledgements)assert.deepEqual(ack,{draining:true});
+   release();
+   await Promise.all(previous.map(w=>w.stopped()));
+  },
+  async replace(index){members[index]=await start()},
+  topology(){return {processes:members.length,concurrency,slots:members.length*concurrency}}
+ };
 }
 
 export function command(actorId,body){
@@ -126,12 +175,16 @@ export async function publish([a,b],buyers){
 export async function verifyTurn([a,b],command,receipt){
  const sub=command.actorId;
  const task={action:'task',taskId:receipt.taskId};
+ const accepted=performance.now();
  const done=await until(()=>b.market(sub,task),v=>!['queued','running'].includes(v.status));
+ const received=performance.now();
  assert.equal(done.status,'completed');
  assert.equal(done.points,4);
  assert.equal(done.answer,answer);
  assert.ok(done.events.length>=2);
  const tail=await a.market(sub,{...task,after:done.events[0].seq});
+ const resumed=performance.now();
  assert.deepEqual(tail.events,done.events.slice(1));
  assert.deepEqual(await b.market(sub,command),receipt);
+ return {waitAnswerMs:received-accepted,resumeMs:resumed-received,replayMs:performance.now()-resumed};
 }

@@ -1,0 +1,1707 @@
+{
+  "date": "2026-12-30",
+  "scope": "isolated loopback, synthetic school, no production payments or external model requests",
+  "baseline": "80bc44e81e076fa0a1287bf8945da63d2084ac9a",
+  "environment": {
+    "node": "v24.18.1",
+    "cpu": "Intel Core i5-12490F",
+    "physicalCores": 6,
+    "pg": "16-alpine",
+    "redis": "7-alpine",
+    "adapter": "hiett/serverless-redis-http@sha256:5b0bb9239fce53abf87b2018a7a0deb9ec7bd900c5360738fe5fbeeb426f9150",
+    "unitsPerPoint": 10000
+  },
+  "profile": {
+    "webPool": 10,
+    "timeoutMs": 5000,
+    "delayUnit": "ms per PG driver command, injected before sending",
+    "before": [
+      {
+        "baseline": true,
+        "delay": 0,
+        "requests": 500,
+        "failed": 0,
+        "p95": 515.64,
+        "loopMax": 42.47,
+        "commands": 3000,
+        "waiting": 490,
+        "timeouts": 0,
+        "other": 0,
+        "acquireP95": 444.07,
+        "holdP95": 16.24
+      },
+      {
+        "baseline": true,
+        "delay": 0,
+        "requests": 500,
+        "failed": 0,
+        "p95": 569.38,
+        "loopMax": 39.62,
+        "commands": 3000,
+        "waiting": 490,
+        "timeouts": 0,
+        "other": 0,
+        "acquireP95": 478.15,
+        "holdP95": 13.35
+      },
+      {
+        "baseline": true,
+        "delay": 0,
+        "requests": 500,
+        "failed": 0,
+        "p95": 483.13,
+        "loopMax": 42.57,
+        "commands": 3000,
+        "waiting": 490,
+        "timeouts": 0,
+        "other": 0,
+        "acquireP95": 401.87,
+        "holdP95": 12.31
+      },
+      {
+        "baseline": true,
+        "delay": 18,
+        "requests": 500,
+        "failed": 230,
+        "p95": 5087.69,
+        "loopMax": 34.31,
+        "commands": 1620,
+        "waiting": 490,
+        "timeouts": 230,
+        "other": 0,
+        "acquireP95": 5024.78,
+        "holdP95": 203.55
+      }
+    ],
+    "after": [
+      {
+        "baseline": false,
+        "delay": 0,
+        "requests": 500,
+        "failed": 0,
+        "p95": 284.43,
+        "loopMax": 50.46,
+        "commands": 500,
+        "waiting": 490,
+        "timeouts": 0,
+        "other": 0,
+        "acquireP95": 198.05,
+        "holdP95": 8.13
+      },
+      {
+        "baseline": false,
+        "delay": 0,
+        "requests": 500,
+        "failed": 0,
+        "p95": 322.96,
+        "loopMax": 44.17,
+        "commands": 500,
+        "waiting": 490,
+        "timeouts": 0,
+        "other": 0,
+        "acquireP95": 232.65,
+        "holdP95": 7.17
+      },
+      {
+        "baseline": false,
+        "delay": 0,
+        "requests": 500,
+        "failed": 0,
+        "p95": 290.72,
+        "loopMax": 50.2,
+        "commands": 500,
+        "waiting": 490,
+        "timeouts": 0,
+        "other": 0,
+        "acquireP95": 196.87,
+        "holdP95": 6.64
+      },
+      {
+        "baseline": false,
+        "delay": 18,
+        "requests": 500,
+        "failed": 0,
+        "p95": 1567.62,
+        "loopMax": 50.76,
+        "commands": 500,
+        "waiting": 490,
+        "timeouts": 0,
+        "other": 0,
+        "acquireP95": 1463.81,
+        "holdP95": 48.53
+      }
+    ],
+    "tuned": [
+      {
+        "baseline": false,
+        "max": 16,
+        "delay": 0,
+        "requests": 500,
+        "failed": 0,
+        "p95": 968.88,
+        "loopMax": 159.65,
+        "commands": 500,
+        "waiting": 484,
+        "timeouts": 0,
+        "other": 0,
+        "acquireP95": 680.53,
+        "holdP95": 71.83
+      },
+      {
+        "baseline": false,
+        "max": 16,
+        "delay": 0,
+        "requests": 500,
+        "failed": 0,
+        "p95": 798.49,
+        "loopMax": 102.56,
+        "commands": 500,
+        "waiting": 484,
+        "timeouts": 0,
+        "other": 0,
+        "acquireP95": 530.06,
+        "holdP95": 46.6
+      },
+      {
+        "baseline": false,
+        "max": 16,
+        "delay": 0,
+        "requests": 500,
+        "failed": 0,
+        "p95": 940.57,
+        "loopMax": 155.58,
+        "commands": 500,
+        "waiting": 484,
+        "timeouts": 0,
+        "other": 0,
+        "acquireP95": 576.19,
+        "holdP95": 66.72
+      },
+      {
+        "baseline": false,
+        "max": 16,
+        "delay": 18,
+        "requests": 500,
+        "failed": 0,
+        "p95": 1277.17,
+        "loopMax": 143.65,
+        "commands": 500,
+        "waiting": 484,
+        "timeouts": 0,
+        "other": 0,
+        "acquireP95": 1012.92,
+        "holdP95": 67.63
+      }
+    ]
+  },
+  "before": {
+    "school": {
+      "classSize": 70,
+      "experimentWrites": 280,
+      "online": {
+        "accounts": 500,
+        "rounds": 3,
+        "peakInFlight": 500,
+        "elapsedMs": 2684
+      },
+      "registeredByNode": [
+        2500,
+        2500
+      ]
+    },
+    "rounds": [
+      {
+        "stage": "class",
+        "operation": "1-expStart",
+        "concurrency": 70,
+        "requests": 70,
+        "errors": 0,
+        "p50Ms": 322.96,
+        "p95Ms": 394.79,
+        "maxMs": 397.93
+      },
+      {
+        "stage": "class",
+        "operation": "2-expSubmit",
+        "concurrency": 70,
+        "requests": 70,
+        "errors": 0,
+        "p50Ms": 144.44,
+        "p95Ms": 217.71,
+        "maxMs": 220.86
+      },
+      {
+        "stage": "class",
+        "operation": "3-expReview",
+        "concurrency": 70,
+        "requests": 70,
+        "errors": 0,
+        "p50Ms": 179.7,
+        "p95Ms": 246.42,
+        "maxMs": 248.77
+      },
+      {
+        "stage": "class",
+        "operation": "4-expSubmit",
+        "concurrency": 70,
+        "requests": 70,
+        "errors": 0,
+        "p50Ms": 112.39,
+        "p95Ms": 158.86,
+        "maxMs": 161.35
+      },
+      {
+        "stage": "single-web",
+        "operation": "online-1",
+        "concurrency": 500,
+        "requests": 500,
+        "errors": 0,
+        "p50Ms": 680,
+        "p95Ms": 1043.86,
+        "maxMs": 1064.83
+      },
+      {
+        "stage": "single-web",
+        "operation": "online-2",
+        "concurrency": 500,
+        "requests": 500,
+        "errors": 0,
+        "p50Ms": 469.5,
+        "p95Ms": 768.61,
+        "maxMs": 796.92
+      },
+      {
+        "stage": "single-web",
+        "operation": "online-3",
+        "concurrency": 500,
+        "requests": 500,
+        "errors": 0,
+        "p50Ms": 387.97,
+        "p95Ms": 718.8,
+        "maxMs": 741.34
+      },
+      {
+        "stage": "dual-web",
+        "operation": "registered",
+        "concurrency": 50,
+        "requests": 5000,
+        "errors": 0,
+        "p50Ms": 50.2,
+        "p95Ms": 113.9,
+        "maxMs": 208.93
+      },
+      {
+        "stage": "model",
+        "operation": "invoke-replay-resume",
+        "concurrency": 1,
+        "requests": 8,
+        "errors": 0,
+        "p50Ms": 1545.6,
+        "p95Ms": 2667.58,
+        "maxMs": 2667.58
+      },
+      {
+        "stage": "model",
+        "operation": "invoke-replay-resume",
+        "concurrency": 4,
+        "requests": 8,
+        "errors": 0,
+        "p50Ms": 1380.97,
+        "p95Ms": 2485.13,
+        "maxMs": 2485.13
+      },
+      {
+        "stage": "model",
+        "operation": "invoke-replay-resume",
+        "concurrency": 8,
+        "requests": 8,
+        "errors": 0,
+        "p50Ms": 1843.4,
+        "p95Ms": 3336.57,
+        "maxMs": 3336.57
+      }
+    ],
+    "waves": [
+      {
+        "concurrent": 1,
+        "turns": 8,
+        "peakStreams": 1,
+        "stages": {
+          "postgres": {
+            "queuedToClaim": {
+              "p50Ms": 9.21,
+              "p95Ms": 23.25
+            },
+            "claimToDispatch": {
+              "p50Ms": 650.12,
+              "p95Ms": 1225.79
+            },
+            "dispatchToCompleted": {
+              "p50Ms": 513.8,
+              "p95Ms": 851.97
+            }
+          },
+          "simulatedStream": {
+            "p50Ms": 66.22,
+            "p95Ms": 75.3
+          },
+          "client": {
+            "submitMs": {
+              "p50Ms": 70.78,
+              "p95Ms": 166.99
+            },
+            "waitAnswerMs": {
+              "p50Ms": 1246.76,
+              "p95Ms": 2277.51
+            },
+            "resumeMs": {
+              "p50Ms": 75.43,
+              "p95Ms": 189.27
+            },
+            "replayMs": {
+              "p50Ms": 93.45,
+              "p95Ms": 137.36
+            }
+          }
+        }
+      },
+      {
+        "concurrent": 4,
+        "turns": 8,
+        "peakStreams": 2,
+        "stages": {
+          "postgres": {
+            "queuedToClaim": {
+              "p50Ms": 9.99,
+              "p95Ms": 1034.42
+            },
+            "claimToDispatch": {
+              "p50Ms": 459.54,
+              "p95Ms": 670.04
+            },
+            "dispatchToCompleted": {
+              "p50Ms": 369.62,
+              "p95Ms": 473.69
+            }
+          },
+          "simulatedStream": {
+            "p50Ms": 64.98,
+            "p95Ms": 76.09
+          },
+          "client": {
+            "submitMs": {
+              "p50Ms": 53.25,
+              "p95Ms": 62.59
+            },
+            "waitAnswerMs": {
+              "p50Ms": 1188.04,
+              "p95Ms": 2300.58
+            },
+            "resumeMs": {
+              "p50Ms": 53.54,
+              "p95Ms": 88.41
+            },
+            "replayMs": {
+              "p50Ms": 61.8,
+              "p95Ms": 93.72
+            }
+          }
+        }
+      },
+      {
+        "concurrent": 8,
+        "turns": 8,
+        "peakStreams": 1,
+        "stages": {
+          "postgres": {
+            "queuedToClaim": {
+              "p50Ms": 822.08,
+              "p95Ms": 2227.18
+            },
+            "claimToDispatch": {
+              "p50Ms": 362.81,
+              "p95Ms": 455.87
+            },
+            "dispatchToCompleted": {
+              "p50Ms": 323.22,
+              "p95Ms": 375.13
+            }
+          },
+          "simulatedStream": {
+            "p50Ms": 62.42,
+            "p95Ms": 74.78
+          },
+          "client": {
+            "submitMs": {
+              "p50Ms": 73.2,
+              "p95Ms": 98.76
+            },
+            "waitAnswerMs": {
+              "p50Ms": 1697.64,
+              "p95Ms": 3139.44
+            },
+            "resumeMs": {
+              "p50Ms": 46.04,
+              "p95Ms": 62
+            },
+            "replayMs": {
+              "p50Ms": 37.72,
+              "p95Ms": 77.73
+            }
+          }
+        }
+      }
+    ],
+    "failures": {
+      "droppedResponseRetries": 4,
+      "failure": {
+        "exitCode": 86,
+        "role": "web",
+        "unconfirmedAtDebit": 1,
+        "unconfirmedAfterRestart": 0,
+        "advancedLease": true
+      },
+      "accountRevoked": true,
+      "productWithdrawn": true
+    },
+    "accounting": {
+      "calls": 29,
+      "completed": 27,
+      "revoked": 2,
+      "accruals": 27,
+      "answers": 27,
+      "charged": 1080000,
+      "author": 864000,
+      "platform": 216000,
+      "charges": 27,
+      "modelCalls": 29,
+      "issues": 0,
+      "ai": {
+        "confirmed": 27,
+        "pending": 0,
+        "mismatch": 0,
+        "charged": 1080000
+      }
+    },
+    "http": {
+      "scope": "loopback-only",
+      "limitMs": 1500,
+      "singleWeb": {
+        "combined": {
+          "requests": 1500,
+          "errors": 0,
+          "expectedRejections": 0,
+          "p50Ms": 530.579455,
+          "p95Ms": 981.991423,
+          "maxMs": 1064.828927,
+          "meetsP95": true
+        },
+        "rounds": [
+          {
+            "requests": 500,
+            "errors": 0,
+            "expectedRejections": 0,
+            "p50Ms": 680.001535,
+            "p95Ms": 1043.857407,
+            "maxMs": 1064.828927,
+            "meetsP95": true
+          },
+          {
+            "requests": 500,
+            "errors": 0,
+            "expectedRejections": 0,
+            "p50Ms": 469.499903,
+            "p95Ms": 768.606207,
+            "maxMs": 796.917759,
+            "meetsP95": true
+          },
+          {
+            "requests": 500,
+            "errors": 0,
+            "expectedRejections": 0,
+            "p50Ms": 387.973119,
+            "p95Ms": 718.798847,
+            "maxMs": 741.343231,
+            "meetsP95": true
+          }
+        ],
+        "meetsP95": true
+      },
+      "posts": {
+        "requests": 363,
+        "errors": 0,
+        "expectedRejections": 9,
+        "p50Ms": 59.703295,
+        "p95Ms": 135.790591,
+        "maxMs": 262.799359,
+        "meetsP95": true
+      },
+      "market": {
+        "requests": 353,
+        "errors": 0,
+        "expectedRejections": 9,
+        "p50Ms": 60.096511,
+        "p95Ms": 135.790591,
+        "maxMs": 262.799359,
+        "meetsP95": true
+      },
+      "marketExpected200": {
+        "requests": 344,
+        "errors": 0,
+        "expectedRejections": 0,
+        "p50Ms": 60.456959,
+        "p95Ms": 137.101311,
+        "maxMs": 262.799359,
+        "meetsP95": true
+      }
+    }
+  },
+  "after": {
+    "school": {
+      "classSize": 70,
+      "experimentWrites": 280,
+      "online": {
+        "accounts": 500,
+        "rounds": 3,
+        "peakInFlight": 490,
+        "elapsedMs": 1048,
+        "heldWave": {
+          "peakInFlight": 500,
+          "responses": 500,
+          "holdMs": 60.3851,
+          "releaseP95Ms": 153.223167
+        }
+      },
+      "registeredByNode": [
+        2500,
+        2500
+      ]
+    },
+    "rounds": [
+      {
+        "stage": "class",
+        "operation": "1-expStart",
+        "concurrency": 70,
+        "requests": 70,
+        "errors": 0,
+        "p50Ms": 178.39,
+        "p95Ms": 220.2,
+        "maxMs": 221.64
+      },
+      {
+        "stage": "class",
+        "operation": "2-expSubmit",
+        "concurrency": 70,
+        "requests": 70,
+        "errors": 0,
+        "p50Ms": 94.04,
+        "p95Ms": 140.25,
+        "maxMs": 142.34
+      },
+      {
+        "stage": "class",
+        "operation": "3-expReview",
+        "concurrency": 70,
+        "requests": 70,
+        "errors": 0,
+        "p50Ms": 102.37,
+        "p95Ms": 151.13,
+        "maxMs": 153.62
+      },
+      {
+        "stage": "class",
+        "operation": "4-expSubmit",
+        "concurrency": 70,
+        "requests": 70,
+        "errors": 0,
+        "p50Ms": 79.3,
+        "p95Ms": 123.6,
+        "maxMs": 124.91
+      },
+      {
+        "stage": "single-web",
+        "operation": "online-1",
+        "concurrency": 500,
+        "requests": 500,
+        "errors": 0,
+        "p50Ms": 440.66,
+        "p95Ms": 524.81,
+        "maxMs": 531.1
+      },
+      {
+        "stage": "single-web",
+        "operation": "online-2",
+        "concurrency": 500,
+        "requests": 500,
+        "errors": 0,
+        "p50Ms": 178.26,
+        "p95Ms": 252.97,
+        "maxMs": 259
+      },
+      {
+        "stage": "single-web",
+        "operation": "online-3",
+        "concurrency": 500,
+        "requests": 500,
+        "errors": 0,
+        "p50Ms": 133.69,
+        "p95Ms": 203.69,
+        "maxMs": 212.21
+      },
+      {
+        "stage": "dual-web",
+        "operation": "registered",
+        "concurrency": 50,
+        "requests": 5000,
+        "errors": 0,
+        "p50Ms": 14.37,
+        "p95Ms": 27.18,
+        "maxMs": 50.43
+      },
+      {
+        "stage": "model",
+        "operation": "invoke-replay-resume",
+        "concurrency": 1,
+        "requests": 8,
+        "errors": 0,
+        "p50Ms": 1082.13,
+        "p95Ms": 1239.42,
+        "maxMs": 1239.42
+      },
+      {
+        "stage": "model",
+        "operation": "invoke-replay-resume",
+        "concurrency": 4,
+        "requests": 8,
+        "errors": 0,
+        "p50Ms": 759.69,
+        "p95Ms": 885.52,
+        "maxMs": 885.52
+      },
+      {
+        "stage": "model",
+        "operation": "invoke-replay-resume",
+        "concurrency": 8,
+        "requests": 8,
+        "errors": 0,
+        "p50Ms": 1140.85,
+        "p95Ms": 1217.4,
+        "maxMs": 1217.4
+      }
+    ],
+    "waves": [
+      {
+        "concurrent": 1,
+        "turns": 8,
+        "peakStreams": 1,
+        "workers": {
+          "processes": 2,
+          "concurrency": 4,
+          "slots": 8
+        },
+        "stages": {
+          "postgres": {
+            "queuedToClaim": {
+              "p50Ms": 4.76,
+              "p95Ms": 7.63
+            },
+            "claimToDispatch": {
+              "p50Ms": 446.43,
+              "p95Ms": 494.14
+            },
+            "dispatchToCompleted": {
+              "p50Ms": 362.02,
+              "p95Ms": 378.27
+            }
+          },
+          "simulatedStream": {
+            "p50Ms": 62.49,
+            "p95Ms": 68.75
+          },
+          "client": {
+            "submitMs": {
+              "p50Ms": 59.18,
+              "p95Ms": 88.21
+            },
+            "waitAnswerMs": {
+              "p50Ms": 900.2,
+              "p95Ms": 1055.92
+            },
+            "resumeMs": {
+              "p50Ms": 61.47,
+              "p95Ms": 63.96
+            },
+            "replayMs": {
+              "p50Ms": 61.67,
+              "p95Ms": 64.36
+            }
+          }
+        }
+      },
+      {
+        "concurrent": 4,
+        "turns": 8,
+        "peakStreams": 4,
+        "workers": {
+          "processes": 2,
+          "concurrency": 4,
+          "slots": 8
+        },
+        "stages": {
+          "postgres": {
+            "queuedToClaim": {
+              "p50Ms": 6.11,
+              "p95Ms": 27.12
+            },
+            "claimToDispatch": {
+              "p50Ms": 259.26,
+              "p95Ms": 299.37
+            },
+            "dispatchToCompleted": {
+              "p50Ms": 259.92,
+              "p95Ms": 273.15
+            }
+          },
+          "simulatedStream": {
+            "p50Ms": 64.75,
+            "p95Ms": 70.58
+          },
+          "client": {
+            "submitMs": {
+              "p50Ms": 49.58,
+              "p95Ms": 98.83
+            },
+            "waitAnswerMs": {
+              "p50Ms": 654.31,
+              "p95Ms": 720.37
+            },
+            "resumeMs": {
+              "p50Ms": 46.66,
+              "p95Ms": 81.92
+            },
+            "replayMs": {
+              "p50Ms": 47.22,
+              "p95Ms": 60.75
+            }
+          }
+        }
+      },
+      {
+        "concurrent": 8,
+        "turns": 8,
+        "peakStreams": 5,
+        "workers": {
+          "processes": 2,
+          "concurrency": 4,
+          "slots": 8
+        },
+        "stages": {
+          "postgres": {
+            "queuedToClaim": {
+              "p50Ms": 10.35,
+              "p95Ms": 51.18
+            },
+            "claimToDispatch": {
+              "p50Ms": 386.14,
+              "p95Ms": 449.31
+            },
+            "dispatchToCompleted": {
+              "p50Ms": 472.38,
+              "p95Ms": 502.27
+            }
+          },
+          "simulatedStream": {
+            "p50Ms": 64.06,
+            "p95Ms": 71.96
+          },
+          "client": {
+            "submitMs": {
+              "p50Ms": 56.85,
+              "p95Ms": 126.68
+            },
+            "waitAnswerMs": {
+              "p50Ms": 955.25,
+              "p95Ms": 1028.65
+            },
+            "resumeMs": {
+              "p50Ms": 54.39,
+              "p95Ms": 104.79
+            },
+            "replayMs": {
+              "p50Ms": 56.95,
+              "p95Ms": 99.42
+            }
+          }
+        }
+      }
+    ],
+    "mixed": {
+      "turns": 8,
+      "heldStreams": 8,
+      "online": {
+        "accounts": 500,
+        "rounds": [
+          {
+            "requests": 500,
+            "errors": 0,
+            "expectedRejections": 0,
+            "p50Ms": 489.684991,
+            "p95Ms": 552.075263,
+            "maxMs": 560.463871,
+            "meetsP95": true
+          },
+          {
+            "requests": 500,
+            "errors": 0,
+            "expectedRejections": 0,
+            "p50Ms": 186.515455,
+            "p95Ms": 294.387711,
+            "maxMs": 302.514175,
+            "meetsP95": true
+          },
+          {
+            "requests": 500,
+            "errors": 0,
+            "expectedRejections": 0,
+            "p50Ms": 197.918719,
+            "p95Ms": 274.202623,
+            "maxMs": 280.231935,
+            "meetsP95": true
+          }
+        ],
+        "peakInFlight": 490,
+        "elapsedMs": 1222,
+        "combined": {
+          "requests": 1500,
+          "errors": 0,
+          "expectedRejections": 0,
+          "p50Ms": 245.497855,
+          "p95Ms": 540.016639,
+          "maxMs": 560.463871,
+          "meetsP95": true
+        },
+        "meetsP95": true
+      }
+    },
+    "failures": {
+      "droppedResponseRetries": 4,
+      "queuedWithoutWorker": true,
+      "failure": {
+        "exitCode": 86,
+        "role": "worker",
+        "unconfirmedAtDebit": 1,
+        "unconfirmedAfterCrash": 1,
+        "unconfirmedAfterRestart": 0,
+        "walletRecoveryMs": 1113,
+        "advancedLease": true
+      },
+      "accountRevoked": true,
+      "productWithdrawn": true
+    },
+    "accounting": {
+      "calls": 37,
+      "completed": 35,
+      "revoked": 2,
+      "accruals": 35,
+      "answers": 35,
+      "charged": 1400000,
+      "author": 1120000,
+      "platform": 280000,
+      "charges": 35,
+      "modelCalls": 37,
+      "issues": 0,
+      "ai": {
+        "confirmed": 35,
+        "pending": 0,
+        "mismatch": 0,
+        "charged": 1400000
+      }
+    },
+    "http": {
+      "scope": "loopback-only",
+      "limitMs": 1500,
+      "singleWeb": {
+        "combined": {
+          "requests": 1500,
+          "errors": 0,
+          "expectedRejections": 0,
+          "p50Ms": 193.855487,
+          "p95Ms": 507.248639,
+          "maxMs": 531.103743,
+          "meetsP95": true
+        },
+        "rounds": [
+          {
+            "requests": 500,
+            "errors": 0,
+            "expectedRejections": 0,
+            "p50Ms": 440.664063,
+            "p95Ms": 524.812287,
+            "maxMs": 531.103743,
+            "meetsP95": true
+          },
+          {
+            "requests": 500,
+            "errors": 0,
+            "expectedRejections": 0,
+            "p50Ms": 178.257919,
+            "p95Ms": 252.968959,
+            "maxMs": 258.998271,
+            "meetsP95": true
+          },
+          {
+            "requests": 500,
+            "errors": 0,
+            "expectedRejections": 0,
+            "p50Ms": 133.693439,
+            "p95Ms": 203.685887,
+            "maxMs": 212.205567,
+            "meetsP95": true
+          }
+        ],
+        "meetsP95": true
+      },
+      "posts": {
+        "requests": 302,
+        "errors": 0,
+        "expectedRejections": 9,
+        "p50Ms": 60.588031,
+        "p95Ms": 99.352575,
+        "maxMs": 176.553983,
+        "meetsP95": true
+      },
+      "market": {
+        "requests": 292,
+        "errors": 0,
+        "expectedRejections": 9,
+        "p50Ms": 61.374463,
+        "p95Ms": 99.352575,
+        "maxMs": 176.553983,
+        "meetsP95": true
+      },
+      "marketExpected200": {
+        "requests": 283,
+        "errors": 0,
+        "expectedRejections": 0,
+        "p50Ms": 61.571071,
+        "p95Ms": 99.418111,
+        "maxMs": 176.553983,
+        "meetsP95": true
+      }
+    }
+  },
+  "scale": {
+    "image": "hiett/serverless-redis-http@sha256:5b0bb9239fce53abf87b2018a7a0deb9ec7bd900c5360738fe5fbeeb426f9150",
+    "waves": [
+      {
+        "processes": 2,
+        "workers": {
+          "processes": 1,
+          "concurrency": 1,
+          "slots": 1
+        },
+        "turns": 1,
+        "peakStreams": 1,
+        "drainInFlight": false
+      },
+      {
+        "processes": 2,
+        "workers": {
+          "processes": 2,
+          "concurrency": 2,
+          "slots": 4
+        },
+        "turns": 4,
+        "peakStreams": 4,
+        "drainInFlight": false
+      },
+      {
+        "processes": 2,
+        "workers": {
+          "processes": 2,
+          "concurrency": 4,
+          "slots": 8
+        },
+        "turns": 8,
+        "peakStreams": 8,
+        "drainInFlight": true
+      },
+      {
+        "processes": 2,
+        "workers": {
+          "processes": 1,
+          "concurrency": 1,
+          "slots": 1
+        },
+        "turns": 1,
+        "peakStreams": 1,
+        "drainInFlight": false
+      }
+    ],
+    "handoff": {
+      "webs": [
+        2,
+        3,
+        1
+      ],
+      "workerRestarts": 0,
+      "turns": 1,
+      "peakStreams": 1
+    },
+    "samples": [
+      {
+        "round": 1,
+        "stage": "split",
+        "operation": "overlap",
+        "concurrency": 1,
+        "requests": 1,
+        "errors": 0,
+        "requestsPerSecond": 0.99,
+        "elapsedMs": 1010.17,
+        "p50Ms": 1010.3,
+        "p95Ms": 1010.3,
+        "maxMs": 1010.3
+      },
+      {
+        "round": 2,
+        "stage": "split",
+        "operation": "overlap",
+        "concurrency": 4,
+        "requests": 4,
+        "errors": 0,
+        "requestsPerSecond": 4.27,
+        "elapsedMs": 937.19,
+        "p50Ms": 921.7,
+        "p95Ms": 936.9,
+        "maxMs": 936.9
+      },
+      {
+        "round": 3,
+        "stage": "split",
+        "operation": "overlap",
+        "concurrency": 8,
+        "requests": 8,
+        "errors": 0,
+        "requestsPerSecond": 6.35,
+        "elapsedMs": 1260.65,
+        "p50Ms": 1113.59,
+        "p95Ms": 1260.39,
+        "maxMs": 1260.39
+      },
+      {
+        "round": 4,
+        "stage": "split",
+        "operation": "overlap",
+        "concurrency": 1,
+        "requests": 1,
+        "errors": 0,
+        "requestsPerSecond": 0.8,
+        "elapsedMs": 1251.01,
+        "p50Ms": 1252,
+        "p95Ms": 1252,
+        "maxMs": 1252
+      }
+    ],
+    "accounting": {
+      "calls": 16,
+      "completed": 16,
+      "revoked": 0,
+      "accruals": 16,
+      "answers": 16,
+      "charged": 640000,
+      "author": 512000,
+      "platform": 128000,
+      "charges": 16,
+      "modelCalls": 16,
+      "issues": 0,
+      "ai": {
+        "confirmed": 16,
+        "pending": 0,
+        "mismatch": 0,
+        "charged": 640000
+      }
+    },
+    "http": {
+      "scope": "loopback-only",
+      "limitMs": 1500,
+      "singleWeb": null,
+      "posts": {
+        "requests": 117,
+        "errors": 0,
+        "expectedRejections": 0,
+        "p50Ms": 54.657023,
+        "p95Ms": 87.425023,
+        "maxMs": 170.000383,
+        "meetsP95": true
+      },
+      "market": {
+        "requests": 107,
+        "errors": 0,
+        "expectedRejections": 0,
+        "p50Ms": 57.081855,
+        "p95Ms": 88.342527,
+        "maxMs": 170.000383,
+        "meetsP95": true
+      },
+      "marketExpected200": {
+        "requests": 107,
+        "errors": 0,
+        "expectedRejections": 0,
+        "p50Ms": 57.081855,
+        "p95Ms": 88.342527,
+        "maxMs": 170.000383,
+        "meetsP95": true
+      }
+    }
+  },
+  "local": {
+    "engine": "llama.cpp b13815 CPU",
+    "model": "Qwen2.5-0.5B-Instruct Q4_K_M",
+    "slots": 1,
+    "firstTokenMs": null,
+    "benchmark": {
+      "repeats": 3,
+      "threads": [
+        3,
+        4,
+        5,
+        6
+      ],
+      "prompt391TokensPerSecond": [
+        224.13,
+        282.12,
+        306.35,
+        341.27
+      ],
+      "generation85TokensPerSecond": [
+        65.97,
+        75.8,
+        76.88,
+        81.86
+      ]
+    },
+    "runs": [
+      {
+        "threads": 3,
+        "mode": "external",
+        "postgres": {
+          "queuedToClaim": {
+            "p50Ms": 4.8,
+            "p95Ms": 6.46
+          },
+          "claimToDispatch": {
+            "p50Ms": 823.13,
+            "p95Ms": 1023.41
+          },
+          "dispatchToCompleted": {
+            "p50Ms": 1906.31,
+            "p95Ms": 2411.72
+          }
+        },
+        "providerP95Ms": 2132.803583,
+        "visibleP95Ms": 3661,
+        "sampling": "single prompt, sequential",
+        "withinLocalP95": false,
+        "chargedUnits": 224480,
+        "authorUnits": 179584,
+        "dispatches": 20,
+        "retries": 40
+      },
+      {
+        "threads": 6,
+        "mode": "external",
+        "postgres": {
+          "queuedToClaim": {
+            "p50Ms": 4.14,
+            "p95Ms": 6.16
+          },
+          "claimToDispatch": {
+            "p50Ms": 774.9,
+            "p95Ms": 925.89
+          },
+          "dispatchToCompleted": {
+            "p50Ms": 1529.87,
+            "p95Ms": 1709.18
+          }
+        },
+        "providerP95Ms": 1474.297855,
+        "visibleP95Ms": 2843,
+        "sampling": "single prompt, sequential",
+        "withinLocalP95": true,
+        "chargedUnits": 224160,
+        "authorUnits": 179328,
+        "dispatches": 20,
+        "retries": 40
+      }
+    ]
+  },
+  "approved": false,
+  "tuned": {
+    "webPool": 16,
+    "school": {
+      "classSize": 70,
+      "experimentWrites": 280,
+      "online": {
+        "accounts": 500,
+        "rounds": 3,
+        "peakInFlight": 484,
+        "elapsedMs": 1845,
+        "heldWave": {
+          "peakInFlight": 500,
+          "responses": 500,
+          "holdMs": 105.4669,
+          "releaseP95Ms": 293.076991
+        }
+      },
+      "registeredByNode": [
+        2500,
+        2500
+      ]
+    },
+    "mixed": {
+      "turns": 8,
+      "heldStreams": 8,
+      "online": {
+        "accounts": 500,
+        "rounds": [
+          {
+            "requests": 500,
+            "errors": 0,
+            "expectedRejections": 0,
+            "p50Ms": 733.478911,
+            "p95Ms": 844.103679,
+            "maxMs": 857.735167,
+            "meetsP95": true
+          },
+          {
+            "requests": 500,
+            "errors": 0,
+            "expectedRejections": 0,
+            "p50Ms": 315.097087,
+            "p95Ms": 418.381823,
+            "maxMs": 425.721855,
+            "meetsP95": true
+          },
+          {
+            "requests": 500,
+            "errors": 0,
+            "expectedRejections": 0,
+            "p50Ms": 268.697599,
+            "p95Ms": 398.458879,
+            "maxMs": 417.333247,
+            "meetsP95": true
+          }
+        ],
+        "peakInFlight": 491,
+        "elapsedMs": 1794,
+        "combined": {
+          "requests": 1500,
+          "errors": 0,
+          "expectedRejections": 0,
+          "p50Ms": 353.894399,
+          "p95Ms": 821.559295,
+          "maxMs": 857.735167,
+          "meetsP95": true
+        },
+        "meetsP95": true
+      }
+    },
+    "http": {
+      "scope": "loopback-only",
+      "limitMs": 1500,
+      "singleWeb": {
+        "combined": {
+          "requests": 1500,
+          "errors": 0,
+          "expectedRejections": 0,
+          "p50Ms": 342.884351,
+          "p95Ms": 866.123775,
+          "maxMs": 915.931135,
+          "meetsP95": true
+        },
+        "rounds": [
+          {
+            "requests": 500,
+            "errors": 0,
+            "expectedRejections": 0,
+            "p50Ms": 786.431999,
+            "p95Ms": 895.483903,
+            "maxMs": 915.931135,
+            "meetsP95": true
+          },
+          {
+            "requests": 500,
+            "errors": 0,
+            "expectedRejections": 0,
+            "p50Ms": 295.960575,
+            "p95Ms": 401.604607,
+            "maxMs": 416.546815,
+            "meetsP95": true
+          },
+          {
+            "requests": 500,
+            "errors": 0,
+            "expectedRejections": 0,
+            "p50Ms": 270.794751,
+            "p95Ms": 380.370943,
+            "maxMs": 411.566079,
+            "meetsP95": true
+          }
+        ],
+        "meetsP95": true
+      },
+      "posts": {
+        "requests": 346,
+        "errors": 0,
+        "expectedRejections": 9,
+        "p50Ms": 72.024063,
+        "p95Ms": 134.086655,
+        "maxMs": 246.284287,
+        "meetsP95": true
+      },
+      "market": {
+        "requests": 336,
+        "errors": 0,
+        "expectedRejections": 9,
+        "p50Ms": 72.482815,
+        "p95Ms": 134.086655,
+        "maxMs": 246.284287,
+        "meetsP95": true
+      },
+      "marketExpected200": {
+        "requests": 327,
+        "errors": 0,
+        "expectedRejections": 0,
+        "p50Ms": 73.400319,
+        "p95Ms": 135.397375,
+        "maxMs": 246.284287,
+        "meetsP95": true
+      }
+    },
+    "accounting": {
+      "calls": 37,
+      "completed": 35,
+      "revoked": 2,
+      "accruals": 35,
+      "answers": 35,
+      "charged": 1400000,
+      "author": 1120000,
+      "platform": 280000,
+      "charges": 35,
+      "modelCalls": 37,
+      "issues": 0,
+      "ai": {
+        "confirmed": 35,
+        "pending": 0,
+        "mismatch": 0,
+        "charged": 1400000
+      }
+    },
+    "failures": {
+      "droppedResponseRetries": 4,
+      "queuedWithoutWorker": true,
+      "failure": {
+        "exitCode": 86,
+        "role": "worker",
+        "unconfirmedAtDebit": 1,
+        "unconfirmedAfterCrash": 1,
+        "unconfirmedAfterRestart": 0,
+        "walletRecoveryMs": 1729,
+        "advancedLease": true
+      },
+      "accountRevoked": true,
+      "productWithdrawn": true
+    },
+    "waves": [
+      {
+        "concurrent": 1,
+        "turns": 8,
+        "peakStreams": 1,
+        "workers": {
+          "processes": 2,
+          "concurrency": 4,
+          "slots": 8
+        },
+        "stages": {
+          "postgres": {
+            "queuedToClaim": {
+              "p50Ms": 8.69,
+              "p95Ms": 14.16
+            },
+            "claimToDispatch": {
+              "p50Ms": 520.09,
+              "p95Ms": 742.39
+            },
+            "dispatchToCompleted": {
+              "p50Ms": 467.93,
+              "p95Ms": 624.43
+            }
+          },
+          "simulatedStream": {
+            "p50Ms": 62.39,
+            "p95Ms": 66.16
+          },
+          "client": {
+            "submitMs": {
+              "p50Ms": 71.83,
+              "p95Ms": 97.32
+            },
+            "waitAnswerMs": {
+              "p50Ms": 1112.54,
+              "p95Ms": 1416.63
+            },
+            "resumeMs": {
+              "p50Ms": 61.21,
+              "p95Ms": 131.99
+            },
+            "replayMs": {
+              "p50Ms": 60.52,
+              "p95Ms": 86.31
+            }
+          }
+        }
+      },
+      {
+        "concurrent": 4,
+        "turns": 8,
+        "peakStreams": 3,
+        "workers": {
+          "processes": 2,
+          "concurrency": 4,
+          "slots": 8
+        },
+        "stages": {
+          "postgres": {
+            "queuedToClaim": {
+              "p50Ms": 8.61,
+              "p95Ms": 23.45
+            },
+            "claimToDispatch": {
+              "p50Ms": 460.06,
+              "p95Ms": 643.83
+            },
+            "dispatchToCompleted": {
+              "p50Ms": 385.61,
+              "p95Ms": 482.61
+            }
+          },
+          "simulatedStream": {
+            "p50Ms": 63.57,
+            "p95Ms": 73.14
+          },
+          "client": {
+            "submitMs": {
+              "p50Ms": 57.61,
+              "p95Ms": 105.64
+            },
+            "waitAnswerMs": {
+              "p50Ms": 1012.4,
+              "p95Ms": 1265.63
+            },
+            "resumeMs": {
+              "p50Ms": 60.23,
+              "p95Ms": 80.48
+            },
+            "replayMs": {
+              "p50Ms": 54.69,
+              "p95Ms": 76.15
+            }
+          }
+        }
+      },
+      {
+        "concurrent": 8,
+        "turns": 8,
+        "peakStreams": 3,
+        "workers": {
+          "processes": 2,
+          "concurrency": 4,
+          "slots": 8
+        },
+        "stages": {
+          "postgres": {
+            "queuedToClaim": {
+              "p50Ms": 17.4,
+              "p95Ms": 46.6
+            },
+            "claimToDispatch": {
+              "p50Ms": 823.66,
+              "p95Ms": 878.71
+            },
+            "dispatchToCompleted": {
+              "p50Ms": 595.59,
+              "p95Ms": 630.72
+            }
+          },
+          "simulatedStream": {
+            "p50Ms": 63.83,
+            "p95Ms": 74.58
+          },
+          "client": {
+            "submitMs": {
+              "p50Ms": 86.9,
+              "p95Ms": 246.28
+            },
+            "waitAnswerMs": {
+              "p50Ms": 1531.97,
+              "p95Ms": 1740.64
+            },
+            "resumeMs": {
+              "p50Ms": 61.73,
+              "p95Ms": 100.73
+            },
+            "replayMs": {
+              "p50Ms": 58.72,
+              "p95Ms": 98.57
+            }
+          }
+        }
+      }
+    ],
+    "samples": [
+      {
+        "round": 1,
+        "stage": "class",
+        "operation": "1-expStart",
+        "concurrency": 70,
+        "requests": 70,
+        "errors": 0,
+        "requestsPerSecond": 155.54,
+        "elapsedMs": 450.05,
+        "p50Ms": 379.06,
+        "p95Ms": 422.58,
+        "maxMs": 429.39
+      },
+      {
+        "round": 2,
+        "stage": "class",
+        "operation": "2-expSubmit",
+        "concurrency": 70,
+        "requests": 70,
+        "errors": 0,
+        "requestsPerSecond": 260.22,
+        "elapsedMs": 269,
+        "p50Ms": 196.21,
+        "p95Ms": 243.53,
+        "maxMs": 254.67
+      },
+      {
+        "round": 3,
+        "stage": "class",
+        "operation": "3-expReview",
+        "concurrency": 70,
+        "requests": 70,
+        "errors": 0,
+        "requestsPerSecond": 199.99,
+        "elapsedMs": 350.02,
+        "p50Ms": 206.96,
+        "p95Ms": 309.59,
+        "maxMs": 331.61
+      },
+      {
+        "round": 4,
+        "stage": "class",
+        "operation": "4-expSubmit",
+        "concurrency": 70,
+        "requests": 70,
+        "errors": 0,
+        "requestsPerSecond": 259.91,
+        "elapsedMs": 269.32,
+        "p50Ms": 192.54,
+        "p95Ms": 247.6,
+        "maxMs": 255.2
+      },
+      {
+        "round": 5,
+        "stage": "single-web",
+        "operation": "online-1",
+        "concurrency": 500,
+        "requests": 500,
+        "errors": 0,
+        "requestsPerSecond": 520.62,
+        "elapsedMs": 960.39,
+        "p50Ms": 786.43,
+        "p95Ms": 895.48,
+        "maxMs": 915.93
+      },
+      {
+        "round": 6,
+        "stage": "single-web",
+        "operation": "online-2",
+        "concurrency": 500,
+        "requests": 500,
+        "errors": 0,
+        "requestsPerSecond": 1141.42,
+        "elapsedMs": 438.05,
+        "p50Ms": 295.96,
+        "p95Ms": 401.6,
+        "maxMs": 416.55
+      },
+      {
+        "round": 7,
+        "stage": "single-web",
+        "operation": "online-3",
+        "concurrency": 500,
+        "requests": 500,
+        "errors": 0,
+        "requestsPerSecond": 1125.28,
+        "elapsedMs": 444.33,
+        "p50Ms": 270.79,
+        "p95Ms": 380.37,
+        "maxMs": 411.57
+      },
+      {
+        "round": 8,
+        "stage": "dual-web",
+        "operation": "registered",
+        "concurrency": 50,
+        "requests": 5000,
+        "errors": 0,
+        "requestsPerSecond": 1229.42,
+        "elapsedMs": 4066.95,
+        "p50Ms": 22.28,
+        "p95Ms": 52.43,
+        "maxMs": 114.95
+      },
+      {
+        "round": 9,
+        "stage": "model",
+        "operation": "invoke-replay-resume",
+        "concurrency": 1,
+        "requests": 8,
+        "errors": 0,
+        "requestsPerSecond": 0.71,
+        "elapsedMs": 11347.42,
+        "p50Ms": 1363.15,
+        "p95Ms": 1651.51,
+        "maxMs": 1651.51
+      },
+      {
+        "round": 10,
+        "stage": "model",
+        "operation": "invoke-replay-resume",
+        "concurrency": 4,
+        "requests": 8,
+        "errors": 0,
+        "requestsPerSecond": 2.99,
+        "elapsedMs": 2676.38,
+        "p50Ms": 1183.84,
+        "p95Ms": 1444.94,
+        "maxMs": 1444.94
+      },
+      {
+        "round": 11,
+        "stage": "model",
+        "operation": "invoke-replay-resume",
+        "concurrency": 8,
+        "requests": 8,
+        "errors": 0,
+        "requestsPerSecond": 4.14,
+        "elapsedMs": 1933.21,
+        "p50Ms": 1762.66,
+        "p95Ms": 1932.53,
+        "maxMs": 1932.53
+      }
+    ]
+  }
+}

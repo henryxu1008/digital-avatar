@@ -1,0 +1,24 @@
+[Unit]
+Description=Digital Avatar web platform on port %i
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=digital-avatar
+Group=digital-avatar
+WorkingDirectory=/opt/digital-avatar
+EnvironmentFile=/etc/digital-avatar/platform.env
+ExecStartPre=/usr/bin/env PORT=%i /usr/bin/node --experimental-strip-types deploy/check-config.mjs web --startup
+ExecStart=/usr/bin/env PORT=%i /usr/bin/node --experimental-strip-types server/production.mjs
+TimeoutStopSec=225s
+Restart=on-failure
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+StateDirectory=digital-avatar
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target

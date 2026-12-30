@@ -76,6 +76,13 @@ function errorCode(error:unknown){
  return 'unknown';
 }
 
+// Only for delayed retries of tasks with no committed dispatch. Ordinary
+// foreground operations must not retry into a saturated pool.
+export function transientBeforeDispatch(error:unknown){
+ const code=errorCode(error);
+ return code==='PG_POOL_TIMEOUT'||code==='53300'||transient.has(code);
+}
+
 // One monitor per service, retained across reconnects. A failed sample has
 // unknown backlog and must never be reported as an empty queue.
 export function recoveryLog(component:Component){

@@ -1,8 +1,8 @@
 import {walletRuntime} from './wallet-transactions.mjs';
 import {createWalletAutomation} from './wallet-automation.mjs';
-import {createHash} from 'node:crypto';
+import {meteringPool,publicationPolicy} from './conversation-runtime.mjs';
 import {serveSkillGateway} from './chat-stream.mjs';
-import {parseExecutionUrl,parseWebConfig,pilotIdentity,pilotRelease,pilotExpired,restrictedDelivery} from './deployment-config.mjs';
+import {parseExecutionUrl,parseWebConfig,teachingWebPoolMax,conversationOptions,pilotIdentity,pilotRelease,pilotExpired,restrictedDelivery} from './deployment-config.mjs';
 import {pilotRedis,executionSite,pilotStores,pilotStudioStep,verifyPilotDatabase} from './pilot-isolation.mjs';
 import {readBuildMode,studioVectorAsset} from './build-profile.mjs';
 import {webReadiness} from './readiness.mjs';
@@ -13,7 +13,6 @@ import {createMarket} from './market.mjs';
 import {communityLearning} from './community-learning.mjs';
 import {communityPublications} from './community-publications.mjs';
 import {serverSafety} from './content-safety.mjs';
-import {matchSafety} from '../src/safety-engine.mjs';
 import {createPaymentService} from './payments.mjs';
 import {createOperations} from './operations.mjs';
 import http from 'node:http';
@@ -51,35 +50,25 @@ export function createProductionServer({env=process.env,dist=root,redis,gateway:
  const site=pilot&&executionSite({...pilot,key:env.PILOT_BINDING_KEY});
  if(pilot)redis??=pilotRedis(env);
  if(!redis&&env.SKILL_REDIS_URL&&env.SKILL_REDIS_TOKEN)redis=redisClient(env);
- const journal=walletRuntime(env,redis,pilot?client=>verifyPilotDatabase(env,client):undefined);
+ const consumers=conversationOptions(env),poolMax=teachingWebPoolMax(env);
+ const onConnect=pilot?client=>verifyPilotDatabase(env,client):undefined;
+ const journal=walletRuntime(env,redis,onConnect);
+ const meterPool=journal?meteringPool(env,onConnect):undefined;
  redis=journal?.client??redis;
  const execution=env.SKILL_EXECUTION_URL?parseExecutionUrl(env.SKILL_EXECUTION_URL):undefined;
  const publicOrigin=env.PLATFORM_ORIGIN?new URL(env.PLATFORM_ORIGIN).origin:'http://127.0.0.1';
  let teaching;
  const teachingWallet=env.TEACHING_DATABASE_URL&&env.SKILL_SESSION_ISSUER&&
   (redis||env.SKILL_REDIS_URL&&env.SKILL_REDIS_TOKEN)?
-  {issuer:env.SKILL_SESSION_ISSUER,redis:redis??redisClient(env),allowRecovery:canRecover}:undefined;
- // Only identical publication rules may reuse catalog verdicts. Never cache
- // account or library grants, or the text being reviewed.
- let libraryPolicy;
- const publicationCheck=env.CONTENT_SAFETY_DB?()=>{
-  const snapshot=serverSafety(env).read(),scope='公开发布';
-  const rules=snapshot.rules.filter(rule=>rule.enabled&&rule.scope===scope);
-  if(!rules.length||!snapshot.policies[scope].enabled)return;
-  const key=JSON.stringify([snapshot.policies[scope],rules]);
-  if(libraryPolicy?.key!==key){
-   const check=text=>matchSafety(rules,snapshot.policies,text,scope).blocked;
-   const fingerprint=createHash('sha256').update(key).digest('hex');
-   libraryPolicy={key,check:Object.assign(check,{cacheKey:{},fingerprint})};
-  }
-  return libraryPolicy.check;
- }:undefined;
+  {issuer:env.SKILL_SESSION_ISSUER,redis:redis??redisClient(env),allowRecovery:canRecover,meterPool}:undefined;
+ const publicationCheck=publicationPolicy(env);
  const bootstrap=recoveryLog('teaching');
  const teachingService=()=>teaching??=import('./teaching/http.ts').then(({teachingHttp})=>
   teachingHttp(env.TEACHING_DATABASE_URL,publicOrigin,request=>authenticate(request,env),teachingWallet,publicationCheck,
-   pilot?client=>verifyPilotDatabase(env,client):undefined,
+   onConnect,
    gateway.conversation&&(teachingWallet||providedGateway)&&env.SKILL_SESSION_ISSUER?{issuer:env.SKILL_SESSION_ISSUER,gateway:gateway.conversation,
-    enabled:!restricted&&env.TEACHING_CONVERSATION_DISPATCH!=='false',allowed:canRecover,market:market?.authorize}:undefined))
+    concurrency:consumers.external?0:consumers.concurrency,enabled:!restricted&&env.TEACHING_CONVERSATION_DISPATCH!=='false',
+    accepting:()=>server.listening,allowed:canDeliver,market:market?.authorize}:undefined,poolMax))
   .catch(error=>{teaching=undefined;bootstrap.failure('teaching',error);throw error});
  const teachingPool=async()=>(await teachingService()).accountingPool();
  const school=schoolLogin(env,redis,teachingPool);
@@ -99,11 +88,15 @@ export function createProductionServer({env=process.env,dist=root,redis,gateway:
   binding.failure('isolation',error);
   return false;
  }).finally(()=>{verifying=undefined});
- async function canRecover(){
-  if(!server.listening||pilot&&!await isolated())return false;
-  return server.listening&&!pilotExpired(deployment);
+ // Closing the HTTP listener stops claims. It does not revoke a task
+ // already admitted under a valid release and a live school binding.
+ async function canDeliver(){
+  return (!pilot||await isolated())&&!pilotExpired(deployment);
  }
- const gateway=providedGateway??createSkillGateway({env,redis,teachingPool});
+ async function canRecover(){
+  return server.listening&&await canDeliver()&&server.listening;
+ }
+ const gateway=providedGateway??createSkillGateway({env,redis,teachingPool,accountingPool:meterPool?async()=>meterPool:teachingPool});
  const market=env.MARKET_ENABLED==='true'?createMarket({env,redis,teachingPool,origin:publicOrigin,authenticate,
   wake:async()=>(await teachingService()).recoverConversations(),models:gateway.conversation?.models,
   dispatch:!restricted&&env.TEACHING_CONVERSATION_DISPATCH!=='false',policy:publicationCheck}):undefined;
@@ -353,25 +346,32 @@ export function createProductionServer({env=process.env,dist=root,redis,gateway:
  }
  server.once('listening',recoverWallet);
  server.once('listening',recoverTeaching);
- if(!providedGateway)server.once('close',()=>gateway.close().catch(()=>console.error('Skill gateway shutdown failed')));
  const timer=setInterval(()=>{ops.collect().catch(()=>{});recoverWallet();recoverTeaching()},60000);
  server.teachingClosed=new Promise(resolve=>server.once('close',()=>{
   school?.close();
   resolve((async()=>{
-   await reconciling;
+   await Promise.all([reconciling,teaching?.then(service=>service.drainConversations())
+    .catch(()=>console.error('Conversation drain failed'))]);
    await market?.close();
+   serviceSharing(env).close();
    await payments?.then(p=>p?.close()).catch(()=>{});
    await teaching?.then(service=>service.close()).catch(()=>console.error('Teaching shutdown failed'));
+   if(!providedGateway)await gateway.close().catch(()=>console.error('Skill gateway shutdown failed'));
+   await meterPool?.end();
    await journal?.close();
   })());
  }));
  timer.unref();server.once('close',()=>clearInterval(timer));
  server.on('listening',()=>automation?.start());
- server.on('close',()=>{automation?.stop();voices.close();voiceConfig.close();serviceSharing(env).close()});
+ server.on('close',()=>{automation?.stop();voices.close();voiceConfig.close()});
  return server;
 }
 if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){
  const {host,port}=parseWebConfig(process.env,await readBuildMode(root,process.env.PILOT_ISOLATION==='true'));
  await pilotStores(process.env,{startup:true});
- createProductionServer().listen(port,host,()=>console.log('平台服务已监听 '+host+':'+port));
+ const server=createProductionServer().listen(port,host,()=>console.log('平台服务已监听 '+host+':'+port));
+ for(const signal of ['SIGTERM','SIGINT'])process.once(signal,()=>{
+  if(server.listening)server.close();
+  void server.teachingClosed.catch(()=>{console.error('Platform shutdown failed');process.exitCode=1});
+ });
 }

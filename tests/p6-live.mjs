@@ -8,11 +8,14 @@ import {setTimeout as wait} from 'node:timers/promises';
 import {createHistogram} from 'node:perf_hooks';
 import getPort from 'get-port';
 import {reconcileWallet} from '../server/wallet-reconciliation.mjs';
+import {stageRecorder,postgresStages} from './p6-load-stages.mjs';
 
 // Real loopback inference, only the generated fixture and disposable wallets.
 // Constrain output shape at llama.cpp, never synthesize an answer or usage.
-export async function localModel(t,dir,redis,issuer,executable,weights,samples='1'){
+export async function localModel(t,dir,redis,issuer,executable,weights,samples='1',threads='3',...extra){
  assert.match(samples,/^(?:[1-9]|1[0-9]|20)$/);
+ assert.match(threads,/^(?:[1-9]|1[0-6])$/);
+ assert.deepEqual(extra,[]);
  const rounds=Number(samples),latency=createHistogram();
  assert.ok(executable&&weights,'Pass paths to llama-server and a local GGUF');
  const schema=join(dir,'response.json');
@@ -23,7 +26,7 @@ export async function localModel(t,dir,redis,issuer,executable,weights,samples='
  const host='127.0.0.1',port=await getPort({host}),base=`http://${host}:${port}`;
  const model='qwen-local';
  const service=spawn(resolve(executable),['--host',host,'--port',String(port),'--no-webui','--no-warmup',
-  '-ngl','0','--threads','3','--parallel','1','--ctx-size','4096','--predict','180','--temp','0',
+  '-ngl','0','--threads',threads,'--parallel','1','--ctx-size','4096','--predict','180','--temp','0',
   '--model',resolve(weights),'--alias',model,'--json-schema-file',schema],
  {windowsHide:true,stdio:'ignore',env:{PATH:process.env.PATH,SystemRoot:process.env.SystemRoot}});
  await once(service,'spawn');
@@ -56,18 +59,20 @@ export async function localModel(t,dir,redis,issuer,executable,weights,samples='
   latency.record(process.hrtime.bigint()-start);
   return response;
  }
- return {fetcher,usage,rounds,latency};
+ return {fetcher,usage,rounds,latency,threads:Number(threads)};
 }
 
 export async function checkDelivery(t,{form,api,teacher,manager,student,write,invoke,live,redis,pool,env}){
  const {id,version}=await api(teacher,form);
  await api(manager,write(manager,{action:'approve',id,version,expectedRevision:1}));
- const visible=createHistogram();
+ await stageRecorder(pool);
+ const visible=createHistogram(),ids=[];
  for(let round=1;round<=live.rounds;round++){
   const command=invoke({id,version},'用一句中文解释什么是水。');
   const start=Date.now();
   const [first,retry]=await Promise.all([api(student,command),api(student,command)]);
   assert.deepEqual(first,retry);
+  ids.push(first.taskId);
   let task;
   do{
    assert.ok(Date.now()-start<90000,'inference timeout');
@@ -91,7 +96,8 @@ export async function checkDelivery(t,{form,api,teacher,manager,student,write,in
  assert.equal(await redis(['LLEN','skill:usage:S001']),live.rounds);
  assert.deepEqual((await reconcileWallet({pool,env,redis})).issues,[]);
  const providerP95Ms=live.latency.percentile(95)/1e6;
- t.diagnostic(JSON.stringify({providerP95Ms,visibleP95Ms:visible.percentile(95),sampling:'single prompt, sequential',
+ t.diagnostic(JSON.stringify({mode:env.TEACHING_CONVERSATION_MODE??'integrated',threads:live.threads,postgres:await postgresStages(pool,ids),
+  providerP95Ms,visibleP95Ms:visible.percentile(95),sampling:'single prompt, sequential',
   withinLocalP95:live.rounds>=20?providerP95Ms<=2000:null,chargedUnits:entry.chargedUnits,
   authorUnits:entry.authorUnits,dispatches:live.usage.length,retries:2*live.rounds}));
 }

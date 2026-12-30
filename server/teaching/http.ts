@@ -1,7 +1,7 @@
 import {getRequestListener} from '@hono/node-server';
 import {Pool,type ClientBase} from 'pg';
 import {createTeachingApp} from './api.ts';
-import {conversationService,type ConversationConfig} from './conversation-tasks.ts';
+import {conversationService,drainConversations,type ConversationConfig} from './conversation-tasks.ts';
 import {teachingDatabaseReady} from './db.ts';
 import type {PublicationPolicy} from './library-graph.ts';
 import {courseChat} from './course-chat.ts';
@@ -16,7 +16,7 @@ import {experimentReviewRequest} from '../../shared/experiment-api.ts';
 import {fail,type Actor} from './context.ts';
 
 type Verify=(request:{headers:Record<string,string>})=>Actor;
-type Wallet={issuer:string;redis:Parameters<typeof experimentRewards>[2];allowRecovery?:()=>Promise<boolean>};
+type Wallet={issuer:string;redis:Parameters<typeof experimentRewards>[2];allowRecovery?:()=>Promise<boolean>;meterPool?:Pool};
 
 // Keep the PostgreSQL backlog visible during a Redis outage. Proof lookup
 // is read-only, and only a matching proof can mark a pending debit confirmed.
@@ -42,8 +42,8 @@ export function accountingRecovery(pool:Pool,{issuer,redis}:Wallet){
 }
 
 export function teachingHttp(connectionString:string,origin:string,verify:Verify,wallet?:Wallet,publicationCheck?:PublicationPolicy,
- onConnect?:(client:ClientBase)=>Promise<void>,conversationConfig?:ConversationConfig){
- const pool=new Pool({connectionString,max:10,connectionTimeoutMillis:5000,statement_timeout:15000,onConnect});
+ onConnect?:(client:ClientBase)=>Promise<void>,conversationConfig?:ConversationConfig,poolMax=10){
+ const pool=new Pool({connectionString,max:poolMax,connectionTimeoutMillis:5000,statement_timeout:15000,onConnect});
  const database=recoveryLog('teaching'),studioLog=recoveryLog('studio');
  pool.on('error',error=>database.failure('postgres',error));
  pool.on('connect',()=>database.success({}));
@@ -52,7 +52,7 @@ export function teachingHttp(connectionString:string,origin:string,verify:Verify
  const context={signal:lifetime.signal,allowed:wallet?.allowRecovery};
  const chat=wallet&&courseChat(pool,wallet.issuer,wallet.redis,context);
  const rewards=wallet&&experimentRewards(pool,wallet.issuer,wallet.redis,context);
- const accounting=wallet&&accountingRecovery(pool,wallet);
+ const accounting=wallet&&accountingRecovery(wallet.meterPool??pool,wallet);
  // The drain itself reports failures, including those triggered by expFinalize.
  const recoverRewards=()=>!shutdown?rewards?.drain().catch(()=>{}):undefined;
  type Studio=Awaited<ReturnType<typeof import('./studio-batch.ts').studioBatches>>;
@@ -100,6 +100,7 @@ export function teachingHttp(connectionString:string,origin:string,verify:Verify
  },origin,recoverRewards,publicationCheck,conversations);
  return {
   recoverConversations:()=>conversations?.kick(),
+  drainConversations:()=>drainConversations(conversations,lifetime),
   handle:getRequestListener(app.fetch,{overrideGlobalObjects:false}),
   async ready(issuer:string,studioEnabled:boolean):Promise<boolean>{
    if(shutdown||!issuer?.trim()||pool.ending||wallet&&wallet.issuer!==issuer)return false;

@@ -1,0 +1,25 @@
+[Unit]
+Description=Digital Avatar conversation worker %i
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=digital-avatar
+Group=digital-avatar
+WorkingDirectory=/opt/digital-avatar
+EnvironmentFile=/etc/digital-avatar/platform.env
+ExecStartPre=/usr/bin/node --experimental-strip-types deploy/check-config.mjs web --startup
+ExecStart=/usr/bin/node --experimental-strip-types server/conversation-worker.mjs
+TimeoutStopSec=225s
+Restart=on-failure
+RestartSec=5s
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+StateDirectory=digital-avatar
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target

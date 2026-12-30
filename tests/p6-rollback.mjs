@@ -1,9 +1,8 @@
 // Requires local Git history and Docker. Never loads a configured site.
 import assert from 'node:assert/strict';
-import {execFileSync} from 'node:child_process';
-import {copyFile,mkdir,mkdtemp,rm} from 'node:fs/promises';
+import {releaseDirectory} from './p6-release.mjs';
+import {copyFile,mkdir} from 'node:fs/promises';
 import {join} from 'node:path';
-import {fileURLToPath} from 'node:url';
 import {randomUUID} from 'node:crypto';
 import test from 'node:test';
 import {Pool} from 'pg';
@@ -17,15 +16,7 @@ import {startWeb} from './p6-load-market.mjs';
 
 const release='3af09b7a32ad4cc58011ad6e54f8f22b2be30a5a';
 async function oldCode(t){
- const root=fileURLToPath(new URL('../',import.meta.url));
- const folder=join(root,'local-data');
- await mkdir(folder,{recursive:true});
- const dir=await mkdtemp(join(folder,'p6-rollback-'));
- t.after(()=>rm(dir,{recursive:true,force:true,maxRetries:3}));
- const run=(file,args)=>execFileSync(file,args,{cwd:root,windowsHide:true});
- const archive=join(dir,'release.tar');
- run('git',['archive','--output',archive,release,'server','shared','src','api','deploy','package.json']);
- run('tar',['-xf',archive,'-C',dir]);
+ const dir=await releaseDirectory(t,release);
  await mkdir(join(dir,'tests'));
  const worker=join(dir,'tests','p6-load-web.mjs');
  await copyFile(new URL('./p6-load-web.mjs',import.meta.url),worker);

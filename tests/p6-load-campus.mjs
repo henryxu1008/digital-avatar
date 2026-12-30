@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict';
 import {Agent,get} from 'node:http';
+import {createHistogram} from 'node:perf_hooks';
+import {setTimeout as wait} from 'node:timers/promises';
 import {replaceRoster} from '../server/teaching/roster.ts';
 import {exerciseClass} from './p6-load-experiments.mjs';
 import {measure} from './pilot-capacity-run.mjs';
@@ -17,7 +19,7 @@ export function measurements(signal){
  return {timed,samples};
 }
 
-async function enroll(pool,roster){
+export async function enroll(pool,roster){
  roster.revision++;
  while(roster.accounts.length<5000){
   const id='C'+String(roster.accounts.length).padStart(4,'0');
@@ -29,9 +31,46 @@ async function enroll(pool,roster){
  assert.equal(n,5000);
 }
 
+// Extra pressure wave, excluded from all normal HTTP percentiles. Hold the
+// first reads on the disposable DB long enough to observe the entire cohort
+// in the real server, then measure from the rollback request to each reply.
+async function heldWave(pool,web,agents,read){
+ await web.reply('reset');
+ const lock=await pool.connect();
+ let peak=0,start,released,results,timer;
+ try{
+  await lock.query('BEGIN');
+  await lock.query("SET LOCAL lock_timeout='2s'");
+  await lock.query('LOCK TABLE teaching.accounts IN ACCESS EXCLUSIVE MODE');
+  start=process.hrtime.bigint();
+  const bound=new Promise((_,reject)=>{
+   timer=setTimeout(()=>reject(Error('Missing 500 in-flight requests before lock deadline')),3500);
+  });
+  results=Promise.allSettled(agents.map(async session=>{await read(session);return process.hrtime.bigint()}));
+  do{
+   ({peak}=await Promise.race([web.reply('peak'),bound]));
+   if(peak<agents.length)await wait(5);
+  }while(peak<agents.length);
+ }finally{
+  clearTimeout(timer);
+  released=process.hrtime.bigint();
+  try{await lock.query('ROLLBACK')}finally{lock.release()}
+ }
+ const elapsed=Number(process.hrtime.bigint()-start)/1e6;
+ assert.ok(elapsed<4000,'Pressure wave lock exceeded 4s');
+ assert.equal(peak,500);
+ const latency=createHistogram();
+ for(const result of await results){
+  if(result.status==='rejected')throw result.reason;
+  latency.record(result.value-released);
+ }
+ assert.equal(latency.count,500);
+ return {peakInFlight:peak,responses:latency.count,holdMs:elapsed,releaseP95Ms:latency.percentile(95)/1e6};
+}
+
 // One keep-alive TCP connection per signed-in identity. Check socket liveness
 // simultaneously between rounds, with the production server's idle timeout.
-async function online(web,env,accounts,timed,http){
+export async function online(web,env,accounts,timed,http,pressurePool){
  const users=accounts.filter(account=>account.role==='学生端').slice(0,500);
  assert.equal(new Set(users.map(x=>x.id)).size,500);
  const agents=users.map(({id,role})=>({
@@ -68,7 +107,9 @@ async function online(web,env,accounts,timed,http){
    assert.ok(agents.every(s=>!s.socket.destroyed));
   }
   const {peak}=await web.reply('peak');
-  return {accounts:500,rounds:3,peakInFlight:peak,elapsedMs:Math.round(performance.now()-start)};
+  const stats={accounts:500,rounds:3,peakInFlight:peak,elapsedMs:Math.round(performance.now()-start)};
+  if(pressurePool)stats.heldWave=await heldWave(pressurePool,web,agents,read);
+  return stats;
  }finally{for(const session of agents)session.agent.destroy()}
 }
 
@@ -82,7 +123,7 @@ export async function campus(pool,{courseId,env,http},nodes,timed){
   return sends.map(send=>receipts.get(send));
  });
  await enroll(pool,roster);
- const sessions=await online(a,env,roster.accounts,timed,http);
+ const sessions=await online(a,env,roster.accounts,timed,http,env.TEACHING_CONVERSATION_MODE==='external'?pool:undefined);
  const counts=[0,0];
  await timed('dual-web','registered',50,roster.accounts.map((account,i)=>({...account,web:i%2})),async({id,role,web})=>{
   const {status,data}=await nodes[web].request(id,'/me',{signal:AbortSignal.timeout(30000)});

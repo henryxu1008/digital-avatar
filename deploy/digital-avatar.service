@@ -11,6 +11,7 @@ WorkingDirectory=/opt/digital-avatar
 EnvironmentFile=/etc/digital-avatar/platform.env
 ExecStartPre=/usr/bin/node --experimental-strip-types deploy/check-config.mjs web --startup
 ExecStart=/usr/bin/node --experimental-strip-types server/production.mjs
+TimeoutStopSec=225s
 Restart=on-failure
 NoNewPrivileges=true
 PrivateTmp=true

@@ -2,23 +2,25 @@ import type {Pool,PoolClient} from 'pg';
 import type {Me,TeachingCourse,WorkDetail,WorksPage,WorkSummary} from '../../shared/teaching-api.ts';
 import {projectAssignmentItems,type PaperGrades,type PaperItem} from '../../shared/assignment-rules.ts';
 import {blockedAnswers,disclosed,type Face} from './disclosure.ts';
-import {account,authorizeCourse,identityCourses,authorizeWork,snapshot} from './db.ts';
+import {account,authorizeCourse,identityCourses,authorizeWork,snapshot,studentProfile,type ProfileCourse} from './db.ts';
 import {experimentAdmin,knowledgeAdmin,creditAdmin,fail,type Actor} from './context.ts';
 export {study} from './study.ts';
 
-export function me(pool:Pool,actor:Actor,structured=true):Promise<Me>{
+function profileCourse(c:ProfileCourse,pendingInterventions:number,questions:TeachingCourse['questions']):TeachingCourse{
+ return {id:c.course_id,name:c.name,className:c.class_name,term:c.term,groupId:c.group_id,phase:c.phase,
+  rosterVersion:c.roster_version,bankVersion:c.bank_version,pendingInterventions,questions};
+}
+
+export async function me(pool:Pool,actor:Actor,structured=true):Promise<Me>{
+ if(actor.role==='学生端'){
+  const rows=await studentProfile(pool,actor);
+  return {school:actor.iss,userId:actor.sub,name:rows[0].student_name,role:actor.role,
+   courses:rows.flatMap(c=>c.course_id===null?[]:[profileCourse(c,c.pending,[])])};
+ }
  return snapshot(pool,async client=>{
   const user=await account(client,actor);
   const courses=actor.role==='管理端'&&!experimentAdmin(actor)?[]:await identityCourses(client,actor);
   const labels=new Map<number,TeachingCourse['questions']>();
-  const pending=new Map<number,number>();
-  if(actor.role==='学生端'&&courses.length){
-   const {rows}=await client.query<{course_id:number;amount:number}>(`
-    SELECT course_id,count(*)::int AS amount FROM teaching.interventions
-    WHERE student_id=$1 AND course_id=ANY($2::int[]) AND feedback_at IS NULL
-    GROUP BY course_id`,[actor.sub,courses.map(c=>c.course_id)]);
-   for(const row of rows)pending.set(row.course_id,row.amount);
-  }
   if(actor.role==='教师端'&&courses.length){
    const result=await client.query<{course_id:number;id:string;version:number;question:string;
     group_id:string;face:Face;type:NonNullable<TeachingCourse['questions'][number]['type']>|null}>(`
@@ -38,11 +40,8 @@ export function me(pool:Pool,actor:Actor,structured=true):Promise<Me>{
   }
   return {school:actor.iss,userId:actor.sub,name:user.name,role:actor.role,
    ...(creditAdmin(actor)?{creditManager:true as const}:{}),
-   ...(knowledgeAdmin(actor)?{knowledgeManager:true as const}:{}),courses:courses.map(c=>({
-   id:c.course_id,name:c.name,className:c.class_name,term:c.term,groupId:c.group_id,phase:c.phase,
-   rosterVersion:c.roster_version,bankVersion:c.bank_version,pendingInterventions:pending.get(c.course_id)??0,
-   questions:labels.get(c.course_id)??[]
-  }))};
+   ...(knowledgeAdmin(actor)?{knowledgeManager:true as const}:{}),
+   courses:courses.map(c=>profileCourse(c,0,labels.get(c.course_id)??[]))};
  });
 }
 
