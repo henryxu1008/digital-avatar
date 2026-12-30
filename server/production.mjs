@@ -1,3 +1,4 @@
+import {createHash} from 'node:crypto';
 import {serveSkillGateway} from './chat-stream.mjs';
 import {parseExecutionUrl,parseWebConfig,pilotIdentity,pilotRelease,pilotExpired,restrictedDelivery} from './deployment-config.mjs';
 import {pilotRedis,executionSite,pilotStores,pilotStudioStep,verifyPilotDatabase} from './pilot-isolation.mjs';
@@ -62,7 +63,8 @@ export function createProductionServer({env=process.env,dist=root,redis,gateway:
   const key=JSON.stringify([snapshot.policies[scope],rules]);
   if(libraryPolicy?.key!==key){
    const check=text=>matchSafety(rules,snapshot.policies,text,scope).blocked;
-   libraryPolicy={key,check:Object.assign(check,{cacheKey:{}})};
+   const fingerprint=createHash('sha256').update(key).digest('hex');
+   libraryPolicy={key,check:Object.assign(check,{cacheKey:{},fingerprint})};
   }
   return libraryPolicy.check;
  }:undefined;

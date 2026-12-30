@@ -6,7 +6,9 @@ import {StoreConflict,useTable} from './history-storage.ts';
 import {knowledgeSourceIssue} from './personal-knowledge.ts';
 import {officialKnowledgeIssue} from './official-knowledge.ts';
 import {productReference} from './directory-state.ts';
-import {storedCourseFileSize} from './course-file-store.ts';
+import {storedCourseBlob,storedCourseFileSize} from './course-file-store.ts';
+import {fileKind} from './course-file-meta.ts';
+import {exportSkillPackage,type PackageFile} from './skill-package.ts';
 import {readBackupSkillAsset,skillAssetKeys} from './skill-asset-storage.ts';
 import {personalitySnapshot} from './avatar-personality.ts';
 import {avatarFieldsSchema} from '../shared/avatar-fields.ts';
@@ -25,6 +27,61 @@ export function privateText(a:Avatar){
  return avatarFieldsSchema.parse({name:a.name,intro:a.intro,identity,style,values,boundaries});
 }
 
+// Do not convert borrowed classroom material, platform skills or product
+// instruction snapshots into an unrestricted personal upload.
+function originals(store:Store,user:User,avatar:Avatar,p:ReturnType<typeof personal>){
+ const sources=[];
+ for(const base of p.knowledgeBases??[]){
+  if(!(avatar.knowledgeIds?.includes(base.id)??(base.avatarId===avatar.id)))continue;
+  for(const entry of base.entries){
+   const asset=entry.asset;
+   if(!entry.enabled||entry.createdBy!==user.id||entry.sourceType!=='上传文件'||entry.id.startsWith('demo-kb-v1-')||
+    entry.courseId!==undefined||entry.courseName||entry.sourceVersions||knowledgeSourceIssue(store,user,entry)||
+    !asset?.id||asset.demo||!asset.size||entry.sourceId!==asset.id||!asset.originalName||
+    !fileKind(asset.originalName)||fileKind(asset.originalName)!==asset.kind||
+    entry.targetAvatarId!==undefined&&entry.targetAvatarId!==avatar.id)continue;
+   sources.push({kind:'knowledge' as const,key:JSON.stringify(['knowledge',base.id,entry.id,asset.id]),
+    name:asset.originalName,asset,entry});
+  }
+ }
+ for(const skill of p.skills??[]){
+  const pkg=skill.skillPackage;
+  if(!skill.enabled||skill.kind!=='prompt'||!skill.avatarIds.includes(avatar.id)||skill.id.startsWith('demo-skill-')||
+   !pkg?.files?.some(f=>f.path==='SKILL.md')||!pkg.files.every(f=>f.content))continue;
+  sources.push({kind:'skill' as const,key:JSON.stringify(['skill',skill.id]),name:skill.name,pkg,skill});
+ }
+ return sources;
+}
+
+export async function readAvatarOriginal(store:Store,user:User,avatarId:number,key:string,check:()=>void,
+ file=storedCourseBlob,skillFile=readBackupSkillAsset){
+ function selected(){
+  check();
+  const p=personal(store,user),avatars=p.avatars.filter(a=>a.id===avatarId);
+  if(avatars.length!==1)throw new StoreConflict();
+  const matches=originals(store,user,avatars[0],p).filter(r=>r.key===key);
+  if(matches.length!==1)throw new StoreConflict();
+  return matches[0];
+ }
+ const source=selected();
+ if(source.kind==='knowledge'){
+  const blob=await file(source.asset.id);
+  if(!blob?.size||blob.size!==source.asset.size||selected().asset!==source.asset)throw new StoreConflict();
+  return {blob,name:source.name};
+ }
+ const files:PackageFile[]=[];
+ for(const part of source.pkg.files){
+  const [ref]=skillAssetKeys(part.content);
+  const content=ref&&part.content==='skill-asset:v1:'+ref?await skillFile(ref):part.content;
+  check();
+  if(!content||/^skill-asset:v1:[a-f0-9]{64}$/.test(content))throw new StoreConflict();
+  files.push({...part,content});
+ }
+ if(selected().pkg!==source.pkg)throw new StoreConflict();
+ const zip=exportSkillPackage({slug:source.pkg.slug,files});
+ return {blob:new Blob([new Uint8Array(zip)],{type:'application/zip'}),name:source.pkg.slug+'.zip'};
+}
+
 // Use metadata from this account's existing projection. Never load other
 // users' records or expand the project backup to count private resources.
 export async function inventoryPersonal(store:Store,user:User,check:()=>void,
@@ -32,6 +89,7 @@ export async function inventoryPersonal(store:Store,user:User,check:()=>void,
  const p=personal(store,user),ids=new Set(p.avatars.map(a=>a.id));
  const bases=new Map(p.knowledgeBases?.map(k=>[k.id,k]));
  const missing=new Set<string>(),unverified=new Set<string>();
+ const verifiedEntries=new Set<object>(),invalidSkills=new Set<object>();
  let files=0,unavailable=0,entries=0,examples=0,pending=0,unknownCreator=0,otherCreator=0;
  check();
  for(const base of bases.values()){
@@ -51,6 +109,7 @@ export async function inventoryPersonal(store:Store,user:User,check:()=>void,
     if(issue){unavailable++;continue}
     const n=e.asset?.id?await fileSize(e.asset.id).catch(()=>undefined):undefined;
     if(!n||n!==e.asset?.size){missing.add(base.id);unavailable++}
+    else verifiedEntries.add(e);
     check();
    }
   }
@@ -67,7 +126,7 @@ export async function inventoryPersonal(store:Store,user:User,check:()=>void,
     try{ok=!!await skillFile(key)}catch{ok=false}
     check();
    }
-   if(!ok){unavailable++;for(const id of skill.avatarIds)missingSkills.add(id)}
+   if(!ok){invalidSkills.add(skill);unavailable++;for(const id of skill.avatarIds)missingSkills.add(id)}
   }
  }
  let unresolved=0;
@@ -92,7 +151,10 @@ export async function inventoryPersonal(store:Store,user:User,check:()=>void,
    omitted.push('授权待核实');
   let fields;
   try{fields=privateText(a)}catch{unresolved++}
-  return {id:a.id,fields,omitted};
+  const attachments=originals(store,user,a,p)
+   .filter(item=>item.kind==='knowledge'?verifiedEntries.has(item.entry):!invalidSkills.has(item.skill))
+   .map(({kind,key,name})=>({kind,key,name}));
+  return {id:a.id,fields,omitted,attachments};
  });
  check();
  return {avatars,counts:{avatars:avatars.length,unresolved,entries,unknownCreator,otherCreator,pending,files,unavailable,examples,
@@ -130,6 +192,13 @@ export async function inspectLocalInventory(store:Store,user:User){
   origin:location.origin,sequence,
   ledger:ctx.total('ledger',user.id),
   tokens:ctx.total('token',user.id),
+  async exportAttachment(id:number,key:string){
+   await verify();
+   if(!result.avatars.find(a=>a.id===id)?.attachments.some(a=>a.key===key))throw new StoreConflict();
+   const resultFile=await readAvatarOriginal(store,user,id,key,ctx.check);
+   await verify();
+   return resultFile;
+  },
   async exportOne(id:number){
    await verify();
    const row=result.avatars.find(a=>a.id===id);

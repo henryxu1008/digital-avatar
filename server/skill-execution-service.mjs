@@ -45,7 +45,7 @@ export function dockerArguments(backend,name,browserImage,limits={}){
   '--tmpfs','/tmp:rw,nosuid,noexec,size=64m','--shm-size','64m','--workdir','/tmp','--env','HOME=/tmp',...(browser?['--env','SKILL_BROWSER=1']:[]),
   '--entrypoint',backend==='Python'?'python3':'node',image,backend==='Python'?'-c':'-e',backend==='Python'?py:node];
 }
-export function runDocker({backend,script,parameters,browserImage,limits={},collect=4194304},done){
+export function runDocker({backend,script,parameters,browserImage,limits={},collect=4194304,input},done){
  const name='skill-'+randomUUID(),args=dockerArguments(backend,name,browserImage,limits);
  // Create the container first so cancellation cannot leave a late `docker run` creation behind.
  let child=spawn('docker',['create',...args.slice(1)],{stdio:['pipe','pipe','pipe'],windowsHide:true,shell:false});
@@ -75,7 +75,7 @@ export function runDocker({backend,script,parameters,browserImage,limits={},coll
  const start=()=>{
   phase='start';child=spawn('docker',['start','-a','-i',name],{stdio:['pipe','pipe','pipe'],windowsHide:true,shell:false});
   child.stdout.on('data',b=>append('out',b));child.stderr.on('data',b=>append('err',b));
-  child.stdin.on('error',()=>{});child.stdin.end(JSON.stringify({script,parameters,collect}));
+  child.stdin.on('error',()=>{});child.stdin.end(JSON.stringify({script,parameters,collect,input}));
   child.on('error',()=>finish(1));child.on('close',finish);
  };
  child.stdout.resume();child.stderr.on('data',b=>append('err',b));child.stdin.on('error',()=>{});child.stdin.end();

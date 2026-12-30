@@ -10,7 +10,7 @@ import {fail,knowledgeAdmin,type Actor} from './context.ts';
 import {account,inTransaction,lockSchool,snapshot} from './db.ts';
 
 const missing=()=>fail(404,'知识库不存在。');
-type PublicationCheck=((text:string)=>boolean)&{cacheKey?:object};
+type PublicationCheck=((text:string)=>boolean)&{cacheKey?:object;fingerprint?:string};
 export type PublicationPolicy=()=>PublicationCheck|undefined;
 type SummaryRow=Omit<LibrarySummary,'updatedAt'>&{created_at:Date};
 const summary=({created_at,...row}:SummaryRow):LibrarySummary=>({...row,updatedAt:created_at.toISOString()});
@@ -134,6 +134,13 @@ async function loadLibrary(client:PoolClient,actor:Actor,libraryId:string,revisi
  if(!rows.length)return missing();
  const {revision:version,entities,relations,...fields}=rows[0];
  return {...fields,model:{revision:version,entities,relations}};
+}
+
+// Resource publication must apply exactly the same checks as a graph read,
+// in the same transaction as the version/attachment lookup.
+export async function publishedLibraryAllowed(client:PoolClient,actor:Actor,libraryId:string,revision:number,blocked:PublicationCheck){
+ const graph=await loadLibrary(client,actor,libraryId);
+ return graph.scope==='official'&&graph.model.revision===revision&&!restricted(graph,blocked);
 }
 
 export function getLibraryGraph(pool:Pool,actor:Actor,libraryId:string,revision?:number,policy?:PublicationPolicy):Promise<LibraryGraph>{

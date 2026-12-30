@@ -3,6 +3,8 @@ import type {ReviewRequestInput} from '../../shared/assignment-requests.ts';
 import {requestBody,teachingBase} from '../../shared/request-limits.mjs';
 import type {LibraryCommand} from '../../shared/library-api.ts';
 import type {AvatarCommand} from '../../shared/avatar-api.ts';
+import type {ResourceCommand} from '../../shared/resource-api.ts';
+import type {ResourceReviewCommand} from '../../shared/resource-review.ts';
 import {courseGraphSchema,graphPath,type GraphCommand} from '../../shared/knowledge-api.ts';
 import {interventionSchema,interventionsSchema,learningSchema,meSchema,receiptSchema,workSchema} from '../../shared/teaching-api.ts';
 import type {Command,Me,Receipt} from '../../shared/teaching-api.ts';
@@ -21,7 +23,7 @@ export class TeachingError extends Error{
 }
 
 export async function request<T>(path:string,schema:{parse:(data:unknown)=>T},me?:Me,
- signal?:AbortSignal,write?:{id:string;command:Command|LibraryCommand|AvatarCommand|{kind:'reviewRequest';body:ReviewRequestInput}},current?:{tag:string;data:T}):Promise<T>{
+ signal?:AbortSignal,write?:{id:string;command:Command|LibraryCommand|AvatarCommand|ResourceCommand|ResourceReviewCommand|{kind:'reviewRequest';body:ReviewRequestInput}},current?:{tag:string;data:T},timeoutMs=20000):Promise<T>{
  const headers:Record<string,string>={Accept:'application/json'};
  if(!write)headers['X-Teaching-Format']='2';
  if(me)headers['X-Teaching-Actor']=actorKey(me);
@@ -30,7 +32,7 @@ export async function request<T>(path:string,schema:{parse:(data:unknown)=>T},me
   headers['Content-Type']='application/json';
   headers['Idempotency-Key']=write.id;
  }
- const timeout=AbortSignal.timeout(20000);
+ const timeout=AbortSignal.timeout(timeoutMs);
  const response=await schoolFetch(base+path,{
   method:write?'POST':'GET',credentials:'same-origin',cache:'no-store',redirect:'error',
   headers,body:write?requestBody(base+path,write.command.body,()=>new TeachingError(413,'教学请求过大。')):undefined,

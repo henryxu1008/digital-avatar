@@ -13,9 +13,13 @@ import {verifyRecoveryEvidence} from '../deploy/pilot-recovery-evidence.mjs';
 import {configureSchoolSync,applySchoolFeed} from '../server/teaching/school-directory.ts';
 import {createSchoolSession} from '../server/teaching/school-sessions.ts';
 import {controlSchool} from '../server/teaching/school-controls.ts';
-import {pilotIdentity} from '../server/deployment-config.mjs';
+import {parseExecutionConfig,pilotIdentity} from '../server/deployment-config.mjs';
+import {executionService} from '../server/execution-store.mjs';
 import {executionSite,initializePilotDatabase,initializePilotFiles,initializePilotRedis} from '../server/pilot-isolation.mjs';
 import {migrate} from '../server/teaching/db.ts';
+import {beginResourceFile,putResourcePart,completeResourceFile} from '../server/teaching/resource-uploads.ts';
+import {resourceObjectKey,sha256} from '../server/teaching/resource-file-store.ts';
+import {clearFileConfig,isolatedMinio} from './resource-files-minio.mjs';
 import {teachingDatabase} from './teaching-postgres.mjs';
 
 const exec=promisify(execFile);
@@ -75,6 +79,16 @@ test('pair one frozen school across PostgreSQL, Redis, SQLite WAL and objects, r
   accounts:['S001','S002'].map(id=>({id,name:'Test',role:'学生端',enabled:true,oidcSubject:'sub-'+id})),
   classes:[],courses:[]});
  await createSchoolSession(pool,iss,'sub-S001',3600);
+ clearFileConfig();
+ const actor={iss,sub:'S001',role:'学生端',courseIds:[]};
+ async function upload(text){
+  const bytes=Buffer.from(text),digest=sha256(bytes);
+  const {fileId}=await beginResourceFile(pool,actor,randomUUID(),{purpose:'knowledge',name:'private-material.txt',size:bytes.length,sha256:digest});
+  await putResourcePart(pool,actor,fileId,0,digest,bytes);
+  await completeResourceFile(pool,actor,fileId);
+  return fileId;
+ }
+ const pgOriginal=await upload('database-original');
  await controlSchool(pool,iss,{scope:'account',accountId:'S002',action:'suspend',ticket:'INC-1'});
  const original=(await pool.query('SELECT source_digest FROM teaching.schools')).rows[0].source_digest;
  await pool.query('CREATE ROLE duty LOGIN; GRANT USAGE ON SCHEMA teaching TO duty');
@@ -87,6 +101,12 @@ test('pair one frozen school across PostgreSQL, Redis, SQLite WAL and objects, r
  await initializePilotRedis(env,redis);
  initializePilotFiles(env,'web');
  initializePilotFiles(env,'execution');
+ executionService(parseExecutionConfig(env).options).close();
+ const execution=new DatabaseSync(env.SKILL_EXECUTION_DB);
+ try{
+  execution.prepare("INSERT INTO tasks(id,owner,status) VALUES('run-1','S001','已完成')").run();
+  execution.prepare("INSERT INTO task_inputs(taskId,fileId,sha256) VALUES('run-1','file-1',?)").run(sha256('workspace'));
+ }finally{execution.close()}
  const memory=new DatabaseSync(env.MEMORY_DB);
  try{
   memory.exec("PRAGMA journal_mode=WAL; CREATE TABLE marker(v TEXT); INSERT INTO marker VALUES ('with WAL')");
@@ -133,7 +153,20 @@ test('pair one frozen school across PostgreSQL, Redis, SQLite WAL and objects, r
   try{await reject(run('backup',[sourceFile],{},{},incomplete),'Redis snapshot')}
   finally{await redis(['ACL','SETUSER','default','+sync','+psync'])}
   await assert.rejects(access(join(incomplete,'manifest.json')),e=>e.code==='ENOENT');
-  const {digest}=await run('backup',[sourceFile]);
+  const imageIndex=process.argv.indexOf('--with-minio');
+  const s3=imageIndex<0?undefined:await isolatedMinio(t,process.argv[imageIndex+1]);
+  const remote=s3?await upload('external-original'):undefined;
+  if(s3)await reject(run('backup',[sourceFile],{},{},join(root,'missing-bucket')),'resource file snapshot');
+  const {digest}=await run('backup',[sourceFile],{},s3?.config);
+  const inventory=await readFile(join(archive,'resource-files','inventory.ndjson'),'utf8');
+  assert.ok(inventory.includes(pgOriginal));
+  assert.doesNotMatch(inventory,/private-material|S001|database-original|external-original/);
+  if(s3){
+   assert.ok(inventory.includes(remote));
+   await s3.client.removeObject(s3.bucket,resourceObjectKey(iss,remote,0));
+   await reject(run('backup',[sourceFile],{},s3.config,join(root,'missing-original')),'resource file snapshot');
+   clearFileConfig();
+  }
   for(const db of [container,wallet]){
    const temporary=await db.exec(['find','/tmp','-name','pilot-*']);
    assert.equal(temporary.exitCode,0);
@@ -176,12 +209,26 @@ test('pair one frozen school across PostgreSQL, Redis, SQLite WAL and objects, r
    t.after(()=>exec('docker',['stop',result[key]]));
   }
   const restored=join(target,'restored');
+  const inputs=new DatabaseSync(join(restored,'sqlite','SKILL_EXECUTION_DB.sqlite'),{readOnly:true});
+  try{
+   assert.equal(inputs.prepare("SELECT sha256 FROM task_inputs WHERE taskId='run-1' AND fileId='file-1'").get().sha256,sha256('workspace'));
+  }finally{inputs.close()}
   const db=new DatabaseSync(join(restored,'sqlite','MEMORY_DB.sqlite'),{readOnly:true});
   try{assert.equal(db.prepare('SELECT v FROM marker').get().v,'with WAL')}finally{db.close()}
   assert.equal(await readFile(join(restored,'files','objects','证据.txt'),'utf8'),'sample');
   const sql=async text=>(await exec('docker',['exec',result.postgres,'psql','-XAtq','-U',result.admin,
    '-d',result.database,'-v','ON_ERROR_STOP=1','-c',text])).stdout.trim();
   assert.equal(await sql('SET ROLE runtime; SELECT source_digest FROM teaching.schools'),original);
+  assert.equal(await sql(`SELECT convert_from(bytes,'UTF8') FROM teaching.resource_file_parts WHERE file_id='${pgOriginal}'`),'database-original');
+  if(s3){
+   assert.equal(await sql(`SELECT bytes IS NULL FROM teaching.resource_file_parts WHERE file_id='${remote}'`),'t');
+   assert.match(result.originalsDatabase,/^originals_[0-9a-f]{32}$/);
+   const loaded=await exec('docker',['exec',result.postgres,'psql','-XAtq','-U',result.admin,
+    '-d',result.originalsDatabase,'-v','ON_ERROR_STOP=1','-c',
+    `SELECT convert_from(bytes,'UTF8') FROM teaching.resource_file_parts p JOIN teaching.resource_files f
+     ON f.iss=p.iss AND f.id=p.file_id WHERE file_id='${remote}' AND backend='pg'`]);
+   assert.equal(loaded.stdout.trim(),'external-original');
+  }else assert.equal(result.originalsDatabase,undefined);
   assert.equal(await sql('SET ROLE daily_auditor; SELECT school_id,issuer,origin,project_id FROM pilot.binding'),
    [env.PILOT_SCHOOL_ID,env.SKILL_SESSION_ISSUER,env.PLATFORM_ORIGIN,env.PILOT_OPENAI_PROJECT_ID].join('|'));
   await assert.rejects(sql('SET ROLE daily_auditor; SELECT tag FROM pilot.binding'),/permission denied/);

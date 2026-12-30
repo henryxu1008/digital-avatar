@@ -157,11 +157,19 @@ export async function teachingDatabaseReady(pool:Pool,issuer:string,studioEnable
    AND NOT EXISTS (
     SELECT 1 FROM (VALUES ('teaching.graph_proposals'),('teaching.graph_decisions'),
      ('teaching.graph_publications'),('teaching.graph_pending'),('teaching.avatars'),
-     ('teaching.avatar_revisions'),('teaching.avatar_receipts')) AS writable(rel)
+     ('teaching.avatar_revisions'),('teaching.avatar_receipts'),('teaching.resource_files'),
+     ('teaching.resource_file_parts'),('teaching.asset_heads'),('teaching.asset_versions'),
+     ('teaching.asset_fragments'),('teaching.avatar_mounts'),('teaching.resource_receipts'),
+     ('teaching.resource_reviews')) AS writable(rel)
     WHERE NOT has_table_privilege(rel,'SELECT') OR NOT has_table_privilege(rel,'INSERT')
    )
    AND has_column_privilege('teaching.avatars','revision','UPDATE')
    AND has_column_privilege('teaching.avatars','archived','UPDATE')
+   AND has_column_privilege('teaching.resource_files','status','UPDATE')
+   AND has_column_privilege('teaching.resource_files','expires_at','UPDATE')
+   AND has_column_privilege('teaching.asset_heads','revision','UPDATE')
+   AND has_table_privilege('teaching.resource_file_parts','DELETE')
+   AND has_table_privilege('teaching.asset_fragments','DELETE')
    AND has_table_privilege('teaching.graph_revocations','SELECT')
    AND has_table_privilege('teaching.graph_pending','DELETE')
    AND has_column_privilege('teaching.graph_pending','proposal_id','UPDATE')`,[issuer]);
@@ -179,6 +187,10 @@ export async function teachingDatabaseReady(pool:Pool,issuer:string,studioEnable
    SELECT historical_at,stale_batches FROM teaching.graph_revocations LIMIT 0;
    SELECT a.source_space,a.source_digest,a.legacy_id,v.values_text,r.request_id,r.digest
     FROM teaching.avatars a,teaching.avatar_revisions v,teaching.avatar_receipts r LIMIT 0;
+   SELECT f.backend,p.part_index,h.revision,v.indexed_at,v.skill_policy,c.ordinal,m.avatar_revision,r.digest
+    FROM teaching.resource_files f,teaching.resource_file_parts p,teaching.asset_heads h,teaching.asset_versions v,
+     teaching.asset_fragments c,teaching.avatar_mounts m,teaching.resource_receipts r LIMIT 0;
+   SELECT teacher_id,course_id,resource_id,revision,base_version,request_id,digest FROM teaching.resource_reviews LIMIT 0;
    SELECT q.id,v.definition,d.groups,a.graded_correct,c.homework_item FROM teaching.questions q,
     teaching.question_versions v,teaching.question_disclosures d,teaching.quiz_attempts a,teaching.discussions c LIMIT 0`);
   if(studioEnabled)await client.query(`SELECT batch_key FROM teaching.studio_batches LIMIT 0;

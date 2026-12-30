@@ -1,5 +1,8 @@
 import {getCourseGraph,graphVersions} from './knowledge-graph.ts';
 import {capabilities,listAvatars,getAvatar,getAvatarReceipt,executeAvatar} from './avatars.ts';
+import {registerResourceFiles} from './resource-files.ts';
+import {registerResources} from './resource-routes.ts';
+import {registerResourceReview} from './resource-review.ts';
 import {
  avatarPath,avatarSchema,avatarListSchema,avatarReceiptSchema,capabilitiesSchema,
  createAvatarSchema,saveAvatarSchema,avatarStateSchema,
@@ -78,7 +81,9 @@ export function createTeachingApp(pool:Pool,authenticate:Auth,publicOrigin:strin
   if(origin&&origin!==publicOrigin)fail(403,'请求来源无效。');
   if(c.req.method==='POST'){
    if(!origin&&!c.req.header('authorization'))fail(403,'请求来源无效。');
-   if(c.req.header('content-type')?.split(';')[0].trim().toLowerCase()!=='application/json')fail(400,'请提交 JSON 数据。');
+   const part=/^\/resource-files\/[0-9a-f-]{36}\/parts\/\d+$/i.test(c.req.path.slice(prefix.length));
+   if(c.req.header('content-type')?.split(';')[0].trim().toLowerCase()!==(part?'application/octet-stream':'application/json'))
+    fail(400,part?'请提交二进制分片。':'请提交 JSON 数据。');
   }
   const actor=authenticate(c.req.raw);
   if(!['教师端','学生端'].includes(actor.role)&&!experimentAdmin(actor)&&!knowledgeAdmin(actor)||!Array.isArray(actor.courseIds)||
@@ -87,7 +92,8 @@ export function createTeachingApp(pool:Pool,authenticate:Auth,publicOrigin:strin
   if(actor.role==='管理端'){
    const path=c.req.path.slice(prefix.length);
    // Experiment review and official library governance are independent grants.
-   const library=knowledgeAdmin(actor)&&(path===libraryPath||path.startsWith(libraryPath+'/'));
+   const library=knowledgeAdmin(actor)&&(path===libraryPath||path.startsWith(libraryPath+'/')||
+    /^\/(?:resources|resource-files)(?:\/|$)/.test(path));
    const experiments=experimentAdmin(actor)&&/^\/(?:receipts\/[^/]+|courses\/\d+\/experiments(?:\/.*)?)$/.test(path);
    if(path!=='/me'&&path!=='/capabilities'&&path!=='/openapi.json'&&!library&&!experiments)fail(403,'没有此项教学操作的授权。');
   }
@@ -110,6 +116,9 @@ export function createTeachingApp(pool:Pool,authenticate:Auth,publicOrigin:strin
  const limits=new Map(Object.values(teachingLimits).map(bytes=>[bytes,limit(bytes)]));
  const workLimit=limits.get(teachingLimits.work)!;
  app.use('*',(c,next)=>(limits.get(requestBytes(c.req.path))??workLimit)(c,next));
+ registerResourceFiles(app,pool);
+ registerResources(app,pool,publicationCheck);
+ registerResourceReview(app,pool);
  app.openapi(createRoute({method:'get',path:'/me',request:{headers:formatHeader,query:formatQuery},responses:response(meSchema)}),
   async c=>c.json(meSchema.parse(await me(pool,c.get('actor'),structured(c.req.query('format'),c.req.header('x-teaching-format')))),200));
  const experimentPath='/courses/{courseId}/experiments' as const;

@@ -1,0 +1,47 @@
+.rt .rs-dialog {
+ width: min(840px,calc(100% - 24px));
+ max-height: 90dvh;
+ margin: auto;
+ padding: clamp(14px,3.2vw,28px);
+ background: white;
+ color: var(--ink);
+ border: 1px solid var(--line);
+ border-radius: 14px;
+ overflow: auto;
+ overflow-wrap: anywhere;
+ overscroll-behavior: contain;
+ box-shadow: 0 18px 60px #132e4328;
+}
+.rt .rs-dialog::backdrop {background:#12243480}
+[data-teaching-board][hidden] .rs-dialog {display:none}
+.rt .rs-dialog > * + *, .rs-dialog .rs-upload .rt-row, .rs-detail .rt-row {margin-top:16px}
+.rt .rs-dialog fieldset {margin-inline:0;padding:0;border:0}
+.rs-dialog article {border-top:1px solid var(--line);padding-top:16px;margin-top:16px}
+.rs-dialog .rs-item, .rs-dialog .rs-pin {
+ display:flex;
+ align-items:center;
+ justify-content:space-between;
+ gap:12px;
+ flex-wrap:wrap;
+}
+.rs-dialog .rs-pin {padding:8px 0;border-bottom:1px solid var(--line)}
+.rs-dialog .rs-item > div:first-child {flex:1 1 230px}
+.rs-dialog .rs-item .rt-row {gap:8px}
+.rs-dialog h3 + small {margin-top:4px}
+.rt .rs-dialog .rs-unavailable {color:#884409}
+.rt .rs-dialog :is(label,strong) {display:block;font-weight:600;color:var(--ink)}
+.rt .rs-dialog .rt-row select {width:auto}
+.rt .rs-dialog label :is(input,textarea,select) {display:block;font-weight:400;margin-top:4px}
+.rt .rs-dialog .rs-check {display:flex;align-items:center;gap:8px;font-weight:400}
+.rt .rs-dialog .rs-check input {margin:0;min-height:auto;width:18px;height:18px;flex:none}
+.rt .rs-dialog .rs-fields {display:grid;grid-template-columns:1fr 1fr;gap:14px}
+.rs-dialog .rs-full {grid-column:1/-1}
+.rs-dialog .rs-upload, .rs-dialog .rs-warn {background:var(--tint);border-radius:10px;padding:14px}
+.rs-dialog .rs-warn button {margin:8px 8px 0 0}
+.rs-dialog progress {max-width:100%;accent-color:var(--accent)}
+.rs-dialog .rt-copy {max-height:40dvh;overflow:auto}
+@media(max-width:580px) {
+ .rt .rs-dialog .rs-fields {grid-template-columns:1fr}
+ .rt .rs-dialog .rt-row {gap:8px}
+ .rt .rs-dialog button {font-size:14px;padding-inline:10px}
+}

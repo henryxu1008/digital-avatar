@@ -74,6 +74,36 @@ function service(t,options){
   });
  };
 }
+test('workspace snapshots survive reconnect, require the same owner, and stop at expiry or trash',async t=>{
+ let time=Date.now();
+ const calls=[];
+ const restart=service(t,{now:()=>time,runner(input,done){
+  calls.push(input);
+  done({status:'已完成',logs:[],outputs:[{name:'result.txt',bytes:Buffer.from('第一版')}]});
+ }});
+ let api=await restart();
+ const submit=(request,key,id='T001')=>api('tasks',id,request,key);
+ const first=await (await submit(task,'create')).json(),source=first.receipts[0].files[0];
+ assert.ok(first.capabilities.workspaceInputs);
+ const next={...task,workspace:'持久工作区',sourceFileId:source.id,sourceDigest:source.sha256};
+ api=await restart();
+ assert.equal((await submit(next,'peer','S001')).status,404);
+ assert.equal((await submit({...next,sourceDigest:'0'.repeat(64)},'stale')).status,409);
+ assert.equal((await submit({...task,sourceFileId:source.id},'invalid')).status,400);
+ const saved=await (await submit(next,'continue')).json();
+ assert.equal(saved.receipts[0].workspace,'持久工作区');
+ assert.equal(saved.receipts[0].sourceFileId,source.id);
+ assert.equal(saved.receipts[0].sourceDigest,source.sha256);
+ assert.equal(Buffer.from(calls[1].input,'base64').toString(),'第一版');
+ assert.equal((await (await submit(next,'continue')).json()).submittedTaskId,saved.submittedTaskId);
+ await api('files/'+source.id+'/trash','T001',{});
+ assert.equal((await submit(next,'trash')).status,404);
+ await api('files/'+source.id+'/restore','T001',{});
+ time+=8*86400000;
+ assert.equal((await submit(next,'expired')).status,404);
+ assert.equal(calls.length,2);
+});
+
 test('persistent grants are owner-controlled, revoked on recycle and checked on every read',async t=>{
  let time=Date.now(),calls=0;
  const restart=service(t,{now:()=>time,runner(_,done){
@@ -129,6 +159,21 @@ test('Docker → HTTP download → persistent restart',{skip:!docker,timeout:180
  assert.equal(await (await api(path)).text(),'中文');
  api=await restart();
  assert.equal(await (await api(path)).text(),'中文');
+ const source=receipt.files[0];
+ for(const backend of ['Node.js','Python']){
+  const script=backend==='Python'?"open('next.txt','wb').write(open('inputs/source','rb').read())":
+   "require('node:fs').copyFileSync('inputs/source','next.txt')";
+  const next=await (await api('tasks','T001',{workspace:'持久工作区',backend,script,sourceFileId:source.id,
+   sourceDigest:source.sha256},'continue-'+backend.replace('.',''))).json();
+  let restored=next.receipts[0];
+  while(!restored.finishedAt){
+   await delay(250);
+   restored=(await (await api('snapshot')).json()).receipts.find(item=>item.id===next.submittedTaskId);
+  }
+  assert.equal(restored.status,'已完成',JSON.stringify(restored));
+  assert.deepEqual(restored.files.map(f=>f.name),['next.txt']);
+  assert.equal(await (await api('files/'+restored.files[0].id)).text(),'中文');
+ }
 });
 
 for(const backend of ['Node.js','JavaScript'])test(backend+' waits for nested async writes and resolves workspace modules',t=>{

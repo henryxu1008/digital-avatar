@@ -3,6 +3,8 @@ import test from 'node:test';
 import getPort from 'get-port';
 import {teachingTestServer} from './teaching-test-server.mjs';
 import {readFile} from 'node:fs/promises';
+import {zipSync,strToU8} from 'fflate';
+import {makeSkillPackage,importSkillPackage} from '../src/skill-package.ts';
 import {chromium} from 'playwright';
 import {legacySeedStore} from './legacy-demo-store.ts';
 import {startDemoServer,openDemoPage} from './demo-vite.mjs';
@@ -13,7 +15,16 @@ import {privateText} from '../src/local-inventory.ts';
 const {origin,close}=await startDemoServer('avatar-transfer');
 const url=origin+'/#/'+encodeURIComponent('学生端')+'/'+encodeURIComponent('我的分身');
 const store=legacySeedStore(),chosen=store.personal.S001.avatars[0],errors=[];
-Object.assign(chosen,{values:'private values',boundaries:'boundaries'});
+const docx=Buffer.from(zipSync({'word/document.xml':strToU8('<w:document xmlns:w="urn:example"><w:p><w:r><w:t>课堂手稿</w:t></w:r></w:p></w:document>')}));
+const now=new Date().toISOString();
+const asset={id:'my-paper',kind:'docx',originalName:'my-paper.docx',size:docx.length,publishedAt:now};
+Object.assign(chosen,{values:'private values',boundaries:'boundaries',knowledgeIds:['owned-library']});
+store.personal.S001.knowledgeBases=[{id:'owned-library',name:'导出测试库',intro:'',createdAt:now,updatedAt:now,
+ entries:[{id:'own-handout',title:'课堂手稿',sourceId:asset.id,asset,sourceType:'上传文件',sourceMaterials:[],createdBy:'S001',
+  enabled:true,createdAt:now,updatedAt:now,content:'课堂手稿',size:asset.size,fileType:'docx'}]}];
+store.personal.S001.skills=[{id:'s-private',name:'阅读伙伴',description:'说明',kind:'prompt',config:'摘录关键句',fields:[],
+ outputSchema:'{}',enabled:true,avatarIds:[101],updatedAt:now,
+ skillPackage:makeSkillPackage('reading','说明','摘录关键句',[{path:'references/file.txt',encoding:'utf8',content:'随包原件'}])}];
 store.personal.S001.avatars.push({...chosen,id:102,name:'second avatar',intro:'unselected text'});
 store.personal.S002.avatars[0].id=101;
 store.personal.S001.ledger[0].reason='private ledger reason';
@@ -31,6 +42,12 @@ try{
   const select=dialog.getByRole('combobox'),consent=dialog.getByRole('checkbox');
   const save=dialog.getByRole('button',{name:'下载私人文本'});
   await openDemoPage(page,url,button,{key:STORE_KEY,store});
+  await page.evaluate(async bytes=>{
+   const {promisifyRequest,createStore}=await import('/node_modules/idb-keyval/dist/index.js');
+   const files=createStore('digital-avatar-course-files-v1','files');
+   const old={blob:new Blob([new Uint8Array(bytes)]),sections:[{label:'页面',text:'课堂手稿'}]};
+   await files('readwrite',t=>promisifyRequest(t.put(old,'my-paper')));
+  },[...docx]);
   assert.equal(await page.evaluate(k=>JSON.parse(localStorage.getItem(k)).__learning.version,STORE_KEY),8);
   const snapshot=()=>page.evaluate(async()=>{
    const m=await import('/src/local-persistence.ts');
@@ -45,10 +62,10 @@ try{
    assert.equal(await select.inputValue(),'');
    assert.equal(await save.isDisabled(),true);
    assert.doesNotMatch(await select.textContent(),/乙的实训伙伴/);
-   await dialog.locator('summary').click();
+   await dialog.getByText('本机资料清单',{exact:true}).click();
    await dialog.getByText('本机积分流水',{exact:true}).waitFor();
    assert.deepEqual(await snapshot(),before);
-   await dialog.locator('summary').click();
+   await dialog.getByText('本机资料清单',{exact:true}).click();
    await select.selectOption('101');
    assert.equal(await dialog.getByText('private values',{exact:true}).isVisible(),true);
    assert.equal(await save.isDisabled(),true);
@@ -64,6 +81,7 @@ try{
    const [result]=await Promise.all([page.waitForEvent('download',{timeout:10000}),save.click()]);
    assert.equal(result.suggestedFilename(),'avatar-private.json');
    const text=await readFile(await result.path(),'utf8');
+   assert.doesNotMatch(text,/随包原件|my-paper\.docx|课堂手稿|owned-library/);
    exported.push(Buffer.from(text));
    assert.doesNotMatch(text,/private ledger reason|unselected text|乙的实训伙伴|S001|19900000001|学生端/);
    const data=parseAvatarTransfer(text);
@@ -83,6 +101,23 @@ try{
   const {get}=await import('/node_modules/idb-keyval/dist/index.js');
   return get('avatar-transfer-installation-v1',useTable);
  });
+ assert.equal(await installation(),undefined);
+ await first.dialog.getByText('单独下载关联原件',{exact:true}).click();
+ async function separate(title){
+  await first.dialog.getByRole('button',{name:title,exact:true}).click();
+  const [result]=await Promise.all([first.page.waitForEvent('download',{timeout:10000}),
+   first.dialog.getByRole('button',{name:'已核对，确认下载'}).click()]);
+  return {name:result.suggestedFilename(),mimeType:'application/octet-stream',buffer:await readFile(await result.path())};
+ }
+ const paper=await separate('下载知识原件'),skillZip=await separate('下载技能包 ZIP');
+ assert.equal(paper.name,'my-paper.docx');
+ assert.ok(paper.buffer.equals(docx));
+ assert.equal(importSkillPackage(skillZip.buffer).files.find(f=>f.path==='references/file.txt').content,'随包原件');
+ assert.equal(await first.page.evaluate(async()=>{
+  const {promisifyRequest,createStore}=await import('/node_modules/idb-keyval/dist/index.js');
+  const files=createStore('digital-avatar-course-files-v1','files');
+  return (await files('readonly',t=>promisifyRequest(t.get('my-paper')))).version;
+ }),undefined);
  assert.equal(await installation(),undefined);
  const space=await first.download();
  assert.match(await installation(),/^[0-9a-f-]{36}$/);
@@ -149,6 +184,34 @@ try{
    }
   }
   assert.equal((await campus.request('S002','/avatars')).data.total,0);
+  await click('关闭');
+  const avatar=(await campus.request('S001','/avatars')).data.items[0];
+  const links=()=>campus.request('S001','/avatars/'+avatar.avatarId+'/resources').then(r=>r.data.links);
+  assert.deepEqual(await links(),[]);
+  const library=await campus.request('S001','/library-graphs',{body:{scope:'personal',name:'手稿库',intro:'',enabled:true,
+   visibility:'internal',expectedRevision:0,entries:[],entities:[],relations:[]}});
+  assert.equal(library.status,200);
+  await p.getByRole('button',{name:'资源与挂载',exact:true}).click();
+  const resources=p.getByRole('dialog',{name:'资源与挂载'});
+  const press=name=>resources.getByRole('button',{name,exact:true}).click();
+  for(const [kind,file] of [['knowledge',paper],['skill',skillZip]]){
+   await press('新建资源');
+   await resources.getByLabel('资源类型',{exact:true}).selectOption(kind);
+   if(kind==='knowledge')await resources.getByLabel('所属知识库',{exact:true}).selectOption(library.data.libraryId);
+   await resources.getByLabel('选择原件',{exact:true}).setInputFiles(file);
+   await resources.getByText('已核对原件 · '+file.name).waitFor();
+   await press('保存资源');
+   await resources.getByText(/保存资源已确认/).waitFor();
+  }
+  assert.deepEqual(await links(),[]);
+  await press('分身挂载');
+  await resources.getByLabel('选择分身',{exact:true}).selectOption(avatar.avatarId);
+  await press('编辑挂载');
+  await resources.getByLabel(/my-paper\.docx/).check();
+  await resources.getByLabel(/reading\.zip/).check();
+  await press('保存挂载');
+  await resources.getByText(/保存挂载已确认/).waitFor();
+  assert.equal((await links()).length,2);
  });
  assert.deepEqual(errors,[]);
  console.log('Avatar transfer preview, ownership, device isolation and read-only legacy inventory passed.');

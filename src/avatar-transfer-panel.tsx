@@ -12,6 +12,7 @@ export default function AvatarTransferPanel({store,user,close}:{store:Store;user
  const dialog=useRef<HTMLDialogElement>(null);
  const [scan,setScan]=useState<{store:Store;result?:Result}>();
  const [selection,select]=useState<number>();
+ const [attachment,setAttachment]=useState<string>();
  const [confirmed,confirm]=useState(false),[saving,setSaving]=useState(false);
  const [error,setError]=useState(false);
  const result=scan?.store===store?scan.result:undefined;
@@ -20,12 +21,21 @@ export default function AvatarTransferPanel({store,user,close}:{store:Store;user
  useEffect(()=>{dialog.current?.showModal()},[]);
  useEffect(()=>{
   let current=true;
-  select(undefined);confirm(false);setError(false);
+  select(undefined);setAttachment(undefined);confirm(false);setError(false);
   void inspectLocalInventory(store,user).then(result=>{
    if(current)setScan({store,result});
   },()=>{if(current)setScan({store})});
   return ()=>{current=false};
  },[store,user.id,user.role]);
+ async function downloadOriginal(key:string){
+  if(!result||!selected||saving||attachment!==key)return;
+  setSaving(true);
+  try{
+   const {blob,name}=await result.exportAttachment(selected.id,key);
+   if(dialog.current?.open)downloadStudioFile(blob,name);
+  }catch{setError(true);confirm(false)}
+  finally{setAttachment(undefined);setSaving(false)}
+ }
  async function download(){
   if(!result||!selected?.fields||!confirmed||saving)return;
   setSaving(true);
@@ -72,7 +82,7 @@ export default function AvatarTransferPanel({store,user,close}:{store:Store;user
     <p className="muted">本机账号、权限、订单、余额和成绩不随文件迁移。</p>
    </details>
    <label>选择本机分身
-    <select disabled={saving} value={selection??''} onChange={e=>{select(Number(e.target.value)||undefined);confirm(false)}}>
+    <select disabled={saving} value={selection??''} onChange={e=>{select(Number(e.target.value)||undefined);setAttachment(undefined);confirm(false)}}>
      <option value="">请选择分身</option>
      {result.avatars.map(row=><option key={row.id} value={row.id} disabled={!row.fields}>{row.fields?.name||tr('文本待核对')} · {row.id}</option>)}
     </select>
@@ -84,6 +94,19 @@ export default function AvatarTransferPanel({store,user,close}:{store:Store;user
      {personalityFields.map(({key,label})=><Fragment key={key}><dt>{tr(label)}</dt><dd>{fields[key]||'—'}</dd></Fragment>)}
     </dl>
     <p><strong>不随文本迁移</strong>　{selected.omitted.map(tr).join(' / ')}</p>
+    <details key={selected.id}>
+     <summary>单独下载关联原件</summary>
+     <p>可逐个保存本人上传的知识原件和本人当前技能包。课程引用、官方资料、他人或归属不明的资料、示例、缺件和仅有指令的旧快照均不导出。</p>
+     <p>请先核对文件归属和内容。下载后在校园工作台打开“资源与挂载”，逐个新建资源、上传并挂载到分身。这里不会自动上传。</p>
+     {!selected.attachments.length&&<p className="muted">没有可单独导出的关联原件。</p>}
+     {selected.attachments.map(file=><div key={file.key}>
+      <p><strong>{file.kind==='knowledge'?tr('知识原件'):tr('技能包')}</strong> · {file.name}</p>
+      {attachment===file.key?<button type="button" disabled={saving} onClick={()=>void downloadOriginal(file.key)}>已核对，确认下载</button>:
+       <button type="button" disabled={saving} onClick={()=>setAttachment(file.key)}>
+        {file.kind==='knowledge'?tr('下载知识原件'):tr('下载技能包 ZIP')}
+       </button>}
+     </div>)}
+    </details>
     <label className="avatar-transfer-confirm">
      <input type="checkbox" disabled={saving} checked={confirmed} onChange={e=>confirm(e.target.checked)}/>
      我已核对文本归属和内容，确认可以导出。

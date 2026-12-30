@@ -4,7 +4,8 @@ import {legacySeedStore} from './legacy-demo-store.ts';
 import {
  avatarSourceSpace,avatarTransferMaxBytes,makeAvatarTransfer,parseAvatarTransfer,
 } from '../src/avatar-transfer.ts';
-import {inventoryPersonal,privateText} from '../src/local-inventory.ts';
+import {inventoryPersonal,privateText,readAvatarOriginal} from '../src/local-inventory.ts';
+import {makeSkillPackage,importSkillPackage} from '../src/skill-package.ts';
 import {StoreConflict} from '../src/history-storage.ts';
 
 const source={space:'a'.repeat(64),legacyId:101};
@@ -96,4 +97,32 @@ test('ambiguous identities, disabled actors, wrong roles and changes during read
  p.knowledgeBases=[{id:'k',entries:[{id:'f',asset:{id:'f',size:1},sourceMaterials:[]}]}];
  let current=true;
  await assert.rejects(inventoryPersonal(s,u,()=>{if(!current)throw new StoreConflict()},async()=>{current=false;return 1}),StoreConflict);
+});
+
+test('separate file exports preserve only current, owned originals and complete skill packages',async()=>{
+ const store=legacySeedStore(),u=store.users[0],p=store.personal[u.id],a=p.avatars[0];
+ const file=(id,patch={})=>({id,sourceId:id,sourceType:'上传文件',sourceMaterials:[],enabled:true,createdBy:u.id,
+  asset:{id,kind:'docx',originalName:id+'.docx',size:4},...patch});
+ a.knowledgeIds=['k'];
+ p.knowledgeBases=[{id:'k',entries:[file('own'),file('other',{createdBy:'S002'}),file('unknown',{createdBy:undefined}),
+  file('revoked',{courseId:9999}),file('course',{sourceType:'课程资料'}),file('disabled',{enabled:false}),
+  file('empty'),file('demo-kb-v1-entry'),file('wrong-target',{targetAvatarId:202})]}];
+ const pkg=makeSkillPackage('guide','示例','摘录要点。',[{path:'references/part.txt',encoding:'utf8',content:'skill-asset:v1:'+'a'.repeat(64)}]);
+ const skill={kind:'prompt',name:'完整技能',avatarIds:[a.id],enabled:true,skillPackage:pkg};
+ p.skills=[{...skill,id:'guide'},{...skill,id:'instructions',config:'仅保留指令',skillPackage:undefined},
+  {...skill,id:'demo-skill-one'},{...skill,id:'hidden',enabled:false},{...skill,id:'another',avatarIds:[a.id+1]}];
+ const check=()=>{};
+ const read=()=>inventoryPersonal(store,u,check,async id=>id==='empty'?0:4,async()=>'正文');
+ const [entry,full]=(await read()).avatars[0].attachments;
+ assert.deepEqual((await read()).avatars[0].attachments.map(row=>row.name),['own.docx','完整技能']);
+ const download=(key,load=async()=>new Blob(['abcd']),asset=async()=>'正文')=>readAvatarOriginal(store,u,a.id,key,check,load,asset);
+ assert.equal(await (await download(entry.key)).blob.text(),'abcd');
+ const zip=await download(full.key);
+ assert.equal(zip.name,'guide.zip');
+ const unpacked=importSkillPackage(new Uint8Array(await zip.blob.arrayBuffer()));
+ assert.equal(unpacked.files.find(f=>f.path==='references/part.txt').content,'正文');
+ await assert.rejects(download(entry.key,async()=>new Blob()),StoreConflict);
+ await assert.rejects(download(full.key,undefined,async()=>undefined),StoreConflict);
+ await assert.rejects(download(entry.key,async()=>{a.knowledgeIds=[];return new Blob(['abcd'])}),StoreConflict);
+ await assert.rejects(download(full.key,undefined,async()=>{p.skills[0].enabled=false;return '正文'}),StoreConflict);
 });

@@ -12,6 +12,9 @@ import {digest,execute} from '../server/teaching/commands.ts';
 import {quizHistory} from '../server/teaching/learning-read.ts';
 import {getWork} from '../server/teaching/read.ts';
 import {executeAvatar,getAvatar,getAvatarReceipt} from '../server/teaching/avatars.ts';
+import {executeResource,resourceReceipt} from '../server/teaching/resource-write.ts';
+import {avatarMounts,retrieve} from '../server/teaching/resource-read.ts';
+import {inTransaction} from '../server/teaching/db.ts';
 import {databaseCheckpoint,verifyCheckpoint} from '../server/teaching/recovery.ts';
 import {replaceRoster} from '../server/teaching/roster.ts';
 import {buildPaper,gradePaper} from '../shared/assignment-rules.ts';
@@ -142,11 +145,24 @@ test('restore both generations without losing a published grade or rolling past 
   const edit={kind:'save',avatarId:saved.avatarId,body:{name:'第二版',intro:'',identity:'',style:'',values:'',
    boundaries:'',expectedRevision:1}};
   const revised=await executeAvatar(candidate,student,randomUUID(),edit);
+  const note={kind:'resource',body:{kind:'note',title:'恢复的笔记',text:'recoverycitation 复核记录',
+   indexed:true,published:false,links:[],expectedRevision:0}};
+  const created=await executeResource(candidate,student,randomUUID(),note);
+  const links=[{resourceId:created.resourceId,revision:1}];
+  const attach={kind:'mount',avatarId:saved.avatarId,body:{avatarRevision:2,expectedRevision:0,links}};
+  const mounted=await executeResource(candidate,student,randomUUID(),attach);
   await assert.rejects(verifyCheckpoint(candidate,cutover),/checkpoint mismatch/i);
   const after=await backup(candidate,'after');
   const retained=await restore(after,'retained');
   await verify(retained);
   assert.deepEqual(await getAvatarReceipt(retained,student,saved.requestId),saved);
+  assert.deepEqual(await resourceReceipt(retained,student,mounted.requestId),mounted);
+  assert.deepEqual(await executeResource(retained,student,created.requestId,note),created);
+  assert.deepEqual(await executeResource(retained,student,mounted.requestId,attach),mounted);
+  const pins=await inTransaction(retained,client=>avatarMounts(client,student,saved.avatarId));
+  assert.deepEqual(pins.links,links);
+  assert.equal(pins.unavailable,0);
+  assert.equal((await retrieve(retained,student,'recoverycitation','text',5,saved.avatarId)).items[0].resourceId,created.resourceId);
   assert.deepEqual(await executeAvatar(retained,student,revised.requestId,edit),revised);
   assert.equal((await getAvatar(retained,student,saved.avatarId)).name,'第二版');
   assert.deepEqual(await executeAvatar(retained,student,saved.requestId,create),saved);

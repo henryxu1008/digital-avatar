@@ -92,13 +92,15 @@ export function checkStoredCourseFiles(ids:string[]){
 }
 // Inventory must not upgrade v1 documents. Read one original at a time and
 // leave parsed sections and search indexes on disk.
-export function storedCourseFileSize(id:string){
+export function storedCourseBlob(id:string){
  return files('readonly',async table=>{
   const head=await request<Header|LocalDocument|undefined>(table.get(id));
   if(!head)return;
-  const blob='version' in head?await request<Blob|undefined>(table.get(['file',id,'blob'])):head.blob;
-  return blob?.size;
+  return 'version' in head?await request<Blob|undefined>(table.get(['file',id,'blob'])):head.blob;
  });
+}
+export async function storedCourseFileSize(id:string){
+ return (await storedCourseBlob(id))?.size;
 }
 async function sections(id:string,head:Header,withRows:boolean){
  const result:DocumentSection[]=head.labels.map(label=>({label,text:''}));

@@ -51,6 +51,10 @@ export function schoolGrants(key,login){
   // revisions and request receipts must survive retries and restoration.
   tables('SELECT,INSERT','avatars','avatar_revisions','avatar_receipts');
   grant('UPDATE','teaching.avatars',['revision','archived']);
+  tables('SELECT,INSERT','resource_files','asset_heads','asset_versions','avatar_mounts','resource_receipts','resource_reviews');
+  grant('UPDATE','teaching.resource_files',['status','expires_at']);
+  grant('UPDATE','teaching.asset_heads',['revision']);
+  tables('SELECT,INSERT,DELETE','resource_file_parts','asset_fragments');
   tables('SELECT,INSERT','events','batches','quiz_attempts','chat_receipts','resource_progress_history',
    'intervention_batches','alert_decisions','experiment_submissions','experiment_attachments','experiment_reviews',
    'question_versions','question_disclosures','graph_versions','graph_questions','graph_entities','graph_relations',

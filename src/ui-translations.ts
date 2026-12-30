@@ -1,6 +1,18 @@
 export const extraTranslations=`
+工作区输入文件|Workspace input file
+持久工作区|Persistent workspace
+请选择本人保存的文件版本|Select a saved file version
+在本次临时目录通过 inputs/source 读取副本。新产物独立保存，原件不变。|Read the copy at inputs/source in the temporary directory for this run. New outputs are saved separately.
 Studio 任务|Studio jobs
 下载私人文本|Download private text
+单独下载关联原件|Download linked originals separately
+可逐个保存本人上传的知识原件和本人当前技能包。课程引用、官方资料、他人或归属不明的资料、示例、缺件和仅有指令的旧快照均不导出。|You can save your uploaded originals and current skill packages one at a time. Course references, official resources, other or unknown owners, samples, incomplete files and instruction-only snapshots are excluded.
+请先核对文件归属和内容。下载后在校园工作台打开“资源与挂载”，逐个新建资源、上传并挂载到分身。这里不会自动上传。|Check the ownership and contents first. After downloading, open Resources and links in the campus workspace, create and upload each resource, then link it to your avatar. Nothing is uploaded automatically.
+没有可单独导出的关联原件。|No linked originals can be exported separately.
+知识原件|Knowledge original
+下载知识原件|Download knowledge original
+下载技能包 ZIP|Download skill ZIP
+已核对，确认下载|Reviewed, confirm download
 不随文本迁移|Excluded from the transfer
 分身名称|Avatar name
 分身简介|Avatar introduction

@@ -3,6 +3,11 @@
 export const pythonSetup=`import os,tempfile
 if data.get('collect'):
  os.chdir(tempfile.mkdtemp(dir='/tmp'))
+ if 'input' in data:
+  import base64
+  os.mkdir('inputs')
+  with open('inputs/source','xb') as source:
+   source.write(base64.b64decode(data.pop('input'),validate=True))
 `;
 export const pythonCollect=`
 if data.get('collect'):
@@ -20,7 +25,14 @@ if data.get('collect'):
    if remaining<0: raise ValueError('Output exceeds file quota')
    print('\\n@artifact:'+json.dumps([entry.name,base64.b64encode(buf).decode('ascii')]))
 `;
-export const nodeSetup=`if(data.collect)process.chdir(fs.mkdtempSync('/tmp/work-'));`;
+export const nodeSetup=`if(data.collect){
+ process.chdir(fs.mkdtempSync('/tmp/work-'));
+ if(typeof data.input==='string'){
+  fs.mkdirSync('inputs');
+  fs.writeFileSync('inputs/source',Buffer.from(data.input,'base64'),{flag:'wx'});
+  delete data.input;
+ }
+}`;
 export const nodeCollect=`
 if(data.collect){
  let remaining=data.collect,count=0;

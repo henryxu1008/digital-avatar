@@ -12,6 +12,7 @@ import {z} from 'zod';
 import {pilotFiles,pilotIdentity,schoolLoginConfig} from '../server/deployment-config.mjs';
 import {executionSite,verifyPilotDatabase,verifyPilotFiles,verifyPilotRedis} from '../server/pilot-isolation.mjs';
 import {databaseCheckpoint,upgradeTeachingStore,verifyCheckpoint} from '../server/teaching/recovery.ts';
+import {resourceArchive,materializeResourceArchive} from '../server/teaching/resource-recovery.ts';
 import {verifyTeachingRelease} from '../server/teaching/db.ts';
 import {archiveDigest as id,recoveryLabel as label,releaseId,verifyRecoveryEvidence} from './pilot-recovery-evidence.mjs';
 
@@ -193,6 +194,8 @@ async function capture(root,plan,source,env,controls){
   const state=await databaseCheckpoint(pool);
   await write(join(root,'checkpoint.json'),JSON.stringify(state));
   await pgArchive(postgres,user,db,join(root,'postgres'),'backup');
+  stage='resource file snapshot';
+  await resourceArchive(pool,root,'capture');
   stage='Redis snapshot';
   redisArchive(wallet,root);
   stage='SQLite and file snapshots';
@@ -208,6 +211,7 @@ async function capture(root,plan,source,env,controls){
   for(const key of plan.files)await copy(files[key],join(root,'files',key));
   stage='post-backup checks';
   await verifyCheckpoint(pool,state);
+  await resourceArchive(pool,root,'verify');
   await requireRoles(pool,plan.roles);
   await verifyPilotRedis(env,redis(wallet));
  });
@@ -241,6 +245,7 @@ async function drillPair(pg,admin,password,db,staged,plan,env,checkpoint,rollbac
   await verifyPilotDatabase(env,pool);
   await verifyTeachingRelease(pool,release);
   await verifyCheckpoint(pool,state,{requireAccess:true});
+  await resourceArchive(pool,staged,'verify');
  };
  stage='rollback migration and grant check';
  await database(pg,admin,db,password,pool=>check(pool,rollback,checkpoint));
@@ -345,12 +350,25 @@ async function restore(root,plan,digest,target,env,drill){
     elapsedMs:now-Date.parse(startedAt),sqliteCount:plan.sqlite.length,fileSets:plan.files.length},
     {...scope,maxAgeSeconds:plan.maxAgeSeconds,maxRestoreSeconds:plan.maxAgeSeconds},now);
   }
-  await database(pg,admin,db,password,async pool=>{
+  const {externalFiles}=await database(pg,admin,db,password,async pool=>{
    await verifyCheckpoint(pool,checkpoint);
    await verifyPilotDatabase(env,pool);
+   stage='restored resource originals';
+   return resourceArchive(pool,staged,'verify');
   });
+  let originalsDatabase;
+  if(externalFiles){
+   stage='isolated database copy for external originals';
+   originalsDatabase='originals_'+randomUUID().replaceAll('-','');
+   await pgArchive(pg,admin,originalsDatabase,join(staged,'postgres'),'restore');
+   await database(pg,admin,originalsDatabase,password,async pool=>{
+    await verifyCheckpoint(pool,checkpoint);
+    await verifyPilotDatabase(env,pool);
+    await materializeResourceArchive(pool,staged);
+   });
+  }
   checkAge(plan);
-  return {postgres:pg,redis:wallet,database:db,admin};
+  return {postgres:pg,redis:wallet,database:db,admin,originalsDatabase};
  }catch(error){
   for(const container of created){
    try{docker(['rm','-fv',container])}catch{console.error('Inspect temporary container',container)}

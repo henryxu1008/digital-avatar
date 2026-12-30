@@ -3,10 +3,10 @@ import {requestBody} from '../shared/request-limits.mjs';
 export const executionBackends=['JavaScript','Python','Node.js','无头浏览器'] as const;
 export type ExecutionBackend=typeof executionBackends[number];
 export type ExecutionFile={id:string;taskId:string;name:string;mime:string;size:number;sha256:string;createdAt?:string};
-export type ExecutionReceipt={id:string;backend:ExecutionBackend;workspace:'持久工作区'|'临时实例';status:'待执行'|'执行中'|'已完成'|'失败'|'已取消'|'已超时';experimentRunId?:string;createdAt:string;finishedAt?:string;error?:string;logs:string[];files:ExecutionFile[]};
+export type ExecutionReceipt={id:string;backend:ExecutionBackend;workspace:'持久工作区'|'临时实例';sourceFileId?:string;sourceDigest?:string;status:'待执行'|'执行中'|'已完成'|'失败'|'已取消'|'已超时';experimentRunId?:string;createdAt:string;finishedAt?:string;error?:string;logs:string[];files:ExecutionFile[]};
 type OwnedFile=ExecutionFile&{expires:number;trashed:number|null;available:boolean};
 type FilePage={ownedFiles:OwnedFile[];nextFileCursor?:number};
-export type ExecutionSnapshot={principalId:string;backends:ExecutionBackend[];receipts:ExecutionReceipt[];capabilities?:{parameters?:boolean;cancel?:boolean;experimentLink?:boolean;storage?:boolean};retention?:number;ownedFiles?:OwnedFile[];nextFileCursor?:number;requests?:Array<{actor:string;fileId:string;name:string;approved:number;reason:string}>;submittedTaskId?:string};
+export type ExecutionSnapshot={principalId:string;backends:ExecutionBackend[];receipts:ExecutionReceipt[];capabilities?:{parameters?:boolean;cancel?:boolean;experimentLink?:boolean;storage?:boolean;workspaceInputs?:boolean};retention?:number;ownedFiles?:OwnedFile[];nextFileCursor?:number;requests?:Array<{actor:string;fileId:string;name:string;approved:number;reason:string}>;submittedTaskId?:string};
 const root='/api/learning-execution';
 /** Optional per-page credential for a separately hosted execution service. */
 export function executionTransport(token:string):typeof fetch{
@@ -36,7 +36,7 @@ export function parseExecutionSnapshot(value:unknown,principalId:string):Executi
  if(!record(value)||value.principalId!==principalId||!Array.isArray(value.backends)||!value.backends.every(b=>executionBackends.includes(b as ExecutionBackend))||!Array.isArray(value.receipts)||value.receipts.length>1000||!value.receipts.every(receipt))throw Error('执行服务回执无效或身份不一致');
  if(value.ownedFiles!==undefined)parseFilePage(value,principalId);
  const capabilities=value.capabilities;
- if(capabilities!==undefined&&(!record(capabilities)||['parameters','cancel','experimentLink','storage'].some(k=>capabilities[k]!==undefined&&typeof capabilities[k]!=='boolean')))throw Error('执行服务能力声明无效');
+ if(capabilities!==undefined&&(!record(capabilities)||['parameters','cancel','experimentLink','storage','workspaceInputs'].some(k=>capabilities[k]!==undefined&&typeof capabilities[k]!=='boolean')))throw Error('执行服务能力声明无效');
  const ids=new Set<string>(),files=new Set<string>();for(const r of value.receipts){if(ids.has(r.id))throw Error('任务回执重复');ids.add(r.id);for(const f of r.files){if(files.has(f.id))throw Error('产物登记重复');files.add(f.id)}}
  if(value.submittedTaskId!==undefined&&(!token(value.submittedTaskId)||!ids.has(value.submittedTaskId)))throw Error('提交任务标识无效');
  return value as ExecutionSnapshot;
@@ -46,12 +46,13 @@ async function request(path:string,init:RequestInit={},transport:typeof fetch=fe
  if(!res.ok)throw Error(res.status===401||res.status===403?'执行服务未授权':res.status===404?'执行服务尚未接入':'执行服务暂不可用（'+res.status+'）');return res;
 }
 export async function loadExecutionSnapshot(principalId:string,transport:typeof fetch=fetch,signal?:AbortSignal){const r=await request('/snapshot',{signal},transport);return parseExecutionSnapshot(await r.json(),principalId)}
-export async function submitExecution(principalId:string,input:{idempotencyKey:string;backend:ExecutionBackend;workspace:ExecutionReceipt['workspace'];script:string;parameters?:Record<string,unknown>;experimentRunId?:string},transport:typeof fetch=fetch){
+export async function submitExecution(principalId:string,input:{idempotencyKey:string;backend:ExecutionBackend;workspace:ExecutionReceipt['workspace'];sourceFileId?:string;sourceDigest?:string;script:string;parameters?:Record<string,unknown>;experimentRunId?:string},transport:typeof fetch=fetch){
  if(!token(input.idempotencyKey)||!executionBackends.includes(input.backend)||!['持久工作区','临时实例'].includes(input.workspace)||!input.script.trim()||input.script.length>20000)throw Error('请检查脚本及执行参数');
  if(input.parameters!==undefined&&(!record(input.parameters)||JSON.stringify(input.parameters).length>8000))throw Error('测试参数必须为不超过 8000 字符的 JSON 对象');
  if(input.experimentRunId!==undefined&&!token(input.experimentRunId))throw Error('实验标识无效');
- const r=await request('/tasks',{method:'POST',headers:{'Content-Type':'application/json','Idempotency-Key':input.idempotencyKey},body:requestBody(root+'/tasks',{backend:input.backend,workspace:input.workspace,script:input.script,...(input.parameters!==undefined?{parameters:input.parameters}:{}),...(input.experimentRunId?{experimentRunId:input.experimentRunId}:{})})},transport);
- const result=parseExecutionSnapshot(await r.json(),principalId);if(result.submittedTaskId){const task=result.receipts.find(t=>t.id===result.submittedTaskId)!;if(task.backend!==input.backend||task.workspace!==input.workspace||(input.experimentRunId!==undefined&&task.experimentRunId!==input.experimentRunId))throw Error('提交回执与请求不一致')}return result;
+ if(input.workspace==='持久工作区'&&(!token(input.sourceFileId)||!input.sourceDigest||!/^[a-f0-9]{64}$/.test(input.sourceDigest)))throw Error('请选择本人保存的文件版本');
+ const r=await request('/tasks',{method:'POST',headers:{'Content-Type':'application/json','Idempotency-Key':input.idempotencyKey},body:requestBody(root+'/tasks',{backend:input.backend,workspace:input.workspace,script:input.script,...(input.workspace==='持久工作区'?{sourceFileId:input.sourceFileId,sourceDigest:input.sourceDigest}:{}),...(input.parameters!==undefined?{parameters:input.parameters}:{}),...(input.experimentRunId?{experimentRunId:input.experimentRunId}:{})})},transport);
+ const result=parseExecutionSnapshot(await r.json(),principalId);if(result.submittedTaskId){const task=result.receipts.find(t=>t.id===result.submittedTaskId)!;if(task.backend!==input.backend||task.workspace!==input.workspace||input.workspace==='持久工作区'&&(task.sourceFileId!==input.sourceFileId||task.sourceDigest!==input.sourceDigest)||(input.experimentRunId!==undefined&&task.experimentRunId!==input.experimentRunId))throw Error('提交回执与请求不一致')}return result;
 }
 export async function cancelExecution(principalId:string,id:string,transport:typeof fetch=fetch){
  const snapshot=await loadExecutionSnapshot(principalId,transport),task=snapshot.receipts.find(t=>t.id===id);

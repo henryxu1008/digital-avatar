@@ -4,6 +4,22 @@
 
 [恢复工具](../deploy/pilot-recovery.mjs)处理已经完成学校绑定的自托管单校环境。它将一个停写批次的教学库、Redis 快照、执行库、启用的 Web SQLite 和指定的本地文件放在一起。恢复只向新目录和两个新容器写入，不接收目标数据库地址、目标 Redis 地址或现有容器。整个过程不启动应用、工作进程，不切换路由。
 
+## 教学原件的备份范围
+
+迁移 038 起，`teaching.resource_files` 的 `backend` 决定每份文件的实际存放位置。默认 PostgreSQL 保存原件分片。外部 S3 模式下，PostgreSQL 保存原件信息和逐片摘要，原始字节放入已配置的私有桶。切换存储设置不会搬迁已有原件。
+
+1. 停止发起新上传，暂停上传、分片回收、知识处理及其他写入者。检查是否有进行中的上传，保留原请求号。外部模式下，向备份进程注入可信的 `TEACHING_FILES_S3_ENDPOINT`、`TEACHING_FILES_S3_BUCKET`、`TEACHING_FILES_S3_ACCESS_KEY`、`TEACHING_FILES_S3_SECRET_KEY`，如需指定区域则提供 `TEACHING_FILES_S3_REGION`。凭证只供私有桶读取，不写入计划和清单。
+2. 联合备份工具核验已完成文件的长度、逐片摘要和整件摘要，保留未完成会话的已确认分片。它会写入 `resource-files/inventory.ndjson`，并把外部分片按对象键存入 `resource-files/v1/`。已取消、已过期的会话不会为清理中的对象索取副本。数据库清单与桶位置或内容不一致时，备份失败。只有通过末次检查才会签出联合清单摘要。独立的数据库备份无法取回外部分片。
+3. 隔离恢复和升级演练从归档本地副本核验原件，不连接原桶。恢复输出的 `database` 保留完整回退检查点。若归档含在用的 S3 原件，`restore` 还会输出 `originalsDatabase`。这是同一隔离容器里的另一份独立恢复库，已逐片核验并改用 PostgreSQL 保存原件。核对原件下载与上传恢复时使用这份副本，保持原库和源桶不动。恢复环境另行预留原件及数据库日志所需空间。
+4. 使用现有 [Testcontainers 测试](../tests/resource-files-s3.mjs) 和经批准的本地 MinIO 服务端镜像，可复现独立下载、原桶缺件、归档错配、整件校验和联合恢复。以下命令的镜像名需替换为本机已批准的版本，测试只操作新建的容器。
+
+```powershell
+$image='已批准的本地镜像名'
+node --experimental-strip-types tests/resource-files-s3.mjs $image
+node --experimental-strip-types tests/resource-files-s3.mjs $image --large
+node --experimental-strip-types tests/pilot-recovery.test.mjs --with-minio $image
+```
+
 ## 确认恢复范围
 
 1. 先按[教学恢复手册](teaching-recovery.md)核对旧应用、构建、迁移与配置版本。安排独立人员保存恢复计划和清单摘要。将密钥、角色授权、证书、部署配置原件和对象存储版本单独保全。备份包含师生数据、文件名和业务凭证，使用受控加密存储，禁止放入仓库。
