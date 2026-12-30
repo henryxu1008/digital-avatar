@@ -18,11 +18,12 @@ function PdfPage({doc,page,zoom,fitWidth,onError}:{doc:Loaded;page:number;zoom:n
 }
 function SectionContent({section,zoom}:{section:DocumentSection;zoom:number}){return <div className="document-sheet" style={{fontSize:14*zoom}}>{section.rows?<div className="document-table-scroll"><table><tbody>{section.rows.map((row,i)=><tr key={i}><th>{i+1}</th>{row.map((cell,j)=><td key={j}>{cell}</td>)}</tr>)}</tbody></table></div>:section.text?<div className="document-extracted-text">{section.text}</div>:<p className="muted">此页未提取到文本；图像、图形和复杂排版需正式文档渲染服务。</p>}</div>}
 function PptxPage({doc,page,zoom,fitWidth,onError}:{doc:Loaded;page:number;zoom:number;fitWidth?:number;onError:(s:string)=>void}){
- const [nativeDoc,setNativeDoc]=useState<Loaded|null>(null);
+ const [nativeDoc,setNativeDoc]=useState<Loaded|null>(null),[nativeError,setNativeError]=useState(false);
  useEffect(()=>{let cancelled=false;setNativeDoc(null);
-  (async()=>{const response=await fetch('/api/local-ppt-preview',{method:'POST',headers:{'Content-Type':'application/vnd.openxmlformats-officedocument.presentationml.presentation'},body:doc.blob});if(!response.ok){const result=await response.json().catch(()=>null);throw new Error(result?.error||'本机 PowerPoint 无法生成预览')}const blob=await response.blob();const pdf=await openPdf(blob);const pageCount=pdf.numPages;await pdf.destroy();if(!pageCount)throw new Error('PowerPoint 未导出任何幻灯片');if(!cancelled)setNativeDoc({...doc,blob,pageCount})})().catch(error=>{if(!cancelled)onError(error instanceof Error?error.message:'PPT 原生渲染失败')});
+  setNativeError(false);(async()=>{const response=await fetch('/api/local-ppt-preview',{method:'POST',headers:{'Content-Type':'application/vnd.openxmlformats-officedocument.presentationml.presentation'},body:doc.blob});if(!response.ok)throw new Error('本机 PowerPoint 无法生成预览');const blob=await response.blob();const pdf=await openPdf(blob);const pageCount=pdf.numPages;await pdf.destroy();if(!pageCount)throw new Error('PowerPoint 未导出任何幻灯片');if(!cancelled)setNativeDoc({...doc,blob,pageCount})})().catch(()=>{if(!cancelled)setNativeError(true)});
   return()=>{cancelled=true}
  },[doc,onError]);
+ if(nativeError){const section=doc.sections[page-1];return <div className="document-pptx-fallback"><p className="document-preview-note" role="status">本机 PowerPoint 原生预览不可用，当前显示提取文本。</p>{section?<SectionContent section={section} zoom={zoom}/>:<p className="muted">当前幻灯片暂无可读取文本。</p>}</div>}
  if(!nativeDoc)return <p className="document-pptx-loading">正在调用本机 PowerPoint 渲染第 {page} 张幻灯片…</p>;
  return <PdfPage doc={nativeDoc} page={page} zoom={zoom} fitWidth={fitWidth} onError={onError}/>;
 }
