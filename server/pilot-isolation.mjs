@@ -57,12 +57,12 @@ export async function verifyPilotDatabase(env,pool){
 
 // Only a migrated, empty database can be enrolled. Lock all user tables
 // against concurrent imports. The migration ledger is verified, not rewritten.
-export async function initializePilotDatabase(env,pool){
+export async function initializePilotDatabase(env,pool,release=new URL('./teaching/migrations/',import.meta.url)){
  const {inTransaction,verifyTeachingRelease}=await import('./teaching/db.ts');
  const tag=webMarker(env,'postgres');
  const {schoolId,issuer,origin,projectId}=pilotIdentity(env);
  try{
-  await verifyTeachingRelease(pool,new URL('./teaching/migrations/',import.meta.url));
+  await verifyTeachingRelease(pool,release);
   await inTransaction(pool,async client=>{
    await client.query("SELECT pg_advisory_xact_lock(hashtext('teaching.migrations')::bigint)");
    if((await client.query("SELECT to_regclass('pilot.binding') AS binding")).rows[0].binding)

@@ -1,0 +1,46 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {installTeachingRelease,teachingDatabase} from './teaching-postgres.mjs';
+import {seedTeaching} from './teaching-fixture.ts';
+import {migrate} from '../server/teaching/db.ts';
+import {databaseCheckpoint,migrationSource,verifyMigrationProjection} from '../server/teaching/recovery.ts';
+
+test('an additive upgrade retains every old field, duplicate row, sequence, and migration record',async t=>{
+ const {pool}=await teachingDatabase(t);
+ await installTeachingRelease(t,pool,44);
+ await seedTeaching(pool);
+ await pool.query(`CREATE TABLE public."v1 源" ("field""name" text, qty numeric, payload jsonb, stamp timestamptz);
+  INSERT INTO public."v1 源" VALUES ('private',12.34,'{"a":1}',now()),(NULL,NULL,NULL,NULL),(NULL,NULL,NULL,NULL);
+  CREATE SEQUENCE public.serials START 20; SELECT nextval('public.serials')`);
+ const before=await databaseCheckpoint(pool),source=await migrationSource(pool);
+ // The previous release is retained independently during the actual drill.
+ await migrate(pool);
+ await pool.query(`ALTER TABLE public."v1 源" ADD COLUMN extra boolean DEFAULT true`);
+ const compare=async()=>verifyMigrationProjection(pool,source,before,await databaseCheckpoint(pool));
+ const report=await compare();
+ assert.equal(report.from,44);
+ assert.ok(report.to>=47);
+ assert.equal(report.tables,before.tables.length);
+ assert.equal(report.rows,before.tables.reduce((total,table)=>total+table.count,0));
+ assert.match(report.projectionDigest,/^[a-f0-9]{64}$/);
+ assert.doesNotMatch(JSON.stringify(report),/private|name|源/);
+ await pool.query('UPDATE public."v1 源" SET extra=false');
+ assert.deepEqual(await compare(),report);
+ await pool.query('CREATE ROLE reader; GRANT SELECT(source_digest) ON teaching.schools TO reader');
+ await assert.rejects(compare(),/changed source permissions/);
+ await pool.query('REVOKE SELECT(source_digest) ON teaching.schools FROM reader');
+ await pool.query('UPDATE public."v1 源" SET qty=10 WHERE qty IS NOT NULL');
+ await assert.rejects(compare(),/changed source rows/);
+ await pool.query(`UPDATE public."v1 源" SET qty=12.34 WHERE qty IS NOT NULL;
+  DELETE FROM public."v1 源" WHERE ctid IN (SELECT ctid FROM public."v1 源" WHERE qty IS NULL LIMIT 1)`);
+ await assert.rejects(compare(),/changed source rows/);
+ await pool.query('INSERT INTO public."v1 源" DEFAULT VALUES');
+ assert.deepEqual(await compare(),report);
+ await pool.query(`UPDATE teaching.migrations SET installed_at=installed_at+interval '1 second' WHERE version=1`);
+ await assert.rejects(compare(),/changed source rows/);
+ await pool.query(`UPDATE teaching.migrations SET installed_at=installed_at-interval '1 second' WHERE version=1;
+  ALTER TABLE public."v1 源" RENAME COLUMN stamp TO renamed`);
+ await assert.rejects(compare(),/changed a source column/);
+ await pool.query(`ALTER TABLE public."v1 源" RENAME COLUMN renamed TO stamp; SELECT nextval('public.serials')`);
+ await assert.rejects(compare(),/changed a sequence/);
+});

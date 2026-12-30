@@ -101,7 +101,7 @@ export function createAccountCredits({env=process.env,redis,teachingPool,automat
   const transfer=(body.action==='transfer'||check)&&actor.role==='教师端';
   const school=transfer&&!!env.SCHOOL_OIDC_ISSUER;
   if(!(body.action==='grant'&&manage)&&!transfer)throw fail(403,'无积分发放权限。');
-  if(!validId(body.id)||body.id.startsWith('auto:')||actor.sub==='wallet-automation'||!Array.isArray(body.ids)||!body.ids.length||body.ids.length>1000||
+  if(!validId(body.id)||body.id.startsWith('auto:')||body.id.startsWith('settlement:')||actor.sub==='wallet-automation'||!Array.isArray(body.ids)||!body.ids.length||body.ids.length>1000||
    !body.ids.every(validId)||new Set(body.ids).size!==body.ids.length||
    typeof body.amount!=='number'||!Number.isFinite(body.amount)||body.amount<=0||body.amount>1000000||
    Math.round(body.amount*10000)/10000!==body.amount||

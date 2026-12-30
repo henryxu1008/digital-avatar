@@ -19,12 +19,19 @@ export type MarketCall=Share&{
  question:string;status:ConversationTask['status'];points?:number|null;
 };
 export type MarketTask=ConversationTask&{answer?:string;conversationId:string;revision:number;question:string};
+export type SettlementPreview=Share&{ownerId:string;units:number;count:number;digest:string};
+export type SettlementBatch=SettlementPreview&{
+ batch:string;proposer?:string;reviewer?:string;attempt?:string;createdAt:string;
+ status:'pending'|'approved'|'rejected'|'paid';
+};
 export type MarketState={
  actor?:MarketActor;items:MarketProduct[];mine:MarketProduct[];reviews:MarketProduct[];paused:boolean;allowOpen:boolean;
  models:MarketModel[];avatars:MarketAvatar[];calls:MarketCall[];
  earnings:Array<Share&{name:string;ownerId:string;chargedUnits:number;authorUnits:number;platformUnits:number;count:number}>;
+ settlements?:{enabled:boolean;previews:SettlementPreview[];batches:SettlementBatch[]};
 };
-export type MarketCommand=Record<string,unknown>&{action:'invoke'|'submit'|'approve'|'withdraw'|'reject'|`ops-${string}`};
+export type MarketCommand=Record<string,unknown>&{action:'invoke'|'submit'|'approve'|'withdraw'|'reject'|`ops-${string}`|
+ 'settlement-propose'|'settlement-approve'|'settlement-reject'|'settlement-retry'};
 export type Attempt=MarketCommand&{requestId:string;actorId:string};
 
 export class MarketError extends Error{

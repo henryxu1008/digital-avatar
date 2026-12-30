@@ -1,8 +1,12 @@
 import {createHash} from 'node:crypto';
 import {createPublicationCopies} from './publication-copies.mjs';
+import {restrictedDelivery} from './deployment-config.mjs';
 import {createMarketGateway} from './market-gateway.mjs';
 import {createMarketVisitors} from './market-visitors.mjs';
 import {marketRequest} from './teaching/market.ts';
+import {awardScript} from './wallet-scripts.mjs';
+import {digest} from './teaching/digest.ts';
+import {recoverSettlements,settlementCommand,settlementOperator} from './teaching/market-settlements.ts';
 import {marketBalance} from './market-balance.mjs';
 import {verifyVisitor} from './teaching/market-operations.ts';
 import {marketActor} from './teaching/market-actor.ts';
@@ -54,12 +58,26 @@ export function createMarket({env,redis,teachingPool,wake,models,policy,dispatch
  const local=createPublicationCopies(env),copies=publicationTargets(env,redis,local);
  const visitors=createMarketVisitors({env,teachingPool});
  const open=createMarketGateway({env,market,copies:local});
- const config={issuer,oidc:!!env.SCHOOL_OIDC_ISSUER,paused:env.MARKET_PAUSED==='true',
+ const settlementEnabled=env.MARKET_SETTLEMENT_ENABLED==='true'&&!restrictedDelivery(env)&&
+  env.MARKET_PAUSED!=='true'&&typeof redis.recover==='function';
+ const config={issuer,settlementEnabled,oidc:!!env.SCHOOL_OIDC_ISSUER,paused:env.MARKET_PAUSED==='true',
   open:!!env.SERVICE_SHARING_DB,dispatch,models,policy,commissionRate,
   commissionVersion:'market-'+commissionRate.toFixed(2).replace('.','-'),copies,authorized:open.authorized};
  async function market(actor,body,access){
   const pool=await teachingPool();
   if(!body||typeof body.action!=='string')fail(400,'缺少市场操作。');
+  if(body.action.startsWith('settlement-')){
+   if(access)fail(403,'开放平台不可操作绩效发放。');
+   return settlementCommand(pool,actor,body,{issuer,enabled:settlementEnabled,oidc:config.oidc,
+    async post(id,accountId,units){
+     const actor=settlementOperator,note='服务绩效结算';
+     const fingerprint=digest([actor,'grant',[accountId],units,note]);
+     const entry={id,actor,accountId,units,kind:'grant',note,time:new Date().toISOString()};
+     const result=await redis(['EVAL',awardScript,3,'account:grant:'+actor+':'+id,'wallet:units:'+accountId,
+      'account:ledger:'+accountId,fingerprint,units,JSON.stringify(entry)]);
+     if(![1,2].includes(Number(result)))fail(503,'请核对原绩效批次和钱包流水。');
+    }});
+  }
   if(body.action==='balance'){
    if(actor?.role!=='访客端'||body.actorId!==actor.sub)fail(403,'需要访客本人登录。');
    return inTransaction(pool,async c=>marketBalance(redis,await verifyVisitor(c,actor,'browse')));
@@ -94,6 +112,7 @@ export function createMarket({env,redis,teachingPool,wake,models,policy,dispatch
  let recovering,cursor='';
  async function sweep(){
   const pool=await teachingPool();
+  await recoverSettlements(pool,issuer);
   await recoverPublications(pool,issuer,copies);
   cursor=await repairCopies(pool,issuer,copies,cursor);
   const {alerts,sample}=await recoverMarketOperations(pool,issuer);

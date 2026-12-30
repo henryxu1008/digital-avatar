@@ -94,6 +94,20 @@ export const extraTranslations=`
 下架后现有链接与授权均无法继续调用。确认下架？|Existing links and app grants will stop working. Withdraw this service?
 仅限站内调用|On-site use only
 作者绩效|Creator earnings
+作者绩效为累计计提，实际到账以钱包流水为准。|Creator earnings show accrued credits. Check the wallet ledger for posted credits.
+已计提|Accrued
+次 ·|calls ·
+待复核|Pending review
+待到账|Awaiting credit
+提交人|Submitted by
+复核人|Reviewed by
+确认向作者发放积分？|Issue these credits to the creator?
+提交结算|Submit for settlement
+复核并发放|Approve and credit
+驳回结算|Reject settlement
+按原批次重试|Retry this batch
+结算批次|Settlement batch
+钱包流水号|Wallet transaction
 允许应用调用|App access enabled
 允许授权应用调用|Allow authorized apps to use this service
 其他设备已更新此服务，请核对最新版本后重新编辑。|Another device updated this service. Check the latest version before editing again.

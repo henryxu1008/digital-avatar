@@ -2,13 +2,29 @@ import {createHash,randomUUID} from 'node:crypto';
 import {auditWallet} from './wallet-audit.mjs';
 import {auditPayments} from './payment-audit.mjs';
 import {inTransaction} from './teaching/db.ts';
+import {auditSettlements,paidSources,settlementOperator} from './teaching/market-settlements.ts';
 
 // An unresolved channel/finance step is not permission to post a compensating
 // credit. Keep proven pending deliveries visible and allow only normal drains.
-const pending=new Set(['expired-hold','payment_status_pending','payment_credit_pending','refund_reversal_pending','refund_status_pending','refund_finance_pending']);
+const pending=new Set(['expired-hold','payment_status_pending','payment_credit_pending','refund_reversal_pending','refund_status_pending','refund_finance_pending',
+ 'settlement_receipt_pending','settlement_credit_pending']);
 const digest=value=>createHash('sha256').update(value).digest('hex');
 
 async function compareJournal(client,issuer,redis,accounts,issues){
+ for(const issue of await auditSettlements(client,issuer))issues.push(issue);
+ // Reconcile in both directions. A matching credit without a link is an
+ // interrupted posting, never permission to mint replacement points.
+ const grants=await client.query(`WITH verified AS (${paidSources}), grants AS (
+   SELECT i.account_ids[1] AS owner,i.attempt FROM teaching.wallet_intents i
+   JOIN teaching.wallet_confirmations c USING(iss,attempt)
+   WHERE i.iss=$1 AND c.applied AND i.kind='grant' AND i.metadata->>'actor'=$2
+  ), receipts AS (SELECT attempt,batch FROM teaching.market_settlement_payments WHERE iss=$1)
+  SELECT owner,coalesce(g.attempt,p.attempt) AS attempt,v.batch AS verified,p.batch AS linked
+  FROM grants g FULL JOIN receipts p USING(attempt)
+  LEFT JOIN verified v ON v.attempt=coalesce(g.attempt,p.attempt)
+  WHERE v.batch IS NULL OR p.batch IS DISTINCT FROM v.batch`,[issuer,settlementOperator]);
+ for(const r of grants.rows)issues.push({accountId:r.owner??null,attempt:r.attempt,
+  code:r.verified&&!r.linked?'settlement_receipt_pending':'settlement_mismatch'});
  const splits=await client.query(`SELECT i.attempt,i.account_ids[1] AS buyer
   FROM teaching.wallet_intents i JOIN teaching.wallet_confirmations c USING(iss,attempt)
   LEFT JOIN teaching.market_accruals a USING(iss,attempt)

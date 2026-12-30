@@ -1,6 +1,9 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import {localModel,checkDelivery} from './p6-live.mjs';
+import {loadRedis} from './p6-load-redis.mjs';
 import {once} from 'node:events';
+import {Readable} from 'node:stream';
 import {createHash,randomUUID} from 'node:crypto';
 import {mkdir,mkdtemp,rm,writeFile} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
@@ -19,6 +22,7 @@ import {executeAvatar} from '../server/teaching/avatars.ts';
 import {executeResource} from '../server/teaching/resource-write.ts';
 import {createSkillGateway} from '../server/skill-gateway.mjs';
 import {createProductionServer} from '../server/production.mjs';
+import {createMarket} from '../server/market.mjs';
 import {createAccountCredits} from '../server/account-credits.mjs';
 import {walletClient} from '../server/wallet-transactions.mjs';
 import {reconcileWallet} from '../server/wallet-reconciliation.mjs';
@@ -28,6 +32,7 @@ const issuer=base.SKILL_SESSION_ISSUER;
 const teacher={iss:issuer,sub:'T001',role:'教师端',courseIds:[]};
 const student={iss:issuer,sub:'S001',role:'学生端',courseIds:[]};
 const manager={iss:issuer,sub:'A001',role:'管理端',permissions:['products:manage','credits:manage'],courseIds:[]};
+const reviewer={...manager,sub:'A002',permissions:['credits:manage']};
 const draft={name:'教学分身',intro:'',identity:'课堂助教',style:'耐心解答',values:'',boundaries:'',expectedRevision:0};
 const write=(a,body)=>({...body,requestId:randomUUID(),actorId:a.sub});
 const invoke=(ref,text='微积分 如何复习？')=>write(student,{action:'invoke',...ref,text});
@@ -41,7 +46,24 @@ function stream(){
   {headers:{'Content-Type':'text/event-stream'}});
 }
 
-test('P5 real market delivery, P3 conversation, P4 journal and author accrual',async t=>{
+const useModel=process.argv[2]==='--local-model';
+test('P6 settlement guards reject disabled, paused and restricted deliveries and reserved manual grants',async()=>{
+ const redis=async()=>assert.fail('Unexpected wallet operation');
+ const credits=createAccountCredits({env:{...base,PLATFORM_ORIGIN:base.SKILL_ALLOWED_ORIGIN},redis});
+ await assert.rejects(credits(request(manager.role,manager.sub,{},manager.permissions),
+  {action:'grant',actorId:manager.sub,ids:[teacher.sub],amount:1,id:'settlement:'+randomUUID()}),e=>e.status===400);
+ for(const flags of [{},{MARKET_SETTLEMENT_ENABLED:'true',MARKET_PAUSED:'true'},
+  {MARKET_SETTLEMENT_ENABLED:'true',PILOT_DELIVERY_ID:'restricted'}]){
+  const env={...base,TEACHING_DATABASE_URL:'isolated',...flags};
+  const app=createMarket({env,redis:Object.assign(redis,{recover:async()=>{}}),teachingPool:async()=>({}),
+   models:async()=>[],authenticate:()=>manager});
+  const req=Readable.from([Buffer.from(JSON.stringify(write(manager,{action:'settlement-propose'})))]);
+  req.method='POST';req.headers={authorization:'fixture','content-type':'application/json'};
+  try{await assert.rejects(app.handle(req,{setHeader(){}},{pathname:'/api/market'}),e=>e.status===403)}
+  finally{await app.close()}
+ }
+});
+test(useModel?'P6 local inference and replay':'P5 real market delivery, P3 conversation, P4 journal and author accrual',async t=>{
  let server,origin,gateway,dir;
  async function restart(){
   if(server?.listening){server.close();await server.teachingClosed}
@@ -57,6 +79,7 @@ test('P5 real market delivery, P3 conversation, P4 journal and author accrual',a
  await migrate(pool);
  const roster=teachingSnapshot();
  roster.accounts.push({role:manager.role,id:manager.sub,name:'审核员',enabled:true});
+ roster.accounts.push({role:reviewer.role,id:reviewer.sub,name:'复核员',enabled:true});
  await replaceRoster(pool,{...roster,iss:issuer});
  dir=await mkdtemp(join(tmpdir(),'market-'));
  for(const view of ['dist','dist-admin']){
@@ -64,27 +87,32 @@ test('P5 real market delivery, P3 conversation, P4 journal and author accrual',a
   await writeFile(join(dir,view,'index.html'),'<head></head><main>'+view+'</main>');
   await writeFile(join(dir,view,'assets','view.js'),view);
  }
- const env={...base,MARKET_ENABLED:'true',TEACHING_DATABASE_URL:connectionString,
+ const env={...base,MARKET_ENABLED:'true',MARKET_SETTLEMENT_ENABLED:'true',TEACHING_DATABASE_URL:connectionString,
   PLATFORM_ORIGIN:base.SKILL_ALLOWED_ORIGIN,SERVICE_SHARING_DB:join(dir,'copies.sqlite')};
- const raw=await teachingTestWallet(t);
- let offline=false,lost=false,inference;
+ const raw=useModel?(await loadRedis(t)).redis:await teachingTestWallet(t);
+ let offline=false,lost=false,lostPayout=false,inference;
  const prompts=[];
  const redis=async cmd=>{
   if(offline&&cmd[0]==='EVAL'&&cmd[3]?.startsWith?.('market:v1:'))throw Error('pricing offline');
+  if(lostPayout==='before'&&cmd[0]==='EVAL'&&cmd[1].includes('-- account-credit-award')){lostPayout=false;throw Error('grant unavailable')}
   const result=await raw(cmd);
   if(lost&&cmd[0]==='EVAL'&&cmd[1].includes('-- skill-settle')){lost=false;throw Error('lost acknowledgement')}
+  if(lostPayout&&cmd[0]==='EVAL'&&cmd[1].includes('-- account-credit-award')){lostPayout=false;throw Error('lost grant acknowledgement')}
   return result;
  };
  const wallet=walletClient({pool,issuer,redis});
- gateway=createSkillGateway({env,redis:wallet,teachingPool:()=>pool,fetcher:async(url,opts)=>{
+ const live=useModel?await localModel(t,dir,raw,issuer,...process.argv.slice(3)):undefined;
+ gateway=createSkillGateway({env,redis:wallet,teachingPool:()=>pool,fetcher:live?.fetcher??(async(url,opts)=>{
   prompts.push(opts.body);
   await inference?.();
   return stream();
- }});
- const configure=body=>gateway(request(manager.role,manager.sub,body,['models:manage']));
- assert.equal((await configure({action:'provider-save',owner:'A001',provider:'OpenAI',apiKey:'fixture-only'})).status,200);
- assert.equal((await configure({action:'platform-model-sync',models:[{id:17,provider:'OpenAI',
-  name:'gpt-5.4-mini-2026-03-17',inputRate:'1',outputRate:'2'}]})).status,200);
+ })});
+ if(!live){
+  const configure=body=>gateway(request(manager.role,manager.sub,body,['models:manage']));
+  assert.equal((await configure({action:'provider-save',owner:'A001',provider:'OpenAI',apiKey:'fixture-only'})).status,200);
+  assert.equal((await configure({action:'platform-model-sync',models:[{id:17,provider:'OpenAI',
+   name:'gpt-5.4-mini-2026-03-17',inputRate:'1',outputRate:'2'}]})).status,200);
+ }
  const credits=createAccountCredits({env,redis:wallet});
  await credits(request(manager.role,manager.sub,{},manager.permissions),{action:'initialize',actorId:'A001',accountId:'S001',amount:500});
  const {avatarId}=await executeAvatar(pool,teacher,randomUUID(),{kind:'create',body:draft});
@@ -149,6 +177,7 @@ test('P5 real market delivery, P3 conversation, P4 journal and author accrual',a
  const status=async taskId=>(await pool.query('SELECT status,points FROM teaching.conversation_tasks WHERE id=$1',[taskId])).rows[0];
  const form=write(teacher,{action:'submit',expectedRevision:0,name:'复习指导',description:'指导课后复习',avatarId,
   avatarRevision:1,mountRevision:1,modelId:17,modelRevision:1,inputRate:'2',outputRate:'4',allowOpen:true,audience:'public'});
+ if(live)return checkDelivery(t,{form,api,teacher,manager,student,write,invoke,live,redis:raw,pool,env});
  const submitted=await Promise.all([api(teacher,form),api(teacher,form)]);
  assert.deepEqual(submitted[0],submitted[1]);
  const {id,version}=submitted[0],ref={id,version};
@@ -261,5 +290,79 @@ test('P5 real market delivery, P3 conversation, P4 journal and author accrual',a
   await executeAvatar(pool,teacher,randomUUID(),{kind:'save',avatarId,body:{...draft,name:'新分身',expectedRevision:1}});
   await api(student,invoke({id,version:2}),404);
   assert.deepEqual((await state()).items,[]);
+ });
+ await t.test('P6 two-person settlement survives revocation, duplicate claims, a lost wallet response and restart',async()=>{
+  const missing=write(manager,{action:'settlement-propose',id,version:1,digest:'0'.repeat(64)});
+  assert.deepEqual((await state(manager)).settlements,{enabled:false,previews:[],batches:[]});
+  await api(manager,missing,403);
+  for(const a of [manager,reviewer]){
+   await pool.query(`INSERT INTO teaching.school_identities(iss,account_id,subject_digest,active,permissions)
+    VALUES($1,$2,$3,true,ARRAY['credits:manage'])`,[issuer,a.sub,createHash('sha256').update(a.sub).digest()]);
+  }
+  const {enabled,previews}=(await state(manager)).settlements;
+  assert.equal(enabled,true);
+  assert.equal(previews.length,1);
+  const [{ownerId,version,units,count,digest}]=previews;
+  assert.deepEqual([ownerId,version,units,count],[teacher.sub,1,96000,3]);
+  const propose=write(manager,{action:'settlement-propose',id,version,digest});
+  assert.deepEqual((await reconcileWallet({pool,env,redis:raw,record:true})).issues,[]);
+  await api(teacher,{...propose,actorId:teacher.sub},403);
+  await api(manager,{...propose,digest:'0'.repeat(64)},409);
+  const [first,dup]=await Promise.all([api(manager,propose),api(manager,propose)]);
+  assert.equal(first.batch,dup.batch);
+  await api(manager,write(manager,propose),409);
+  await api(manager,write(manager,{action:'settlement-approve',batch:first.batch,digest}),403);
+  await api(reviewer,write(reviewer,{action:'settlement-reject',batch:first.batch,digest}));
+  const {batch}=await api(manager,write(manager,propose));
+  assert.notEqual(batch,first.batch);
+  const approve=write(reviewer,{action:'settlement-approve',batch,digest});
+  for(const account of [manager,reviewer]){
+   const permissions=values=>pool.query('UPDATE teaching.school_identities SET permissions=$3 WHERE iss=$1 AND account_id=$2',
+    [issuer,account.sub,values]);
+   await permissions([]);
+   try{await api(reviewer,approve,403)}finally{await permissions(['credits:manage'])}
+  }
+  for(const account of [manager,reviewer,teacher]){
+   const toggle=enabled=>pool.query('UPDATE teaching.accounts SET enabled=$3 WHERE iss=$1 AND id=$2',[issuer,account.sub,enabled]);
+   await toggle(false);
+   try{await api(reviewer,approve,404)}finally{await toggle(true)}
+  }
+  assert.equal(await raw(['GET','wallet:units:T001']),null);
+  lostPayout='before';
+  await api(reviewer,approve,500);
+  assert.equal(lostPayout,false);
+  await wallet.recover();
+  const pending=await reconcileWallet({pool,env,redis:raw,record:true});
+  assert.deepEqual(pending.issues,[{batch,accountId:teacher.sub,code:'settlement_credit_pending'}]);
+  assert.deepEqual(pending.blockedAccounts,[]);
+  assert.equal(Number(await raw(['GET','wallet:units:T001'])),0);
+  const limited={...reviewer,permissions:['products:manage']};
+  await api(limited,approve,403);
+  await api(manager,write(manager,{...approve,action:'settlement-retry'}),403);
+  lostPayout='after';
+  await api(reviewer,approve,500);
+  assert.equal(lostPayout,false);
+  server.close();await server.teachingClosed;
+  await wallet.recover();
+  assert.deepEqual((await reconcileWallet({pool,env,redis:raw})).issues.map(i=>i.code),['settlement_receipt_pending']);
+  env.MARKET_SETTLEMENT_ENABLED='false';
+  await restart();
+  assert.equal((await state(reviewer)).settlements.enabled,false);
+  await api(reviewer,approve,403);
+  env.MARKET_SETTLEMENT_ENABLED='true';
+  await restart();
+  const retry=write(reviewer,{...approve,action:'settlement-retry'});
+  const receipts=await Promise.all([api(reviewer,approve),api(reviewer,approve),api(reviewer,retry)]);
+  assert.ok(receipts.every(r=>r.status==='paid'&&r.attempt===receipts[0].attempt));
+  await api(reviewer,{...approve,action:'settlement-reject'},409);
+  const report=(await state(teacher)).settlements;
+  assert.deepEqual(report.previews,[]);
+  assert.ok(report.batches.every(r=>!('reviewer' in r)&&!('proposer' in r)));
+  assert.equal(report.batches[0].attempt,receipts[0].attempt);
+  assert.equal(await raw(['GET','wallet:units:T001']),'96000');
+  assert.equal(Number(await raw(['LLEN','account:ledger:T001'])),1);
+  assert.equal((await value('SELECT count(*)::int n FROM teaching.market_settlement_claims')).n,3);
+  assert.equal((await value('SELECT count(*)::int n FROM teaching.market_settlement_payments')).n,1);
+  assert.deepEqual((await reconcileWallet({pool,env,redis:raw})).issues,[]);
  });
 });

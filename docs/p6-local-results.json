@@ -1,0 +1,465 @@
+{
+  "date": "2026-12-30",
+  "environment": "simulation",
+  "approved": false,
+  "baseline": "3af09b7a32ad4cc58011ad6e54f8f22b2be30a5a",
+  "scope": "Disposable local data only. Separate runs. No provider charges. Units are 1/10000 point.",
+  "inventory": {
+    "before": {
+      "operations": 92,
+      "tables": 119,
+      "migrations": 45
+    },
+    "candidate": {
+      "operations": 92,
+      "tables": 124,
+      "migrations": 46
+    }
+  },
+  "recovery": {
+    "schoolId": "school-a",
+    "release": "1111111111111111111111111111111111111111",
+    "configVersion": "config-3",
+    "digest": "7c501c30c4b2df805d98ed460ce0c102fdc62eed63c36007ca8615d29d345931",
+    "kind": "pilot-recovery-v1",
+    "batch": "cddb94e4-0832-4f0d-bbd1-616ec6665c2e",
+    "rollbackRelease": "release-1",
+    "rollbackConfigVersion": "config-2",
+    "frozenAt": "2026-12-30T11:49:17.104Z",
+    "startedAt": "2026-12-30T11:53:36.094Z",
+    "completedAt": "2026-12-30T11:55:23.607Z",
+    "elapsedMs": 107513,
+    "sqliteCount": 3,
+    "fileSets": 1,
+    "rollbackCheckpoint": "fde945598e59568734cf4fb2104b82d56c06546c6df449a5f171fb35b825be1e",
+    "upgradedCheckpoint": "731d99213e0f1c9be5b00cab8d0a2d1f66ace3e56ccdcdc78163ae2984f2fa57",
+    "directory": "pending",
+    "validSessions": 0,
+    "validModelGrants": 0,
+    "openModelOrders": 0,
+    "activeHolds": 1,
+    "schoolWideHolds": 0,
+    "validVisitorSessions": 0,
+    "migration": {
+      "from": 46,
+      "to": 47,
+      "tables": 120,
+      "rows": 123,
+      "sequences": 8,
+      "projectionDigest": "d47b3e3b9843ee1233f854bf1d710f96dc48e55146cf119c045e55287f187faa"
+    }
+  },
+  "archive": {
+    "version": 8,
+    "source": 2758,
+    "restored": 2758,
+    "missing": 1,
+    "missingAfter": 1,
+    "exact": true,
+    "different": [],
+    "digest": "cddae2364de233e21b81f43b684351580fd597dea2f14f5186a794d276813d38",
+    "counts": {
+      "root": 1,
+      "row": 2748,
+      "chat": 2,
+      "bytes": 5,
+      "file-end": 1,
+      "asset": 1
+    }
+  },
+  "s3": {
+    "bytes": 26214401,
+    "parts": 7,
+    "verified": true
+  },
+  "rollback": {
+    "release": "3af09b7a32ad4cc58011ad6e54f8f22b2be30a5a",
+    "rollback": "verified",
+    "afterWrite": "blocked",
+    "revoked": 404
+  },
+  "dualWeb": {
+    "image": "hiett/serverless-redis-http@sha256:5b0bb9239fce53abf87b2018a7a0deb9ec7bd900c5360738fe5fbeeb426f9150",
+    "school": {
+      "classSize": 70,
+      "experimentWrites": 280,
+      "online": {
+        "accounts": 500,
+        "rounds": 3,
+        "peakInFlight": 500,
+        "elapsedMs": 6192
+      },
+      "registeredByNode": [
+        2500,
+        2500
+      ]
+    },
+    "samples": [
+      {
+        "round": 1,
+        "stage": "class",
+        "operation": "1-expStart",
+        "concurrency": 70,
+        "requests": 70,
+        "errors": 0,
+        "requestsPerSecond": 139.97,
+        "elapsedMs": 500.1,
+        "p50Ms": 386.66,
+        "p95Ms": 456.13,
+        "maxMs": 477.1
+      },
+      {
+        "round": 2,
+        "stage": "class",
+        "operation": "2-expSubmit",
+        "concurrency": 70,
+        "requests": 70,
+        "errors": 0,
+        "requestsPerSecond": 106.6,
+        "elapsedMs": 656.69,
+        "p50Ms": 424.41,
+        "p95Ms": 638.06,
+        "maxMs": 641.2
+      },
+      {
+        "round": 3,
+        "stage": "class",
+        "operation": "3-expReview",
+        "concurrency": 70,
+        "requests": 70,
+        "errors": 0,
+        "requestsPerSecond": 125.22,
+        "elapsedMs": 559,
+        "p50Ms": 392.69,
+        "p95Ms": 539.49,
+        "maxMs": 544.74
+      },
+      {
+        "round": 4,
+        "stage": "class",
+        "operation": "4-expSubmit",
+        "concurrency": 70,
+        "requests": 70,
+        "errors": 0,
+        "requestsPerSecond": 182.55,
+        "elapsedMs": 383.46,
+        "p50Ms": 251,
+        "p95Ms": 358.88,
+        "maxMs": 367.26
+      },
+      {
+        "round": 5,
+        "stage": "single-web",
+        "operation": "online-1",
+        "concurrency": 500,
+        "requests": 500,
+        "errors": 0,
+        "requestsPerSecond": 496.57,
+        "elapsedMs": 1006.9,
+        "p50Ms": 536.08,
+        "p95Ms": 771.75,
+        "maxMs": 989.33
+      },
+      {
+        "round": 6,
+        "stage": "single-web",
+        "operation": "online-2",
+        "concurrency": 500,
+        "requests": 500,
+        "errors": 0,
+        "requestsPerSecond": 837.37,
+        "elapsedMs": 597.11,
+        "p50Ms": 289.14,
+        "p95Ms": 498.6,
+        "maxMs": 583.53
+      },
+      {
+        "round": 7,
+        "stage": "single-web",
+        "operation": "online-3",
+        "concurrency": 500,
+        "requests": 500,
+        "errors": 0,
+        "requestsPerSecond": 109.03,
+        "elapsedMs": 4585.95,
+        "p50Ms": 3921.67,
+        "p95Ms": 4508.88,
+        "maxMs": 4575.99
+      },
+      {
+        "round": 8,
+        "stage": "dual-web",
+        "operation": "registered",
+        "concurrency": 50,
+        "requests": 5000,
+        "errors": 0,
+        "requestsPerSecond": 442.86,
+        "elapsedMs": 11290.29,
+        "p50Ms": 60.49,
+        "p95Ms": 142.34,
+        "maxMs": 265.16
+      },
+      {
+        "round": 9,
+        "stage": "model",
+        "operation": "invoke-replay-resume",
+        "concurrency": 1,
+        "requests": 8,
+        "errors": 0,
+        "requestsPerSecond": 0.28,
+        "elapsedMs": 28332.33,
+        "p50Ms": 1772.09,
+        "p95Ms": 13438.55,
+        "maxMs": 13438.55
+      },
+      {
+        "round": 10,
+        "stage": "model",
+        "operation": "invoke-replay-resume",
+        "concurrency": 4,
+        "requests": 8,
+        "errors": 0,
+        "requestsPerSecond": 0.36,
+        "elapsedMs": 22224.66,
+        "p50Ms": 7872.71,
+        "p95Ms": 12356.42,
+        "maxMs": 12356.42
+      },
+      {
+        "round": 11,
+        "stage": "model",
+        "operation": "invoke-replay-resume",
+        "concurrency": 8,
+        "requests": 8,
+        "errors": 0,
+        "requestsPerSecond": 0.81,
+        "elapsedMs": 9906.66,
+        "p50Ms": 2954.89,
+        "p95Ms": 9906.95,
+        "maxMs": 9906.95
+      }
+    ],
+    "waves": [
+      {
+        "concurrent": 1,
+        "turns": 8,
+        "peakStreams": 1
+      },
+      {
+        "concurrent": 4,
+        "turns": 8,
+        "peakStreams": 1
+      },
+      {
+        "concurrent": 8,
+        "turns": 8,
+        "peakStreams": 2
+      }
+    ],
+    "failures": {
+      "droppedResponseRetries": 4,
+      "failure": {
+        "exitCode": 86,
+        "unconfirmedAfterCrash": 1,
+        "unconfirmedAfterRestart": 0,
+        "advancedLease": true
+      },
+      "accountRevoked": true,
+      "productWithdrawn": true
+    },
+    "accounting": {
+      "calls": 29,
+      "completed": 27,
+      "revoked": 2,
+      "accruals": 27,
+      "answers": 27,
+      "charged": 1080000,
+      "author": 864000,
+      "platform": 216000,
+      "charges": 27,
+      "modelCalls": 29,
+      "issues": 0,
+      "ai": {
+        "confirmed": 27,
+        "pending": 0,
+        "mismatch": 0,
+        "charged": 1080000
+      }
+    },
+    "http": {
+      "scope": "loopback-only",
+      "limitMs": 1500,
+      "singleWeb": {
+        "combined": {
+          "requests": 1500,
+          "errors": 0,
+          "expectedRejections": 0,
+          "p50Ms": 491.257855,
+          "p95Ms": 4391.436287,
+          "maxMs": 4575.985663,
+          "meetsP95": false
+        },
+        "rounds": [
+          {
+            "requests": 500,
+            "errors": 0,
+            "expectedRejections": 0,
+            "p50Ms": 536.084479,
+            "p95Ms": 771.751935,
+            "maxMs": 989.331455,
+            "meetsP95": true
+          },
+          {
+            "requests": 500,
+            "errors": 0,
+            "expectedRejections": 0,
+            "p50Ms": 289.144831,
+            "p95Ms": 498.597887,
+            "maxMs": 583.532543,
+            "meetsP95": true
+          },
+          {
+            "requests": 500,
+            "errors": 0,
+            "expectedRejections": 0,
+            "p50Ms": 3921.674239,
+            "p95Ms": 4508.876799,
+            "maxMs": 4575.985663,
+            "meetsP95": false
+          }
+        ],
+        "meetsP95": false
+      },
+      "posts": {
+        "requests": 469,
+        "errors": 0,
+        "expectedRejections": 9,
+        "p50Ms": 92.733439,
+        "p95Ms": 676.855807,
+        "maxMs": 10913.579007,
+        "meetsP95": true
+      },
+      "market": {
+        "requests": 459,
+        "errors": 0,
+        "expectedRejections": 9,
+        "p50Ms": 92.012543,
+        "p95Ms": 676.855807,
+        "maxMs": 10913.579007,
+        "meetsP95": true
+      },
+      "marketExpected200": {
+        "requests": 450,
+        "errors": 0,
+        "expectedRejections": 0,
+        "p50Ms": 92.733439,
+        "p95Ms": 677.380095,
+        "maxMs": 10913.579007,
+        "meetsP95": true
+      }
+    }
+  },
+  "streams": {
+    "image": "hiett/serverless-redis-http@sha256:5b0bb9239fce53abf87b2018a7a0deb9ec7bd900c5360738fe5fbeeb426f9150",
+    "waves": [
+      {
+        "processes": 4,
+        "turns": 4,
+        "peakStreams": 4
+      },
+      {
+        "processes": 8,
+        "turns": 8,
+        "peakStreams": 8
+      }
+    ],
+    "samples": [
+      {
+        "round": 1,
+        "stage": "multi-web",
+        "operation": "overlap",
+        "concurrency": 4,
+        "requests": 4,
+        "errors": 0,
+        "requestsPerSecond": 1.16,
+        "elapsedMs": 3449.84,
+        "p50Ms": 3443.52,
+        "p95Ms": 3449.82,
+        "maxMs": 3449.82
+      },
+      {
+        "round": 2,
+        "stage": "multi-web",
+        "operation": "overlap",
+        "concurrency": 8,
+        "requests": 8,
+        "errors": 0,
+        "requestsPerSecond": 0.94,
+        "elapsedMs": 8468.44,
+        "p50Ms": 8367.64,
+        "p95Ms": 8468.3,
+        "maxMs": 8468.3
+      }
+    ],
+    "accounting": {
+      "calls": 13,
+      "completed": 13,
+      "revoked": 0,
+      "accruals": 13,
+      "answers": 13,
+      "charged": 520000,
+      "author": 416000,
+      "platform": 104000,
+      "charges": 13,
+      "modelCalls": 13,
+      "issues": 0
+    }
+  },
+  "localInference": {
+    "runtime": "llama.cpp b13815 Windows CPU",
+    "model": "Qwen2.5-0.5B-Instruct Q4_K_M",
+    "weightsSha256": "74a4da8c9fdbcd15bd1f6d01d621410d31c6fc00986f5eb687824e7b93d7a9db",
+    "single": {
+      "input": 394,
+      "output": 89,
+      "elapsedMs": 70597,
+      "answerLength": 90,
+      "chargedUnits": 11440,
+      "authorUnits": 9152,
+      "dispatches": 1,
+      "retries": 2
+    },
+    "gatewayElapsedMs": [
+      8595,
+      4791,
+      4875,
+      3699,
+      4865,
+      6124,
+      4856,
+      3948,
+      3894,
+      2227,
+      4803,
+      2456,
+      1768,
+      2468,
+      2909,
+      2494,
+      2124,
+      2693,
+      2064,
+      1944
+    ],
+    "series": {
+      "providerP95Ms": 6027.214847,
+      "visibleP95Ms": 17423,
+      "sampling": "single prompt, sequential",
+      "withinLocalP95": false,
+      "chargedUnits": 227720,
+      "authorUnits": 182176,
+      "dispatches": 20,
+      "retries": 40
+    }
+  }
+}

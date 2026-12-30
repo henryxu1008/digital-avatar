@@ -5,7 +5,7 @@
 ## 4A　先核清旧账
 
 1. 停止会写账的旧服务、调度和浏览器发放，等待正在执行的请求收尾。停止普通余额查询，它们可能释放到期预留。保存同一停写点的 PostgreSQL、Redis、`PAYMENT_DB`（含 WAL 或一致性备份）和旧调度凭据。先在隔离副本演练。
-2. 用现有 `npm run teaching:migrate` 安装 043 和 044，按[角色授权](pilot-grants.md)重新生成并核对 Web 和目录权限。保留完整旧版凭据。Web 可以读取核账结果，只有独立核账操作员能追加快照。试点应先通过既有校验和存储绑定，禁止把一校数据交给另一签发方。
+2. 用现有 `npm run teaching:migrate` 依次安装至 047，按[角色授权](pilot-grants.md)重新生成并核对 Web 和目录权限。保留完整旧版凭据。Web 可以读取核账结果，只有独立核账操作员能追加快照。试点应先通过既有校验和存储绑定，禁止把一校数据交给另一签发方。
 3. 指定 `SKILL_SESSION_ISSUER`、`SKILL_REDIS_URL`、`SKILL_REDIS_TOKEN`、`TEACHING_DATABASE_URL` 及该站点的 `PAYMENT_DB`。快照有外部期初时，用审批过的 JSON 清单按账户提供万分之一积分的安全整数，例如 `{"S001":50000}`。已有初始化流水的额度不能重复计入。每次复核使用同一份期初。没有外部期初时省略 `--opening`。
 4. 运行只读核账，核对每个账户、教学班、班级、订单和异常记录。终端输出含账号和财务摘要，应保存在受控目录。`--silent` 便于直接重定向 JSON。退出码 0 表示账目通过，2 表示存在待处理项，其他失败应视为核账未完成。
 5. 确认使用同一停写点后用 `--record` 记录影子账本。它重新读取并核对源数据，在单个 PG 事务中追加批次、逐条摘要及缺失的已核清账户基线。它不操作 Redis 余额、预留或订单。即使发现差异也保存异常证据并隔离账户，不能定位归属时全局暂停。核清原始证据后重新出具批次，不覆盖旧报告。
@@ -17,9 +17,32 @@ npm run --silent wallet:audit -- --opening ./approved-opening.json --record
 
 ### 核账权限与报告
 
-操作员使用隔离的数据库连接。核对源时 Redis 只需 SCAN、SSCAN、MGET、LLEN 和 LRANGE。已绑定试点继续执行原有的隔离校验，SQLite 按只读方式打开。PostgreSQL 预览需要教学 schema 的使用权，以及对 courses、wallet_heads、wallet_entries、wallet_intents 和 wallet_confirmations 的读取权。试点还要核对学校与绑定记录。
+操作员使用隔离的数据库连接。核对源时 Redis 只需 SCAN、SSCAN、MGET、LLEN 和 LRANGE。已绑定试点继续执行原有的隔离校验，SQLite 按只读方式打开。试点还需按现有权限核对 `teaching.schools` 与 `pilot.binding`。
+
+从 047 起，预览也包含 P5 的计提与 P6 的实际到账对账。即使发放开关关闭，也要核对历史结算。示例中的 `wallet_auditor` 代表独立核账角色。以下授权只读取对账所需的市场与交付列，无需读取会话内容、校方身份或 `market_settlement_lines`。禁止把 Web 的市场写入权限授给核账角色。
+
+```sql
+GRANT USAGE ON SCHEMA teaching TO wallet_auditor;
+GRANT SELECT ON teaching.courses,teaching.wallet_heads,teaching.wallet_entries,
+ teaching.wallet_intents,teaching.wallet_confirmations TO wallet_auditor;
+GRANT SELECT(iss,attempt,task_id,owner_id,author_units,charged_units,platform_units,commission_units)
+ ON teaching.market_accruals TO wallet_auditor;
+GRANT SELECT(iss,task_id,product_id,version,buyer_id) ON teaching.market_calls TO wallet_auditor;
+GRANT SELECT(iss,id,owner_id) ON teaching.market_products TO wallet_auditor;
+GRANT SELECT(iss,product_id,version,spec) ON teaching.market_versions TO wallet_auditor;
+GRANT SELECT(iss,id,author_id,status,points) ON teaching.conversation_tasks TO wallet_auditor;
+GRANT SELECT(iss,id,owner_id,product_id,version,line_count,units) ON teaching.market_settlements TO wallet_auditor;
+GRANT SELECT(iss,batch,approved) ON teaching.market_settlement_decisions TO wallet_auditor;
+GRANT SELECT(iss,batch,charge) ON teaching.market_settlement_claims TO wallet_auditor;
+GRANT SELECT(iss,batch,attempt) ON teaching.market_settlement_payments TO wallet_auditor;
+```
 
 保存批次的操作员另需对 wallet_audits、wallet_shadow_entries 的 SELECT 和 INSERT，以及对 wallet_heads 的 INSERT。不要将这组导入权限并入 Web 角色。命令只会新增比对点，不能修改已有比对点。每次保存都会写入全量摘要，需提前核对容量和留存期限。
+
+```sql
+GRANT SELECT,INSERT ON teaching.wallet_audits,teaching.wallet_shadow_entries TO wallet_auditor;
+GRANT INSERT ON teaching.wallet_heads TO wallet_auditor;
+```
 
 | 报告字段 | 处理方式 |
 | --- | --- |

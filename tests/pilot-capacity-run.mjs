@@ -12,7 +12,7 @@ export {capacityTarget,capacityStatus,meetsDuration,timeLimitSeconds};
 
 // Fixed-size waves model a synchronized deadline, not a sustained arrival
 // rate. Count errors in the same sample, then fail before dependent writes.
-async function measure(stage,operation,concurrency,rows,run,report,signal){
+export async function measure(stage,operation,concurrency,rows,run,report,signal){
  const {target,observed}=report;
  const iteration=observed.rounds+1;
  const latency=createHistogram(),errors=[];
@@ -35,14 +35,16 @@ async function measure(stage,operation,concurrency,rows,run,report,signal){
  if(!observed.worstP95||p95Ms>observed.worstP95.p95Ms)
   observed.worstP95={round:iteration,stage,operation,p95Ms};
  if(target.p95Ms!==null&&p95Ms>target.p95Ms)observed.p95Breaches++;
- console.log('PILOT '+JSON.stringify({round:iteration,stage,operation,concurrency,requests:latency.count,
+ const sample={round:iteration,stage,operation,concurrency,requests:latency.count,
   errors:errors.length,requestsPerSecond:round(latency.count/seconds),elapsedMs:round(seconds*1000),
-  p50Ms:round(latency.percentile(50)/1e6),p95Ms:round(p95Ms),maxMs:round(latency.max/1e6)}));
+  p50Ms:round(latency.percentile(50)/1e6),p95Ms:round(p95Ms),maxMs:round(latency.max/1e6)};
+ console.log('PILOT '+JSON.stringify(sample));
  if(errors.length){
   report.failedPhase={round:iteration,stage,operation};
   throw errors[0];
  }
  assert.equal(latency.count,rows.length);
+ return sample;
 }
 
 async function checkLedger(pool,assignmentIds,students,observed){

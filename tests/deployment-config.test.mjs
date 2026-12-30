@@ -10,6 +10,15 @@ import {parseExecutionConfig,parseExecutionUrl,parseWebConfig} from '../server/d
 import {createExecutionServer} from '../server/skill-execution-service.mjs';
 import {secret,web} from './deployment-fixture.mjs';
 
+test('settlement requires the unified backend and cannot be enabled in a restricted delivery',()=>{
+ const env={...web,MARKET_SETTLEMENT_ENABLED:'true'};
+ assert.throws(()=>parseWebConfig(env),/绩效结算/);
+ assert.throws(()=>parseWebConfig({...env,MARKET_SETTLEMENT_ENABLED:'yes'}),/MARKET_SETTLEMENT_ENABLED/);
+ const enabled={...env,MARKET_ENABLED:'true'};
+ assert.equal(parseWebConfig(enabled).teachingRequired,true);
+ assert.throws(()=>parseWebConfig({...enabled,PILOT_DELIVERY_ID:'1'.repeat(64)}),/受限试点禁止绩效结算/);
+});
+
 const execution={SKILL_EXECUTION_TOKENS:JSON.stringify({T001:secret,A001:secret+'-admin'}),
  SKILL_EXECUTION_ADMINS:'["A001"]',SKILL_EXECUTION_IMAGES:'{"Python":["python:3.12-alpine"]}'};
 

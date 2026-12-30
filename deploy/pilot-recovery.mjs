@@ -11,7 +11,7 @@ import {Pool} from 'pg';
 import {z} from 'zod';
 import {pilotFiles,pilotIdentity,schoolLoginConfig} from '../server/deployment-config.mjs';
 import {executionSite,verifyPilotDatabase,verifyPilotFiles,verifyPilotRedis} from '../server/pilot-isolation.mjs';
-import {databaseCheckpoint,upgradeTeachingStore,verifyCheckpoint} from '../server/teaching/recovery.ts';
+import {databaseCheckpoint,migrationSource,upgradeTeachingStore,verifyCheckpoint,verifyMigrationProjection} from '../server/teaching/recovery.ts';
 import {resourceArchive,materializeResourceArchive} from '../server/teaching/resource-recovery.ts';
 import {verifyTeachingRelease} from '../server/teaching/db.ts';
 import {archiveDigest as id,recoveryLabel as label,releaseId,verifyRecoveryEvidence} from './pilot-recovery-evidence.mjs';
@@ -236,6 +236,7 @@ async function verify(root,plan,digest,env){
 // Rehearse the upgrade only on a second restore. The first database is
 // checked again against the original plan, file set and checkpoint.
 async function drillPair(pg,admin,password,db,staged,plan,env,checkpoint,rollback){
+ const {liveVisitorSession}=await import('../server/teaching/market-operations.ts');
  const {schoolSyncStatus}=await import('../server/teaching/school-directory.ts');
  const {valid}=await import('../server/teaching/school-sessions.ts');
  const issuer=env.SKILL_SESSION_ISSUER;
@@ -247,8 +248,23 @@ async function drillPair(pg,admin,password,db,staged,plan,env,checkpoint,rollbac
   await verifyCheckpoint(pool,state,{requireAccess:true});
   await resourceArchive(pool,staged,'verify');
  };
+ // Check both physical restores. A successful upgrade must never mask a
+ // live session or duty in the older database selected during rollback.
+ const coldStart=async(pool,relations)=>{
+  const predicate=(table,where)=>relations&&!relations.has('teaching.'+table)?'0':
+   `(SELECT count(*)::int FROM teaching.${table} s WHERE ${where})`;
+  const {rows:[counts]}=await pool.query(`SELECT
+   ${predicate('school_sessions',valid)} AS "validSessions",
+   ${predicate('market_visitor_sessions',liveVisitorSession)} AS "validVisitorSessions",
+   ${predicate('model_duties','teaching.model_permit(duty)')} AS "validModelGrants"`);
+  if(Object.values(counts).some(n=>n!==0))throw Error('Restored access is still active');
+  return counts;
+ };
  stage='rollback migration and grant check';
- await database(pg,admin,db,password,pool=>check(pool,rollback,checkpoint));
+ const source=await database(pg,admin,db,password,async pool=>{
+  await check(pool,rollback,checkpoint);
+  return migrationSource(pool);
+ });
  stage='independent upgrade copy';
  await pgArchive(pg,admin,candidate,join(staged,'postgres'),'restore');
  const owner=await database(pg,admin,candidate,password,async pool=>{
@@ -265,22 +281,22 @@ async function drillPair(pg,admin,password,db,staged,plan,env,checkpoint,rollbac
  const report=await database(pg,admin,candidate,password,async pool=>{
   const upgraded=await databaseCheckpoint(pool);
   await check(pool,current,upgraded);
-  // Existing audit records, emergency holds and model orders must survive
-  // the upgrade. Neither a previous session nor a duty may still authorize.
-  for(const table of ['school_audit','school_holds','model_orders','model_duties']){
-   const find=state=>state.tables.find(t=>t.relation==='teaching.'+table);
-   requireMatch(find(upgraded),find(checkpoint),'School controls changed');
-  }
+  stage='all source rows and sequences after upgrade';
+  const migration=await verifyMigrationProjection(pool,source,checkpoint,upgraded);
+  stage='restored session and duty checks';
   const {mode:directory}=await schoolSyncStatus(pool,issuer);
+  const access=await coldStart(pool);
   const {rows:[counts]}=await pool.query(`SELECT
-   (SELECT count(*)::int FROM teaching.school_sessions WHERE ${valid}) AS "validSessions",
-   (SELECT count(*)::int FROM teaching.model_duties WHERE teaching.model_permit(duty)) AS "validModelGrants",
    (SELECT count(*)::int FROM teaching.model_orders WHERE completed_at IS NULL) AS "openModelOrders",
+   (SELECT count(*)::int FROM teaching.school_holds WHERE active AND target='') AS "schoolWideHolds",
    (SELECT count(*)::int FROM teaching.school_holds WHERE active) AS "activeHolds"`);
-  return {rollbackCheckpoint:sha(JSON.stringify(checkpoint)),upgradedCheckpoint:sha(JSON.stringify(upgraded)),directory,...counts};
+  return {rollbackCheckpoint:sha(JSON.stringify(checkpoint)),upgradedCheckpoint:sha(JSON.stringify(upgraded)),directory,migration,...access,...counts};
  });
  stage='final rollback check';
- await database(pg,admin,db,password,pool=>check(pool,rollback,checkpoint));
+ await database(pg,admin,db,password,async pool=>{
+  await check(pool,rollback,checkpoint);
+  await coldStart(pool,source.relations);
+ });
  return report;
 }
 async function restore(root,plan,digest,target,env,drill){

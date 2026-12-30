@@ -4,6 +4,7 @@ import {createHash,randomUUID} from 'node:crypto';
 import {access,mkdir,mkdtemp,readFile,rename,rm,writeFile} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
+import {fileURLToPath} from 'node:url';
 import {DatabaseSync} from 'node:sqlite';
 import test from 'node:test';
 import {promisify} from 'node:util';
@@ -11,16 +12,17 @@ import {GenericContainer,Wait} from 'testcontainers';
 import {recoveryIdentity} from '../deploy/pilot-recovery.mjs';
 import {verifyRecoveryEvidence} from '../deploy/pilot-recovery-evidence.mjs';
 import {configureSchoolSync,applySchoolFeed} from '../server/teaching/school-directory.ts';
-import {createSchoolSession} from '../server/teaching/school-sessions.ts';
 import {controlSchool} from '../server/teaching/school-controls.ts';
+import {replaceRoster} from '../server/teaching/roster.ts';
 import {parseExecutionConfig,pilotIdentity} from '../server/deployment-config.mjs';
 import {executionService} from '../server/execution-store.mjs';
 import {executionSite,initializePilotDatabase,initializePilotFiles,initializePilotRedis} from '../server/pilot-isolation.mjs';
-import {migrate} from '../server/teaching/db.ts';
+import {migrateStudio} from '../server/teaching/studio-batch.ts';
 import {beginResourceFile,putResourcePart,completeResourceFile} from '../server/teaching/resource-uploads.ts';
 import {resourceObjectKey,sha256} from '../server/teaching/resource-file-store.ts';
 import {clearFileConfig,isolatedMinio} from './resource-files-minio.mjs';
-import {teachingDatabase} from './teaching-postgres.mjs';
+import {installTeachingRelease,teachingDatabase} from './teaching-postgres.mjs';
+import {recoveryMarket,checkRecoveryMarket} from './pilot-recovery-market.mjs';
 
 const exec=promisify(execFile);
 const school={SCHOOL_OIDC_ISSUER:'https://identity.school-a.test',SCHOOL_OIDC_CLIENT_ID:'campus-web',
@@ -44,7 +46,8 @@ test('pair one frozen school across PostgreSQL, Redis, SQLite WAL and objects, r
  const root=await mkdtemp(join(tmpdir(),'pilot restore-'));
  t.after(()=>rm(root,{recursive:true,force:true}));
  const {pool,container}=await teachingDatabase(t);
- await migrate(pool);
+ const prior=await installTeachingRelease(t,pool,46),rollback=fileURLToPath(prior);
+ await migrateStudio(pool);
  const wallet=await new GenericContainer('redis:7-alpine')
   .withCommand(['redis-server','--appendonly','yes','--repl-diskless-sync-delay','0'])
   .withWaitStrategy(Wait.forLogMessage('Ready to accept connections')).start();
@@ -60,10 +63,11 @@ test('pair one frozen school across PostgreSQL, Redis, SQLite WAL and objects, r
   PLATFORM_ORIGIN:'https://school-a.test',SKILL_SESSION_ISSUER:'school-a',SKILL_SESSION_AUDIENCE:'test',
   SKILL_SESSION_SECRET:randomUUID(),SKILL_CONFIG_ENCRYPTION_KEY:randomUUID(),PILOT_OPENAI_PROJECT_ID:'proj_school_a',
   MEMORY_DB:join(root,'memory.sqlite'),SKILL_EXECUTION_DB:join(root,'execution.sqlite'),
+  SERVICE_SHARING_DB:join(root,'market.sqlite'),SERVICE_SHARING_ENCRYPTION_KEY:randomUUID(),
   SKILL_EXECUTION_TOKENS:JSON.stringify({admin:randomUUID()}),SKILL_EXECUTION_ADMINS:'["admin"]',
   PILOT_PG_PASSWORD:container.getPassword()
  };
- await initializePilotDatabase(env,pool);
+ await initializePilotDatabase(env,pool,prior);
  await pool.query(`
   CREATE ROLE runtime LOGIN;
   CREATE ROLE daily_auditor LOGIN;
@@ -72,13 +76,13 @@ test('pair one frozen school across PostgreSQL, Redis, SQLite WAL and objects, r
   GRANT SELECT(school_id,issuer,origin,project_id) ON pilot.binding TO daily_auditor;
   GRANT SELECT,UPDATE ON teaching.schools TO runtime;
   GRANT SELECT ON teaching.studio_provider_calls TO daily_auditor;`);
- await pool.query("INSERT INTO teaching.schools VALUES($1,'UTC',1,'synthetic')",[env.SKILL_SESSION_ISSUER]);
  const iss=env.SKILL_SESSION_ISSUER;
+ const accounts=['S001','S002','T001','A001'].map(id=>({id,name:'Test',enabled:true,oidcSubject:'sub-'+id,
+  role:id==='A001'?'管理端':id==='T001'?'教师端':'学生端',...(id==='A001'?{oidcPermissions:['products:manage']}:{})}));
+ await replaceRoster(pool,{iss,timeZone:'UTC',revision:1,accounts,classes:[],courses:[]});
  await configureSchoolSync(pool,iss,{maxAgeSeconds:3600,ticket:'CHG-100'});
  await applySchoolFeed(pool,iss,{kind:'snapshot',revision:2,iss,issuedAt:new Date(Date.now()-1000).toISOString(),
-  accounts:['S001','S002'].map(id=>({id,name:'Test',role:'学生端',enabled:true,oidcSubject:'sub-'+id})),
-  classes:[],courses:[]});
- await createSchoolSession(pool,iss,'sub-S001',3600);
+  accounts,classes:[],courses:[]});
  clearFileConfig();
  const actor={iss,sub:'S001',role:'学生端',courseIds:[]};
  async function upload(text){
@@ -110,14 +114,14 @@ test('pair one frozen school across PostgreSQL, Redis, SQLite WAL and objects, r
  const memory=new DatabaseSync(env.MEMORY_DB);
  try{
   memory.exec("PRAGMA journal_mode=WAL; CREATE TABLE marker(v TEXT); INSERT INTO marker VALUES ('with WAL')");
-  await redis(['SET','wallet:units:S001',1234]);
+  const market=await recoveryMarket(pool,env,redis);
   const objects=join(root,'objects'),archive=join(root,'backup'),target=join(root,'target');
   await mkdir(objects);
   await writeFile(join(objects,'证据.txt'),'sample');
   const planFile=join(root,'plan.json'),sourceFile=join(root,'sources.json');
   const plan={batch:randomUUID(),frozenAt:new Date().toISOString(),maxAgeSeconds:3600,
    release:'release-1',configVersion:'config-2',roles:[container.getUsername(),'runtime','daily_auditor','duty'],
-   files:['objects'],sqlite:['MEMORY_DB','SKILL_EXECUTION_DB']};
+   files:['objects'],sqlite:['MEMORY_DB','SERVICE_SHARING_DB','SKILL_EXECUTION_DB']};
   const source={postgres:container.getId(),redis:wallet.getId(),database:container.getDatabase(),
    user:container.getUsername(),files:{objects}};
   await writeFile(sourceFile,JSON.stringify(source));
@@ -218,6 +222,8 @@ test('pair one frozen school across PostgreSQL, Redis, SQLite WAL and objects, r
   assert.equal(await readFile(join(restored,'files','objects','证据.txt'),'utf8'),'sample');
   const sql=async text=>(await exec('docker',['exec',result.postgres,'psql','-XAtq','-U',result.admin,
    '-d',result.database,'-v','ON_ERROR_STOP=1','-c',text])).stdout.trim();
+  await checkRecoveryMarket(restored,market,sql,async(...cmd)=>(await exec('docker',
+   ['exec',result.redis,'redis-cli','--raw',...cmd])).stdout.trim());
   assert.equal(await sql('SET ROLE runtime; SELECT source_digest FROM teaching.schools'),original);
   assert.equal(await sql(`SELECT convert_from(bytes,'UTF8') FROM teaching.resource_file_parts WHERE file_id='${pgOriginal}'`),'database-original');
   if(s3){
@@ -241,19 +247,28 @@ test('pair one frozen school across PostgreSQL, Redis, SQLite WAL and objects, r
   await reject(restore());
   const release='1'.repeat(40),drill=join(root,'drill');
   await reject(run('drill',[digest,drill,'server/teaching/migrations','wrong']),'arguments');
-   const report=await run('drill',[digest,drill,'server/teaching/migrations',release,'config-3']);
+   const report=await run('drill',[digest,drill,rollback,release,'config-3']);
    assert.equal(report.rollbackConfigVersion,plan.configVersion);
    assert.equal(report.configVersion,'config-3');
    verifyRecoveryEvidence(report,{schoolId:env.PILOT_SCHOOL_ID,release,configVersion:'config-3',
    digest,maxAgeSeconds:3600,maxRestoreSeconds:3600});
   assert.equal(report.activeHolds,1);
+  assert.equal(report.schoolWideHolds,0);
   assert.equal(report.batch,plan.batch);
-  assert.equal(report.sqliteCount,2);
+  assert.equal(report.sqliteCount,3);
+  assert.equal(report.migration.from,46);
+  assert.ok(report.migration.to>=47);
+  assert.ok(report.migration.tables>100);
+  assert.ok(report.migration.rows>50);
+  assert.equal(report.validVisitorSessions,0);
+  assert.throws(()=>verifyRecoveryEvidence({...report,validVisitorSessions:1},{schoolId:env.PILOT_SCHOOL_ID,
+   release,configVersion:'config-3',digest,maxAgeSeconds:3600,maxRestoreSeconds:3600}));
   assert.equal(report.fileSets,1);
   assert.equal(report.rollbackRelease,plan.release);
-  assert.equal((await pool.query('SELECT count(*)::int AS n FROM teaching.school_sessions')).rows[0].n,1);
+  assert.equal((await pool.query('SELECT count(*)::int AS n FROM teaching.school_sessions')).rows[0].n,3);
   assert.equal((await pool.query('SELECT teaching.model_permit(duty) AS ok FROM teaching.model_duties')).rows[0].ok,true);
   assert.equal(await sql('SET ROLE runtime; SELECT source_digest FROM teaching.schools'),original);
-  t.diagnostic('Isolated joint drill elapsed '+report.elapsedMs+' ms');
+  if(process.env.P6_DRILL_REPORT)await writeFile(process.env.P6_DRILL_REPORT,JSON.stringify(report)+'\n',{flag:'wx',mode:0o600});
+  t.diagnostic('Isolated joint drill elapsed '+report.elapsedMs+' ms. '+JSON.stringify(report.migration));
  }finally{memory.close()}
 });

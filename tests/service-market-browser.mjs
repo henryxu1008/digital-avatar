@@ -28,6 +28,8 @@ try{
  const visitor={sub:'visitor-test',role:'访客端',permissions:['browse','lead']};
  let product,revoked=false,dropReceipt=true,dropPart=true,approved=0;
  const id='personal-'+randomUUID();
+ const statement={id,version:1,ownerId:seller.sub,count:1,units:11000,digest:'b'.repeat(64)};
+ const batches=[],approvals=[];
  const button=(p,name)=>p.getByRole('button',{name,exact:true});
  const visible=(p,text)=>p.getByText(text,{exact:true}).first().waitFor();
  const refresh=p=>button(p,'刷新服务市场').click();
@@ -69,10 +71,27 @@ try{
     errors.push('Unexpected identity route: '+key);
    if(b.actorId!==undefined&&b.actorId!==actor?.sub)errors.push('Actor mismatch');
    const live=product?.state==='live'&&!(revoked&&actor===buyer);
+   const finance=actor?.permissions.includes('credits:manage'),eligible=(finance||actor===seller)&&calls.length;
    if(b.action==='state')return ok({actor,items:live?[product]:[],reviews:actor?.permissions.includes('products:manage')&&product?[product]:[],
     mine:actor===seller&&product?[product]:[],avatars:[avatar],models:[model],allowOpen:true,
-    calls:actor===buyer&&live?calls:[],earnings:actor===seller&&calls.length?[{id,version:1,ownerId:'seller',name:product.name,
+    settlements:eligible?{enabled:true,previews:batches.length?[]:[statement],batches}:undefined,
+    calls:actor===buyer&&live?calls:[],earnings:eligible?[{id,version:1,ownerId:'seller',name:product.name,
      chargedUnits:25000,authorUnits:11000,platformUnits:14000,count:1}]:[]});
+   if(b.action==='settlement-propose'&&finance){
+    if(b.id!==id||b.version!==1||b.digest!==statement.digest||b.units||batches.length)errors.push('Wrong settlement preview');
+    batches.push({...statement,batch:randomUUID(),status:'pending',createdAt:new Date().toISOString(),proposer:actor.sub});
+    return ok(batches[0]);
+   }
+   if(b.action==='settlement-approve'&&finance){
+    const row=batches[0];
+    if(row.proposer===actor.sub||b.digest!==row.digest||b.batch!==row.batch||b.units)errors.push('Wrong settlement approval');
+    approvals.push(b);
+    if(!row.attempt){
+     Object.assign(row,{reviewer:actor.sub,status:'paid',attempt:randomUUID()});
+     return route.abort('failed');
+    }
+    return ok(row);
+   }
    if(b.action==='submit'){
     if(actor!==seller||b.expectedRevision!==0||b.modelId!==32||b.modelRevision!==7||b.mountRevision!==6||
      b.avatarRevision!==3||b.avatarId!==avatar.avatarId||!b.allowOpen||b.audience!=='public'||!b.requestId)errors.push('Malformed submission');
@@ -168,6 +187,26 @@ try{
  assert.equal(grants.length,1);
  await button(owner,'返回列表').click();await button(owner,'服务收益').click();
  await refresh(owner);await visible(owner,'作者绩效 1.1 积分');
+ assert.equal(await button(owner,'提交结算').count(),0);
+ const finance=sub=>device({sub,role:'管理端',permissions:['credits:manage']},'admin/',390);
+ const submitter=await finance('finance-a');
+ await button(submitter,'服务收益').click();
+ await button(submitter,'提交结算').click();
+ await visible(submitter,'待复核');
+ assert.equal(await button(submitter,'复核并发放').count(),0);
+ await submitter.close();
+ const checker=await finance('finance-b');
+ await button(checker,'服务收益').click();
+ await button(checker,'复核并发放').click();
+ await visible(checker,'待核对请求');
+ await checker.reload({waitUntil:'domcontentloaded'});
+ await button(checker,'按原内容重试').click();
+ await visible(checker,'已收到服务端回执。');
+ assert.equal(approvals.length,2);assert.deepEqual(approvals[0],approvals[1]);
+ await checker.close();
+ await refresh(owner);await visible(owner,'已到账');
+ await visible(owner,'钱包流水号 '+batches[0].attempt);
+ await assertWidth(owner);
  await owner.goto(origin+'?teaching=campus',{waitUntil:'domcontentloaded'});
  await button(owner,'服务市场').click({timeout:60000});
  const modal=owner.getByRole('dialog',{name:'服务市场'});

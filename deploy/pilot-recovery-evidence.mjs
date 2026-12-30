@@ -14,8 +14,13 @@ const evidence=limits.omit({maxAgeSeconds:true,maxRestoreSeconds:true}).extend({
  elapsedMs:z.int().positive(),sqliteCount:z.int().positive(),fileSets:z.int().nonnegative(),
  rollbackCheckpoint:archiveDigest,upgradedCheckpoint:archiveDigest,
  directory:z.literal('pending'),validSessions:z.literal(0),validModelGrants:z.literal(0),
- openModelOrders:z.literal(0),activeHolds:z.int().nonnegative()
-});
+ openModelOrders:z.literal(0),activeHolds:z.int().nonnegative(),
+ schoolWideHolds:z.int().nonnegative().optional(),
+ validVisitorSessions:z.literal(0).optional(),
+ migration:z.strictObject({from:z.int().positive(),to:z.int().positive(),tables:z.int().positive(),
+  rows:z.int().positive(),sequences:z.int().nonnegative(),projectionDigest:archiveDigest})
+  .refine(m=>m.from<=m.to).optional()
+}).refine(r=>!!r.migration===(r.validVisitorSessions!==undefined));
 
 // Only an independently retained report and independently approved values
 // qualify. The archive digest binds the rollback plan and its complete file list.

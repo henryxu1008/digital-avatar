@@ -15,11 +15,11 @@ export async function upgradeTeachingStore(pool:Pool,env:NodeJS.ProcessEnv){
 // read-only snapshot cannot fence writers or other stores such as Redis.
 // Hash in PostgreSQL, sort fixed-size hashes there, and stream bounded
 // batches. Neither answer text nor queue payloads leave the database.
-async function content(client:PoolClient,relation:string){
+async function content(client:PoolClient,relation:string,row='r',filter=''){
  const hash=createHash('sha256');
  let count=0;
  await client.query(`DECLARE recovery_rows NO SCROLL CURSOR FOR
-  SELECT sha256(convert_to(r::text,'UTF8')) AS digest FROM ONLY ${relation} r ORDER BY 1`);
+  SELECT sha256(convert_to(${row}::text,'UTF8')) AS digest FROM ONLY ${relation} r ${filter} ORDER BY 1`);
  for(;;){
   const {rows}=await client.query<{digest:Buffer}>('FETCH FORWARD 2048 FROM recovery_rows');
   for(const row of rows)hash.update(row.digest);
@@ -58,7 +58,7 @@ const schemaSql=`
 // Restore changes catalog OIDs, object creation order and ACL array order.
 // Compare effective default ACLs and grant edges by stable object/role name.
 // Cluster logins and role membership are deliberately not copied by pg_dump.
-export const accessSql=`
+const permissionsSql=(includeUnprivilegedColumns=false)=>`
  WITH namespaces AS (SELECT * FROM pg_namespace WHERE nspname IN ('teaching','pilot')),
  objects(name,owner_id,permissions) AS (
   SELECT format('schema %I',nspname),nspowner,coalesce(nspacl,acldefault('n',nspowner)) FROM namespaces
@@ -69,7 +69,7 @@ export const accessSql=`
   UNION ALL
   SELECT format('column %I.%I.%I',nspname,relname,attname),relowner,attacl
    FROM pg_class c JOIN namespaces ON relnamespace=namespaces.oid JOIN pg_attribute a ON a.attrelid=c.oid
-   WHERE attnum>0 AND NOT attisdropped AND cardinality(attacl)>0
+   WHERE attnum>0 AND NOT attisdropped ${includeUnprivilegedColumns?'':'AND cardinality(attacl)>0'}
   UNION ALL
   SELECT 'routine '||p.oid::regprocedure::text,proowner,coalesce(proacl,acldefault('f',proowner))
    FROM pg_proc p JOIN namespaces ON pronamespace=namespaces.oid
@@ -82,12 +82,14 @@ export const accessSql=`
     CASE WHEN a.grantee=0 THEN NULL ELSE pg_get_userbyid(a.grantee) END,
     a.privilege_type,a.is_grantable)::text COLLATE "C" AS entry
  FROM objects LEFT JOIN LATERAL aclexplode(permissions) a ON true ORDER BY entry`;
+export const accessSql=permissionsSql();
 
+const canonical=`SET LOCAL search_path=pg_catalog; SET LOCAL TIME ZONE 'UTC';
+   SET LOCAL DateStyle='ISO, YMD'; SET LOCAL IntervalStyle='postgres';
+   SET LOCAL extra_float_digits=3; SET LOCAL bytea_output='hex'; SET LOCAL row_security=off`;
 export async function databaseCheckpoint(pool:Pool){
  return snapshot(pool,async client=>{
-  await client.query(`SET LOCAL search_path=pg_catalog; SET LOCAL TIME ZONE 'UTC';
-   SET LOCAL DateStyle='ISO, YMD'; SET LOCAL IntervalStyle='postgres';
-   SET LOCAL extra_float_digits=3; SET LOCAL bytea_output='hex'; SET LOCAL row_security=off`);
+  await client.query(canonical);
   const {rows:catalog}=await client.query<{name:string;relkind:string;invalid:boolean}>(schemaSql);
   if(!catalog.some(r=>r.name==='teaching.migrations'))throw Error('Missing teaching migration ledger');
   if(catalog.some(r=>r.invalid))throw Error('Invalid index or unvalidated constraint in checkpoint');
@@ -121,4 +123,70 @@ export async function verifyCheckpoint(pool:Pool,checkpoint:unknown,{requireAcce
  const historical=!requireAccess&&checkpoint&&typeof checkpoint==='object'&&!('access' in checkpoint);
  if(!isDeepStrictEqual(historical?legacy:actual,checkpoint))
   throw Error('Teaching checkpoint mismatch. Stop cutover and preserve both databases.');
+}
+
+type Checkpoint=Awaited<ReturnType<typeof databaseCheckpoint>>;
+type Relation={name:string;columns:{field:string;type:string}[]};
+async function migrationShape(c:PoolClient){
+ const {rows:[{version}]}=await c.query<{version:number}>('SELECT max(version) AS version FROM teaching.migrations');
+ if(!Number.isSafeInteger(version)||version<1)throw Error('Missing source version');
+ const {rows}=await c.query<Relation>(`SELECT format('%I.%I',n.nspname,c.relname) AS name,
+  ARRAY(SELECT json_build_object('field',quote_ident(a.attname),'type',format_type(a.atttypid,a.atttypmod))
+   FROM pg_attribute a WHERE a.attrelid=c.oid AND a.attnum>0 AND NOT a.attisdropped ORDER BY a.attnum) AS columns
+  FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace
+  WHERE n.nspname !~ '^pg_' AND n.nspname<>'information_schema' AND c.relkind IN ('r','p','m')
+  ORDER BY 1`);
+ // Include columns without grants so a newly introduced grant on an old
+ // column cannot hide among grants on genuinely new schema objects.
+ const {rows:access}=await c.query<{entry:string}>(permissionsSql(true));
+ return {version,relations:new Map(rows.map(r=>[r.name,r])),access};
+}
+
+// Only capture the column list from the verified, isolated rollback store.
+// Never execute identifiers from a saved manifest or supplied JSON.
+export async function migrationSource(pool:Pool){
+ return snapshot(pool,async c=>{
+  await c.query(canonical);
+  return migrationShape(c);
+ });
+}
+
+// Two valid checkpoints do not prove that an upgrade preserved old rows.
+// Compare every old field even on tables that gained columns. The existing
+// ordered migration ledger alone may grow, strictly above the source release.
+export async function verifyMigrationProjection(pool:Pool,source:Awaited<ReturnType<typeof migrationSource>>,
+ before:Checkpoint,after:Checkpoint){
+ return snapshot(pool,async c=>{
+  await c.query(canonical);
+  const {version:to,relations,access}=await migrationShape(c),from=source.version;
+  if(from>to||before.tables.length!==source.relations.size)throw Error('Invalid migration baseline');
+  const names=new Set(source.access.map(({entry})=>JSON.parse(entry)[0]));
+  if(!isDeepStrictEqual(source.access,access.filter(({entry})=>names.has(JSON.parse(entry)[0]))))
+   throw Error('Upgrade changed source permissions');
+  const tables=new Map(after.tables.map(t=>[t.relation,t]));
+  const sequences=new Map(after.sequences.map(t=>[t.relation,t]));
+  for(const old of before.sequences){
+   if(!isDeepStrictEqual(old,sequences.get(old.relation)))throw Error('Upgrade changed a sequence');
+  }
+  let rows=0;
+  for(const old of before.tables){
+   const previous=source.relations.get(old.relation),current=relations.get(old.relation);
+   if(!previous||!current)throw Error('Upgrade lost a source table');
+   let observed=tables.get(current.name);
+   const ledger=current.name==='teaching.migrations';
+   if(ledger||!isDeepStrictEqual(previous.columns,current.columns)){
+    const selected=previous.columns.map(col=>{
+     const field=current.columns.find(a=>a.field===col.field&&a.type===col.type);
+     if(!field)throw Error('Upgrade lost or changed a source column');
+     return 'r.'+field.field;
+    });
+    if(!Number.isSafeInteger(from))throw Error('Invalid migration cutoff');
+    observed=await content(c,current.name,'ROW('+selected.join(',')+')',ledger?'WHERE r.version<='+from:'');
+   }
+   if(!isDeepStrictEqual(old,observed))throw Error('Upgrade changed source rows');
+   rows+=old.count;
+  }
+  const projectionDigest=createHash('sha256').update(JSON.stringify([from,before.tables,before.sequences,before.access])).digest('hex');
+  return {from,to,tables:before.tables.length,rows,sequences:before.sequences.length,projectionDigest};
+ });
 }

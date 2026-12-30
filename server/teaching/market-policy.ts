@@ -14,6 +14,7 @@ export type Visitor={iss:string;sub:string;role:'访客端';courseIds:number[];p
 export type Principal=Actor|Visitor;
 export type MarketConfig={
  issuer:string;oidc:boolean;paused:boolean;dispatch:boolean;open:boolean;copies:Copies;
+ settlementEnabled?:boolean;
  models:ConversationGateway['models'];policy?:PublicationPolicy;commissionRate:number;commissionVersion:string;
  authorized:(ref:string,id:string,version:number,buyer:string)=>Promise<boolean>;
 };

@@ -14,14 +14,15 @@ type Services={
  visible:(c:PoolClient,actor:Principal,id:string,version:number)=>Promise<{id:string;version:number;ownerId:string;name:string;courseId?:number}>;
  checkText:(text:string)=>void;
 };
+export const liveVisitorSession=`s.expires_at>clock_timestamp() AND s.instance_started=pg_postmaster_start_time()
+ AND s.database_oid=(SELECT oid FROM pg_database WHERE datname=current_database())
+ AND s.relation_oid='teaching.market_visitor_sessions'::regclass::oid`;
 export async function visitorByReference(c:PoolClient,iss:string,ref:string){
  const {rows:[v]}=await c.query<{id:string;permissions:string[];exp:string}>(`
   SELECT v.id,v.permissions,floor(extract(epoch FROM s.expires_at))::bigint AS exp
   FROM teaching.market_visitors v JOIN teaching.market_visitor_sessions s ON s.iss=v.iss AND s.visitor_id=v.id
-  WHERE s.iss=$1 AND s.digest=$2 AND s.expires_at>clock_timestamp() AND 'browse'=ANY(v.permissions)
-   AND s.instance_started=pg_postmaster_start_time()
-   AND s.database_oid=(SELECT oid FROM pg_database WHERE datname=current_database())
-   AND s.relation_oid='teaching.market_visitor_sessions'::regclass::oid FOR SHARE OF v,s`,[iss,ref]);
+  WHERE s.iss=$1 AND s.digest=$2 AND ${liveVisitorSession} AND 'browse'=ANY(v.permissions)
+   FOR SHARE OF v,s`,[iss,ref]);
  if(v)return {iss,sub:v.id,role:'访客端' as const,courseIds:[] as number[],permissions:v.permissions,visitorRef:ref,exp:Number(v.exp)};
 }
 export async function verifyVisitor(c:PoolClient,actor:{iss:string;sub:string;visitorRef?:string},scope:Scope){

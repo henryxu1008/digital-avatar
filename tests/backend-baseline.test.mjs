@@ -30,6 +30,9 @@ test('036 upgrades in place, retaining the P0 teaching contracts, tables and mig
  await migrate(pool);
  await migrate(pool);
  const now=await inventory(pool);
+ const market=JSON.parse(await readFile(new URL('./fixtures/backend-p5.json',import.meta.url),'utf8'));
+ for(const key of ['operations','tables'])assert.deepEqual(market[key].filter(x=>!now[key].includes(x)),[]);
+ assert.deepEqual(now.migrations.slice(0,market.migrations.length),market.migrations);
  assert.equal(await teachingDatabaseReady(pool,iss,false),true);
  assert.deepEqual(await roster(),people);
  assert.deepEqual(now.migrations.slice(0,baseline.migrations.length),baseline.migrations);
@@ -42,6 +45,8 @@ test('036 upgrades in place, retaining the P0 teaching contracts, tables and mig
   'teaching.studio_citations','teaching.studio_reviews','teaching.studio_receipts',
   'teaching.wallet_heads','teaching.wallet_intents','teaching.wallet_confirmations','teaching.wallet_entries',
   'teaching.market_products','teaching.market_versions','teaching.market_decisions','teaching.market_receipts','teaching.market_deliveries','teaching.market_calls','teaching.market_accruals','teaching.market_visitors','teaching.market_visitor_sessions','teaching.market_cases','teaching.market_events','teaching.market_health',
+  'teaching.market_settlements','teaching.market_settlement_lines','teaching.market_settlement_decisions',
+  'teaching.market_settlement_claims','teaching.market_settlement_payments',
   'teaching.wallet_audits','teaching.wallet_shadow_entries','teaching.wallet_automation','teaching.wallet_automation_awards'])
   assert.ok(now.tables.includes(table),table);
  t.diagnostic(JSON.stringify({tables:now.tables.length,migrations:now.migrations.length,operations:now.operations.length,

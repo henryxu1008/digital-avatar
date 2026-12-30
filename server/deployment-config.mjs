@@ -149,10 +149,12 @@ export function parseWebConfig(env,buildMode){
  const host=env.HOST||'127.0.0.1';
  if(!isIP(host)&&!/^[A-Za-z0-9.-]+$/.test(host))errors.push('HOST 必须为监听地址或主机名');
  if(buildMode!==undefined&&!['demo','campus','remote'].includes(buildMode))errors.push('站点构建模式无效');
- for(const key of ['TEACHING_REQUIRED','STUDIO_BATCH_ENABLED','MARKET_ENABLED','MARKET_PAUSED']){
+ for(const key of ['TEACHING_REQUIRED','STUDIO_BATCH_ENABLED','MARKET_ENABLED','MARKET_PAUSED','MARKET_SETTLEMENT_ENABLED']){
   if(env[key]!==undefined&&!['true','false'].includes(env[key]))errors.push(key+' 必须为 true 或 false');
  }
  const teachingRequired=env.TEACHING_REQUIRED!=='false';
+ if(restrictedDelivery(env)&&env.MARKET_SETTLEMENT_ENABLED==='true')errors.push('受限试点禁止绩效结算。');
+ if(env.MARKET_SETTLEMENT_ENABLED==='true'&&env.MARKET_ENABLED!=='true')errors.push('绩效结算需要启用统一服务市场。');
  if(env.MARKET_PAUSED==='true'&&env.MARKET_ENABLED!=='true')errors.push('暂停市场须保留 MARKET_ENABLED=true 以便撤权。');
  if(env.MARKET_ENABLED==='true'){
   if(!teachingRequired)errors.push('统一服务市场需要启用教学后端。');

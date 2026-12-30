@@ -318,6 +318,7 @@ export function walletClient({redis,issuer,pool}){
    const attempt=randomUUID();
    const meta={attempt,kind,digest,rows,usage:intent.usage,courseId:intent.courseId,source:intent.source,
     credit:intent.credit,ai:intent.ai,accrual:intent.accrual};
+   if(kind==='grant'&&business?.startsWith?.('settlement:'))meta.actor=intent.actor;
    if(intent.source){
     meta.postedKey=operation;
     meta.repeatProof=await repeatProof(client,intent,command);

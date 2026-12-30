@@ -1,5 +1,5 @@
 import {useState} from 'react';
-import type {MarketCommand,MarketProduct,MarketState} from './service-market-client';
+import type {MarketCommand,MarketProduct,MarketState,SettlementBatch} from './service-market-client';
 import {translate as tr} from './i18n';
 
 export type SendMarketCommand=(command:MarketCommand)=>Promise<boolean>;
@@ -117,13 +117,47 @@ export function Publications({state,review,send,busy,open}:{state:MarketState;re
  </div>;
 }
 
-export function Earnings({state}:{state:MarketState}){
+const settlementLabels={pending:'待复核',approved:'待到账',paid:'已到账',rejected:'已驳回'};
+export function Earnings({state,send,busy}:{state:MarketState;send:SendMarketCommand;busy:boolean}){
+ const {actor,settlements}=state;
+ const manage=settlements?.enabled&&actor?.role==='管理端'&&actor.permissions.includes('credits:manage');
+ function release(row:SettlementBatch){
+  const {status,batch,digest,ownerId,units}=row;
+  if(window.confirm(tr('确认向作者发放积分？')+' '+ownerId+' · '+units/10000+' '+tr('积分')+'\n'+batch)){
+   void send({action:status==='pending'?'settlement-approve':'settlement-retry',batch,digest});
+  }
+ }
  return <div className="sm-stack">
   {!state.earnings.length&&<p>暂无服务结算记录</p>}
-  {state.earnings.map(item=><article key={versionKey(item)} className="sm-box sm-stack">
+  {state.earnings.length>0&&<small>作者绩效为累计计提，实际到账以钱包流水为准。</small>}
+  {state.earnings.map(item=>{
+   const {id,version}=item;
+   const match=(r:{id:string;version:number})=>r.id===id&&r.version===version;
+   const preview=settlements?.previews.find(match);
+   return <article key={versionKey(item)} className="sm-box sm-stack">
    <strong>{item.name} · v{item.version} · {item.ownerId}</strong>
-   <div className="sm-row"><span>已结算 {item.count} 次</span><span>扣款 {item.chargedUnits/10000} 积分</span>
+   <div className="sm-row"><span>已计提 {item.count} 次</span><span>扣款 {item.chargedUnits/10000} 积分</span>
     <span>作者绩效 {item.authorUnits/10000} 积分</span><span>平台留存 {item.platformUnits/10000} 积分</span></div>
-  </article>)}
+   {preview&&<div className="sm-row">
+    <span>待提交 {preview.count} 次 · {preview.units/10000} 积分</span>
+    {manage&&<button disabled={busy} onClick={()=>void send({action:'settlement-propose',id,version,digest:preview.digest})}>提交结算</button>}
+   </div>}
+   {settlements?.batches.filter(match).map(row=><div key={row.batch} className="sm-stack">
+    <div className="sm-row">
+     <strong>{tr(settlementLabels[row.status])}</strong><span>{row.count} 次 · {row.units/10000} 积分</span>
+     <small>{new Date(row.createdAt).toLocaleString()}</small>
+     {row.proposer&&<small>提交人 {row.proposer}</small>}
+     {row.reviewer&&<small>复核人 {row.reviewer}</small>}
+     {manage&&row.status==='pending'&&<>
+      {actor?.sub!==row.proposer&&<button disabled={busy} onClick={()=>release(row)}>复核并发放</button>}
+      <button disabled={busy} onClick={()=>void send({action:'settlement-reject',batch:row.batch,digest:row.digest})}>驳回结算</button>
+     </>}
+     {manage&&row.status==='approved'&&actor?.sub===row.reviewer&&
+      <button disabled={busy} onClick={()=>release(row)}>按原批次重试</button>}
+    </div>
+    <small>结算批次 {row.batch}</small>
+    {row.attempt&&<small>钱包流水号 {row.attempt}</small>}
+   </div>)}
+  </article>})}
  </div>;
 }

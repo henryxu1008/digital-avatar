@@ -274,7 +274,7 @@ function ActiveMarket({page,target,select,reload,reset,initial,admin}:{
     </article>))}
    {(tab==='mine'||tab==='reviews')&&<Publications key={tab} state={state} review={tab==='reviews'} busy={busy}
     send={send} open={p=>select({id:p.id,version:p.version})}/>}
-   {tab==='earnings'&&<Earnings state={state}/>}
+   {tab==='earnings'&&<Earnings state={state} send={send} busy={busy}/>}
    {tab==='open'&&<MarketOpenGrants key={sub} request={request}/>}
    {tab==='ops'&&actor&&<MarketOperations actor={actor} visitor={visitor} request={request} send={send} busy={busy}/>}
   </>}

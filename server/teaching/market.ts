@@ -6,6 +6,7 @@ import {fail,TeachingError,type Actor} from './context.ts';
 import {inTransaction} from './db.ts';
 import {digest} from './digest.ts';
 import {marketActor} from './market-actor.ts';
+import {settlementSummary} from './market-settlements.ts';
 import {marketOperations,verifyVisitor} from './market-operations.ts';
 import {head,enqueue,recoverPublications,type Product,type Spec} from './market-publication.ts';
 import {approved,material,live,eligible,checkText,changed,product,unavailable,type MarketConfig,type Principal} from './market-policy.ts';
@@ -114,9 +115,11 @@ async function catalog(c:PoolClient,a:Principal|undefined,config:MarketConfig){
    FROM teaching.market_accruals l JOIN teaching.market_calls m USING(task_id,iss)
    JOIN teaching.market_versions v USING(iss,product_id,version)
    WHERE l.iss=$1 AND ($3 OR l.owner_id=$2) GROUP BY m.product_id,m.version,v.name,l.owner_id ORDER BY m.product_id,m.version`,[a.iss,a.sub,!!finance])).rows:[];
+ const settlements=a&&a.role!=='访客端'&&(finance||earnings.length)?
+  await settlementSummary(c,a,!!config.settlementEnabled):undefined;
  const models=eligible(a)&&!config.paused?await snapshot.models(a).catch(()=>[]):[];
  return {actor:a?{sub:a.sub,role:a.role,permissions:a.permissions??[]}:undefined,
-  items,mine,reviews,models,avatars,calls,earnings,allowOpen:config.open,paused:config.paused};
+  items,mine,reviews,models,avatars,calls,earnings,settlements,allowOpen:config.open,paused:config.paused};
 }
 
 export async function marketRequest(pool:Pool,who:Principal|undefined,body:Record<string,unknown>,config:MarketConfig,access?:Access){
