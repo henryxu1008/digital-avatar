@@ -1,3 +1,4 @@
+import {sharedState,sharedReady,closeShared,requireSharedBinding} from './shared-state.mjs';
 import {walletRuntime} from './wallet-transactions.mjs';
 import {createWalletAutomation} from './wallet-automation.mjs';
 import {meteringPool,publicationPolicy} from './conversation-runtime.mjs';
@@ -45,6 +46,8 @@ const types={'.html':'text/html; charset=utf-8','.js':'text/javascript; charset=
  '.jpeg':'image/jpeg','.webp':'image/webp','.wasm':'application/wasm','.woff2':'font/woff2','.ico':'image/x-icon','.pdf':'application/pdf'};
 const json=(res,status,data)=>{res.writeHead(status,{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff'});res.end(JSON.stringify(data))};
 export function createProductionServer({env=process.env,dist=root,redis,gateway:providedGateway,grsai=handleGrsai,verify=verification.fetch}={}){
+ const shared=sharedState(env);
+ if(shared)env={...env};
  const pilot=pilotIdentity(env,{service:true});
  const deployment=pilotRelease(env),restricted=restrictedDelivery(env);
  const site=pilot&&executionSite({...pilot,key:env.PILOT_BINDING_KEY});
@@ -133,7 +136,7 @@ export function createProductionServer({env=process.env,dist=root,redis,gateway:
      res.setHeader('Allow','GET, HEAD');
      return json(res,405,{error:'请求方式无效'});
     }
-    const ok=url.pathname==='/healthz'||!pilotExpired(deployment)&&await ready();
+    const ok=url.pathname==='/healthz'||!pilotExpired(deployment)&&await ready()&&await sharedReady(env,env.TEACHING_DATABASE_URL&&!shared?await teachingPool():undefined);
     return json(res,ok?200:503,{status:ok?'ok':'unavailable'});
    }
    if(pilot){
@@ -163,7 +166,7 @@ export function createProductionServer({env=process.env,dist=root,redis,gateway:
     return await (await teachingService()).handle(req,res);
    }
    if(url.pathname==='/api/service-sharing'){
-    if(market)return json(res,410,{error:'旧版分享已停用，请使用经审核的版本链接。'});
+    if(market||shared)return json(res,410,{error:'旧版分享已停用，请使用经审核的版本链接。'});
     const svc=serviceSharing(env),view=url.searchParams.get('view');
     if(req.method==='GET'&&view==='status')return json(res,200,{configured:svc.configured()});
     if(!svc.configured())return json(res,503,{error:'服务端分享尚未配置。'});
@@ -206,7 +209,7 @@ export function createProductionServer({env=process.env,dist=root,redis,gateway:
     if(req.method!=='POST')return json(res,405,{error:'请求方式无效'});
     if(req.headers.origin)return json(res,403,{error:'仅允许可信服务调用。'});
     const parsed=await jsonBody(req,url.pathname);
-    return json(res,200,{result:communityLearning(env).registry(req,parsed)});
+    return json(res,200,{result:await communityLearning(env).registry(req,parsed)});
    }
    if(url.pathname==='/api/community-learning'){
     if(!['GET','POST'].includes(req.method))return json(res,405,{error:'请求方式无效'});
@@ -215,32 +218,32 @@ export function createProductionServer({env=process.env,dist=root,redis,gateway:
     service.initialize();
     if(req.method==='GET'){
      const kind=url.searchParams.get('view'),course=Number(url.searchParams.get('course'));
-     return json(res,200,{...service.view(actor,kind,course),actorId:actor.sub});
+     return json(res,200,{...await service.view(actor,kind,course),actorId:actor.sub});
     }
     const parsed=await jsonBody(req,url.pathname);
     if(parsed?.action==='favorite')communityPublications(env).initialize();
-    return json(res,200,{actorId:actor.sub,result:service.execute(actor,parsed,key=>communityPublications(env).isVisible(key))});
+    return json(res,200,{actorId:actor.sub,result:await service.execute(actor,parsed,key=>communityPublications(env).isVisible(key))});
    }
    if(url.pathname==='/api/community-publications'){
     if(!['GET','POST'].includes(req.method))return json(res,405,{error:'请求方式无效'});
     const service=communityPublications(env);
     if(req.method==='GET'){
      const work=url.searchParams.get('comments');
-     if(work!==null)return json(res,200,{comments:service.comments(work)});
+     if(work!==null)return json(res,200,{comments:await service.comments(work)});
      const view=url.searchParams.get('view')||'public';
      const actor=view==='public'?undefined:service.authorize(req);
-     return json(res,200,{works:service.list(view,actor),...(actor?{actorId:actor.sub}:{})});
+     return json(res,200,{works:await service.list(view,actor),...(actor?{actorId:actor.sub}:{})});
     }
     const actor=service.authorize(req);if(req.headers['x-community-actor']&&req.headers['x-community-actor']!==actor.sub)return json(res,403,{error:'服务端会话与当前账号不一致。'});
     const parsed=await jsonBody(req,url.pathname);
-    return json(res,200,{result:service.execute(actor,parsed)});
+    return json(res,200,{result:await service.execute(actor,parsed)});
    }
    if(url.pathname==='/api/content-safety'){
     if(!['GET','POST'].includes(req.method))return json(res,405,{error:'请求方式无效'});
-    const safety=serverSafety(env),actor=safety.authorize(req);
-    if(req.method==='GET'){const v=url.searchParams.get('version');if(v!==null&&(!/^\d+$/.test(v)||!Number.isSafeInteger(Number(v))))return json(res,400,{error:'版本编号无效'});return json(res,200,{versions:safety.versions(),current:safety.read(),...(v!==null?{snapshot:safety.readVersion(Number(v))}:{})})}
+    const safety=serverSafety(env),actor=await safety.authorize(req);
+    if(req.method==='GET'){const v=url.searchParams.get('version');if(v!==null&&(!/^\d+$/.test(v)||!Number.isSafeInteger(Number(v))))return json(res,400,{error:'版本编号无效'});return json(res,200,{...await safety.state(),...(v!==null?{snapshot:await safety.readVersion(Number(v))}:{})})}
     const parsed=await jsonBody(req,url.pathname);
-    const current=safety.save(actor,parsed);return json(res,200,{versions:safety.versions(),current});
+    await safety.save(actor,parsed);return json(res,200,await safety.state());
    }
    if(url.pathname==='/api/voice-management'){
     if(!['GET','POST'].includes(req.method))return json(res,405,{error:'请求方式无效'});
@@ -359,6 +362,7 @@ export function createProductionServer({env=process.env,dist=root,redis,gateway:
    if(!providedGateway)await gateway.close().catch(()=>console.error('Skill gateway shutdown failed'));
    await meterPool?.end();
    await journal?.close();
+   await closeShared(env);
   })());
  }));
  timer.unref();server.once('close',()=>clearInterval(timer));
@@ -369,6 +373,7 @@ export function createProductionServer({env=process.env,dist=root,redis,gateway:
 if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){
  const {host,port}=parseWebConfig(process.env,await readBuildMode(root,process.env.PILOT_ISOLATION==='true'));
  await pilotStores(process.env,{startup:true});
+ await requireSharedBinding(process.env);
  const server=createProductionServer().listen(port,host,()=>console.log('平台服务已监听 '+host+':'+port));
  for(const signal of ['SIGTERM','SIGINT'])process.once(signal,()=>{
   if(server.listening)server.close();

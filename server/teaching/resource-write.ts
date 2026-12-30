@@ -236,7 +236,7 @@ export async function executeResource(pool:Pool,actor:Actor,requestId:string,com
   const file=await inputFile(client,actor,input,prior);
   if(input.published){
    if(parsed!.status!=='ready')fail(409,'原件尚未解析，不能发布。');
-   const check=policy?.();
+   const check=await policy?.(client);
    if(check&&input.kind==='skill'){
     if(!check.fingerprint)fail(409,'无法确认审核规则版本，请稍后重新发布技能。');
     parsed!.skillPolicy=check.fingerprint;

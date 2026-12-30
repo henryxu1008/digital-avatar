@@ -3,7 +3,7 @@ import {createHistogram} from 'node:perf_hooks';
 // HTTP latency ends after the client has consumed the response. Never merge
 // whole model turns or the artificial SSE barrier into these percentiles.
 const limitMs=1500;
-function series(){
+export function series(){
  const latency=createHistogram();
  let expectedRejections=0,errors=0;
  return {

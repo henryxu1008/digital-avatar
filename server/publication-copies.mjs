@@ -1,4 +1,5 @@
 import {openSharingStore} from './service-sharing.mjs';
+import {sharedPool,sharedState} from './shared-state.mjs';
 
 const fail=(status,message)=>Object.assign(Error(message),{status});
 
@@ -16,6 +17,7 @@ function projection(target,p){
 
 export function createPublicationCopies(env=process.env){
  const issuer=env.SKILL_SESSION_ISSUER;
+ if(sharedState(env))return postgresCopies(env,issuer);
  let db;
  function store(){
   if(!issuer)throw fail(503,'发布站点未配置。');
@@ -55,4 +57,33 @@ export function createPublicationCopies(env=process.env){
     AND json_extract(projection,'$.allowOpen')=1`).get(issuer,id,version);
  }
  return {deliver,verify,acceptsOpen,close(){db?.close();db=undefined}};
+}
+
+// Use the already-locked product transaction on authorization and publication.
+// Out-of-band repair and API metadata reads have a separate shared pool.
+function postgresCopies(env,issuer){
+ const db=c=>c??sharedPool(env);
+ async function verify(target,p,c){
+  const {rowCount}=await db(c).query(`SELECT 1 FROM teaching.market_publication_copies
+   WHERE issuer=$1 AND target=$2 AND product=$3 AND version=$4 AND revision=$5 AND active=$6 AND projection=$7`,
+   [issuer,target,p.id,p.version,p.revision,Number(p.active),projection(target,p)]);
+  return !!rowCount;
+ }
+ async function deliver(target,p,c){
+  const {rowCount}=await db(c).query(`INSERT INTO teaching.market_publication_copies AS current
+   (issuer,target,product,version,revision,active,projection) VALUES($1,$2,$3,$4,$5,$6,$7)
+   ON CONFLICT(issuer,target,product) DO UPDATE SET
+    version=excluded.version,revision=excluded.revision,active=excluded.active,projection=excluded.projection
+   WHERE excluded.revision>current.revision AND excluded.version>=current.version
+    AND (current.active=1 OR excluded.active=0 OR excluded.version>current.version)`,
+   [issuer,target,p.id,p.version,p.revision,Number(p.active),projection(target,p)]);
+  if(!rowCount&&!await verify(target,p,c))throw fail(409,'发布副本已更新或内容冲突。');
+ }
+ async function acceptsOpen(id,version,c){
+  const {rowCount}=await db(c).query(`SELECT 1 FROM teaching.market_publication_copies
+   WHERE issuer=$1 AND target='open' AND product=$2 AND version=$3 AND active=1
+    AND projection::jsonb->'allowOpen'='true'::jsonb`,[issuer,id,version]);
+  return !!rowCount;
+ }
+ return {deliver,verify,acceptsOpen,close(){}};
 }

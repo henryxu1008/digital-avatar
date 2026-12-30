@@ -23,7 +23,7 @@ const publicLibrary=`(l.scope='official' AND lv.enabled AND lv.visibility='publi
 export async function visible(client:PoolClient,actor:Actor,policy:PublicationPolicy|undefined,options:Options={}):Promise<Resource[]>{
  const {ids,archived=false,detail=false,kind,q,indexed,lock}=options;
  if(ids&&!ids.length)return [];
- const blocked=policy?.();
+ const blocked=await policy?.(client);
  const {rows}=await client.query<Row>(`
  SELECT h.id AS "resourceId",h.kind,h.revision,h.owner_role='管理端' AS "isOfficial",
   v.title,CASE WHEN $8 OR (h.owner_role='管理端' AND $9) THEN v.body ELSE '' END AS text,

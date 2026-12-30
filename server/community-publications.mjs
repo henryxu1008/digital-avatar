@@ -1,15 +1,14 @@
 import {communityLearning} from './community-learning.mjs';
-import {publicOutlineContent} from '../shared/studio-outline.mjs';
+import {fail,id,text,canReview,publicationChange,publicRow} from './community-rules.mjs';
+import {sharedState} from './shared-state.mjs';
+import {postgresCommunity} from './community-postgres.mjs';
 import {DatabaseSync} from 'node:sqlite';
 import {mkdirSync} from 'node:fs';
 import {dirname} from 'node:path';
 import {authenticate} from './skill-gateway.mjs';
 import {serverSafety} from './content-safety.mjs';
-const fail=(status,message)=>Object.assign(Error(message),{status});
-const id=v=>typeof v==='string'&&/^[-\w.:]{1,128}$/.test(v);
-const text=(v,max)=>typeof v==='string'&&!!v.trim()&&v.length<=max&&!/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/.test(v);
-const canReview=a=>a?.role==='管理端'&&Array.isArray(a.permissions)&&a.permissions.some(p=>p==='content:review'||p==='*');
 export function createCommunityPublicationService(env=process.env){
+ if(sharedState(env))return {...postgresCommunity(env).publications,authorize};
  let db;
  function storage(){
   if(!env.CONTENT_PUBLICATION_DB||!env.CONTENT_SAFETY_DB)throw fail(503,'公开作品服务尚未配置。');
@@ -35,7 +34,6 @@ export function createCommunityPublicationService(env=process.env){
   return row;
  }
  // Keep the stored snapshot unchanged for source verification and revocation.
- function publicRow(w){return {...w,content:publicOutlineContent(w.content,w.kind),sourceId:'',snapshotId:undefined,history:[],reviewReason:undefined,reviewedAt:undefined,reviewerId:undefined}}
  function list(view,actor){
   const rows=storage().prepare('SELECT data FROM community_publications ORDER BY rowid DESC').all().map(r=>JSON.parse(r.data));
   if(view==='public')return rows.filter(visible).map(publicRow);
@@ -53,30 +51,10 @@ export function createCommunityPublicationService(env=process.env){
   const sql=storage();sql.exec('BEGIN IMMEDIATE');
   try{
    const w=read(b.id),time=new Date().toISOString();let result;
-   if(b.action==='submit'){
-    if(!['学生端','教师端'].includes(actor.role)||w&&w.ownerId!==actor.sub)throw fail(403,'无提交权限。');
-    if(w&&(!['审核未通过','已撤回'].includes(w.status)||b.expectedRevision!==w.serverRevision))throw fail(409,'作品状态已变化，请刷新。');
-    if(!w&&b.expectedRevision!==0)throw fail(409,'作品版本无效。');
-    const x=b.work,snap=communityLearning(env).snapshot(b.snapshotId,actor.sub);
-    if(!snap||!x||snap.sourceId!==x.sourceId||snap.sourceType!==x.sourceType||JSON.stringify(snap.sourceFileNames||[])!==JSON.stringify(x.sourceFileNames||[])||snap.content!==x.content||snap.kind!==x.kind||snap.courseId!==x.courseId)throw fail(403,'请先保存本人学习内容快照。');
-    if(b.consent!==true||!x||!id(x.sourceId)||!text(x.title,80)||!text(x.description,1000)||!text(x.content,100000)||
-     x.courseId!==undefined&&(!Number.isSafeInteger(x.courseId)||x.courseId<1)||x.kind!==undefined&&!text(x.kind,80))throw fail(400,'作品内容或授权无效。');
-    const candidate={id:b.id,ownerId:actor.sub,sourceId:x.sourceId,...(x.sourceType?{sourceType:x.sourceType}:{}),...(x.sourceFileNames?.length?{sourceFileNames:x.sourceFileNames}:{}),snapshotId:snap.id,title:x.title.trim(),description:x.description.trim(),content:x.content,
-     ...(x.kind?{kind:x.kind}:{}),...(x.courseId?{courseId:x.courseId}:{}),status:'待审核',
-     history:[...(w?.history||[]),{status:'待审核',time}]};
-    if(!safe(candidate))throw fail(422,'作品未通过公开内容安全规则。');
-    result=write(candidate,actor,'提交公开审核');
-   }else if(b.action==='withdraw'){
-    if(!w||w.ownerId!==actor.sub||!['学生端','教师端'].includes(actor.role))throw fail(403,'无撤回权限。');
-    if(!['待审核','已公开'].includes(w.status)||b.expectedRevision!==w.serverRevision)throw fail(409,'作品状态已变化，请刷新。');
-    result=write({...w,status:'已撤回',history:[...w.history,{status:'已撤回',time}]},actor,'撤回公开');
-   }else if(b.action==='review'){
-    if(!canReview(actor))throw fail(403,'无作品审核权限。');
-    if(!w||w.status!=='待审核'||b.expectedRevision!==w.serverRevision)throw fail(409,'作品状态已变化，请刷新。');
-    if(typeof b.approved!=='boolean'||!text(b.reason,1000))throw fail(400,'请填写审核意见。');
-    if(b.approved&&(!verified(w)||!safe(w)))throw fail(422,'作品未通过公开内容安全规则。');
-    const status=b.approved?'已公开':'审核未通过',reason=b.reason.trim();
-    result=write({...w,status,reviewReason:reason,reviewedAt:time,reviewerId:actor.sub,history:[...w.history,{status,time,reason}]},actor,status);
+   if(['submit','withdraw','review'].includes(b.action)){
+    const snap=b.action==='submit'?communityLearning(env).snapshot(b.snapshotId,actor.sub):undefined;
+    const {work,action}=publicationChange(actor,b,w,time,snap,safe,verified);
+    result=write(work,actor,action);
    }else if(b.action==='comment'){
     const target=read(b.id);
     if(!['学生端','教师端'].includes(actor.role)||!target||!visible(target))throw fail(403,'作品暂不可评论。');

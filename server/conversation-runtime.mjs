@@ -1,5 +1,6 @@
 import {Pool} from 'pg';
 import {createHash} from 'node:crypto';
+import {sharedState} from './shared-state.mjs';
 import {serverSafety} from './content-safety.mjs';
 import {matchSafety} from '../src/safety-engine.mjs';
 
@@ -17,8 +18,8 @@ export function publicationPolicy(env){
  // Only identical publication rules may reuse catalog verdicts. Never cache
  // account or library grants, or the text being reviewed.
  let libraryPolicy;
- return env.CONTENT_SAFETY_DB?()=>{
-  const snapshot=serverSafety(env).read(),scope='公开发布';
+ return sharedState(env)||env.CONTENT_SAFETY_DB?async client=>{
+  const snapshot=await serverSafety(env).read(client),scope='公开发布';
   const rules=snapshot.rules.filter(rule=>rule.enabled&&rule.scope===scope);
   if(!rules.length||!snapshot.policies[scope].enabled)return;
   const key=JSON.stringify([snapshot.policies[scope],rules]);

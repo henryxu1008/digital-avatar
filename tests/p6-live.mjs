@@ -8,15 +8,14 @@ import {setTimeout as wait} from 'node:timers/promises';
 import {createHistogram} from 'node:perf_hooks';
 import getPort from 'get-port';
 import {reconcileWallet} from '../server/wallet-reconciliation.mjs';
+import {localDevice,verifyOffload} from './p6-gpu.mjs';
 import {stageRecorder,postgresStages} from './p6-load-stages.mjs';
 
 // Real loopback inference, only the generated fixture and disposable wallets.
 // Constrain output shape at llama.cpp, never synthesize an answer or usage.
-export async function localModel(t,dir,redis,issuer,executable,weights,samples='1',threads='3',...extra){
- assert.match(samples,/^(?:[1-9]|1[0-9]|20)$/);
+export async function launchLocalModel(t,dir,redis,issuer,executable,weights,threads,slots,backend='cpu'){
+ assert.ok([1,4,8].includes(slots));
  assert.match(threads,/^(?:[1-9]|1[0-6])$/);
- assert.deepEqual(extra,[]);
- const rounds=Number(samples),latency=createHistogram();
  assert.ok(executable&&weights,'Pass paths to llama-server and a local GGUF');
  const schema=join(dir,'response.json');
  await writeFile(schema,JSON.stringify({type:'object',properties:{
@@ -25,10 +24,18 @@ export async function localModel(t,dir,redis,issuer,executable,weights,samples='
   required:['answer','citations','insufficient','basis'],additionalProperties:false}));
  const host='127.0.0.1',port=await getPort({host}),base=`http://${host}:${port}`;
  const model='qwen-local';
- const service=spawn(resolve(executable),['--host',host,'--port',String(port),'--no-webui','--no-warmup',
-  '-ngl','0','--threads',threads,'--parallel','1','--ctx-size','4096','--predict','180','--temp','0',
+ const binary=resolve(executable),env={PATH:process.env.PATH,SystemRoot:process.env.SystemRoot};
+ const device=await localDevice(binary,env,backend);
+ const service=spawn(binary,['--host',host,'--port',String(port),'--no-webui','--no-warmup',
+  ...(device?['--device',device.id,'-ngl','99']:['-ngl','0']),'--threads',threads,'--parallel',String(slots),'--ctx-size',String(4096*slots),'--predict','180','--temp','0',
+  ...(slots>1?['--cont-batching','--cache-prompt']:[]),
   '--model',resolve(weights),'--alias',model,'--json-schema-file',schema],
- {windowsHide:true,stdio:'ignore',env:{PATH:process.env.PATH,SystemRoot:process.env.SystemRoot}});
+ {windowsHide:true,stdio:device?['ignore','pipe','pipe']:'ignore',env});
+ let startup='';
+ if(device)for(const pipe of [service.stdout,service.stderr]){
+  pipe.setEncoding('utf8');
+  pipe.on('data',part=>{if(startup.length<1024*1024)startup+=part});
+ }
  await once(service,'spawn');
  t.after(async()=>{
   if(service.exitCode===null&&service.signalCode===null){
@@ -43,11 +50,25 @@ export async function localModel(t,dir,redis,issuer,executable,weights,samples='
   assert.ok(Date.now()<deadline,'llama-server readiness timed out');
   await wait(200);
  }
+ if(device){
+  console.log('P6_GPU '+JSON.stringify(verifyOffload(startup,device)));
+  service.stdout.removeAllListeners('data');service.stdout.resume();
+  service.stderr.removeAllListeners('data');service.stderr.resume();
+  startup='';
+ }
  const endpoint=base+'/v1';
  const managedIssuer=createHash('sha256').update(issuer).digest('hex');
  await redis(['SET','platform-models:v1:'+managedIssuer,JSON.stringify({ids:[17]})]);
  await redis(['SET','course-ai:config:17',JSON.stringify({managedIssuer,kind:'local-compatible',endpoint,
   model,revision:1,enabled:true,inputRate:'1',outputRate:'2'})]);
+ return base;
+}
+
+export async function localModel(t,dir,redis,issuer,executable,weights,samples='1',threads='3',...extra){
+ assert.match(samples,/^(?:[1-9]|1[0-9]|20)$/);
+ assert.deepEqual(extra,[]);
+ const rounds=Number(samples),latency=createHistogram();
+ const endpoint=await launchLocalModel(t,dir,redis,issuer,executable,weights,threads,1)+'/v1';
  const usage=[];
  async function fetcher(url,options){
   assert.equal(String(url),endpoint+'/chat/completions');

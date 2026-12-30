@@ -15,7 +15,8 @@ export const key={id:z.string().regex(/^personal-[0-9a-f-]{36}$/),version:number
 export const invoke=z.strictObject({action:z.literal('invoke'),...key,requestId:z.uuid(),
  text:z.string().trim().min(1).max(4000).refine(t=>!t.includes('\0')),
  conversationId:z.uuid().optional(),expectedRevision:number.optional()});
-export type Access={channel:'open';ref:string;check:()=>Promise<boolean>};
+export type Access={channel:'open';ref:string;check:(client:PoolClient)=>Promise<boolean>;
+ bind?:(client:PoolClient,taskId:string)=>Promise<void>};
 const channel=(a:Principal,access?:Access)=>access?'open':a.role==='访客端'?'visitor':'site';
 export async function findProduct(c:PoolClient,iss:string,id:string,version:number){
  const {rows:[p]}=await c.query<Product>(head+' WHERE p.iss=$1 AND p.id=$2 AND p.version=$3 FOR SHARE OF p',[iss,id,version]);
@@ -26,7 +27,7 @@ export async function authorizeCall(c:PoolClient,a:Principal,id:string,version:n
  else if(!eligible(a))fail(403,'需要师生或有调用权限的访客身份。');
  const p=await findProduct(c,a.iss,id,version);
  if(access)await c.query('SELECT pg_advisory_xact_lock_shared(hashtextextended($1,0))',['open:'+access.ref]);
- if(access&&(!p.spec.allowOpen||!await access.check()))unavailable();
+ if(access&&(!p.spec.allowOpen||!await access.check(c)))unavailable();
  const seller=await live(c,a,p,config);
  return {p,seller};
 }
@@ -85,7 +86,7 @@ export async function workerAccess(c:PoolClient,taskId:string,config:MarketConfi
   a.courseIds=await rosterCourseIds(c,a);
  }
  const access=m.channel==='open'?{channel:'open' as const,ref:m.access_ref,
-  check:()=>config.authorized(m.access_ref,m.product_id,m.version,m.buyer_id)}:undefined;
+  check:()=>config.authorized(m.access_ref,m.product_id,m.version,m.buyer_id,c,m.buyer_role)}:undefined;
  const {p,seller}=await authorizeCall(c,a,m.product_id,m.version,config,access);
  if(p.digest!==m.plan.market)changed();
  return {seller,service:service(p),selection:p.spec.selection};

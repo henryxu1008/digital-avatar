@@ -14,7 +14,8 @@ import {migrate} from '../server/teaching/db.ts';
 import {loadRedis} from './p6-load-redis.mjs';
 import {startWeb} from './p6-load-market.mjs';
 
-const release='3af09b7a32ad4cc58011ad6e54f8f22b2be30a5a';
+const shared=process.argv.includes('--shared');
+const release=shared?'608259b9baebe153f98b02ea949e5e8ee43b1cc8':'3af09b7a32ad4cc58011ad6e54f8f22b2be30a5a';
 async function oldCode(t){
  const dir=await releaseDirectory(t,release);
  await mkdir(join(dir,'tests'));
@@ -38,7 +39,7 @@ test('P6 switch between isolated releases, reject rollback after the first new w
  const roster=teachingSnapshot();
  let ids;
  try{
-  await installTeachingRelease(t,source,46);
+  await installTeachingRelease(t,source,shared?47:46);
   ids=await replaceRoster(source,roster);
  }finally{await source.end()}
  await admin.query('CREATE DATABASE candidate TEMPLATE previous');
@@ -47,11 +48,12 @@ test('P6 switch between isolated releases, reject rollback after the first new w
  const frozen=await databaseCheckpoint(previous);
  await verifyCheckpoint(candidate,frozen,{requireAccess:true});
  await migrate(candidate);
+ if(shared)await (await import('../server/shared-import.mjs')).initializeShared(candidate,roster.iss);
  const [courseId,otherCourseId]=roster.courses.map(c=>ids.get(c.externalId));
  const origin='https://rollback.invalid';
  async function boot(name,worker){
   const {env:store}=await loadRedis(t);
-  const env={...store,SKILL_SESSION_ISSUER:roster.iss,TEACHING_DATABASE_URL:url(name),
+  const env={...store,...(shared&&name==='candidate'?{PLATFORM_SHARED_STATE:'postgres'}:{}),SKILL_SESSION_ISSUER:roster.iss,TEACHING_DATABASE_URL:url(name),
    PLATFORM_ORIGIN:origin,SKILL_ALLOWED_ORIGIN:origin,SKILL_SESSION_SECRET:randomUUID(),
    SKILL_SESSION_AUDIENCE:'p6',SKILL_CONFIG_ENCRYPTION_KEY:randomUUID()};
   return startWeb(t,name,{worker,env,model:{url:'http://127.0.0.1:1'},courseId,otherCourseId});

@@ -16,12 +16,12 @@ export type MarketConfig={
  issuer:string;oidc:boolean;paused:boolean;dispatch:boolean;open:boolean;copies:Copies;
  settlementEnabled?:boolean;
  models:ConversationGateway['models'];policy?:PublicationPolicy;commissionRate:number;commissionVersion:string;
- authorized:(ref:string,id:string,version:number,buyer:string)=>Promise<boolean>;
+ authorized:(ref:string,id:string,version:number,buyer:string,c:PoolClient,role:string)=>Promise<boolean>;
 };
 export const unavailable=():never=>fail(404,'商品已下架、版本已变化或当前无权使用。');
 export const changed=():never=>fail(409,'版本已变化，请重新核对后提交。');
-export function checkText(config:MarketConfig,text:string){
- if(config.policy?.()?.(text))fail(403,'内容未通过公开发布审核。');
+export function checkText(check:Awaited<ReturnType<PublicationPolicy>>,text:string){
+ if(check?.(text))fail(403,'内容未通过公开发布审核。');
 }
 export function product(p:Product,privateView=false){
  const {id,version,revision,name,description,owner_id:ownerId,state,spec:s}=p;
@@ -40,8 +40,9 @@ async function course(c:PoolClient,a:Actor,id?:number){
 }
 export async function material(c:PoolClient,a:Actor,s:Spec,config:MarketConfig,review:boolean){
  if(s.audience==='course')await course(c,a,s.courseId);
- const {policy}=config;
- const checks=policy?.();
+ const checks=await config.policy?.(c);
+ // One locked policy throughout validation of this item and its materials.
+ const policy=()=>checks;
  if(checks?.fingerprint!==s.policy)changed();
  const {avatarId}=s.selection.avatar!;
  // Serialize final authorization with mount replacement and resource archive.
@@ -54,22 +55,22 @@ export async function material(c:PoolClient,a:Actor,s:Spec,config:MarketConfig,r
   if(inputs.some(r=>!pinned.some(v=>v.available&&v.resourceId===r.resourceId&&r.revision===v.revision)))changed();
   if(review&&checks){
    for(const r of pinned){
-    for(const part of [r.title,r.text,r.file?.name??''])checkText(config,part);
+    for(const part of [r.title,r.text,r.file?.name??''])checkText(checks,part);
     if(r.kind==='skill'){
      const pkg=await parseSkill(c,a,r.file!);
-     for(const file of pkg.files)if(file.encoding==='utf8')checkText(config,file.content);
+     for(const file of pkg.files)if(file.encoding==='utf8')checkText(checks,file.content);
     }
     if(r.fragmentCount){
      const {rows}=await c.query(`SELECT fragment->>'text' AS text FROM teaching.asset_fragments
       WHERE iss=$1 AND resource_id=$2 AND revision=$3 ORDER BY ordinal`,[a.iss,r.resourceId,r.revision]);
      if(rows.length!==r.fragmentCount)changed();
-     checkText(config,rows.map(r=>r.text).join('\n'));
+     checkText(checks,rows.map(r=>r.text).join('\n'));
     }
    }
   }
  }
  if(mounts.unavailable)changed();
- if(review)for(const value of Object.values(persona!))checkText(config,value);
+ if(review)for(const value of Object.values(persona!))checkText(checks,value);
  return {avatarName:persona!.name,resources:inputs.map(r=>r.title)};
 }
 export async function approved(c:PoolClient,p:Product,config:MarketConfig,review=false){
@@ -78,7 +79,8 @@ export async function approved(c:PoolClient,p:Product,config:MarketConfig,review
  seller.courseIds=await rosterCourseIds(c,seller);
  if(p.spec.allowOpen&&!config.open)unavailable();
  if(review){
-  checkText(config,p.name);checkText(config,p.description);
+  const checks=await config.policy?.(c);
+  checkText(checks,p.name);checkText(checks,p.description);
  }
  const models=await config.models(seller);
  const model=models.find(m=>m.modelId===p.spec.model.modelId);
@@ -94,7 +96,7 @@ export async function live(c:PoolClient,a:Principal|undefined,p:Product|undefine
  }
  try{
   const seller=await approved(c,p,config);
-  if(!await intact(p,config.copies))fail(503,'正在核对发布副本，请稍后重试。');
+  if(!await intact(p,config.copies,c))fail(503,'正在核对发布副本，请稍后重试。');
   return seller;
  }catch(e){
   if(e instanceof TeachingError&&e.status===503)throw e;

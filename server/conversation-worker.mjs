@@ -1,3 +1,4 @@
+import {sharedState,sharedReady,closeShared} from './shared-state.mjs';
 // A consumer owns no HTTP routes, schedulers for unrelated products, or
 // second message broker. The committed task and its lease live in PG.
 import {Client,Pool} from 'pg';
@@ -55,6 +56,7 @@ function subscribe(connectionString,kick){
 }
 
 export async function createConversationWorker({env=process.env,fetcher}={}){
+ if(sharedState(env))env={...env};
  const {external,concurrency}=conversationOptions(env);
  if(!external)throw Error('Dedicated workers require TEACHING_CONVERSATION_MODE=external');
  const issuer=env.SKILL_SESSION_ISSUER,connectionString=env.TEACHING_DATABASE_URL;
@@ -83,11 +85,11 @@ export async function createConversationWorker({env=process.env,fetcher}={}){
   }finally{
    lifetime.abort();
    await Promise.allSettled([market?.close(),gateway?.close()]);
-   await Promise.all([pool.end(),meter.end(),journal?.close()]);
+   await Promise.all([pool.end(),meter.end(),journal?.close(),closeShared(env)]);
   }
  })();
  try{
-  if(!await allowed()||!await teachingDatabaseReady(pool,issuer,false,true)||await raw(['PING'])!=='PONG')
+  if(!await allowed()||!await teachingDatabaseReady(pool,issuer,false,true)||!await sharedReady(env,pool)||await raw(['PING'])!=='PONG')
    throw Error('Conversation worker storage or release is not ready');
   const policy=publicationPolicy(env),redis=journal.client,teachingPool=async()=>pool;
   gateway=createSkillGateway({env,redis,teachingPool,accountingPool:async()=>meter,fetcher});

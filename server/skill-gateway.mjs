@@ -37,7 +37,8 @@ function validDraftFiles(files){
 const defaults={enabled:true,roles:['教师端','学生端'],instructions:'你是技能配置助手。将用户需求整理成可供对话模型执行的技能草稿。指令应写清任务、输入、步骤、输出和信息不足时的处理。按需生成参考文件，用户明确要求时可生成供审查的脚本。不要生成密钥或外部接口配置。',examples:[]};
 const openAI=providers.find(p=>p.name==='OpenAI');
 const isOpenAI=c=>!!openAI&&c.kind===openAI.kind&&c.endpoint===openAI.endpoint;
-const providerStreaming=(config,stream)=>!!stream&&isOpenAI(config);
+const providerStreaming=(config,stream)=>!!stream&&(isOpenAI(config)||
+ config.kind==='local-compatible'&&stream.localCompatible===true);
 const kinds=['cloud-compatible','local-compatible','anthropic','gemini','ollama','grsai'];
 const fail=(status,message)=>Object.assign(Error(message),{status});
 function modelTimeout(deadline,limit){
@@ -66,11 +67,11 @@ function mergeTeachingContinuation(previous,next){
  for(let size=limit;size>=24;size--)if(previous.endsWith(next.slice(0,size)))return previous+next.slice(size);
  return previous+next;
 }
-function mergeChatContinuation(previous,next,env,config){
+async function mergeChatContinuation(previous,next,env,config){
  const result={...next,text:mergeTeachingContinuation(previous.text,next.text),inputTokens:previous.inputTokens+next.inputTokens,outputTokens:previous.outputTokens+next.outputTokens};
  // Overlap removal affects display text, not billed tokens. Check the joined
  // output too, as safety matches and credentials can cross response boundaries.
- validateModelOutput(result,env,config.secret?decrypt(config.secret,env):'');
+ await validateModelOutput(result,env,config.secret?decrypt(config.secret,env):'');
  return result;
 }
 // Store private accounting metadata alongside the text, never in the result
@@ -565,7 +566,7 @@ async function courseAIAction(b,actor,env,db,fetcher,{deadline=Date.now()+gatewa
   const teachingQuiz=teaching&&input.mode==='出题';
   const stage=graph?'knowledge-graph-extraction':teachingQuiz?'teaching-quiz':studio?'studio-generation':
    teaching?(input.mode==='备课'?'teaching-prep':'teaching-generation'):quiz?'generation':isChat?'course-chat':undefined;
-  const responseFormat=providerStreaming(config,stream)&&/^gpt-(?:5(?:[.-]|$)|4(?:o|\.1)(?:-|$))/.test(config.model)?
+  const responseFormat=stream&&isOpenAI(config)&&/^gpt-(?:5(?:[.-]|$)|4(?:o|\.1)(?:-|$))/.test(config.model)?
    courseAnswerFormat(sourceIds):structured?.responseFormat;
   // Targeted reviews authorize one model call. A real provider stream must
   // pass its terminal-frame checks. A JSON provider still needs continuation
@@ -620,7 +621,7 @@ async function courseAIAction(b,actor,env,db,fetcher,{deadline=Date.now()+gatewa
     }
     remaining=deadline-Date.now();if(remaining<1000)break;
     const next=await callModel(config,'',env,fetcher,undefined,continuationSystem,turns,{stream,meter,maxOutputTokens:maxTokens,timeoutMs:Math.min(25000,remaining),stage:(graph?'knowledge-graph':teaching?'teaching':quiz?'quiz':studio?'studio':'course-chat')+'-continuation'});
-    result=mergeChatContinuation(result,next,env,config);
+    result=await mergeChatContinuation(result,next,env,config);
     if(isLengthStop(result.finishReason)&&complete(result.text))result={...result,finishReason:'stop'};
     if(resumable)await partial.save(result);
    }
@@ -875,7 +876,7 @@ async function managedBailianMedia(b,actor,env,db,fetcher){
   if(b.operation==='start'){
    if(typeof b.prompt!=='string'||!b.prompt.trim()||b.prompt.length>2000||!Number.isInteger(b.units)||
     (b.task==='image-generation'?b.units!==1:b.units<2||b.units>15))throw fail(400,'媒体参数无效。');
-   enforceServerSafety(env,b.prompt,'对话输入');
+   await enforceServerSafety(env,b.prompt,'对话输入');
    const fingerprint=hash(JSON.stringify([b.modelId,b.task,b.prompt,b.units])).toString('hex');
    if(job){if(job.fingerprint!==fingerprint)throw fail(409,'请求编号已使用。');return {pending:true}}
    const units=Math.round(Number(model.rate)*10000*b.units),now=Date.now();
@@ -1170,7 +1171,7 @@ async function generalAIChat(b,actor,env,db,fetcher,onModel,stream,deadline){
    }
    remaining=deadline-Date.now();if(remaining<1000)break;
    const next=await callModel(config,'',env,fetcher,undefined,continuationSystem,turns,{stream,quickAvatarReply,maxOutputTokens:maxTokens,timeoutMs:Math.min(25000,remaining),stage:'general-chat-continuation'});
-   result=mergeChatContinuation(result,next,env,config);
+   result=await mergeChatContinuation(result,next,env,config);
    if(!stream)await partial.save(result);
   }
   if(isLengthStop(result.finishReason))throw fail(502,stream?'模型回复在续写上限内未完成，本次不扣平台积分。':'AI 回复较长，已自动保存续写进度，系统正在分段继续生成。');
@@ -1349,6 +1350,7 @@ async function providerAction(b,actor,env,db,fetcher,onModel,deadline){
     const remaining=deadline-Date.now();if(remaining<1000)break;
     const next=await callModel({...p,endpoint,model:b.model},'',env,fetcher,{system:b.system+'\n本轮是上一回复的自动续写，只续写未完成部分。',credential},undefined,turns,{maxOutputTokens:4096,timeoutMs:Math.min(25000,remaining),stage:'provider-chat-continuation'});
     result={...next,text:mergeTeachingContinuation(result.text,next.text),inputTokens:result.inputTokens+next.inputTokens,outputTokens:result.outputTokens+next.outputTokens};
+    await enforceServerSafety(env,result.text,'对话输出');
     await partial.save(result);
    }
    if(isLengthStop(result.finishReason))throw fail(502,'AI 回复较长，已自动保存续写进度，系统正在分段继续生成。');
@@ -1370,16 +1372,16 @@ async function providerAction(b,actor,env,db,fetcher,onModel,deadline){
  if(JSON.stringify(catalog).includes(credential))throw fail(502,'目录响应包含敏感信息。');
  return {catalog};
 }
-function validateModelOutput({text,inputTokens,outputTokens},env,key,totalTokens){
- if(typeof text==='string')enforceServerSafety(env,text,'对话输出');
+async function validateModelOutput({text,inputTokens,outputTokens},env,key,totalTokens){
+ if(typeof text==='string')await enforceServerSafety(env,text,'对话输出');
  if(key&&typeof text==='string'&&text.includes(key))throw fail(502,'模型响应包含敏感信息。');
  if(typeof text!=='string'||!text.trim()||text.length>100000||![inputTokens,outputTokens,inputTokens+outputTokens].every(x=>Number.isSafeInteger(x)&&x>=0)||inputTokens+outputTokens<=0||
   (totalTokens!==undefined&&totalTokens!==inputTokens+outputTokens))
   throw fail(502,'模型未返回有效文本和实际 Token 用量，无法结算。');
 }
 async function callModel(c,request,env,fetcher,provider,systemOverride,turns,options={}){
- if(Array.isArray(turns)){for(const turn of turns)if(typeof turn.content==='string')enforceServerSafety(env,turn.content,'对话输入')}
- else if(typeof request==='string')enforceServerSafety(env,request,'对话输入');
+ if(Array.isArray(turns)){for(const turn of turns)if(typeof turn.content==='string')await enforceServerSafety(env,turn.content,'对话输入')}
+ else if(typeof request==='string')await enforceServerSafety(env,request,'对话输入');
  const system=systemOverride||(provider?provider.system:c.policy.instructions+'\n'+contract);
  const key=provider?provider.credential:c.secret?decrypt(c.secret,env):'';
  const headers={'Content-Type':'application/json'},messages=[{role:'system',content:system},...(turns||[{role:'user',content:request}])];
@@ -1469,7 +1471,7 @@ async function callModel(c,request,env,fetcher,provider,systemOverride,turns,opt
   const httpError=()=>fail(502,'模型服务请求失败（HTTP '+res.status+'）。');
   if(!res.ok&&!meter)throw httpError();
   if(body.stream&&res.ok){
-   try{b=await readOpenAIStream(res,{onDelta:options.stream.onDelta,onUsage:captureUsage,course:options.course,env,key,signal})}
+   try{b=await readOpenAIStream(res,{onDelta:options.stream.onDelta,onUsage:captureUsage,course:options.course,env,key,signal,coalesce:c.kind==='local-compatible'})}
    catch(e){options.stream.signal.throwIfAborted();if(e.status)throw e;throw fail(502,'模型流式响应中断或数据不完整，本次不扣平台积分。')}
   }else{
    try{b=await res.json()??{}}catch{
@@ -1493,7 +1495,7 @@ async function callModel(c,request,env,fetcher,provider,systemOverride,turns,opt
  const text=c.kind==='anthropic'?b.content?.filter(x=>x.type==='text').map(x=>x.text).join(''):
   c.kind==='gemini'?b.candidates?.[0]?.content?.parts?.filter(x=>!x.thought).map(x=>x.text||'').join(''):
   c.kind==='ollama'?b.message?.content:b.choices?.[0]?.message?.content;
- validateModelOutput({text,inputTokens,outputTokens},env,key,['cloud-compatible','local-compatible'].includes(c.kind)?b.usage?.total_tokens:undefined);
+ await validateModelOutput({text,inputTokens,outputTokens},env,key,['cloud-compatible','local-compatible'].includes(c.kind)?b.usage?.total_tokens:undefined);
  let finishReason=c.kind==='anthropic'?b.stop_reason:c.kind==='gemini'?b.candidates?.[0]?.finishReason:c.kind==='ollama'?b.done_reason:b.choices?.[0]?.finish_reason;
  if(!finishReason&&outputTokens>=Math.floor(maxOutputTokens*.98))finishReason='length';
  return {text,inputTokens,outputTokens,model:c.model,...(finishReason?{finishReason}:{})};
@@ -1725,6 +1727,7 @@ export function createSkillGateway({env=process.env,fetcher=fetch,redis,teaching
      const remaining=deadline-Date.now();if(remaining<1000)break;
      const next=await callModel(config,'',env,fetcher,undefined,continuationSystem,turns,{maxOutputTokens:4096,timeoutMs:Math.min(25000,remaining),stage:'skill-continuation'});
      result={...next,text:mergeTeachingContinuation(result.text,next.text),inputTokens:result.inputTokens+next.inputTokens,outputTokens:result.outputTokens+next.outputTokens};
+    await enforceServerSafety(env,result.text,'对话输出');
      await partial.save(result);
     }
     if(isLengthStop(result.finishReason))throw fail(502,'AI 回复较长，已自动保存续写进度，系统正在分段继续生成。');
@@ -1779,7 +1782,10 @@ export function createSkillGateway({env=process.env,fetcher=fetch,redis,teaching
    const b={...request,action:'course-ai-chat'};
    const {result}=await accounting.run(actor,b,conversationRedis(),async db=>{
     const result=await courseAIAction(b,actor,env,db,fetcher,{
-     stream:{start(){},onDelta:callbacks.delta,signal:callbacks.signal},
+     // Only managed conversation slots explicitly configured for SSE
+     // opt into strict streaming (including terminal usage and [DONE]).
+     stream:{start(){},onDelta:callbacks.delta,signal:callbacks.signal,
+      localCompatible:env.TEACHING_LOCAL_STREAM_MODELS?.split(',').some(id=>id.trim()===String(request.modelId))},
      conversation:{...callbacks,service:request.service,outbox:conversationBox(actor)}
     });
     return {status:200,result};

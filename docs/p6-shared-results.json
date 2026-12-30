@@ -1,0 +1,308 @@
+{
+  "date": "2026-12-30",
+  "base": "608259b9baebe153f98b02ea949e5e8ee43b1cc8",
+  "scope": "Preliminary local measurements before final hardening. Synthetic school and wallets only.",
+  "isolatedContainers": {
+    "webProcesses": 3,
+    "openEvents": 4,
+    "accounting": {
+      "calls": 4,
+      "completed": 3,
+      "revoked": 1,
+      "accruals": 3,
+      "answers": 3,
+      "charged": 120000,
+      "author": 96000,
+      "platform": 24000,
+      "charges": 3,
+      "modelCalls": 4,
+      "issues": 0,
+      "ai": {
+        "confirmed": 3,
+        "pending": 0,
+        "mismatch": 0,
+        "charged": 120000
+      }
+    },
+    "physicalHosts": 1
+  },
+  "cpu": {
+    "model": "qwen-local",
+    "engine": "llama.cpp CPU",
+    "slots": 8,
+    "continuousBatching": true,
+    "cachePrompt": true,
+    "threads": 6,
+    "webs": 2,
+    "workers": {
+      "processes": 2,
+      "concurrency": 4,
+      "slots": 8
+    },
+    "pollMs": 400,
+    "waves": [
+      {
+        "concurrency": 1,
+        "batches": 20,
+        "samples": 20,
+        "peakStreamsPerBatch": [
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1
+        ],
+        "visibleBeforeComplete": 20,
+        "inputTokens": 4860,
+        "outputTokens": 1713,
+        "providerFirstContent": {
+          "p50Ms": 357.04,
+          "p95Ms": 517.73
+        },
+        "providerFirstAnswer": {
+          "p50Ms": 394,
+          "p95Ms": 566.76
+        },
+        "providerComplete": {
+          "p50Ms": 1632.63,
+          "p95Ms": 2027.95
+        },
+        "cachedInputTokens": 2734,
+        "serverTimings": {
+          "prefill": {
+            "p50Ms": 347.34,
+            "p95Ms": 513.02
+          },
+          "decode": {
+            "p50Ms": 1255.15,
+            "p95Ms": 1616.9
+          }
+        },
+        "clientSubmit": {
+          "p50Ms": 107.74,
+          "p95Ms": 124.58
+        },
+        "clientFirstAnswer": {
+          "p50Ms": 1116.73,
+          "p95Ms": 1590.69
+        },
+        "clientComplete": {
+          "p50Ms": 2541.75,
+          "p95Ms": 3042.97
+        },
+        "postgres": {
+          "queuedToClaim": {
+            "p50Ms": 4.56,
+            "p95Ms": 6.16
+          },
+          "claimToDispatch": {
+            "p50Ms": 421.27,
+            "p95Ms": 465.04
+          },
+          "dispatchToCompleted": {
+            "p50Ms": 1875.9,
+            "p95Ms": 2308.96
+          }
+        },
+        "limits": {
+          "firstTokenMs": 3000,
+          "providerP95Ms": 2000
+        },
+        "sampleSufficient": true,
+        "firstTokenBreaches": 0,
+        "worstFirstAnswerMs": 1609,
+        "fullConcurrency": true,
+        "withinLocalP95": false
+      },
+      {
+        "concurrency": 4,
+        "batches": 5,
+        "samples": 20,
+        "peakStreamsPerBatch": [
+          4,
+          4,
+          4,
+          4,
+          4
+        ],
+        "visibleBeforeComplete": 20,
+        "inputTokens": 4860,
+        "outputTokens": 1701,
+        "providerFirstContent": {
+          "p50Ms": 1356.86,
+          "p95Ms": 1642.07
+        },
+        "providerFirstAnswer": {
+          "p50Ms": 1714.42,
+          "p95Ms": 2235.56
+        },
+        "providerComplete": {
+          "p50Ms": 5494.54,
+          "p95Ms": 5876.22
+        },
+        "cachedInputTokens": 2874,
+        "serverTimings": {
+          "prefill": {
+            "p50Ms": 840.96,
+            "p95Ms": 1560.28
+          },
+          "decode": {
+            "p50Ms": 4049.6,
+            "p95Ms": 4861.2
+          }
+        },
+        "clientSubmit": {
+          "p50Ms": 105.97,
+          "p95Ms": 134.22
+        },
+        "clientFirstAnswer": {
+          "p50Ms": 2476.74,
+          "p95Ms": 3009.41
+        },
+        "clientComplete": {
+          "p50Ms": 6291.46,
+          "p95Ms": 6790.58
+        },
+        "postgres": {
+          "queuedToClaim": {
+            "p50Ms": 7.07,
+            "p95Ms": 14.49
+          },
+          "claimToDispatch": {
+            "p50Ms": 269.75,
+            "p95Ms": 497.55
+          },
+          "dispatchToCompleted": {
+            "p50Ms": 5767.17,
+            "p95Ms": 6123.68
+          }
+        },
+        "limits": {
+          "firstTokenMs": 3000,
+          "providerP95Ms": 2000
+        },
+        "sampleSufficient": true,
+        "firstTokenBreaches": 2,
+        "worstFirstAnswerMs": 3069,
+        "fullConcurrency": true,
+        "withinLocalP95": false
+      },
+      {
+        "concurrency": 8,
+        "batches": 3,
+        "samples": 24,
+        "peakStreamsPerBatch": [
+          8,
+          8,
+          8
+        ],
+        "visibleBeforeComplete": 24,
+        "inputTokens": 5832,
+        "outputTokens": 2043,
+        "providerFirstContent": {
+          "p50Ms": 3286.24,
+          "p95Ms": 3697.28
+        },
+        "providerFirstAnswer": {
+          "p50Ms": 3672.11,
+          "p95Ms": 3967.81
+        },
+        "providerComplete": {
+          "p50Ms": 11953.77,
+          "p95Ms": 13010.73
+        },
+        "cachedInputTokens": 3438,
+        "serverTimings": {
+          "prefill": {
+            "p50Ms": 2487.22,
+            "p95Ms": 3365.93
+          },
+          "decode": {
+            "p50Ms": 9034.53,
+            "p95Ms": 11156.85
+          }
+        },
+        "clientSubmit": {
+          "p50Ms": 112.59,
+          "p95Ms": 199.88
+        },
+        "clientFirstAnswer": {
+          "p50Ms": 4479.52,
+          "p95Ms": 4936.7
+        },
+        "clientComplete": {
+          "p50Ms": 13044.29,
+          "p95Ms": 14151.58
+        },
+        "postgres": {
+          "queuedToClaim": {
+            "p50Ms": 11.61,
+            "p95Ms": 23.66
+          },
+          "claimToDispatch": {
+            "p50Ms": 392.95,
+            "p95Ms": 459.8
+          },
+          "dispatchToCompleted": {
+            "p50Ms": 12280.92,
+            "p95Ms": 13270.78
+          }
+        },
+        "limits": {
+          "firstTokenMs": 3000,
+          "providerP95Ms": 2000
+        },
+        "sampleSufficient": true,
+        "firstTokenBreaches": 24,
+        "worstFirstAnswerMs": 4950,
+        "fullConcurrency": true,
+        "withinLocalP95": false
+      }
+    ],
+    "accounting": {
+      "invocations": 64,
+      "replays": 128,
+      "charges": 64,
+      "accruals": 64,
+      "chargedUnits": 529320,
+      "authorUnits": 423456,
+      "platformUnits": 105864,
+      "ai": {
+        "calls": 64,
+        "confirmed": 64,
+        "charged": 529320
+      },
+      "walletIssues": 0
+    },
+    "meetsLimits": false,
+    "weights": "qwen2.5-0.5b-instruct-q4_k_m.gguf"
+  },
+  "gpu": {
+    "status": "unverified",
+    "reason": "Preflight could not verify full layer offload. No GPU latency samples."
+  },
+  "sustained500": {
+    "status": "not-run"
+  },
+  "externalProviders": {
+    "status": "not-run"
+  },
+  "production": {
+    "status": "not-approved"
+  }
+}

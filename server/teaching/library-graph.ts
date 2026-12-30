@@ -11,7 +11,7 @@ import {account,inTransaction,lockSchool,snapshot} from './db.ts';
 
 const missing=()=>fail(404,'知识库不存在。');
 type PublicationCheck=((text:string)=>boolean)&{cacheKey?:object;fingerprint?:string};
-export type PublicationPolicy=()=>PublicationCheck|undefined;
+export type PublicationPolicy=(client?:PoolClient)=>PublicationCheck|undefined|Promise<PublicationCheck|undefined>;
 type SummaryRow=Omit<LibrarySummary,'updatedAt'>&{created_at:Date};
 const summary=({created_at,...row}:SummaryRow):LibrarySummary=>({...row,updatedAt:created_at.toISOString()});
 
@@ -100,7 +100,7 @@ export function listLibraries(pool:Pool,actor:Actor,scope:LibraryScope,page:numb
     CASE WHEN ${manager} THEN v.entry_count ELSE v.enabled_entry_count END AS "entryCount"
    ${from} ORDER BY v.created_at DESC,l.id`;
   const offset=(page-1)*pageSize;
-  const blocked=scope==='official'&&actor.role!=='管理端'&&policy?.();
+  const blocked=scope==='official'&&actor.role!=='管理端'&&await policy?.(client);
   if(blocked){
    // Apply the same policy as detail reads before pagination and counting.
    await client.query('DECLARE library_catalog NO SCROLL CURSOR FOR '+query,params);
@@ -148,7 +148,7 @@ export function getLibraryGraph(pool:Pool,actor:Actor,libraryId:string,revision?
   principal(actor);
   await account(client,actor);
   const graph=await loadLibrary(client,actor,libraryId,revision);
-  const blocked=graph.scope==='official'&&actor.role!=='管理端'&&policy?.();
+  const blocked=graph.scope==='official'&&actor.role!=='管理端'&&await policy?.(client);
   if(blocked&&restricted(graph,blocked))return missing();
   return graph;
  });
@@ -230,7 +230,7 @@ export function executeLibrary(pool:Pool,actor:Actor,requestId:string,command:Li
   if(!claim.rowCount)return readReceipt(client,actor,requestId,checksum);
   if(current!==command.body.expectedRevision)fail(409,'知识库已更新，请重新打开后编辑。');
   const draft=await validatedDraft(client,actor,command);
-  const blocked=scope==='official'&&draft.enabled&&draft.visibility==='public'&&policy?.();
+  const blocked=scope==='official'&&draft.enabled&&draft.visibility==='public'&&await policy?.(client);
   if(blocked&&restricted(draft,blocked))
    fail(400,'知识库内容未通过公开发布检查。');
   if(command.kind==='create'){

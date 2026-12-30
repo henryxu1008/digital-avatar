@@ -32,11 +32,12 @@ async function propose(c:PoolClient,a:Actor,b:z.infer<typeof submit>,config:Mark
  const {name,description,audience,courseId,allowOpen,inputRate,outputRate,avatarId,avatarRevision,mountRevision}=b;
  if((audience==='course')!==!!courseId||allowOpen&&(audience!=='public'||!config.open))
   fail(400,'请检查发布范围和开放平台配置。');
- checkText(config,name);checkText(config,description);
+ const check=await config.policy?.(c);
+ checkText(check,name);checkText(check,description);
  const model=(await config.models(a)).find(m=>m.modelId===b.modelId&&m.revision===b.modelRevision);
  if(!model)return changed();
  const spec:Spec={audience,courseId,allowOpen,inputRate,outputRate,model,avatarName:'',resources:[],
-  selection:{avatar:{avatarId,avatarRevision,mountRevision}},policy:config.policy?.()?.fingerprint,
+  selection:{avatar:{avatarId,avatarRevision,mountRevision}},policy:check?.fingerprint,
   commissionRate:config.commissionRate,commissionVersion:config.commissionVersion};
  Object.assign(spec,await material(c,a,spec,config,true));
  const id=prior?.id??'personal-'+randomUUID(),version=(prior?.version??0)+1,revision=b.expectedRevision+1;
@@ -128,7 +129,7 @@ export async function marketRequest(pool:Pool,who:Principal|undefined,body:Recor
  if(who&&who.iss!==iss||actorId!==undefined&&actorId!==who?.sub)deny();
  if(typeof command.action==='string'&&command.action.startsWith('ops-')){
   if(!who||access||actorId!==who.sub&&['ops-open','ops-update','ops-access','ops-ack'].includes(command.action))return deny();
-  return marketOperations(pool,who,command,{oidc:config.oidc,checkText:t=>checkText(config,t),visible:async(c,a,id,version)=>{
+  return marketOperations(pool,who,command,{oidc:config.oidc,checkText:async(t,c)=>checkText(await config.policy?.(c),t),visible:async(c,a,id,version)=>{
    const p=await findProduct(c,iss,id,version);await live(c,a,p,config);return product(p);
   }});
  }
@@ -154,13 +155,21 @@ export async function marketRequest(pool:Pool,who:Principal|undefined,body:Recor
    WHERE iss=$1 AND actor_id=$2 AND actor_role=$3 AND request_id=$4`,keys);
   if(prior){
    if(prior.checksum!==checksum)fail(409,'该请求编号已用于其他操作。');
-   if(b.action==='invoke')await authorizeCall(c,a,b.id,b.version,config,access);
+   if(b.action==='invoke'){
+    await authorizeCall(c,a,b.id,b.version,config,access);
+    await access?.bind?.(c,prior.receipt.taskId);
+   }
    else if((b.action==='reject'||b.action==='approve')&&!manages(a))deny();
    return prior.receipt;
   }
   // Preserve the request-scoped WeakMap session proof on the original
   // principal. An object spread here would drop logout checks on queued jobs.
   const receipt=b.action==='invoke'?await accept(c,who!,b,config,access):await publication(c,a,b,config);
+  // An exhausted grant rolls back the entire task, outbox and NOTIFY.
+  if(access?.bind){
+   if(!('taskId' in receipt)||typeof receipt.taskId!=='string')fail(503,'正在核对开放平台回执。');
+   await access.bind(c,receipt.taskId);
+  }
   await c.query(`INSERT INTO teaching.market_receipts(iss,actor_id,actor_role,request_id,checksum,receipt)
    VALUES($1,$2,$3,$4,$5,$6)`,[...keys,checksum,receipt]);
   return receipt;

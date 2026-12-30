@@ -1,6 +1,6 @@
 import {createHash} from 'node:crypto';
 import {createPublicationCopies} from './publication-copies.mjs';
-import {restrictedDelivery} from './deployment-config.mjs';
+import {restrictedDelivery,sharedState} from './deployment-config.mjs';
 import {createMarketGateway} from './market-gateway.mjs';
 import {createMarketVisitors} from './market-visitors.mjs';
 import {marketRequest} from './teaching/market.ts';
@@ -10,7 +10,8 @@ import {recoverSettlements,settlementCommand,settlementOperator} from './teachin
 import {marketBalance} from './market-balance.mjs';
 import {verifyVisitor} from './teaching/market-operations.ts';
 import {marketActor} from './teaching/market-actor.ts';
-import {workerAccess} from './teaching/market-calls.ts';
+import {findProduct,workerAccess} from './teaching/market-calls.ts';
+import {live,product} from './teaching/market-policy.ts';
 import {recoverPublications,repairCopies} from './teaching/market-publication.ts';
 import {recoverMarketOperations} from './teaching/market-operations.ts';
 import {fail} from './teaching/context.ts';
@@ -31,18 +32,19 @@ return 1`;
 export function publicationTargets(env,redis,local){
  const scope='market:v1:'+createHash('sha256').update(env.SKILL_SESSION_ISSUER).digest('hex')+':';
  const key=(target,v)=>scope+target+':'+v.id;
- const sqlite=target=>target!=='pricing'&&!!env.SERVICE_SHARING_DB;
+ const persisted=target=>target!=='pricing'&&(sharedState(env)||!!env.SERVICE_SHARING_DB);
  function encode(v){
   const {id,version,revision,active,digest,modelId,inputRate,outputRate}=v;
   return JSON.stringify({id,version,revision,active,digest,...active?{modelId,inputRate,outputRate}:{}});
  }
  return {
-  async deliver(target,v){
-   if(sqlite(target))return local.deliver(target,v);
+  usesClient:sharedState(env),
+  async deliver(target,v,c){
+   if(persisted(target))return local.deliver(target,v,c);
    if(!Number(await redis(['EVAL',project,1,key(target,v),encode(v)])))fail(409,'发布副本已更新。');
   },
-  async verify(target,v){
-   if(sqlite(target))return local.verify(target,v);
+  async verify(target,v,c){
+   if(persisted(target))return local.verify(target,v,c);
    return await redis(['GET',key(target,v)])===encode(v);
   }
  };
@@ -57,11 +59,15 @@ export function createMarket({env,redis,teachingPool,wake,models,policy,dispatch
   throw Error('请检查平台佣金比例。');
  const local=createPublicationCopies(env),copies=publicationTargets(env,redis,local);
  const visitors=createMarketVisitors({env,teachingPool});
- const open=createMarketGateway({env,market,copies:local});
+ const open=createMarketGateway({env,market,copies:local,async detail(c,actor,id,version){
+  const p=await findProduct(c,issuer,id,version);
+  await live(c,actor,p,config);
+  return {item:product(p)};
+ }});
  const settlementEnabled=env.MARKET_SETTLEMENT_ENABLED==='true'&&!restrictedDelivery(env)&&
   env.MARKET_PAUSED!=='true'&&typeof redis.recover==='function';
  const config={issuer,settlementEnabled,oidc:!!env.SCHOOL_OIDC_ISSUER,paused:env.MARKET_PAUSED==='true',
-  open:!!env.SERVICE_SHARING_DB,dispatch,models,policy,commissionRate,
+  open:sharedState(env)||!!env.SERVICE_SHARING_DB,dispatch,models,policy,commissionRate,
   commissionVersion:'market-'+commissionRate.toFixed(2).replace('.','-'),copies,authorized:open.authorized};
  async function market(actor,body,access){
   const pool=await teachingPool();
@@ -84,10 +90,11 @@ export function createMarket({env,redis,teachingPool,wake,models,policy,dispatch
   }
   if(body.action.startsWith('open-')){
    if(access||!actor||actor.iss!==issuer||actor.role==='访客端')fail(403,'需要付款人本人操作。');
-   if(body.action==='open-revoke')return inTransaction(pool,async c=>{
-    await marketActor(c,actor,undefined,config.oidc);
-    await c.query('SELECT pg_advisory_xact_lock(hashtextextended($1,0))',['open:'+body.ref]);
-    return open.manage(actor,body);
+   if(sharedState(env)||body.action==='open-revoke')return inTransaction(pool,async c=>{
+    const current=await marketActor(c,actor,undefined,config.oidc);
+    if(body.action==='open-revoke')
+     await c.query('SELECT pg_advisory_xact_lock(hashtextextended($1,0))',['open:'+body.ref]);
+    return open.manage(current,body,c);
    });
    await inTransaction(pool,c=>marketActor(c,actor,undefined,config.oidc));
    return open.manage(actor,body);

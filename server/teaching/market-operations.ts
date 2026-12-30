@@ -12,7 +12,7 @@ type Scope='browse'|'lead'|'invoke';
 type Services={
  oidc?:boolean;
  visible:(c:PoolClient,actor:Principal,id:string,version:number)=>Promise<{id:string;version:number;ownerId:string;name:string;courseId?:number}>;
- checkText:(text:string)=>void;
+ checkText:(text:string,c:PoolClient)=>void|Promise<void>;
 };
 export const liveVisitorSession=`s.expires_at>clock_timestamp() AND s.instance_started=pg_postmaster_start_time()
  AND s.database_oid=(SELECT oid FROM pg_database WHERE datname=current_database())
@@ -165,7 +165,7 @@ async function list(c:PoolClient,a:Principal,input:Extract<Input,{action:'ops-li
   }else{
    try{
     await sourceAuthor(c,a,r,svc,product?.courseId);
-    svc.checkText(r.body);
+    await svc.checkText(r.body,c);
    }catch(error){
     if(!(error instanceof Error&&'status' in error&&Number(error.status)<500))throw error;
     continue;
@@ -240,7 +240,7 @@ async function create(c:PoolClient,a:Principal,input:Extract<Mutation,{action:'o
  }
  const id=randomUUID();
  const body=kind==='training'?product!.name:input.body;
- svc.checkText(body);
+ await svc.checkText(body,c);
  const lab=kind==='training'?placeLabOrder(createCommerceLab(),id,input.priceUnits):null;
  const status=kind==='training'?'quoted':kind==='ticket'||kind==='lead'||kind==='appeal'?'open':'pending';
  const added=await c.query(`INSERT INTO teaching.market_cases
@@ -278,7 +278,7 @@ async function change(c:PoolClient,a:Principal,input:z.infer<typeof update>,svc:
  if(['reject','follow','close','reply'].includes(decision)&&!note)fail(400,'请填写处理说明。');
  if((decision==='confirm')!==!!input.taskId)fail(400,'确认实训订单时请选择服务调用记录。');
  if(decision==='publish'){
-  svc.checkText(r.body);
+  await svc.checkText(r.body,c);
   const author=await sourceAuthor(c,a,r,svc);
   if(r.product_id)await svc.visible(c,author,r.product_id,r.version!);
  }
@@ -318,7 +318,7 @@ async function mutate(c:PoolClient,a:Principal,input:Mutation,svc:Services){
   if(action==='ops-open'||action==='ops-update')await caseAccess(c,a,previous.targetId,svc);
   return event(previous.targetId,previous.revision,previous.state);
  }
- if('note' in input&&input.note)svc.checkText(input.note);
+ if('note' in input&&input.note)await svc.checkText(input.note,c);
  const item=action==='ops-access'?await access(c,a,input):
   action==='ops-open'?await create(c,a,input,svc):
   action==='ops-update'?await change(c,a,input,svc):await acknowledge(c,a,input);

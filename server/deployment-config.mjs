@@ -166,6 +166,17 @@ export function conversationOptions(env){
  return {external:mode==='external',concurrency:Number(slots)};
 }
 
+export function sharedState(env){
+ const mode=env.PLATFORM_SHARED_STATE??'local';
+ if(!['postgres','local'].includes(mode))throw Error('PLATFORM_SHARED_STATE 必须为 local 或 postgres');
+ if(mode==='local')return false;
+ if(!env.TEACHING_DATABASE_URL||!env.SKILL_SESSION_ISSUER||env.TEACHING_REQUIRED==='false')
+  throw Error('共享状态需要教学数据库和站点签发者');
+ if(env.SERVICE_SHARING_DB||env.CONTENT_PUBLICATION_DB||env.CONTENT_SAFETY_DB)
+  throw Error('共享状态不能同时使用本机分享、审核和社区库。旧库只允许由迁移命令读取。');
+ return true;
+}
+
 export function parseWebConfig(env,buildMode){
  const errors=[];
  const host=env.HOST||'127.0.0.1';
@@ -175,6 +186,9 @@ export function parseWebConfig(env,buildMode){
   if(env[key]!==undefined&&!['true','false'].includes(env[key]))errors.push(key+' 必须为 true 或 false');
  }
  const teachingRequired=env.TEACHING_REQUIRED!=='false';
+ try{sharedState(env)}catch(error){errors.push(error.message)}
+ if(env.TEACHING_LOCAL_STREAM_MODELS&&!/^[1-9]\d*(,[1-9]\d*)*$/.test(env.TEACHING_LOCAL_STREAM_MODELS))
+  errors.push('TEACHING_LOCAL_STREAM_MODELS 仅接受逗号分隔的正整数编号');
  try{teachingWebPoolMax(env)}catch(error){errors.push(error.message)}
  try{conversationOptions(env)}catch(error){errors.push(error.message)}
  if(restrictedDelivery(env)&&env.MARKET_SETTLEMENT_ENABLED==='true')errors.push('受限试点禁止绩效结算。');
@@ -241,7 +255,7 @@ export function parseWebConfig(env,buildMode){
   pilotProcess(env,[env.SKILL_SESSION_SECRET,env.SKILL_CONFIG_ENCRYPTION_KEY,env.SKILL_REDIS_TOKEN,
    ...(school?[school.secret]:[]),
    ...(env.MARKET_ENABLED==='true'&&env.MARKET_VISITOR_SECRET?[env.MARKET_VISITOR_SECRET]:[]),
-   ...(env.SERVICE_SHARING_DB?[env.SERVICE_SHARING_ENCRYPTION_KEY]:[])]);
+   ...(env.SERVICE_SHARING_DB||env.PLATFORM_SHARED_STATE==='postgres'&&env.SERVICE_SHARING_ENCRYPTION_KEY?[env.SERVICE_SHARING_ENCRYPTION_KEY]:[])]);
   if([env.SKILL_SESSION_SECRET,env.SKILL_CONFIG_ENCRYPTION_KEY,env.SKILL_REDIS_TOKEN,env.PILOT_BINDING_KEY,school?.secret].includes(decodeURIComponent(database.password)))
    throw Error('试点数据库口令不得与平台凭据复用');
   if(env.CREDIT_AUTOMATION_STATE)throw Error('试点尚不支持未绑定学校的 CREDIT_AUTOMATION_STATE');

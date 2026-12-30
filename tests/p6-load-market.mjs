@@ -101,7 +101,8 @@ async function startProcess(t,node,{env,model,worker=new URL('./p6-load-web.mjs'
 
 export async function startWeb(t,node,options){
  const {env,courseId,otherCourseId,http}=options;
- const server=await startProcess(t,node,options,false);
+ const server=options.isolatedHosts?await (await import('./p6-isolated-host.mjs')).isolatedWeb(t,node,options):
+  await startProcess(t,node,options,false);
  const {port}=server;
  const origin=env.PLATFORM_ORIGIN;
  const client=teachingTestClient({courseId,otherCourseId,origin,env,experiments:true});
@@ -151,10 +152,12 @@ export function command(actorId,body){
  return {...body,requestId:randomUUID(),actorId};
 }
 
-export async function publish([a,b],buyers){
- await a.post('A001','skill-gateway',{action:'provider-save',owner:'A001',provider:'OpenAI',apiKey:'fixture-only'});
- await b.post('A001','skill-gateway',{action:'platform-model-sync',models:[{
-  id:17,provider:'OpenAI',name:modelName,inputRate:'1',outputRate:'2'}]});
+export async function publish([a,b],buyers,{configured=false,allowOpen=false}={}){
+ if(!configured){
+  await a.post('A001','skill-gateway',{action:'provider-save',owner:'A001',provider:'OpenAI',apiKey:'fixture-only'});
+  await b.post('A001','skill-gateway',{action:'platform-model-sync',models:[{
+   id:17,provider:'OpenAI',name:modelName,inputRate:'1',outputRate:'2'}]});
+ }
  for(const accountId of buyers){
   await a.post('A001','account-credits',{action:'initialize',actorId:'A001',accountId,amount:500});
  }
@@ -163,7 +166,7 @@ export async function publish([a,b],buyers){
  assert.equal(avatar.status,200);
  const submit=command('T001',{action:'submit',expectedRevision:0,name:'复习指导',description:'指导课后复习',
   avatarId:avatar.data.avatarId,avatarRevision:1,mountRevision:0,modelId:17,modelRevision:1,
-  inputRate:'2',outputRate:'4',allowOpen:false,audience:'public'});
+  inputRate:'2',outputRate:'4',allowOpen,audience:'public'});
  const {id,version}=await b.market('T001',submit);
  const ref={id,version};
  await a.market('A001',command('A001',{action:'approve',...ref,expectedRevision:1}));

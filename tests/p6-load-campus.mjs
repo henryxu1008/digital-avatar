@@ -70,7 +70,7 @@ async function heldWave(pool,web,agents,read){
 
 // One keep-alive TCP connection per signed-in identity. Check socket liveness
 // simultaneously between rounds, with the production server's idle timeout.
-export async function online(web,env,accounts,timed,http,pressurePool){
+export function studentConnections(web,env,accounts,onReplacement=()=>assert.fail('an authenticated connection was replaced')){
  const users=accounts.filter(account=>account.role==='学生端').slice(0,500);
  assert.equal(new Set(users.map(x=>x.id)).size,500);
  const agents=users.map(({id,role})=>({
@@ -85,7 +85,7 @@ export async function online(web,env,accounts,timed,http,pressurePool){
     resolve).once('error',reject);
   });
   assert.equal(response.statusCode,200);
-  if(session.socket)assert.equal(response.socket===session.socket,true,'an authenticated connection was replaced');
+  if(session.socket&&response.socket!==session.socket)onReplacement();
   session.socket=response.socket;
   const chunks=[];
   for await(const chunk of response)chunks.push(chunk);
@@ -93,6 +93,11 @@ export async function online(web,env,accounts,timed,http,pressurePool){
   assert.equal(me.userId,id);
   assert.equal(me.courses.length,1);
  }
+ return {agents,read,close(){for(const session of agents)session.agent.destroy()}};
+}
+
+export async function online(web,env,accounts,timed,http,pressurePool){
+ const {agents,read,close}=studentConnections(web,env,accounts);
  try{
   await web.reply('reset');
   const start=performance.now();
@@ -110,7 +115,7 @@ export async function online(web,env,accounts,timed,http,pressurePool){
   const stats={accounts:500,rounds:3,peakInFlight:peak,elapsedMs:Math.round(performance.now()-start)};
   if(pressurePool)stats.heldWave=await heldWave(pressurePool,web,agents,read);
   return stats;
- }finally{for(const session of agents)session.agent.destroy()}
+ }finally{close()}
 }
 
 export async function campus(pool,{courseId,env,http},nodes,timed){

@@ -13,7 +13,8 @@ const domain=z.strictObject({source:count,imported:count,reused:count,excluded:c
  (d.excluded===0||!!d.exclusions));
 const latency=z.number().positive();
 const records={
- migration:stamp.extend({snapshot:hash,domains:z.strictObject(Object.fromEntries(kinds.map(k=>[k,domain]))),
+ migration:stamp.extend({snapshot:hash,sharedState:z.literal('postgres'),sharedImport:hash,
+  sharedDifferences:zero,domains:z.strictObject(Object.fromEntries(kinds.map(k=>[k,domain]))),
   suspendedAccounts:count,replayWrites:zero,missingFiles:zero,orphanLinks:zero,balanceDifferences:zero,importedLocalPermissions:zero})
   .refine(r=>['roster','postgres','wallet'].every(k=>r.domains[k].imported+r.domains[k].reused>0)),
  integration:stamp.extend({evidence:hash,identityDevices:positive.min(2),incrementalRoster:positive,
@@ -25,7 +26,8 @@ const records={
   httpP95Ms:latency,errors:zero,crossNodeDifferences:zero,duplicateCharges:zero,
   observedSeconds:positive,unavailableSeconds:count,rollingUpdateDisconnects:zero})
   .refine(r=>r.readBack===r.registered&&r.unavailableSeconds<=r.observedSeconds*0.005),
- faults:stamp.extend({evidence:hash,offlineReplays:positive,concurrentEdits:positive,postDebitCrashes:positive,
+ faults:stamp.extend({evidence:hash,hosts:z.array(hash).min(2),hostTakeovers:positive,
+  postRevokeReads:zero,offlineReplays:positive,concurrentEdits:positive,postDebitCrashes:positive,
   streamResumes:positive,rejectedAfterRevocation:positive,rejectedAfterWithdrawal:positive,
   stuckHolds:zero,duplicateCharges:zero,unreconciled:zero}),
  settlement:stamp.extend({evidence:hash,batches:positive,chargedUnits:positive,authorUnits:positive,
@@ -69,6 +71,7 @@ export async function evaluateP6(dir,approval,now=Date.now()){
    check(match(report)&&fresh(report.checkedAt,now,86400)&&Date.parse(report.checkedAt)<=Date.parse(plan.preparedAt));
    const proof=report.evidence??report.snapshot;
    check(!seen.has(proof));seen.add(proof);
+   if(key==='faults')check(new Set(report.hosts).size===report.hosts.length);
    if(key==='integration')check(report.localP95Ms<=plan.maxLocalP95Ms&&report.firstTokenMaxMs<=plan.maxFirstTokenMs);
    if(key==='load')check(report.httpP95Ms<=plan.maxHttpP95Ms&&report.peakModelStreams>=plan.minModelStreams&&
     report.observedSeconds>=plan.minObservationSeconds);
@@ -83,7 +86,7 @@ export async function evaluateP6(dir,approval,now=Date.now()){
   check(decision.decision==='eligible-for-school-review');
   const recovery=await readReport(join(dir,'recovery.json'),pilot.reports.recovery);
   const rollback=reports.rollback;
-  check(recovery.migration?.from===46&&recovery.migration.to===47&&recovery.validVisitorSessions===0&&
+  check([46,47].includes(recovery.migration?.from)&&recovery.migration.to===50&&recovery.validVisitorSessions===0&&
    recovery.schoolWideHolds===0&&recovery.activeHolds===reports.migration?.suspendedAccounts&&
    recovery.digest===reports.migration?.snapshot&&recovery.digest===rollback?.snapshot&&
    recovery.rollbackRelease===rollback.previous&&recovery.rollbackCheckpoint===rollback.oldCheckpoint&&

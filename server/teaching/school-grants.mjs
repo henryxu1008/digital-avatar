@@ -1,3 +1,4 @@
+import {sharedInsert,sharedDelete,sharedUpdate} from '../shared-access.mjs';
 import {escapeIdentifier} from 'pg';
 import {readAccess,publicBinding} from './school-operator.ts';
 
@@ -42,6 +43,10 @@ export function schoolGrants(key,login){
   tables('SELECT','migrations','migration_conversions','schools','accounts','classes','courses','course_teachers',
    'class_members','school_identities','ai_limits','resources','faqs','learning_events','practice_events',
    'question_uses','protected_questions','past_question_uses','prior_course_groups','studio_batches','graph_revocations');
+  tables('SELECT','shared_imports');
+  tables('SELECT,INSERT',...sharedInsert);
+  tables('DELETE',...sharedDelete);
+  for(const [name,columns] of Object.entries(sharedUpdate))grant('UPDATE','teaching.'+name,columns);
   tables('SELECT','wallet_audits','wallet_shadow_entries');
   tables('SELECT,INSERT','wallet_heads','wallet_intents','wallet_confirmations','wallet_entries','wallet_automation_awards');
   grant('UPDATE','teaching.wallet_heads',['available','held','version']);

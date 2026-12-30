@@ -17,8 +17,9 @@ export type Product={
 };
 type Target='pricing'|'share'|'open';
 export type Copies={
- deliver:(target:Target,v:ReturnType<typeof projection>)=>Promise<void>;
- verify:(target:Target,v:ReturnType<typeof projection>)=>Promise<boolean>;
+ usesClient?:boolean;
+ deliver:(target:Target,v:ReturnType<typeof projection>,client?:PoolClient)=>Promise<void>;
+ verify:(target:Target,v:ReturnType<typeof projection>,client?:PoolClient)=>Promise<boolean>;
 };
 export const head=`SELECT p.*,v.name,v.description,v.spec,v.digest FROM teaching.market_products p
  JOIN teaching.market_versions v ON (v.iss,v.product_id,v.version)=(p.iss,p.id,p.version)`;
@@ -35,8 +36,14 @@ export async function enqueue(c:PoolClient,p:Product,revision:number,active:bool
 const targets=['pricing','share','open'] as const;
 // A receipt proves delivery, not durability of the receiver. A missing cache
 // entry closes the read and re-queues that projection on the next sweep.
-export async function intact(p:Product,copies:Copies){
+export async function intact(p:Product,copies:Copies,c?:PoolClient){
  const v=projection(p);
+ if(c&&copies.usesClient){
+  // A PG transaction owns exactly one connection. Never queue concurrent
+  // client.query calls on it or borrow another slot from the request pool.
+  for(const target of targets)if(!await copies.verify(target,v,c).catch(()=>false))return false;
+  return true;
+ }
  return (await Promise.all(targets.map(t=>copies.verify(t,v).catch(()=>false)))).every(Boolean);
 }
 export async function recoverPublications(pool:Pool,iss:string,copies:Copies,id?:string){
@@ -57,7 +64,7 @@ export async function recoverPublications(pool:Pool,iss:string,copies:Copies,id?
    if(!current||current.revision!==d.revision)return;
    const v=projection(current,current.active);
    let success;
-   try{await copies.deliver(d.target,v);success=await copies.verify(d.target,v)}catch{success=false}
+   try{await copies.deliver(d.target,v,c);success=await copies.verify(d.target,v,c)}catch{success=false}
    await c.query(`UPDATE teaching.market_deliveries SET attempts=attempts+1,
     delivered_at=CASE WHEN $5 THEN clock_timestamp() END,
     due_at=now()+least(attempts+1,10)*interval '15 seconds'

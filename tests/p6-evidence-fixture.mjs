@@ -7,7 +7,7 @@ import {sha256} from '../deploy/pilot-evidence.mjs';
 // Synthetic values scoped to the existing school-delivery fixture only.
 export async function p6Proofs({root,now,prior,prepareRun,site,snapshot}){
  const projectionDigest=sha256('projection');
- const migration={from:46,to:47,tables:119,rows:333,sequences:10,projectionDigest};
+ const migration={from:47,to:50,tables:119,rows:333,sequences:10,projectionDigest};
  const run=await prepareRun(({data})=>Object.assign(data.recovery,{migration,activeHolds:1,schoolWideHolds:0,validVisitorSessions:0}));
  assert.deepEqual(run.blocked,[]);
  const policy={maxHttpP95Ms:500,maxFirstTokenMs:1000,maxLocalP95Ms:2000,maxRollbackMs:5000,minModelStreams:4,minObservationSeconds:86400};
@@ -17,7 +17,7 @@ export async function p6Proofs({root,now,prior,prepareRun,site,snapshot}){
  const domain={source:333,imported:300,reused:30,excluded:3,exclusions:sha256('excluded'),pending:0,failed:0,
   sourceDigest:projectionDigest,projectedDigest:projectionDigest};
  const data={
-  migration:{snapshot,suspendedAccounts:1,domains:Object.fromEntries(['roster','browser','postgres','redis','sqlite','files','wallet']
+  migration:{snapshot,sharedState:'postgres',sharedImport:sha256('shared'),sharedDifferences:0,suspendedAccounts:1,domains:Object.fromEntries(['roster','browser','postgres','redis','sqlite','files','wallet']
    .map(k=>[k,{...domain}])),replayWrites:0,missingFiles:0,orphanLinks:0,balanceDifferences:0,importedLocalPermissions:0},
   integration:{identityDevices:2,incrementalRoster:1,liveProviders:list('p',5),localModels:list('m',3),
    firstTokenMaxMs:800,localP95Ms:1000,objectBytes:1000,notificationReceipts:2,sandboxPayments:1,sandboxRefunds:1,
@@ -25,7 +25,7 @@ export async function p6Proofs({root,now,prior,prepareRun,site,snapshot}){
   load:{experimentParticipants:70,singleNodeInFlight:500,registered:5000,readBack:5000,instances:2,
    peakModelStreams:4,httpP95Ms:250,errors:0,crossNodeDifferences:0,duplicateCharges:0,
    observedSeconds:86400,unavailableSeconds:0,rollingUpdateDisconnects:0},
-  faults:{offlineReplays:1,concurrentEdits:1,postDebitCrashes:1,streamResumes:1,rejectedAfterRevocation:1,
+  faults:{hosts:list('host',2),hostTakeovers:1,postRevokeReads:0,offlineReplays:1,concurrentEdits:1,postDebitCrashes:1,streamResumes:1,rejectedAfterRevocation:1,
    rejectedAfterWithdrawal:1,stuckHolds:0,duplicateCharges:0,unreconciled:0},
   settlement:{batches:1,chargedUnits:80,authorUnits:70,platformUnits:10,creditedUnits:70,
    missingReceipts:0,duplicateCredits:0,selfApprovals:0,journalDifferences:0},
@@ -50,6 +50,11 @@ export async function p6Proofs({root,now,prior,prepareRun,site,snapshot}){
  for(const [reason,edit] of [
   ['migration',r=>r.migration.domains.browser.source++],
   ['migration',r=>r.migration.missingFiles++],
+  ['migration',r=>r.migration.sharedDifferences++],
+  ['migration',r=>r.migration.sharedState='local'],
+  ['faults',r=>r.faults.hosts.fill(sha256('host'))],
+  ['faults',r=>r.faults.hostTakeovers--],
+  ['faults',r=>r.faults.postRevokeReads++],
   ['integration',r=>r.integration.liveProviders.fill(sha256('same'))],
   ['load',r=>r.load.singleNodeInFlight--],
   ['load',r=>r.load.httpP95Ms=501],

@@ -23,7 +23,7 @@ export async function stageRecorder(pool){
    ON teaching.conversation_tasks FOR EACH ROW EXECUTE FUNCTION public.p6_outbox_sample()`);
 }
 
-function distribution(ms){
+export function distribution(ms){
  const histogram=createHistogram();
  for(const value of ms){
   assert.ok(Number.isFinite(value)&&value>=0,'Missing or invalid duration');
