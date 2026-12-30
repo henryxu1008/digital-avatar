@@ -18,6 +18,85 @@ const model='gpt-5.4-mini-2026-03-17';
 const endpoint='https://api.openai.com/v1/chat/completions';
 const hash=text=>createHash('sha256').update(text).digest('hex');
 
+// A new pending item is the only way to arm one outbound request. Select
+// the provider transport and credential reader together for offline checks.
+export function documentFetcher({current,book,log,readKey,transport=fetch}){
+ return async(url,{method,body,headers,signal})=>{
+  const pending=current();
+  assert.ok(pending&&!pending.sent,'Unexpected duplicate or continuation');
+  assert.equal(url,endpoint);
+  assert.equal(method,'POST');
+  const data=JSON.parse(body),{id,plan}=pending;
+  const input=studioRequest(plan,[]).input;
+  const payload=JSON.parse(input);
+  const expected=book.sampling?.legacy?{system:outlinePrompt(payload),input}:studioDocumentResponse({STUDIO_DOCUMENT_SCHEMA_MODEL_IDS:'9'},9,payload);
+  assert.ok(expected,'Review requires structured output');
+  // Reject additional parameters (including n) before any credential read.
+  assert.deepEqual(data,{model,stream:false,service_tier:'default',max_completion_tokens:studioOutputTokens(plan.kind),
+   messages:[{role:'system',content:expected.system},{role:'user',content:expected.input}],
+   ...(expected.responseFormat?{response_format:expected.responseFormat}:{})},'Unexpected provider request');
+  if(Buffer.byteLength(body)>(book.sampling?49152:28778)||data.max_completion_tokens>6144){
+   log({stage:'preflight-limit',id,bytes:Buffer.byteLength(body),maxTokens:data.max_completion_tokens});
+   throw Error('Request exceeds live review budget');
+  }
+  const credential=readKey();
+  if(!credential?.trim())throw Error('Missing live model configuration');
+  pending.sent=true;
+  log({stage:'dispatch',id,model,inputHash:hash(input),systemHash:hash(data.messages[0].content),
+   schema:data.response_format?.json_schema?.name,promptHash:hash(body)});
+  console.log('Dispatch',id);
+  let res;
+  try{
+   res=await transport(endpoint,{method,body,signal,redirect:'error',headers:{
+    'Content-Type':'application/json',Authorization:'Bearer '+credential.trim(),
+    'X-Client-Request-Id':headers['X-Client-Request-Id']
+   }});
+  }catch{
+   log({stage:'transport-error',id,usage:'unknown'});
+   throw Error('Supplier transport interrupted');
+  }
+  const result=await res.clone().json().catch(()=>null);
+  const choice=result?.choices?.[0],content=choice?.message?.content;
+  // Keep refusal diagnostics distinct from empty completions without
+  // recording the provider's refusal text or raw error message.
+  const responseKind=!res.ok||result?.error?'provider-error':!result?'invalid-response':
+   choice?.message?.refusal?'refusal':choice?.finish_reason==='content_filter'?'filtered':
+   typeof content==='string'&&content.trim()?'content':'empty';
+  pending.answered=responseKind==='content';
+  let nanoUSD;
+  if(res.ok)try{nanoUSD=estimateFromUsage(result).estimatedNanoUSD}catch{/* retain original usage even when the tier is not priced */}
+  log({stage:'response',id,status:res.status,code:result?.error?.code,model:result?.model,usage:result?.usage,
+   finish:choice?.finish_reason,nanoUSD,responseKind,hasUsage:!!result?.usage,
+   ...(pending.answered?{text:content}:{})});
+  console.log('Response',id,res.status,result?.usage?.total_tokens,choice?.finish_reason);
+  return res;
+ };
+}
+
+export async function runDocumentStep(f,pending,log,reused=false){
+ const {id,plan}=pending;
+ const balance=async()=>Number(await f.redis(['GET','wallet:units:S001']));
+ const before=await balance(),view=await f.run(plan);
+ const restored=await f.request(plan,'restore'),after=await balance();
+ const report=(await f.report(true)).find(row=>row.kind===plan.kind);
+ log({stage:'archive',id,state:view.state,error:view.error,reused,units:before-after,
+  attempts:report?.attempts,confirmed:report?.confirmed_items,estimatedUSD:report?.estimated_usd});
+ console.log('Archive',id,view.state,view.error??'',before-after);
+ if(!pending.answered)throw Error('No usable supplier response for '+id+'. Check the evidence before any further dispatch.');
+ if(view.state==='completed'){
+  assert.equal(view.steps.length,1);
+  const output=documentOutput(plan,view.steps[0].text);
+  assert.ok(output);
+  assert.deepEqual(restored.artifact.output,output);
+  assert.equal(before-after,Math.round(view.steps[0].points*10000));
+  assert.equal(report.confirmed_items,1);
+  return output;
+ }else{
+  assert.equal(before,after);
+  assert.equal(restored.artifact,undefined);
+ }
+}
+
 export async function runDocuments(destination,courses,readKey,standalone=false,books=documentCourses){
  assert.ok(courses.length&&courses.length===new Set(courses).size&&courses.every(k=>Object.hasOwn(books,k)));
  const dir=resolve(destination);
@@ -28,54 +107,7 @@ export async function runDocuments(destination,courses,readKey,standalone=false,
   const book=books[course],legacy=!!book.sampling?.legacy;
   const hooks=[];
   let pending;
-  const fetcher=async(url,{method,body,headers,signal})=>{
-   assert.ok(pending&&!pending.sent,'Unexpected duplicate or continuation');
-   assert.equal(url,endpoint);
-   assert.equal(method,'POST');
-   const data=JSON.parse(body),{id,plan}=pending;
-   assert.equal(data.model,model);
-   assert.equal(data.stream,false);
-   assert.equal(data.service_tier,'default');
-   const input=studioRequest(plan,[]).input;
-   assert.equal(data.messages.length,2);
-   assert.equal(data.messages[0].role,'system');
-   const payload=JSON.parse(input);
-   const expected=legacy?{system:outlinePrompt(payload),input}:studioDocumentResponse({STUDIO_DOCUMENT_SCHEMA_MODEL_IDS:'9'},9,payload);
-   assert.ok(expected,'Review requires structured output');
-   assert.equal(data.messages[0].content,expected.system);
-   assert.deepEqual(data.messages[1],{role:'user',content:expected.input});
-   assert.deepEqual(data.response_format,expected.responseFormat);
-   assert.equal(data.max_completion_tokens,studioOutputTokens(plan.kind));
-   if(Buffer.byteLength(body)>(book.sampling?49152:28778)||data.max_completion_tokens>6144){
-    log({stage:'preflight-limit',id,bytes:Buffer.byteLength(body),maxTokens:data.max_completion_tokens});
-    throw Error('Request exceeds live review budget');
-   }
-   const credential=readKey();
-   if(!credential?.trim())throw Error('Missing live model configuration');
-   pending.sent=true;
-   log({stage:'dispatch',id,model,inputHash:hash(input),systemHash:hash(data.messages[0].content),
-    schema:data.response_format?.json_schema?.name,promptHash:hash(body)});
-   console.log('Dispatch',id);
-   let res;
-   try{
-    res=await fetch(endpoint,{method,body,signal,redirect:'error',headers:{
-     'Content-Type':'application/json',Authorization:'Bearer '+credential.trim(),
-     'X-Client-Request-Id':headers['X-Client-Request-Id']
-    }});
-   }catch{
-    log({stage:'transport-error',id,usage:'unknown'});
-    throw Error('Supplier transport interrupted');
-   }
-   const result=await res.clone().json().catch(()=>null);
-   const choice=result?.choices?.[0];
-   let nanoUSD;
-   if(res.ok)try{nanoUSD=estimateFromUsage(result).estimatedNanoUSD}catch{/* retain original usage even when the tier is not priced */}
-   log({stage:'response',id,status:res.status,code:result?.error?.code,model:result?.model,usage:result?.usage,
-    finish:choice?.finish_reason,nanoUSD,text:choice?.message?.content});
-   pending.answered=!!(res.ok&&choice?.message?.content);
-   console.log('Response',id,res.status,result?.usage?.total_tokens,choice?.finish_reason);
-   return res;
-  };
+  const fetcher=documentFetcher({current:()=>pending,book,log,readKey});
   try{
    // Only a placeholder enters the test gateway, database and Redis.
    const f=await reviewFixture({after:fn=>hooks.push(fn)},{...book,sources:[...Map.groupBy(book.sources,s=>s.material)].map(([material,rows])=>({material,text:rows.map(s=>s.text).join('\n')})),
@@ -87,28 +119,12 @@ export async function runDocuments(destination,courses,readKey,standalone=false,
     if(semantic)plan.document.semantic=semantic;
     if(book.sampling)writeFileSync(join(dir,id+'-sample.json'),JSON.stringify({sources:plan.sources,coverage:plan.document.coverage},null,2));
     pending={id,plan};
-    const balance=async()=>Number(await f.redis(['GET','wallet:units:S001']));
-    const before=await balance(),view=await f.run(plan);
-    const restored=await f.request(plan,'restore'),after=await balance();
-    const report=(await f.report(true)).find(row=>row.kind===kind);
-    log({stage:'archive',id,state:view.state,error:view.error,reused:!!outline,units:before-after,
-     attempts:report?.attempts,confirmed:report?.confirmed_items,estimatedUSD:report?.estimated_usd});
-    console.log('Archive',id,view.state,view.error??'',before-after);
-    if(!pending.answered)throw Error('No usable supplier response for '+id+'. Check the evidence before any further dispatch.');
-    if(view.state==='completed'){
-     assert.equal(view.steps.length,1);
-     const output=documentOutput(plan,view.steps[0].text);
-     assert.ok(output);
-     assert.deepEqual(restored.artifact.output,output);
-     assert.equal(before-after,Math.round(view.steps[0].points*10000));
-     assert.equal(report.confirmed_items,1);
+    const output=await runDocumentStep(f,pending,log,!!outline);
+    if(output){
      accepted.push({id,output});
      writeFileSync(join(dir,'accepted.json'),JSON.stringify(accepted,null,2)+'\n');
      outline=output.outline;
      semantic=output.semantic;
-    }else{
-     assert.equal(before,after);
-     assert.equal(restored.artifact,undefined);
     }
     pending=undefined;
    }

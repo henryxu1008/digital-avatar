@@ -1,5 +1,6 @@
 import {randomInt} from 'node:crypto';
 import {studioChapterResponse} from './studio-chapters.mjs';
+import {lessonResponse} from './studio-lesson.mjs';
 import {z} from 'zod';
 
 // Number the immutable paragraphs in this step. Model output contains only
@@ -110,10 +111,11 @@ const deckInstructions='每个主题一页，按原顺序讲解。points 从本�
 // Both fresh and reused documents are projected to the existing V2 receipt.
 // The provider may select source passages, but cannot concatenate quotes or
 // supply its own answer key. Never send the ledger or course roster.
-export function studioDocumentResponse(env,modelId,input){
+export function studioDocumentResponse(env,modelId,input,lessonProtocol){
  if(input.outlineVersion!==2||!env.STUDIO_DOCUMENT_SCHEMA_MODEL_IDS?.split(',').some(id=>id.trim()===String(modelId)))return;
  const deck=input.kind==='课件PPT',pinned=!!input.outline;
  if(!deck&&pinned)return;
+ if(input.teaching)return lessonResponse(input,responseFormatFor,lessonProtocol);
  const chapters=studioChapterResponse(input,sentences,responseFormatFor);
  if(chapters||input.patch)return chapters;
  const citations=new Map(),checks=new Map(),choices=new Map();

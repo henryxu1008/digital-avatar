@@ -5,6 +5,7 @@ import type {User} from './identity.ts';
 import {textId} from './learning-summary.ts';
 import {outlinePartSize} from './studio-outline-sources.ts';
 import {chapterQuestion,courseBridge} from '../shared/studio-course.mjs';
+import {comparisonLines,comparisonTopics} from '../shared/studio-lesson.mjs';
 
 export function isOutlineKind(kind:string):kind is OutlineKind{
  return kind==='思维导图'||kind==='课件PPT';
@@ -171,12 +172,31 @@ function questionCitations(output:StudioOutput,index:number){
  return refs;
 }
 
+function comparisonCitations(output:StudioOutput,index:number){
+ const {teaching,outline,coverage,cards}=output,rows=output.nodes??output.slides,row=rows?.[index];
+ if(!outline||!coverage||!rows||!row||!Array.isArray(teaching?.comparisons))return;
+ const matches=teaching.comparisons.filter(c=>c?.topic===row.topic);
+ if(matches.length!==1)return;
+ const c=matches[0],pair=comparisonTopics(outline,c),group=outline.find(t=>t.id===c.topic);
+ if(!pair||!group||group.heading!==row.heading||
+    ('text' in row?row.text!==group.text:row.type!=='concept'||!equal(row.bullets,comparisonLines(c)))||
+    !outlineLeafCitations(output,coverage))return;
+ const refs:number[]=[];
+ for(const t of pair){
+  const indices=rows.flatMap((r,i)=>r.topic===t.id&&(!('type' in r)||r.type==='concept')?[i]:[]);
+  if(indices.length!==1||rows[indices[0]].heading!==t.heading)return;
+  refs.push(indices[0]);
+ }
+ if(cards[refs[0]].source===cards[refs[1]].source)return;
+ return refs;
+}
+
 // Keep all referenced topics here. Two distinct questions can refer to the
 // same location, so deduplicate locations only when formatting the footer.
 function lessonIndices(output:StudioOutput,index:number):number[]{
  const {cards,slides}=output,card=cards[index];
  if(!card)return [];
- const related=bridgeCitations(output,index)??questionCitations(output,index);
+ const related=comparisonCitations(output,index)??bridgeCitations(output,index)??questionCitations(output,index);
  if(related)return related;
  const single=[index];
  const slide=slides?.[index],topics=slide?.bulletTopics;

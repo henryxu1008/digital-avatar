@@ -1,0 +1,637 @@
+[
+  {
+    "promptVersion": 1,
+    "requestHash": "763f807e248ca5231506fac0bc59cf05c1a971e74fe1a0bd2fc722cead75b925",
+    "responseHash": "ba654afe5b4b72f186b591e44570e5effb94c0a9b315539552e89d38d82897aa",
+    "events": [
+      {
+        "stage": "dispatch",
+        "id": "teaching-deck",
+        "model": "gpt-5.4-mini-2026-03-17",
+        "inputHash": "ad7e3102504070bb51edcd15e98b5d03e6352749ac0530725c0bdadb8b0ee2b7",
+        "systemHash": "e06548d826f43a0fc467c134f544ecaf55e3066f164385192bdde2eb72494008",
+        "schema": "studio_lesson_deck",
+        "promptHash": "b5504ce1d70c92f74c52621a44dc74f440983fb5d7252ddd5ed049a11b2c6094"
+      },
+      {
+        "stage": "response",
+        "id": "teaching-deck",
+        "status": 200,
+        "model": "gpt-5.4-mini-2026-03-17",
+        "usage": {
+          "prompt_tokens": 3137,
+          "completion_tokens": 2060,
+          "total_tokens": 5197,
+          "prompt_tokens_details": {
+            "cached_tokens": 0,
+            "audio_tokens": 0
+          },
+          "completion_tokens_details": {
+            "reasoning_tokens": 0,
+            "audio_tokens": 0,
+            "accepted_prediction_tokens": 0,
+            "rejected_prediction_tokens": 0
+          }
+        },
+        "finish": "stop",
+        "nanoUSD": 11622750,
+        "responseKind": "content",
+        "hasUsage": true,
+        "text": "{\"title\":\"线性预测、正则化与分类评估\",\"objective\":\"线性模型的预测目标是什么，正则化为什么能抑制过拟合，交叉验证与分类指标如何一起判断模型好坏？\",\"modules\":{\"A\":{\"heading\":\"从连续预测到分类概率\",\"check\":\"D6\",\"question\":\"线性回归主要在预测什么量？\",\"answer\":\"它用线性预测去逼近条件期望，目标是连续数值，不是离散类别。\",\"comparison\":{\"left\":\"D1\",\"right\":\"D6\",\"axis\":\"预测目标\",\"common\":\"两者都用输入的线性组合来建模输出。\",\"difference\":\"前者强调连续售价的回归预测，而后者明确以条件期望为目标；前者适合数值量，后者说明用最小残差平方拟合连续响应。\"}},\"B\":{\"heading\":\"正则化控制模型复杂度\",\"check\":\"D8\",\"question\":\"Lasso和岭回归在系数处理上有什么不同？\",\"answer\":\"岭回归用ℓ2惩罚把系数整体向零收缩，Lasso用ℓ1惩罚并可把部分系数直接压成零。\",\"comparison\":{\"left\":\"D3\",\"right\":\"D8\",\"axis\":\"正则化形式与稀疏性\",\"common\":\"两者都在线性模型损失中加入惩罚项，限制参数规模。\",\"difference\":\"前者采用ℓ2范数平方，主要做平滑收缩；而后者采用ℓ1范数，可产生零系数并实现特征筛选。\"}},\"C\":{\"heading\":\"验证与分类指标一起看\",\"check\":\"D11\",\"question\":\"什么时候准确率适合评价分类模型？\",\"answer\":\"只有类别均衡且各种错误代价相同时，准确率才比较合适；正例稀少时，还要看精确率、召回率和F值。\",\"comparison\":{\"left\":\"D2\",\"right\":\"D10\",\"axis\":\"K折交叉验证的训练与评估流程\",\"common\":\"两者都把数据分成若干折，轮流留出一折做测试，其余用于训练。\",\"difference\":\"前者强调用K折估计泛化误差并在每轮留出验证折，而后者明确规定k组等分、k-1折训练、剩余1折测试；前者侧重泛化判断，后者侧重操作规则。\"}}},\"lessons\":{\"D1\":{\"theme\":\"A\",\"passage\":\"A\",\"heading\":\"线性回归的连续输出\",\"explain\":\"回归面向连续数值，线性组合只是把输入映射到一个可解释的预测值，不是给类别排顺序。\",\"application\":\"预测房价时看面积和房龄。\",\"derivation\":null},\"D2\":{\"theme\":\"C\",\"passage\":\"A\",\"heading\":\"K折交叉验证估计泛化\",\"explain\":\"把样本分折后轮流留一折验证，可以让每个样本既参与训练又接受检验，从而更稳地估计泛化误差。\",\"application\":\"样本少时用5折比较模型。\",\"derivation\":{\"condition\":\"数据可随机分成K个等大折，且每轮独立训练评估。\",\"symbols\":\"K为折数，𝒟为数据集，𝒟ᵢ为第i折，i为轮次编号。\",\"start\":\"将𝒟划分为𝒟₁,…,𝒟_K。\",\"step\":\"第i轮用𝒟\\\\𝒟ᵢ训练，再在𝒟ᵢ上算验证损失。\",\"result\":\"得到K个验证结果，可综合判断泛化能力。\"}},\"D3\":{\"theme\":\"B\",\"passage\":\"A\",\"heading\":\"权重衰减与ℓ2惩罚\",\"explain\":\"把参数范数平方加进目标函数，会压低大权重，减少对训练噪声的过度贴合。\",\"application\":\"特征多且易过拟合时用权重衰减。\",\"derivation\":{\"condition\":\"损失函数中加入欧氏范数平方惩罚。\",\"symbols\":\"w为权重向量，‖w‖₂²为二范数平方。\",\"start\":\"原损失加上关于‖w‖₂²的惩罚项。\",\"step\":\"惩罚越强，权重越倾向于变小。\",\"result\":\"得到更平滑的参数，抑制过拟合。\"}},\"D4\":{\"theme\":\"A\",\"passage\":\"A\",\"heading\":\"softmax回归的分类概率\",\"explain\":\"类别标签不能当作有大小的数值，softmax先给每类打分，再把分数转成概率，适合多类分类。\",\"application\":\"服饰图片分类不能直接用1到10回归。\",\"derivation\":{\"condition\":\"多类离散标签，且需要输出概率。\",\"symbols\":\"分数表示各类仿射输出，softmax为归一化概率映射。\",\"start\":\"先对每个类别算仿射分数。\",\"step\":\"再经softmax把分数变成概率分布。\",\"result\":\"输出合法概率，避免把类别编号当数值。\"}},\"D5\":{\"theme\":\"C\",\"passage\":\"A\",\"heading\":\"分类指标的选择\",\"explain\":\"准确率只在类别均衡且误判代价相近时可靠；类别稀少时，精确率和召回率更能暴露漏检与误报。\",\"application\":\"病人筛查更应看召回率。\",\"derivation\":{\"condition\":\"二分类且已知TP、FP、FN。\",\"symbols\":\"TP为真正例，FP为假正例，FN为假反例。\",\"start\":\"召回率=TP/(TP+FN)，精确率=TP/(TP+FP\" ,\"step\":\"前者看找全正例，后者看判成正例的可靠性。\",\"result\":\"召回率高表示少漏检，精确率高表示少误报。\"}},\"D6\":{\"theme\":\"A\",\"passage\":\"A\",\"heading\":\"普通最小二乘的目标\",\"explain\":\"线性回归直接用预测值与真实值的残差平方和来拟合数据，本质上是在逼近条件期望。\",\"application\":\"用房屋特征拟合售价曲线。\",\"derivation\":{\"condition\":\"以线性预测Xw拟合响应y。\",\"symbols\":\"X为特征矩阵，w为系数，y为真实目标。\",\"start\":\"预测值写成Xw。\",\"step\":\"调整w使残差平方和最小。\",\"result\":\"得到最小二乘拟合，并近似E(y|X)。\"}},\"D7\":{\"theme\":\"B\",\"passage\":\"A\",\"heading\":\"岭回归的收缩作用\",\"explain\":\"岭回归通过ℓ2惩罚限制系数大小，超参数越大，系数越被压向零，但通常不会完全变成零。\",\"application\":\"共线特征多时优先考虑岭回归。\",\"derivation\":null},\"D8\":{\"theme\":\"B\",\"passage\":\"A\",\"heading\":\"Lasso的稀疏系数\",\"explain\":\"Lasso在损失中加入ℓ1惩罚，既能压缩参数，也可能把某些参数精确变成零，从而减少特征。\",\"application\":\"想自动筛掉无用特征时用Lasso。\",\"derivation\":null},\"D9\":{\"theme\":\"A\",\"passage\":\"A\",\"heading\":\"逻辑回归的分类实现\",\"explain\":\"逻辑回归名字里有回归，但在这里是分类线性模型，可做二分类、多分类，并可配合不同正则项。\",\"application\":\"二分类和多分类都可直接用它。\",\"derivation\":null},\"D10\":{\"theme\":\"C\",\"passage\":\"A\",\"heading\":\"KFold的折分训练\",\"explain\":\"KFold把样本分成k组，轮流拿一组做测试，其余k-1组训练，便于重复估计模型表现。\",\"application\":\"想稳定比较两个模型时可用KFold。\",\"derivation\":{\"condition\":\"样本可分成k组，且尽量等大。\",\"symbols\":\"k为折数，样本组为fold。\",\"start\":\"把全部样本分成k组。\",\"step\":\"每轮留出1组测试，其余k-1组训练。\",\"result\":\"得到k次测试结果，估计模型泛化。\"}},\"D11\":{\"theme\":\"C\",\"passage\":\"A\",\"heading\":\"精确率、召回率与F值\",\"explain\":\"精确率关注预测为正的样本有多少是真的，召回率关注真实正例找回了多少，F值则折中两者。\",\"application\":\"误报和漏报都重要时看F1。\",\"derivation\":null},\"D12\":{\"theme\":\"C\",\"passage\":\"A\",\"heading\":\"准确率的适用范围\",\"explain\":\"准确率就是正确预测所占比例，但在多标签或类别极不均衡时，单看它容易掩盖真实问题。\",\"application\":\"样本极不均衡时不要只报准确率。\",\"derivation\":null}}}"
+      },
+      {
+        "stage": "archive",
+        "id": "teaching-deck",
+        "state": "failed",
+        "error": "模型已返回内容，但推导需说明总折数与留出折数的关系，本次不扣平台积分。",
+        "reused": false,
+        "units": 0,
+        "attempts": 1,
+        "confirmed": 0,
+        "estimatedUSD": "0.011622750"
+      }
+    ]
+  },
+  {
+    "promptVersion": 2,
+    "requestHash": "f36293065625931c06c87f61039f06e72cb169263d010991a6a3d3ee22259b62",
+    "responseHash": "40a3f582a8bf7ba35dc81befc85fdc0807bbe05e6c99898e2b41de816471a438",
+    "events": [
+      {
+        "stage": "dispatch",
+        "id": "teaching-deck",
+        "model": "gpt-5.4-mini-2026-03-17",
+        "inputHash": "ad7e3102504070bb51edcd15e98b5d03e6352749ac0530725c0bdadb8b0ee2b7",
+        "systemHash": "85aa87bcf68999b2d281eeb3e8e0b7a032235f7e4a4dfc0ac96233a393758a59",
+        "schema": "studio_lesson_deck",
+        "promptHash": "f15dbbc179c560654b0ab8eea5123c617fc7eebc5cc26f6a8849a6cc0a9973b7"
+      },
+      {
+        "stage": "response",
+        "id": "teaching-deck",
+        "status": 200,
+        "model": "gpt-5.4-mini-2026-03-17",
+        "usage": {
+          "prompt_tokens": 3717,
+          "completion_tokens": 2222,
+          "total_tokens": 5939,
+          "prompt_tokens_details": {
+            "cached_tokens": 0,
+            "audio_tokens": 0
+          },
+          "completion_tokens_details": {
+            "reasoning_tokens": 0,
+            "audio_tokens": 0,
+            "accepted_prediction_tokens": 0,
+            "rejected_prediction_tokens": 0
+          }
+        },
+        "finish": "stop",
+        "nanoUSD": 12786750,
+        "responseKind": "content",
+        "hasUsage": true,
+        "text": "{\"title\":\"线性预测、正则化与评估：如何判断模型好坏？\",\"objective\":\"线性模型到底要预测什么，正则化如何改变参数，交叉验证和分类指标又分别在评估什么？\",\"modules\":{\"A\":{\"heading\":\"线性回归与连续预测\",\"check\":\"D1\",\"question\":\"线性回归适合预测哪类目标？\",\"answer\":\"它预测连续数值，不是离散类别；用输入的仿射组合来估计结果。\",\"comparison\":{\"left\":\"D6\",\"right\":\"D1\",\"axis\":\"预测目标与拟合对象\",\"common\":\"两者都用线性形式把输入映射到输出，核心都是用数据拟合参数。\",\"difference\":\"前者直接用线性预测逼近条件期望并最小化残差平方和，而后者强调连续数值预测，不能把无序类别当作数值量。\"}},\"B\":{\"heading\":\"交叉验证与泛化评估\",\"check\":\"D2\",\"question\":\"K折交叉验证中每轮怎样划分训练集和验证集？\",\"answer\":\"把数据分成K个折；每轮留出1折做验证，其余K−1折重新训练，再在留出折上评估。\",\"comparison\":{\"left\":\"D10\",\"right\":\"D2\",\"axis\":\"K折划分与留出用途\",\"common\":\"两者都把样本分成若干折，并用部分折训练、留出一折测试。\",\"difference\":\"前者明确若k=n时可等价于留一法，而后者强调每个样本在轮换中既可训练也可验证，用来估计泛化。\"}},\"C\":{\"heading\":\"正则化与分类评估\",\"check\":\"D5\",\"question\":\"类别不均衡时，为什么不能只看准确率？\",\"answer\":\"因为真负例可能占多数，准确率会被掩盖；应看召回率和精确率，前者看找全正例，后者看判成正例是否可靠。\",\"comparison\":{\"left\":\"D3\",\"right\":\"D8\",\"axis\":\"正则项形式与参数稀疏性\",\"common\":\"两者都在线性模型中加入正则化来约束系数大小，防止模型过拟合。\",\"difference\":\"前者用ℓ2范数平方让系数整体缩小，后者用ℓ1范数使部分系数可精确变为0，因此前者偏平滑收缩，而后者更利于稀疏选择。\"}}},\"lessons\":{\"D1\":{\"theme\":\"A\",\"passage\":\"A\",\"heading\":\"线性回归预测连续值\",\"explain\":\"线性回归用输入的仿射组合去逼近连续目标，不把类别编号当数值。\",\"application\":\"房价用面积和房龄估算时可用它；若是服饰分类就不该直接用。\",\"derivation\":null},\"D2\":{\"theme\":\"B\",\"passage\":\"A\",\"heading\":\"K折交叉验证的轮换评估\",\"explain\":\"把数据分成K折，轮流留1折做验证，其余K−1折训练，可更稳定看泛化。\",\"application\":\"样本少时先分5折，每轮换一折做验证，再比较平均结果。\",\"derivation\":{\"condition\":\"K个等大且互不相交的折，且K≥2。\",\"symbols\":\"K：总折数；i：当前轮次；𝒟i：第i折；𝒟\\\\𝒟i：除去第i折后的数据。\",\"start\":\"共有K折，每轮留出𝒟i。\",\"step\":\"训练用其余K−1折，所以是K−1；评估放在留出的𝒟i上。\",\"result\":\"每个样本都可能参与训练也参与验证，用于估计泛化。\"}},\"D3\":{\"theme\":\"C\",\"passage\":\"A\",\"heading\":\"权重衰减的ℓ2惩罚\",\"explain\":\"在原损失上加‖w‖₂²惩罚，会让参数整体变小，从而抑制过拟合。\",\"application\":\"两个模型拟合误差相近时，优先选参数范数更小的那个。\",\"derivation\":{\"condition\":\"已知原损失与参数w。\",\"symbols\":\"w：参数向量；‖w‖₂：欧氏范数；‖w‖₂²：范数平方。\",\"start\":\"原损失L，加上关于w的惩罚项。\",\"step\":\"把‖w‖₂平方后并入L，形成L+λ‖w‖₂²。\",\"result\":\"得到权重衰减，含义是对大参数施加更强约束。\"}},\"D4\":{\"theme\":\"C\",\"passage\":\"A\",\"heading\":\"softmax回归为何不用线性回归\",\"explain\":\"无序类别的编号只是名字，线性回归会把类别误当连续量，造成不合理距离。\",\"application\":\"把T恤记为1、短靴记为10时，误差大小不应被当作真实数值差。\",\"derivation\":{\"condition\":\"按例中类别编号1到10。\",\"symbols\":\"1：T恤；2：裤子；10：短靴。\",\"start\":\"把5.5看作预测值。\",\"step\":\"5.5落在外套和凉鞋之间，说明编号不能表示顺序距离。\",\"result\":\"把1误判为10的平方误差是把1误判为2的81倍，说明线性回归不适合此任务。\"}},\"D5\":{\"theme\":\"C\",\"passage\":\"A\",\"heading\":\"分类评估要看精确率和召回率\",\"explain\":\"类别不均衡时，准确率会被多数负例掩盖，所以要拆成找全正例和判对正例两类指标。\",\"application\":\"若疾病很少见，模型总说没病也可能高准确率，但召回率会很差。\",\"derivation\":{\"condition\":\"TP+FN≠0且TP+FP≠0。\",\"symbols\":\"TP：真阳性；FN：假阴性；FP：假阳性。\",\"start\":\"先分别统计正例命中、漏报和误报。\",\"step\":\"共同分子都用TP，再按不同分母归一化。\",\"result\":\"召回率=TP/(TP+FN)，精确率=TP/(TP+FP)。\"}},\"D6\":{\"theme\":\"A\",\"passage\":\"A\",\"heading\":\"线性回归拟合条件期望\",\"explain\":\"线性回归用Xw近似E(y|X)，并通过最小化残差平方和来选参数。\",\"application\":\"给定特征X和观测y时，可调w和截距使预测更贴近样本。\",\"derivation\":{\"condition\":\"有观测目标y和特征X。\",\"symbols\":\"E(y|X)：条件期望；Xw：线性预测；w：系数；截距：常数项。\",\"start\":\"预测值用Xw表示，目标是观测y。\",\"step\":\"令每个样本的偏差平方后再求和，以惩罚大误差。\",\"result\":\"最小化残差平方和来拟合系数和截距。\"}},\"D7\":{\"theme\":\"C\",\"passage\":\"A\",\"heading\":\"岭回归的收缩作用\",\"explain\":\"岭回归给系数加ℓ2范数惩罚，α越大，系数越向0收缩。\",\"application\":\"当特征共线且参数波动大时，可增大α观察系数是否更平稳。\",\"derivation\":null},\"D8\":{\"theme\":\"C\",\"passage\":\"A\",\"heading\":\"Lasso的稀疏系数\",\"explain\":\"Lasso用ℓ1正则化，能把部分系数直接压成0，因此可做特征筛除。\",\"application\":\"若某特征系数变成0，可从模型中删去它而不影响表达。\",\"derivation\":null},\"D9\":{\"theme\":\"C\",\"passage\":\"A\",\"heading\":\"逻辑回归用于分类\",\"explain\":\"逻辑回归在这里是分类线性模型，不是回归目标；可配合不同正则化。\",\"application\":\"二分类或多分类任务中，可选ℓ1、ℓ2或Elastic-Net约束参数。\",\"derivation\":null},\"D10\":{\"theme\":\"B\",\"passage\":\"A\",\"heading\":\"KFold的训练与测试\",\"explain\":\"KFold把样本分成k组，反复用k−1组训练、1组测试，若k=n可近似留一法。\",\"application\":\"数据量不大时，可把每组都轮流当测试折，比较平均表现。\",\"derivation\":{\"condition\":\"样本数允许尽量均分，k≥2。\",\"symbols\":\"k：折数；k−1：训练折数；留出折：测试折。\",\"start\":\"先把全部样本分成k组。\",\"step\":\"每轮取k−1组学习，剩下1组做检验。\",\"result\":\"当k=n时，等价于Leave One Out策略。\"}},\"D11\":{\"theme\":\"C\",\"passage\":\"A\",\"heading\":\"F值综合精确率与召回率\",\"explain\":\"F-measure把精确率和召回率做加权调和平均，兼顾判准与找全。\",\"application\":\"若只提升精确率却漏掉很多正例，F1仍会下降。\",\"derivation\":null},\"D12\":{\"theme\":\"C\",\"passage\":\"A\",\"heading\":\"准确率与多标签子集判定\",\"explain\":\"准确率统计预测正确的比例；多标签时要求整组标签完全一致才记1分。\",\"application\":\"若真标签和预测标签只差一个标签，多标签准确率记0。\",\"derivation\":null}}}"
+      },
+      {
+        "stage": "archive",
+        "id": "teaching-deck",
+        "state": "failed",
+        "error": "模型已返回内容，但推导需分别说明前提、符号含义、起点、中间理由与结论，本次不扣平台积分。",
+        "reused": false,
+        "units": 0,
+        "attempts": 1,
+        "confirmed": 0,
+        "estimatedUSD": "0.012786750"
+      }
+    ]
+  },
+  {
+    "promptVersion": 3,
+    "requestHash": "a5d4f4d439dd2157cf95812a56aa9fa594431c87c210e7fbbb3abf50487bfc20",
+    "responseHash": "29d41acb8b439774faffc207797a07e2671e5a3d9a1c82bf3a1d0912a1fc9a62",
+    "events": [
+      {
+        "stage": "dispatch",
+        "id": "teaching-deck",
+        "model": "gpt-5.4-mini-2026-03-17",
+        "inputHash": "ad7e3102504070bb51edcd15e98b5d03e6352749ac0530725c0bdadb8b0ee2b7",
+        "systemHash": "a1da66fe25e1a82556e6e97063fa0148cb2a1c41213435585f1f9f2e6fd0deac",
+        "schema": "studio_lesson_deck",
+        "promptHash": "8265fa6daac7515ff395a3f2d07ed8b5bdd652ae0e1b999e7b80829ed266b07b"
+      },
+      {
+        "stage": "response",
+        "id": "teaching-deck",
+        "status": 200,
+        "model": "gpt-5.4-mini-2026-03-17",
+        "usage": {
+          "prompt_tokens": 4059,
+          "completion_tokens": 2471,
+          "total_tokens": 6530,
+          "prompt_tokens_details": {
+            "cached_tokens": 0,
+            "audio_tokens": 0
+          },
+          "completion_tokens_details": {
+            "reasoning_tokens": 0,
+            "audio_tokens": 0,
+            "accepted_prediction_tokens": 0,
+            "rejected_prediction_tokens": 0
+          }
+        },
+        "finish": "stop",
+        "nanoUSD": 14163750,
+        "responseKind": "content",
+        "hasUsage": true,
+        "text": "{\"title\":\"线性预测、正则化与评估\",\"objective\":\"如何区分线性模型的预测目标、正则化方法，并用交叉验证和分类指标评估泛化？\",\"modules\":{\"A\":{\"heading\":\"线性回归的预测目标\",\"check\":\"D6\",\"question\":\"线性回归要预测的量是什么？\",\"answer\":\"它用线性预测器Xw去预测条件期望E(y|X)，并通过最小化观测目标与线性近似预测之间的残差平方和来拟合参数。\",\"comparison\":null},\"B\":{\"heading\":\"正则化与系数约束\",\"check\":\"D3\",\"question\":\"权重衰减在损失里加入了什么惩罚？\",\"answer\":\"它把参数w的欧氏范数平方||w||_2^2作为光滑惩罚项加到原损失中；在拟合误差相同时，范数更小的参数对应总损失更小。\",\"comparison\":{\"left\":\"D3\",\"right\":\"D8\",\"axis\":\"正则化范数与稀疏性\",\"common\":\"两者都在原线性模型上增加正则项，用来约束系数大小，防止模型过度依赖训练数据。\",\"difference\":\"前者用||w||_2^2惩罚并使系数整体变小，而后者用||w||_1并可把部分系数压到0，因此前者适合平滑收缩，而后者更适合做特征选择。\"}},\"C\":{\"heading\":\"交叉验证与分类指标\",\"check\":\"D5\",\"question\":\"什么时候原始准确率合适，精确率和召回率分别说明什么？\",\"answer\":\"只有在类别均衡且所有错误代价相同时，原始准确率才合适；召回率看TP/(TP+FN)，表示找全正类的能力，精确率看TP/(TP+FP)，表示判\" ,\"comparison\":{\"left\":\"D2\",\"right\":\"D10\",\"axis\":\"K折交叉验证的划分与使用方式\",\"common\":\"两者都把数据分成若干折，每轮都用留出的一折作评估，其余折用于训练。\",\"difference\":\"前者强调随机划分为K个等大且互不相交的子集，并在第i轮用其余K-1折训练、在第i折验证；而后者强调把全部样本分成k组，若k=n则等价于Leave One\" }}},\"lessons\":{\"D1\":{\"theme\":\"A\",\"passage\":\"A\",\"heading\":\"连续值的线性预测\",\"explain\":\"回归处理连续数值，不是离散类别；线性回归用输入的仿射组合直接给出房价估计。\",\"application\":\"输入房屋面积和房龄时，若要输出售价，应按连续数值预测而不是分组标签。\",\"derivation\":null},\"D2\":{\"theme\":\"C\",\"passage\":\"A\",\"heading\":\"K折交叉验证\",\"explain\":\"把数据分成K折后，每轮留一折做验证，其余K−1折训练，这样每个样本都能轮流承担训练和评估。\",\"application\":\"若K=5，就每次用4折训练、1折验证，循环5轮。\",\"derivation\":{\"condition\":\"数据集可随机划分为K个等大且互不相交的折，K通常取5或10。\",\"symbols\":\"K表示总折数；i表示第i轮；D_i表示第i折；D\\\\setminus D_i表示除第i\" ,\"start\":\"将数据集分成D_1,…,D_K，并取第i轮。\",\"step\":\"每轮去掉第i折，剩余K−1折用于重新训练；被留出的第i折用于计算验证损失，因为它未\" ,\"result\":\"第i轮在D\\\\setminus D_i上训练，在D_i上评估；K=5或10时同样如此。\"}},\"D3\":{\"theme\":\"B\",\"passage\":\"A\",\"heading\":\"权重衰减的范数惩罚\",\"explain\":\"权重衰减把参数向量的欧氏范数平方加进损失，参数越大，额外惩罚越重。\",\"application\":\"两组模型若拟合误差相同，参数范数更小的那组总损失更低。\",\"derivation\":{\"condition\":\"比较同一原损失下的参数大小，且||w||_2^2有定义。\",\"symbols\":\"w表示系数向量；||w||_2表示w的欧氏范数；||w||_2^2表示其平方；损失指\" ,\"start\":\"原损失与||w||_2^2相加。\",\"step\":\"先对系数取欧氏范数，再平方作为惩罚项；因为该项随||w||_2增大而增大，所以参数\" ,\"result\":\"总损失=原损失+||w||_2^2；范数越大，惩罚越重。\"}},\"D4\":{\"theme\":\"A\",\"passage\":\"A\",\"heading\":\"编号误差为何失真\",\"explain\":\"把无序类别当数值会引入人为大小关系，平方误差会把相邻编号和远距离编号的错分看成差很多。\",\"application\":\"把T恤误判成短靴时，平方误差远大于误判成裤子，因为编号差距更大。\",\"derivation\":{\"condition\":\"使用例中编号1、2、10比较平方误差。\",\"symbols\":\"1表示T恤编号；2表示裤子编号；10表示短靴编号。\",\"start\":\"计算(10−1)^2和(2−1)^2。\",\"step\":\"(10−1)^2=81，(2−1)^2=1；再用81÷1求比，因为平方误差按差值的\" ,\"result\":\"误判T恤为短靴的平方误差是误判为裤子的81倍，说明编号式回归不适合无序类别。\"}},\"D5\":{\"theme\":\"C\",\"passage\":\"A\",\"heading\":\"准确率、召回率与精确率\",\"explain\":\"当类别不均衡或错误代价不同，单看准确率会被真负例掩盖，需要分开看找全能力和判正可靠性。\",\"application\":\"若正类很少，模型把多数样本判成负类也可能准确率高，但召回率会很低。\",\"derivation\":{\"condition\":\"TP+FN和TP+FP都不为0，且讨论正类检测。\",\"symbols\":\"TP表示真阳性；FN表示假阴性；FP表示假阳性。\",\"start\":\"用TP分别配合TP+FN与TP+FP。\",\"step\":\"共同分子都是TP，前者分母含漏报FN，后者分母含误报FP，因此一个看找全，一个看判\" ,\"result\":\"召回率=TP/(TP+FN)，精确率=TP/(TP+FP)；只有类别均衡且错误代价相同时，准确率\" }},\"D6\":{\"theme\":\"A\",\"passage\":\"A\",\"heading\":\"最小二乘与条件期望\",\"explain\":\"线性回归把观测目标和线性预测值的差当残差，通过让残差平方和尽量小来选系数与截距。\",\"application\":\"给定一组真实房价和预测房价，若残差平方和更小，则该参数更符合最小二乘准则。\",\"derivation\":{\"condition\":\"观测目标与线性预测值已给出。\",\"symbols\":\"y表示观测目标；X表示输入；w表示系数；Xw表示线性预测值。\",\"start\":\"比较观测y与预测Xw的差。\",\"step\":\"把每个样本的残差平方后相加，因为正负误差会相互抵消，平方可保留偏差大小；再选使和最\" ,\"result\":\"线性回归通过最小化残差平方和来拟合，使Xw尽量逼近E(y|X)。\"}},\"D7\":{\"theme\":\"B\",\"passage\":\"A\",\"heading\":\"岭回归的收缩作用\",\"explain\":\"岭回归用ℓ2范数惩罚系数大小，惩罚强度越大，估计系数越向0收缩。\",\"application\":\"当希望保留所有特征但减小系数幅度时，可考虑这种惩罚。\",\"derivation\":null},\"D8\":{\"theme\":\"B\",\"passage\":\"A\",\"heading\":\"Lasso的稀疏系数\",\"explain\":\"Lasso在线性模型外加ℓ1正则项，能把部分系数压成0，因此可直接去掉对应特征。\",\"application\":\"若某特征系数被压到0，就可以从模型中剔除它。\",\"derivation\":null},\"D9\":{\"theme\":\"B\",\"passage\":\"A\",\"heading\":\"逻辑回归的分类实现\",\"explain\":\"逻辑回归在该实现中属于分类线性模型，可做二分类、OvR或多项式分类，并可选不同正则。\",\"application\":\"面对二分类标签时，可用该线性分类器并选择合适的正则项。\",\"derivation\":null},\"D10\":{\"theme\":\"C\",\"passage\":\"A\",\"heading\":\"KFold的训练与测试轮换\",\"explain\":\"KFold把样本分成k组，若可行则大小相等；每轮用k−1折训练，留出的一折作测试。\",\"application\":\"若k=n，就相当于Leave One Out，每次留1个样本测试。\",\"derivation\":{\"condition\":\"样本数足以分成k组，若可行则等大。\",\"symbols\":\"k表示组数；n表示样本数；一折表示一个组。\",\"start\":\"把全部样本分成k组。\",\"step\":\"每轮使用k−1折学习预测函数，剩下一折用于测试；当k=n时，每组只含1个样本，因此\" ,\"result\":\"KFold的轮换规则是训练k−1折、测试1折；k=n时等价于Leave One Out。\"}},\"D11\":{\"theme\":\"C\",\"passage\":\"A\",\"heading\":\"精确率与召回率的综合\",\"explain\":\"精确率怕把负类误报为正类，召回率怕漏掉正类；二者常需一起看，避免只顾一头。\",\"application\":\"当漏检很严重时，单提高精确率并不能说明整体检测更好。\",\"derivation\":null},\"D12\":{\"theme\":\"C\",\"passage\":\"A\",\"heading\":\"多标签准确率的判定\",\"explain\":\"多标签准确率要求预测标签集合与真实标签集合完全一致，少一个或多一个都算错。\",\"application\":\"若某样本真实为{A,B}而预测为{A,B}，得1；若预测为{A}，得0。\",\"derivation\":null}}}"
+      },
+      {
+        "stage": "archive",
+        "id": "teaching-deck",
+        "state": "failed",
+        "error": "模型已返回内容，但本章讲解与推导超出一页容量，本次不扣平台积分。",
+        "reused": false,
+        "units": 0,
+        "attempts": 1,
+        "confirmed": 0,
+        "estimatedUSD": "0.014163750"
+      }
+    ]
+  },
+  {
+    "promptVersion": 4,
+    "requestHash": "2277ffaa747fb4bb40e3cfa29d4f2a7c02cea2ddd99dac3ad84ddd625fcf8aca",
+    "responseHash": "11eaf3b4008840875864f2fd0a26f6c179f541a493830cf805dba37fcb267000",
+    "events": [
+      {
+        "stage": "dispatch",
+        "id": "teaching-deck",
+        "model": "gpt-5.4-mini-2026-03-17",
+        "inputHash": "ad7e3102504070bb51edcd15e98b5d03e6352749ac0530725c0bdadb8b0ee2b7",
+        "systemHash": "2167aef9e630f069dfde295d8d3c0590c1077cbf10c957592931deadb9c628a0",
+        "schema": "studio_lesson_deck",
+        "promptHash": "1e36fa149eb225238975011c9ce8cfabcda767e886fcf86d59a63e856185454e"
+      },
+      {
+        "stage": "response",
+        "id": "teaching-deck",
+        "status": 200,
+        "model": "gpt-5.4-mini-2026-03-17",
+        "usage": {
+          "prompt_tokens": 3627,
+          "completion_tokens": 1902,
+          "total_tokens": 5529,
+          "prompt_tokens_details": {
+            "cached_tokens": 0,
+            "audio_tokens": 0
+          },
+          "completion_tokens_details": {
+            "reasoning_tokens": 0,
+            "audio_tokens": 0,
+            "accepted_prediction_tokens": 0,
+            "rejected_prediction_tokens": 0
+          }
+        },
+        "finish": "stop",
+        "nanoUSD": 11279250,
+        "responseKind": "content",
+        "hasUsage": true,
+        "text": "{\"title\":\"线性预测、正则化与评估的比较复习。\",\"objective\":\"预测目标、约束方法和评价指标各自如何判断模型好坏。\",\"modules\":{\"A\":{\"heading\":\"线性预测与分类目标。\",\"check\":\"D1\",\"question\":\"线性回归预测的对象是什么？\",\"answer\":\"它预测连续数值，适合房价这类回归目标。\",\"comparison\":{\"left\":\"D1\",\"right\":\"D9\",\"axis\":\"预测目标\",\"common\":\"两者都用线性形式从输入得到输出。\",\"difference\":\"前者预测连续数值，而后者预测类别概率。\"}},\"B\":{\"heading\":\"损失、正则化与交叉验证。\",\"check\":\"D3\",\"question\":\"权重衰减在损失里加入了什么？\",\"answer\":\"它加入参数欧氏范数平方作为惩罚项。\",\"comparison\":{\"left\":\"D3\",\"right\":\"D7\",\"axis\":\"正则化形式\",\"common\":\"两者都通过限制参数大小抑制过拟合。\",\"difference\":\"前者在损失中直接加欧氏范数平方，而后者用ℓ₂范数惩罚系数并由α控制收缩强度。\"}},\"C\":{\"heading\":\"分类评估与准确率判断。\",\"check\":\"D5\",\"question\":\"类别不均衡时为什么不能只看准确率？\",\"answer\":\"因为真负例会主导准确率，掩盖正类识别问题。\",\"comparison\":{\"left\":\"D5\",\"right\":\"D12\",\"axis\":\"评价对象\",\"common\":\"两者都用预测结果和真实标签计算得分。\",\"difference\":\"前者强调精确率和召回率来处理正类稀少，而后者给出整体正确率或多标签子集准确率。\"}}},\"lessons\":{\"D1\":{\"theme\":\"A\",\"passage\":\"A\",\"heading\":\"连续数值与离散类别的区别。\",\"explain\":\"线性回归把输入映成连续值，不能把类别当作有序数。\",\"application\":\"预测房价时应回归；给服饰编号时不应回归。\",\"derivation\":null},\"D2\":{\"theme\":\"B\",\"passage\":\"A\",\"heading\":\"K折交叉验证的留出与评估。\",\"explain\":\"K折把样本分成K折，每轮留一折验证，轮换评估泛化。\",\"application\":\"五折时每轮留一折做验证，其余四折训练。\",\"derivation\":{\"condition\":\"K个等大折，逐轮留一折。\",\"symbols\":\"K表示总折数，i表示当前折，Di表示第i折，D表示全数据。\",\"start\":\"K折分为D1,…,DK。\",\"step\":\"每轮取K−1折训练，留Di评估。\",\"result\":\"总共轮流验证K次，得到各折上的验证损失，反映泛化。\"}},\"D3\":{\"theme\":\"B\",\"passage\":\"A\",\"heading\":\"权重衰减的范数惩罚。\",\"explain\":\"权重衰减在原损失上加∥w∥₂²，参数越大总损失越高。\",\"application\":\"两组拟合误差相同，∥w∥₂²更小者更优。\",\"derivation\":{\"condition\":\"在原损失上比较两组参数。\",\"symbols\":\"w表示参数向量，∥w∥₂²表示欧氏范数平方，L表示原损失。\",\"start\":\"L总=L+∥w∥₂²。\",\"step\":\"若L相同，则∥w∥₂²越小，总损失越小。\",\"result\":\"总损失由原损失和惩罚项组成，范数平方更小的参数更占优。\"}},\"D4\":{\"theme\":\"A\",\"passage\":\"A\",\"heading\":\"错误编号会扭曲平方误差。\",\"explain\":\"无序类别编号不是数值量，平方误差会把远近当作大小。\",\"application\":\"把T恤判成短靴，比判成裤子罚得重得多。\",\"derivation\":{\"condition\":\"只比较编号1、2、10的平方误差。\",\"symbols\":\"1表示T恤编号，2表示裤子编号，10表示短靴编号。\",\"start\":\"(10−1)²与(2−1)²。\",\"step\":\"先得81和1，再相除。\",\"result\":\"误判为短靴的平方误差是误判为裤子的81倍，说明编号间距会误导回归。\"}},\"D5\":{\"theme\":\"C\",\"passage\":\"A\",\"heading\":\"精确率与召回率的分母。\",\"explain\":\"分母不同决定两指标侧重点，一个看命中质量，一个看找全能力。\",\"application\":\"病筛时漏诊代价高，医生更看召回率。\",\"derivation\":{\"condition\":\"TP、FP、FN都已统计且分母非零。\",\"symbols\":\"TP表示真阳，FP表示假阳，FN表示假阴。\",\"start\":\"precision=TP/(TP+FP)。\",\"step\":\"召回率用同一TP但分母换成TP+FN。\",\"result\":\"精确率是TP/(TP+FP)，召回率是TP/(TP+FN)，分别衡量命中纯度和找全程度。\"}},\"D6\":{\"theme\":\"A\",\"passage\":\"A\",\"heading\":\"最小二乘的预测与观测差。\",\"explain\":\"线性模型用Xw逼近E(y|X)，并通过最小残差平方和选系数。\",\"application\":\"若预测高于观测，残差就为正并被平方计入损失。\",\"derivation\":{\"condition\":\"已知观测y和预测Xw。\",\"symbols\":\"y表示观测目标，Xw表示线性预测，w表示系数。\",\"start\":\"残差=y−Xw。\",\"step\":\"平方后求和，并调w使和最小。\",\"result\":\"最小二乘用残差平方和拟合参数，使线性预测尽量贴近观测目标。\"}},\"D7\":{\"theme\":\"B\",\"passage\":\"A\",\"heading\":\"ℓ₂惩罚与系数收缩。\",\"explain\":\"岭回归用ℓ₂范数惩罚系数，α越大，收缩越强。\",\"application\":\"特征很多时增大α，可让系数更靠近零。\",\"derivation\":null},\"D8\":{\"theme\":\"B\",\"passage\":\"A\",\"heading\":\"Lasso的稀疏系数。\",\"explain\":\"Lasso用ℓ₁范数惩罚系数，可把部分系数压到零。\",\"application\":\"若某特征系数为零，就可以从模型中删去它。\",\"derivation\":null},\"D9\":{\"theme\":\"A\",\"passage\":\"A\",\"heading\":\"逻辑回归做分类。\",\"explain\":\"逻辑回归是线性分类器，可做二分类、多分类和一对多。\",\"application\":\"信用判别时可用逻辑回归输出类别概率。\",\"derivation\":null},\"D10\":{\"theme\":\"B\",\"passage\":\"A\",\"heading\":\"KFold的训练折与测试折。\",\"explain\":\"K折先分组，再用k−1折训练，剩下一折测试。\",\"application\":\"若k等于样本数，就退化为留一法。\",\"derivation\":{\"condition\":\"样本可分成k组，且可行时尽量等大。\",\"symbols\":\"k表示折数，n表示样本数，留出折表示测试折。\",\"start\":\"k组中取k−1组训练。\",\"step\":\"剩下一组单独测试，k=n时等价于留一法。\",\"result\":\"KFold按折轮流留测，k=n时与Leave One Out等价。\"}},\"D11\":{\"theme\":\"C\",\"passage\":\"A\",\"heading\":\"精确率、召回率与F值。\",\"explain\":\"F值是精确率与召回率的调和平均，用于兼顾两类错误。\",\"application\":\"只提高手感不够，漏检和误报都多时F值未必上升。\",\"derivation\":null},\"D12\":{\"theme\":\"C\",\"passage\":\"A\",\"heading\":\"准确率与多标签完全匹配。\",\"explain\":\"准确率统计预测正确的比例，多标签时要求整组标签完全一致。\",\"application\":\"一条样本两标签全对得1，否则得0。\",\"derivation\":null}}}"
+      },
+      {
+        "stage": "archive",
+        "id": "teaching-deck",
+        "state": "completed",
+        "reused": false,
+        "units": 7431,
+        "attempts": 1,
+        "confirmed": 1,
+        "estimatedUSD": "0.011279250"
+      }
+    ]
+  },
+  {
+    "promptVersion": 5,
+    "requestHash": "01b856f65c2260aaf39aa64b0c8247ecdd37a8a9669b7cbcfaf39b5c8a131794",
+    "responseHash": "c5fdaff805b2645f86f24bff040ca00ae39f5e43e700e49bd58daf257cdcf8fa",
+    "events": [
+      {
+        "stage": "dispatch",
+        "id": "teaching-deck",
+        "model": "gpt-5.4-mini-2026-03-17",
+        "inputHash": "ad7e3102504070bb51edcd15e98b5d03e6352749ac0530725c0bdadb8b0ee2b7",
+        "systemHash": "d64705b6dff53b2fb7c9e6f560141237e7387821868de4cc91f84cfffe5ae3e6",
+        "schema": "studio_lesson_deck",
+        "promptHash": "8693d8b025b3c6ac6028a6a51cc1683cba72fd5101d612b97998cbc99f55e1e9"
+      },
+      {
+        "stage": "response",
+        "id": "teaching-deck",
+        "status": 200,
+        "model": "gpt-5.4-mini-2026-03-17",
+        "usage": {
+          "prompt_tokens": 3847,
+          "completion_tokens": 1913,
+          "total_tokens": 5760,
+          "prompt_tokens_details": {
+            "cached_tokens": 0,
+            "audio_tokens": 0
+          },
+          "completion_tokens_details": {
+            "reasoning_tokens": 0,
+            "audio_tokens": 0,
+            "accepted_prediction_tokens": 0,
+            "rejected_prediction_tokens": 0
+          }
+        },
+        "finish": "stop",
+        "nanoUSD": 11493750,
+        "responseKind": "content",
+        "hasUsage": true,
+        "text": "{\"title\":\"线性预测、正则化与分类评估\",\"objective\":\"线性模型先预测什么，为什么要加正则化，怎样用交叉验证和分类指标判断泛化。\",\"modules\":{\"A\":{\"heading\":\"线性回归的预测目标\",\"check\":\"D1\",\"question\":\"线性回归要预测什么类型的量？\",\"answer\":\"它要预测连续数值量，不是离散类别。\",\"comparison\":{\"left\":\"D1\",\"right\":\"D6\",\"axis\":\"预测目标\",\"common\":\"两者都用线性形式从输入得到输出。\",\"difference\":\"前者面向连续数值回归，而后者直接预测条件期望并以残差平方和拟合。\"}},\"B\":{\"heading\":\"泛化与正则化\",\"check\":\"D3\",\"question\":\"权重衰减在损失里加入了什么？\",\"answer\":\"它加入参数欧氏范数平方的光滑惩罚项。\",\"comparison\":{\"left\":\"D3\",\"right\":\"D8\",\"axis\":\"正则化范数\",\"common\":\"两者都在原模型损失上加惩罚。\",\"difference\":\"前者惩罚的是参数的欧氏范数平方，而后者惩罚的是参数的绝对值范数并可诱导稀疏。\"}},\"C\":{\"heading\":\"分类指标与交叉验证\",\"check\":\"D5\",\"question\":\"正例稀少时为什么不能只看准确率？\",\"answer\":\"因为真负例会主导准确率，不能反映正类检测。\",\"comparison\":{\"left\":\"D2\",\"right\":\"D10\",\"axis\":\"交叉验证划分\",\"common\":\"两者都把样本分成若干折轮流留出验证。\",\"difference\":\"前者强调每轮在其余K−1折训练并在留出折评估，而后者还明确k=n时等价于留一法。\"}}},\"lessons\":{\"D1\":{\"theme\":\"A\",\"passage\":\"A\",\"heading\":\"连续数值的回归目标\",\"explain\":\"线性回归要逼近连续数值，而不是给离散类别编号。\",\"application\":\"预测房价时，教师判断这是回归而非分类。\",\"derivation\":null},\"D2\":{\"theme\":\"C\",\"passage\":\"A\",\"heading\":\"K折交叉验证的轮换评估\",\"explain\":\"数据分成K折，每轮留一折验证，其余K−1折训练。\",\"application\":\"五折时我轮流留一折算验证损失。\",\"derivation\":{\"condition\":\"数据分成K个等大折。\",\"symbols\":\"K为总折数，i为第i轮，Di为留出折，D\\\\setminus Di为其余折。\",\"start\":\"共有K折，先留出Di。\",\"step\":\"其余就是K−1折，用它们训练；第i折单独评估。\",\"result\":\"每轮在留出折上测验证损失，总共轮流评估K次。\"}},\"D3\":{\"theme\":\"B\",\"passage\":\"A\",\"heading\":\"权重衰减的范数惩罚\",\"explain\":\"权重衰减把参数平方范数加进损失，范数越大惩罚越强。\",\"application\":\"两组误差相同，我选参数范数更小的模型。\",\"derivation\":{\"condition\":\"原损失相同且惩罚强度相同。\",\"symbols\":\"w为参数向量，\\\\|w\\\\|_2^2为欧氏范数平方。\",\"start\":\"总损失=原损失+\\\\|w\\\\|_2^2。\",\"step\":\"若原损失相同，就比较\\\\|w\\\\|_2^2；它更小者总损失更小。\",\"result\":\"范数越大，加入惩罚后的总损失越大，模型更倾向于缩小参数。\"}},\"D4\":{\"theme\":\"A\",\"passage\":\"A\",\"heading\":\"类别编号误差为何失真\",\"explain\":\"无序类别编号不是数值量，平方误差会把相邻与远错混同。\",\"application\":\"把短靴误写成T恤，比误写成裤子更重罚。\",\"derivation\":{\"condition\":\"按例中编号1到10比较。\",\"symbols\":\"10为短靴编号，1为T恤编号，2为裤子编号。\",\"start\":\"(10−1)²=(9)²，(2−1)²=(1)²。\",\"step\":\"前者得81，后者得1，再相除得81。\",\"result\":\"把T恤误判为短靴的平方误差是误判为裤子的81倍，说明编号有任意性。\"}},\"D5\":{\"theme\":\"C\",\"passage\":\"A\",\"heading\":\"准确率、精确率与召回率\",\"explain\":\"类别均衡且错判代价相同时，准确率才合适。\",\"application\":\"癌症筛查里我更看召回率和精确率。\",\"derivation\":{\"condition\":\"分母非零且类别均衡或正例稀少。\",\"symbols\":\"TP为真阳，FP为假阳，FN为假阴，TN为真阴。\",\"start\":\"precision=TP/(TP+FP)，recall=TP/(TP+FN)。\",\"step\":\"两式分子同为TP，只是分母分别加FP或FN。\",\"result\":\"精确率看被判正者有多少真阳，召回率看真实正例找回多少；准确率在正例稀少时会被真负例主导。\"}},\"D6\":{\"theme\":\"A\",\"passage\":\"A\",\"heading\":\"最小二乘与条件期望\",\"explain\":\"线性模型用观测减预测的残差平方和来拟合输出。\",\"application\":\"我用房价数据时先算每个残差再平方求和。\",\"derivation\":{\"condition\":\"观测值与线性预测已给定。\",\"symbols\":\"y为观测值，Xw为预测值，w为系数。\",\"start\":\"残差= y−Xw。\",\"step\":\"把各样本残差平方后相加，可避免正负抵消。\",\"result\":\"选择系数使残差平方和最小，模型就更接近观测目标的条件期望。\"}},\"D7\":{\"theme\":\"B\",\"passage\":\"A\",\"heading\":\"岭回归的缩小效应\",\"explain\":\"α非负，越大时系数向零收缩得越强。\",\"application\":\"调大α后，我看到系数普遍变小。\",\"derivation\":null},\"D8\":{\"theme\":\"B\",\"passage\":\"A\",\"heading\":\"Lasso的稀疏系数\",\"explain\":\"Lasso用参数的ℓ₁范数惩罚，能把部分系数压成零。\",\"application\":\"某特征系数被压成零时，我就可删去它。\",\"derivation\":null},\"D9\":{\"theme\":\"A\",\"passage\":\"A\",\"heading\":\"逻辑回归的分类用法\",\"explain\":\"它在scikit-learn中是分类线性模型，可做二分类和多类。\",\"application\":\"我做图像类别判定时会选它而不是回归。\",\"derivation\":null},\"D10\":{\"theme\":\"C\",\"passage\":\"A\",\"heading\":\"KFold的留出测试\",\"explain\":\"K折把样本分成k组，每轮用k−1折训练，留一折测试。\",\"application\":\"当k=n时，我把它看成留一法。\",\"derivation\":{\"condition\":\"样本能尽量平均分成k折。\",\"symbols\":\"k为折数，n为样本数，余下折为k−1。\",\"start\":\"样本分成k组，留出1组。\",\"step\":\"用其余k−1组学习，再在留出组上测试。\",\"result\":\"若k=n，则每次留1个样本测试，这就等价于留一法。\"}},\"D11\":{\"theme\":\"C\",\"passage\":\"A\",\"heading\":\"精确率、召回率与F值\",\"explain\":\"F值用调和平均综合两项，适合兼顾误报与漏报。\",\"application\":\"漏报癌症和误报健康人都要控制。\",\"derivation\":null},\"D12\":{\"theme\":\"C\",\"passage\":\"A\",\"heading\":\"准确率与多标签判定\",\"explain\":\"多标签里，只有整组标签全对时才记为1。\",\"application\":\"若预测集合少一个标签，我就判为0分。\",\"derivation\":null}}}"
+      },
+      {
+        "stage": "archive",
+        "id": "teaching-deck",
+        "state": "failed",
+        "error": "模型已返回内容，但请写明具体对象，避免依赖前文或图表的指代，本次不扣平台积分。",
+        "reused": false,
+        "units": 0,
+        "attempts": 1,
+        "confirmed": 0,
+        "estimatedUSD": "0.011493750"
+      }
+    ]
+  },
+  {
+    "promptVersion": 6,
+    "requestHash": "189cbad99f5e33947ae3e92ef5e03d85aa6ab6f38aea322e451b92d7f07d94c6",
+    "responseHash": "62b49da8bb4d56c522c3806a4c17f2efe05e09748e89d58c7f6130c5605323c5",
+    "events": [
+      {
+        "stage": "dispatch",
+        "id": "teaching-deck",
+        "model": "gpt-5.4-mini-2026-03-17",
+        "inputHash": "ad7e3102504070bb51edcd15e98b5d03e6352749ac0530725c0bdadb8b0ee2b7",
+        "systemHash": "d618c0cb2ab1bdbeb929dc9973e95bed83396b2e517e2a599a75a1dddfc4453a",
+        "schema": "studio_lesson_deck",
+        "promptHash": "0b44bdc4257ddc351d0b9c885b0f00aa0af5aa4d743a6c57c9fef9ef418f9577"
+      },
+      {
+        "stage": "response",
+        "id": "teaching-deck",
+        "status": 200,
+        "model": "gpt-5.4-mini-2026-03-17",
+        "usage": {
+          "prompt_tokens": 3978,
+          "completion_tokens": 1851,
+          "total_tokens": 5829,
+          "prompt_tokens_details": {
+            "cached_tokens": 0,
+            "audio_tokens": 0
+          },
+          "completion_tokens_details": {
+            "reasoning_tokens": 0,
+            "audio_tokens": 0,
+            "accepted_prediction_tokens": 0,
+            "rejected_prediction_tokens": 0
+          }
+        },
+        "finish": "stop",
+        "nanoUSD": 11313000,
+        "responseKind": "content",
+        "hasUsage": true,
+        "text": "{\"title\":\"线性预测、正则化与分类评估\",\"objective\":\"线性模型怎样同时追求预测准确、参数更稳、评估更可信。\",\"modules\":{\"A\":{\"heading\":\"线性回归的预测目标与残差最小化\",\"check\":\"D6\",\"question\":\"LinearRegression要逼近什么量？\",\"answer\":\"LinearRegression预测给定X时的条件期望E(y|X)。\",\"comparison\":{\"left\":\"D6\",\"right\":\"D1\",\"axis\":\"预测目标\",\"common\":\"两者都把输入映射成连续输出。\",\"difference\":\"前者直接以条件期望为目标，而后者用房屋面积和房龄估算售价，强调连续数值预测。\"}},\"B\":{\"heading\":\"正则化、稀疏性与分类模型\",\"check\":\"D7\",\"question\":\"Ridge回归用什么方式约束系数？\",\"answer\":\"Ridge回归用系数的ℓ2范数惩罚压缩参数，α≥0控制收缩强度。\",\"comparison\":{\"left\":\"D7\",\"right\":\"D8\",\"axis\":\"正则化形式\",\"common\":\"两者都在线性模型里加入额外惩罚。\",\"difference\":\"前者用ℓ2范数使系数整体收缩，而后者用ℓ1范数促成稀疏并把部分系数压到0。\"}},\"C\":{\"heading\":\"交叉验证与分类指标的判断标准\",\"check\":\"D5\",\"question\":\"什么时候准确率才适合作为评价指标？\",\"answer\":\"只有类别均衡且所有错误代价相同时，准确率才合适。\",\"comparison\":{\"left\":\"D5\",\"right\":\"D11\",\"axis\":\"分类评估关注点\",\"common\":\"两者都用正类识别质量来评价分类器。\",\"difference\":\"前者把评估拆成精确率和召回率，并指出准确率的适用条件，而后者进一步把两者合成为F度量以平衡误报与漏报。\"}}},\"lessons\":{\"D1\":{\"theme\":\"A\",\"passage\":\"A\",\"heading\":\"连续数值预测与线性回归\",\"explain\":\"线性回归把输入做仿射组合，输出连续数值。\",\"application\":\"房屋面积和房龄预测售价时，模型应做回归。\",\"derivation\":null},\"D2\":{\"theme\":\"C\",\"passage\":\"A\",\"heading\":\"K折交叉验证的训练与验证\",\"explain\":\"K折把数据分成K折，每轮留一折验证，其余K−1折训练。\",\"application\":\"K=5时，训练用4折，剩下1折算验证损失。\",\"derivation\":{\"condition\":\"K折划分且每轮留一折。\",\"symbols\":\"K表示总折数，i表示第i轮，Di表示留出的折。\",\"start\":\"数据分成K折，轮到Di作验证。\",\"step\":\"其余为K−1折，先训练再评估。\",\"result\":\"每轮在第Di折上算验证损失，特殊取值K=5或10时同理。\"}},\"D3\":{\"theme\":\"B\",\"passage\":\"A\",\"heading\":\"权重衰减与ℓ2惩罚\",\"explain\":\"权重衰减在原损失上加系数向量的ℓ2范数平方惩罚。\",\"application\":\"两个模型误差相同，范数更小者总损失更低。\",\"derivation\":{\"condition\":\"原损失相同且惩罚强度相同。\",\"symbols\":\"w表示系数向量，∥w∥₂²表示欧氏范数平方。\",\"start\":\"总损失=原损失+惩罚项。\",\"step\":\"∥w∥₂²更小，附加项更小。\",\"result\":\"相同拟合误差下，系数范数更小的模型总损失更低。\"}},\"D4\":{\"theme\":\"A\",\"passage\":\"A\",\"heading\":\"类别编号为何不适合回归\",\"explain\":\"类别编号只是名称，平方误差会把无序类别误当成有大小关系。\",\"application\":\"把外套记成5.5时，模型把类别当连续量了。\",\"derivation\":{\"condition\":\"按编号1与10比较平方误差。\",\"symbols\":\"10表示短靴编号，1表示T恤编号，2表示裤子编号。\",\"start\":\"(10−1)² 与 (2−1)²。\",\"step\":\"先得81，再得1。\",\"result\":\"81/1=81，误判短靴比误判裤子的平方惩罚大81倍。\"}},\"D5\":{\"theme\":\"C\",\"passage\":\"A\",\"heading\":\"精确率、召回率与准确率\",\"explain\":\"精确率看预测为正中有多少真阳性，召回率看正例找回了多少。\",\"application\":\"漏掉病人更严重时，召回率比准确率更该看。\",\"derivation\":{\"condition\":\"TP+FP和TP+FN都非零。\",\"symbols\":\"TP表示真阳性，FP表示假阳性，FN表示假阴性。\",\"start\":\"精确率=TP/(TP+FP)。\",\"step\":\"召回率=TP/(TP+FN)。\",\"result\":\"精确率与召回率分别衡量误报少和漏报少。\"}},\"D6\":{\"theme\":\"A\",\"passage\":\"A\",\"heading\":\"最小二乘拟合条件\",\"explain\":\"残差按观测减预测定义，平方后求和可避免正负抵消。\",\"application\":\"预测偏高和偏低都要计入误差时，应先平方再累加。\",\"derivation\":{\"condition\":\"观测值与预测值已给定。\",\"symbols\":\"y表示观测值，Xw表示线性预测值。\",\"start\":\"残差=y−Xw。\",\"step\":\"各项平方后相加。\",\"result\":\"系数和截距取使残差平方和最小的值。\"}},\"D7\":{\"theme\":\"B\",\"passage\":\"A\",\"heading\":\"岭回归的收缩强度\",\"explain\":\"α越大，系数被压向零越明显，但α本身不能为负。\",\"application\":\"需要更强收缩时，应增大α。\",\"derivation\":null},\"D8\":{\"theme\":\"B\",\"passage\":\"A\",\"heading\":\"Lasso的稀疏系数\",\"explain\":\"Lasso用ℓ1范数惩罚系数，能把部分系数压成0。\",\"application\":\"某个特征系数为0时，可以把该特征删去。\",\"derivation\":null},\"D9\":{\"theme\":\"B\",\"passage\":\"A\",\"heading\":\"逻辑回归的分类用途\",\"explain\":\"逻辑回归在此是分类线性模型，并可选ℓ1、ℓ2或Elastic-Net正则化。\",\"application\":\"二分类任务要加正则时，可以用LogisticRegression。\",\"derivation\":null},\"D10\":{\"theme\":\"C\",\"passage\":\"A\",\"heading\":\"KFold的留一折测试\",\"explain\":\"KFold把样本分成k组，训练用k−1组，留出1组测试。\",\"application\":\"k=n时，每次留1个样本作测试。\",\"derivation\":{\"condition\":\"k组划分且各组尽量等大。\",\"symbols\":\"k表示组数，n表示样本总数。\",\"start\":\"先分成k组。\",\"step\":\"用k−1组训练，留1组测试。\",\"result\":\"k=n时等价于Leave One Out，尽量等大只是可能条件。\"}},\"D11\":{\"theme\":\"C\",\"passage\":\"A\",\"heading\":\"F度量兼顾精确率与召回率\",\"explain\":\"F度量把精确率和召回率做加权调和平均。\",\"application\":\"误报增多而漏报减少时，F值未必上升。\",\"derivation\":null},\"D12\":{\"theme\":\"C\",\"passage\":\"A\",\"heading\":\"accuracy_score与多标签完全匹配\",\"explain\":\"准确率可返回正确预测比例，也可返回正确个数。\",\"application\":\"一条样本的标签集完全匹配时，多标签准确率记为1。\",\"derivation\":null}}}"
+      },
+      {
+        "stage": "archive",
+        "id": "teaching-deck",
+        "state": "failed",
+        "error": "模型已返回内容，但推导需分别说明前提、符号含义、起点、中间理由与结论，本次不扣平台积分。",
+        "reused": false,
+        "units": 0,
+        "attempts": 1,
+        "confirmed": 0,
+        "estimatedUSD": "0.011313000"
+      }
+    ]
+  },
+  {
+    "promptVersion": 7,
+    "requestHash": "12c6688c43db618acc877ea5f8c57fe71bedd1d6b3037e4caf4848d8b9ce3380",
+    "responseHash": "02261a1983f9fb680383a3b882aac2db10a5093eeafb8f91476d7797071ae5a4",
+    "events": [
+      {
+        "stage": "dispatch",
+        "id": "teaching-deck",
+        "model": "gpt-5.4-mini-2026-03-17",
+        "inputHash": "ad7e3102504070bb51edcd15e98b5d03e6352749ac0530725c0bdadb8b0ee2b7",
+        "systemHash": "7d4f1c16daa84188c014425372b15b345b18abca71956be349f2cde5eeb1d589",
+        "schema": "studio_lesson_deck",
+        "promptHash": "374e09230a288cd9d1605bcc7279ed95f149a740a0e97207f5d2cbaa80db4174"
+      },
+      {
+        "stage": "response",
+        "id": "teaching-deck",
+        "status": 200,
+        "model": "gpt-5.4-mini-2026-03-17",
+        "usage": {
+          "prompt_tokens": 4413,
+          "completion_tokens": 2263,
+          "total_tokens": 6676,
+          "prompt_tokens_details": {
+            "cached_tokens": 0,
+            "audio_tokens": 0
+          },
+          "completion_tokens_details": {
+            "reasoning_tokens": 0,
+            "audio_tokens": 0,
+            "accepted_prediction_tokens": 0,
+            "rejected_prediction_tokens": 0
+          }
+        },
+        "finish": "stop",
+        "nanoUSD": 13493250,
+        "responseKind": "content",
+        "hasUsage": true,
+        "text": "{\"title\":\"线性预测、正则化与分类评估\",\"objective\":\"回归与分类的预测目标有何不同，正则化怎样改变拟合取舍，交叉验证和分类指标怎样共同判断模型好坏。\",\"modules\":{\"A\":{\"heading\":\"线性回归的连续预测目标\",\"check\":\"D1\",\"question\":\"线性回归预测的是哪类数值？\",\"answer\":\"线性回归预测连续数值量，适合房价这类数量结果。\",\"comparison\":{\"left\":\"D1\",\"right\":\"D6\",\"axis\":\"预测目标\",\"common\":\"两者都用线性形式从输入得到预测值。\",\"difference\":\"前者强调连续数值预测，而后者直接把线性预测用于条件期望并用残差平方和拟合。\"}},\"B\":{\"heading\":\"泛化、交叉验证与正则化\",\"check\":\"D2\",\"question\":\"K 折交叉验证每轮用几折训练、几折验证？\",\"answer\":\"每轮用其余 K-1 折训练，并在留出的第 i 折验证。\",\"comparison\":{\"left\":\"D3\",\"right\":\"D7\",\"axis\":\"正则化形式\",\"common\":\"两者都通过惩罚参数大小来抑制过拟合。\",\"difference\":\"前者在损失中加入参数欧氏范数平方的光滑惩罚，而后者用 ℓ₂ 范数惩罚系数并由 α≥0 控制收缩强度。\"}},\"C\":{\"heading\":\"分类评分与阈值判断\",\"check\":\"D5\",\"question\":\"类别极不均衡时，哪类指标比准确率更合适？\",\"answer\":\"正例稀少时，应看召回率和精确率，不能只看准确率。\",\"comparison\":{\"left\":\"D4\",\"right\":\"D12\",\"axis\":\"分类输出判定\",\"common\":\"两者都要依据预测与真值来判断分类效果。\",\"difference\":\"前者说明无序类别不能用回归编号和平方误差处理，而后者按完全匹配的真值集合给多标签样本计准确率。\"}}},\"lessons\":{\"D1\":{\"theme\":\"A\",\"passage\":\"A\",\"heading\":\"连续数值预测与分类的区别\",\"explain\":\"线性回归把输入映射成连续售价，不把类别当作有序数值。\",\"application\":\"房屋面积决定售价时，教师判断回归而不是分类。\",\"derivation\":null},\"D2\":{\"theme\":\"B\",\"passage\":\"A\",\"heading\":\"K 折交叉验证的训练与验证\",\"explain\":\"K 折把数据分成 K 份，每轮留一折验证，其余 K-1 折训练。\",\"application\":\"数据集分成 5 折时，教师每轮用 4 折训练、1 折评估。\",\"derivation\":{\"condition\":\"K 个等大互斥子集。\",\"symbols\":\"K 表示总折数，i 表示当前折。\",\"start\":\"每轮训练 K-1 折，验证第 i 折。\",\"step\":\"因为总数是 K，所以去掉一折后还剩 K-1 折。每轮用其余折重新训练，再在留出的第 i 折上算验证损失。若 K=5，就用 4 折训练、1 折\" ,\"result\":\"K 折交叉验证把每个样本轮流当验证样本，得到更稳健的泛化评估。\"}},\"D3\":{\"theme\":\"B\",\"passage\":\"A\",\"heading\":\"权重衰减与范数惩罚\",\"explain\":\"权重衰减直接惩罚参数的 ℓ₂ 范数平方，使大权重更不利。\",\"application\":\"两组训练误差相同且参数更大时，教师判定前者总损失更高。\",\"derivation\":{\"condition\":\"比较原损失相同的两组参数。\",\"symbols\":\"w 表示参数向量，∥w∥₂² 表示欧氏范数平方。\",\"start\":\"损失=原损失+惩罚项。\",\"step\":\"原损失相同，所以只比惩罚项。∥w∥₂² 越大，加入后总损失越大。因而参数更大的一组更受惩罚。\",\"result\":\"权重衰减通过 ∥w∥₂² 约束参数大小，促使模型偏向更小的权重。\"}},\"D4\":{\"theme\":\"A\",\"passage\":\"A\",\"heading\":\"类别编号与平方误差倍数\",\"explain\":\"无序类别不能当连续数值，平方误差对远近编号会产生不合理倍数。\",\"application\":\"把短靴误判成 T 恤时，教师判断这比误判成裤子严重得多。\",\"derivation\":{\"condition\":\"按编号 1、2、10 计算。\",\"symbols\":\"1 表示 T 恤，2 表示裤子，10 表示短靴。\",\"start\":\"(10−1)² 与 (2−1)²。\",\"step\":\"先算 (10−1)²=81，再算 (2−1)²=1。因为两个误差都用同一真值 1，才可直接相除。81÷1=81，所以前者是后者的 81 倍。\",\"result\":\"把 1 误判成 10 的平方误差是把 1 误判成 2 的 81 倍，这说明编号只是名称。\"}},\"D5\":{\"theme\":\"C\",\"passage\":\"A\",\"heading\":\"精确率、召回率与准确率\",\"explain\":\"正例稀少时，准确率会被真负例主导，精确率和召回率更能反映分类质量。\",\"application\":\"病人很少时，教师判断应先看漏诊风险，再看误报多少。\",\"derivation\":{\"condition\":\"TP、FP、FN 分母都非零。\",\"symbols\":\"TP 真正例，FP 假正例，FN 假负例。\",\"start\":\"召回率=TP/(TP+FN)。\",\"step\":\"共同分子都是 TP，因为都只看真正例命中数。分母不同，是一个看漏掉多少，一个看报错多少，所以分别除以不同总数。\",\"result\":\"召回率是 TP/(TP+FN)，精确率是 TP/(TP+FP)；前者看找全正例，后者看报正例是否可靠。\"}},\"D6\":{\"theme\":\"A\",\"passage\":\"A\",\"heading\":\"线性预测与残差平方和\",\"explain\":\"线性回归用 Xw 逼近期望值 E(y|X)，并最小化观测与预测的平方残差和。\",\"application\":\"观测房价高于预测时，教师判断残差为正且要平方后累加。\",\"derivation\":{\"condition\":\"观测值与预测值已给定。\",\"symbols\":\"y 表示观测目标，Xw 表示线性预测。\",\"start\":\"残差= y−Xw。\",\"step\":\"残差按观测减预测定义，正负不会混淆方向。把每项残差平方后再求和，能避免正负抵消，并让系数取最小值。\",\"result\":\"线性回归通过最小化残差平方和，得到最符合数据的线性系数和截距。\"}},\"D7\":{\"theme\":\"B\",\"passage\":\"A\",\"heading\":\"ℓ₂ 惩罚与收缩强度\",\"explain\":\"Ridge 用 ℓ₂ 范数惩罚系数大小，α≥0 越大，系数越向零收缩。\",\"application\":\"α 取更大时，教师判断系数会更靠近零。\",\"derivation\":null},\"D8\":{\"theme\":\"B\",\"passage\":\"A\",\"heading\":\"Lasso 的稀疏系数\",\"explain\":\"Lasso 在线性模型后加 ℓ₁ 范数项，能把部分系数压到零。\",\"application\":\"某个特征系数为零时，教师判断该特征可被删去。\",\"derivation\":null},\"D9\":{\"theme\":\"C\",\"passage\":\"A\",\"heading\":\"逻辑回归的分类用途\",\"explain\":\"逻辑回归在该工具中用于分类，可做二分类、一对其余或多分类。\",\"application\":\"三类商品要判别时，教师判断逻辑回归可用于多分类。\",\"derivation\":null},\"D10\":{\"theme\":\"B\",\"passage\":\"A\",\"heading\":\"KFold 的留一折测试\",\"explain\":\"KFold 把样本分成 k 组，每轮用 k-1 组训练，留一组测试。\",\"application\":\"k=4 时，教师判断每轮用 3 组训练、1 组测试。\",\"derivation\":{\"condition\":\"k 个等大分组且可行。\",\"symbols\":\"k 表示分组数，n 表示样本数。\",\"start\":\"每轮用 k-1 组，留 1 组。\",\"step\":\"因为总共分成 k 组，所以每次必须留下 1 组作测试。其余 k-1 组用于学习预测函数。若 k=n，则每组只含 1 个样本，等价于留一法。\",\"result\":\"KFold 用 k-1 折训练、1 折测试；当 k=n 且可行时，等价于 Leave One Out。\"}},\"D11\":{\"theme\":\"C\",\"passage\":\"A\",\"heading\":\"精确率与召回率的综合权衡\",\"explain\":\"精确率管少误报，召回率管少漏报，二者常需一起看。\",\"application\":\"筛查疾病时，教师判断不能只追求更高召回而忽视误报。\",\"derivation\":null},\"D12\":{\"theme\":\"C\",\"passage\":\"A\",\"heading\":\"多标签准确率的完全匹配\",\"explain\":\"多标签准确率要求预测标签集与真值标签集完全一致。\",\"application\":\"某样本真值是两标签，教师判断预测多一个标签就得 0 分。\",\"derivation\":null}}}"
+      },
+      {
+        "stage": "archive",
+        "id": "teaching-deck",
+        "state": "failed",
+        "error": "模型已返回内容，但本章讲解与推导超出一页容量，本次不扣平台积分。",
+        "reused": false,
+        "units": 0,
+        "attempts": 1,
+        "confirmed": 0,
+        "estimatedUSD": "0.013493250"
+      }
+    ]
+  },
+  {
+    "promptVersion": 8,
+    "requestHash": "21cafd201c0d534864aed46eea86674376a53632baa9e745025764d91f898a8a",
+    "responseHash": "48158fe14ff421d2faeb65def7af2c1e116affa1f76270ee6bcba4ee741aaec9",
+    "events": [
+      {
+        "stage": "dispatch",
+        "id": "teaching-deck",
+        "model": "gpt-5.4-mini-2026-03-17",
+        "inputHash": "ad7e3102504070bb51edcd15e98b5d03e6352749ac0530725c0bdadb8b0ee2b7",
+        "systemHash": "886a692bca487e10f2345040ec625741152697b3ce142248d7a2e6dcba5ce47a",
+        "schema": "studio_lesson_deck",
+        "promptHash": "00aca16c2712dc8bae466cf2dfdbce14f3e4eba7953fa8ce4b80e7602d18f58f"
+      },
+      {
+        "stage": "response",
+        "id": "teaching-deck",
+        "status": 200,
+        "model": "gpt-5.4-mini-2026-03-17",
+        "usage": {
+          "prompt_tokens": 3959,
+          "completion_tokens": 1957,
+          "total_tokens": 5916,
+          "prompt_tokens_details": {
+            "cached_tokens": 0,
+            "audio_tokens": 0
+          },
+          "completion_tokens_details": {
+            "reasoning_tokens": 0,
+            "audio_tokens": 0,
+            "accepted_prediction_tokens": 0,
+            "rejected_prediction_tokens": 0
+          }
+        },
+        "finish": "stop",
+        "nanoUSD": 11775750,
+        "responseKind": "content",
+        "hasUsage": true,
+        "text": "{\"title\":\"线性模型、正则化与评估\",\"objective\":\"如何从预测目标、正则化到交叉验证与分类指标，判断线性模型是否更适合真实样本？\",\"modules\":{\"A\":{\"heading\":\"预测目标与连续输出\",\"check\":\"D1\",\"question\":\"线性回归为什么适合预测房屋售价这类目标？\",\"answer\":\"因为售价是连续数值，线性回归直接预测连续量。\",\"comparison\":{\"left\":\"D1\",\"right\":\"D6\",\"axis\":\"预测对象\",\"common\":\"两章都用线性形式把输入映射到输出。\",\"difference\":\"前者面向房价这类连续数值，而后者直接拟合条件期望E(y|X)并最小化残差平方和。\"}},\"B\":{\"heading\":\"正则化与分类形式\",\"check\":\"D3\",\"question\":\"权重衰减在损失函数中加入了什么惩罚？\",\"answer\":\"在原损失中加入关于‖w‖₂²的光滑惩罚项。\",\"comparison\":{\"left\":\"D3\",\"right\":\"D7\",\"axis\":\"正则化方式\",\"common\":\"两章都通过限制参数大小来抑制过拟合。\",\"difference\":\"前者把‖w‖₂²直接加到损失里，而后者用ℓ₂范数惩罚系数并由α≥0控制收缩强度。\"}},\"C\":{\"heading\":\"交叉验证与分类评估\",\"check\":\"D5\",\"question\":\"K折交叉验证每轮如何划分训练集和验证集？\",\"answer\":\"每轮用其余K−1折训练，在留出的1折上评估。\",\"comparison\":{\"left\":\"D2\",\"right\":\"D10\",\"axis\":\"交叉验证划分\",\"common\":\"两章都把数据分成k个折，并轮流留一折测试。\",\"difference\":\"前者强调K折中每轮在K−1折训练、在留出的第i折评估验证损失，而后者强调k−1折学习、留出折用于测试，且k=n时等价于Leave One Out。\"}}},\"lessons\":{\"D1\":{\"theme\":\"A\",\"passage\":\"A\",\"heading\":\"线性回归预测连续值\",\"explain\":\"线性回归把输入的多个特征线性组合后，直接输出连续数值预测。\",\"application\":\"房屋面积和房龄可直接用于预测售价。\",\"derivation\":null},\"D2\":{\"theme\":\"C\",\"passage\":\"A\",\"heading\":\"K折交叉验证\",\"explain\":\"K折交叉验证把样本分成K折，轮流留出1折验证，其余K−1折训练。\",\"application\":\"5折时每轮用4折训练、1折验证。\",\"derivation\":{\"condition\":\"已分成K折。\",\"symbols\":\"K表示总折数，i表示当前折，D_i表示第i折。\",\"start\":\"共有K折，每轮留出第i折。\",\"step\":\"剩余K−1折用于训练，因此在留出的第i折上评估。\",\"result\":\"K折交叉验证就是每轮用K−1折训练、在1折上检验。\"}},\"D3\":{\"theme\":\"B\",\"passage\":\"A\",\"heading\":\"权重衰减\",\"explain\":\"权重衰减把参数欧氏范数平方并入损失，参数越大，总损失越高。\",\"application\":\"两组原损失相同时，‖w‖₂²更大者总损失更高。\",\"derivation\":{\"condition\":\"原损失相同且惩罚强度相同。\",\"symbols\":\"w表示参数向量，‖w‖₂²表示欧氏范数平方。\",\"start\":\"总损失=原损失+‖w‖₂²。\",\"step\":\"原损失相同下，‖w‖₂²更大的参数组总损失更大。\",\"result\":\"权重衰减通过增大参数惩罚抬高总损失，促使参数变小。\"}},\"D4\":{\"theme\":\"A\",\"passage\":\"A\",\"heading\":\"softmax回归与平方误差\",\"explain\":\"无序类别不能当连续数值，softmax回归把类别分数变成合法概率分布。\",\"application\":\"把短靴编号10并不表示比裤子编号2更大。\",\"derivation\":{\"condition\":\"比较编号1与2的平方误差。\",\"symbols\":\"1表示T恤编号，2表示裤子编号，10表示短靴编号。\",\"start\":\"(10−1)²，(2−1)²。\",\"step\":\"分别算得81和1，再相除，81÷1=81。\",\"result\":\"把T恤误判为短靴的平方误差是误判为裤子的81倍。\"}},\"D5\":{\"theme\":\"C\",\"passage\":\"A\",\"heading\":\"分类评估指标\",\"explain\":\"精确率看被判正的纯度，召回率看正样本找全程度，准确率只在特定条件下合适。\",\"application\":\"漏掉罕见病例时，应重点看召回率。\",\"derivation\":{\"condition\":\"TP+FN>0且TP+FP>0。\",\"symbols\":\"TP表示真阳性，FN表示假阴性，FP表示假阳性。\",\"start\":\"TP+FN，TP+FP。\",\"step\":\"两组都共享TP作为正类命中数，因此分别构成两种比率。\",\"result\":\"精确率是TP/(TP+FP)，召回率是TP/(TP+FN)。\"}},\"D6\":{\"theme\":\"A\",\"passage\":\"A\",\"heading\":\"普通最小二乘\",\"explain\":\"普通最小二乘用观测减预测的残差平方和，选择系数使总误差最小。\",\"application\":\"正残差和负残差相加会抵消，所以要先平方。\",\"derivation\":{\"condition\":\"观测值与预测值已给出。\",\"symbols\":\"y表示观测目标，Xw表示线性预测。\",\"start\":\"残差=y−Xw。\",\"step\":\"各样本残差先平方再求和，可避免正负抵消并便于选系数。\",\"result\":\"普通最小二乘通过最小化残差平方和来拟合系数和截距。\"}},\"D7\":{\"theme\":\"B\",\"passage\":\"A\",\"heading\":\"Ridge回归\",\"explain\":\"Ridge回归用ℓ₂范数惩罚系数大小，α越大，系数越向零收缩。\",\"application\":\"α≥0时，增大α会让系数更靠近0。\",\"derivation\":null},\"D8\":{\"theme\":\"B\",\"passage\":\"A\",\"heading\":\"Lasso稀疏模型\",\"explain\":\"Lasso在线性模型里加入ℓ₁范数，使部分系数可被压到0。\",\"application\":\"某个特征系数为0时，可将该特征剔除。\",\"derivation\":null},\"D9\":{\"theme\":\"B\",\"passage\":\"A\",\"heading\":\"逻辑回归分类\",\"explain\":\"逻辑回归在这里用于分类，可做二分类、一对其余或多分类，并可加正则。\",\"application\":\"三分类任务可以选一对其余方案。\",\"derivation\":null},\"D10\":{\"theme\":\"C\",\"passage\":\"A\",\"heading\":\"K折测试划分\",\"explain\":\"K折把样本分成k组，训练用k−1组，留出1组作测试；k=n时等价于留一法。\",\"application\":\"样本数等于折数时，每次只留1个样本测试。\",\"derivation\":{\"condition\":\"k≥2且可行时尽量等分。\",\"symbols\":\"k表示折数，n表示样本数。\",\"start\":\"数据分成k组，训练用k−1组。\",\"step\":\"留出的那1组用于测试；若k=n，则每次留1个样本，等价于Leave One Out。\",\"result\":\"K折交叉验证就是每轮用k−1折学习，并在留出折上测试。\"}},\"D11\":{\"theme\":\"C\",\"passage\":\"A\",\"heading\":\"精确率与召回率\",\"explain\":\"精确率防止把负样本错报为正，召回率防止漏掉正样本，两者常需同时考虑。\",\"application\":\"误报病例多时要提高精确率。\",\"derivation\":null},\"D12\":{\"theme\":\"C\",\"passage\":\"A\",\"heading\":\"准确率\",\"explain\":\"准确率统计预测正确的比例，多标签时要求整组标签完全匹配。\",\"application\":\"三标签全对才计为1，否则记0。\",\"derivation\":null}}}"
+      },
+      {
+        "stage": "archive",
+        "id": "teaching-deck",
+        "state": "failed",
+        "error": "模型已返回内容，但学习检查的问题和答案引用了另一章，请核对出题章节，本次不扣平台积分。",
+        "reused": false,
+        "units": 0,
+        "attempts": 1,
+        "confirmed": 0,
+        "estimatedUSD": "0.011775750"
+      }
+    ]
+  },
+  {
+    "promptVersion": 9,
+    "requestHash": "f50aaadc410ef4dded346b6d2b81bfe487fc1a6d6e14d4dbfe2ffb682baafdb9",
+    "responseHash": "85914556dd622ed4966ae59ec28e56ed6a8a2602defe911cadab246f090b57b7",
+    "events": [
+      {
+        "stage": "dispatch",
+        "id": "teaching-deck",
+        "model": "gpt-5.4-mini-2026-03-17",
+        "inputHash": "ad7e3102504070bb51edcd15e98b5d03e6352749ac0530725c0bdadb8b0ee2b7",
+        "systemHash": "113f2b1ebc5abd1ec6abf26636b1115f13f31680cf6a02ba58348b2c19d62323",
+        "schema": "studio_lesson_deck",
+        "promptHash": "d65a05c9d45bbbd6402778f15bb9441edb2f2d9cc4f6d12b591d8375ccac0d33"
+      },
+      {
+        "stage": "response",
+        "id": "teaching-deck",
+        "status": 200,
+        "model": "gpt-5.4-mini-2026-03-17",
+        "usage": {
+          "prompt_tokens": 4051,
+          "completion_tokens": 1905,
+          "total_tokens": 5956,
+          "prompt_tokens_details": {
+            "cached_tokens": 0,
+            "audio_tokens": 0
+          },
+          "completion_tokens_details": {
+            "reasoning_tokens": 0,
+            "audio_tokens": 0,
+            "accepted_prediction_tokens": 0,
+            "rejected_prediction_tokens": 0
+          }
+        },
+        "finish": "stop",
+        "nanoUSD": 11610750,
+        "responseKind": "content",
+        "hasUsage": true,
+        "text": "{\"title\":\"线性模型的预测、正则化与评估\",\"objective\":\"如何在同一条学习链上比较预测目标、正则化方法，并用交叉验证和分类指标评估模型？\",\"lessons\":{\"D1\":{\"theme\":\"A\",\"passage\":\"A\",\"heading\":\"线性回归的预测目标\",\"explain\":\"线性回归把输入的仿射组合当作连续数值预测。\",\"application\":\"房价随面积和房龄变化时，用线性回归估算售价。\",\"derivation\":null},\"D2\":{\"theme\":\"A\",\"passage\":\"A\",\"heading\":\"K折交叉验证\",\"explain\":\"K折把数据分成K份，每轮留一份验证，其余K−1份训练。\",\"application\":\"五折交叉验证时，每轮用四折训练一折验证。\",\"derivation\":{\"condition\":\"总折数为K。\",\"symbols\":\"K表示总折数，D_i表示第i折，D\\\\D_i表示除去第i折后的其余数据。\",\"start\":\"将数据分成K折。\",\"step\":\"每轮留出一折作验证，其余K−1折用于训练并评估。\",\"result\":\"K折交叉验证让每个样本轮流承担训练和验证的角色。\"}},\"D3\":{\"theme\":\"A\",\"passage\":\"A\",\"heading\":\"权重衰减与欧氏范数平方\",\"explain\":\"权重衰减在原损失上加参数向量欧氏范数平方惩罚。\",\"application\":\"两组拟合误差相同且范数更大时，总损失更大。\",\"derivation\":{\"condition\":\"拟合误差相同且强度未变。\",\"symbols\":\"w表示参数向量，||w||₂²表示欧氏范数平方，原损失表示拟合误差。\",\"start\":\"原损失+惩罚项。\",\"step\":\"参数向量的欧氏范数越大，惩罚项越大，因此总损失上升。\",\"result\":\"权重衰减用||w||₂²约束参数大小，在原损失相同时惩罚更大的参数。\"}},\"D4\":{\"theme\":\"A\",\"passage\":\"A\",\"heading\":\"softmax回归与类别编号误差\",\"explain\":\"softmax回归先给各类别打分，再映射成合法概率分布。\",\"application\":\"把T恤错分为短靴比错分为裤子惩罚更重。\",\"derivation\":{\"condition\":\"比较编号1、2、10的平方误差。\",\"symbols\":\"1表示T恤，2表示裤子，10表示短靴。\",\"start\":\"(10−1)² 和 (2−1)²。\",\"step\":\"分别算得81和1，再比较惩罚倍数，用两个平方值相除。\",\"result\":\"81÷1=81，T恤误判为短靴的平方误差是误判为裤子的81倍。\"}},\"D5\":{\"theme\":\"A\",\"passage\":\"A\",\"heading\":\"分类器评估指标\",\"explain\":\"正例稀少时，准确率会被真负例主导，需分看精确率和召回率。\",\"application\":\"漏掉罕见病人时，更该看召回率而非单看准确率。\",\"derivation\":{\"condition\":\"分母非零且正例稀少。\",\"symbols\":\"TP表示真正例，FP表示假正例，FN表示假负例。\",\"start\":\"TP+FN，TP+FP。\",\"step\":\"两项都以TP为共同分子，只是分别统计漏检和误报后的总数。\",\"result\":\"召回率是TP/(TP+FN)，精确率是TP/(TP+FP)。\"}},\"D6\":{\"theme\":\"B\",\"passage\":\"A\",\"heading\":\"普通最小二乘\",\"explain\":\"线性预测通过最小化观测值与预测值的残差平方和来拟合。\",\"application\":\"观测值减预测值后再平方求和，能避免正负残差抵消。\",\"derivation\":{\"condition\":\"观测值与预测值已给定。\",\"symbols\":\"y表示观测目标，Xw表示线性预测，残差表示y−Xw。\",\"start\":\"残差 = y−Xw。\",\"step\":\"各残差先平方再求和，可避免正负误差相互抵消。\",\"result\":\"普通最小二乘通过最小化残差平方和来选取系数和截距。\"}},\"D7\":{\"theme\":\"B\",\"passage\":\"A\",\"heading\":\"岭回归的ℓ2惩罚\",\"explain\":\"岭回归用ℓ2范数惩罚系数大小，α越大收缩越强。\",\"application\":\"α增大时，系数会更明显地向零收缩。\",\"derivation\":null},\"D8\":{\"theme\":\"B\",\"passage\":\"A\",\"heading\":\"Lasso的ℓ1正则化\",\"explain\":\"Lasso在线性模型中加入ℓ1范数项，促使部分系数变为零。\",\"application\":\"某特征系数变为零后，可从模型中剔除。\",\"derivation\":null},\"D9\":{\"theme\":\"B\",\"passage\":\"A\",\"heading\":\"逻辑回归的分类实现\",\"explain\":\"逻辑回归在此作为分类线性模型，可做二分类和多分类。\",\"application\":\"一对其余可处理多类，且可选ℓ1、ℓ2或Elastic-Net。\",\"derivation\":null},\"D10\":{\"theme\":\"B\",\"passage\":\"A\",\"heading\":\"K折的训练与测试划分\",\"explain\":\"K折把样本分成K组，每轮用K−1组训练，留1组测试。\",\"application\":\"K=n时，每次留一条样本做测试。\",\"derivation\":{\"condition\":\"总折数为k。\",\"symbols\":\"k表示总折数，n表示样本数，fold表示一组样本。\",\"start\":\"将样本分成k组。\",\"step\":\"每轮用k−1组学习预测函数，留出的那一组用于测试。\",\"result\":\"当k=n时，KFold等价于Leave One Out。\"}},\"D11\":{\"theme\":\"B\",\"passage\":\"A\",\"heading\":\"精确率、召回率与F度量\",\"explain\":\"精确率防误报，召回率防漏报，F度量用加权调和平均兼顾二者。\",\"application\":\"误报多时看精确率，漏报多时看召回率。\",\"derivation\":null},\"D12\":{\"theme\":\"B\",\"passage\":\"A\",\"heading\":\"准确率与多标签子集准确率\",\"explain\":\"准确率统计正确预测比例，多标签时要求整组标签完全匹配。\",\"application\":\"多标签样本若预测标签集完全一致，子集准确率记为1。\",\"derivation\":null}},\"modules\":{\"A\":{\"heading\":\"预测目标与交叉验证\",\"check\":\"D2\",\"question\":\"K折交叉验证每轮用几折训练并在哪一折评估？\",\"answer\":\"每轮用K−1折训练，在留出的第i折评估。\",\"comparison\":null},\"B\":{\"heading\":\"线性模型与正则化\",\"check\":\"D3\",\"question\":\"权重衰减对参数向量加入什么惩罚项？\",\"answer\":\"对参数向量加入欧氏范数平方惩罚项。\",\"comparison\":{\"left\":\"D3\",\"right\":\"D7\",\"axis\":\"正则化形式与强度作用\",\"common\":\"两者都通过惩罚参数大小来抑制过拟合。\",\"difference\":\"前者直接在原损失中加入关于||w||₂²的光滑惩罚项，而后者用ℓ2范数惩罚系数大小且α越大收缩越强。\"}},\"C\":{\"heading\":\"分类任务与评估指标\",\"check\":\"D5\",\"question\":\"正例稀少时，召回率和精确率分别统计什么？\",\"answer\":\"召回率统计TP/(TP+FN)，精确率统计TP/(TP+FP)。\",\"comparison\":{\"left\":\"D4\",\"right\":\"D11\",\"axis\":\"分类损失与评估关注点\",\"common\":\"两者都在分类任务中处理类别判断的代价问题。\",\"difference\":\"前者强调把无序类别误当数值会导致平方误差失真，而后者强调误报和漏报需要分别用精确率与召回率衡量。\"}}}}"
+      },
+      {
+        "stage": "archive",
+        "id": "teaching-deck",
+        "state": "failed",
+        "error": "模型已返回内容，但每个教学模块至少需要一章，本次不扣平台积分。",
+        "reused": false,
+        "units": 0,
+        "attempts": 1,
+        "confirmed": 0,
+        "estimatedUSD": "0.011610750"
+      }
+    ]
+  },
+  {
+    "promptVersion": 10,
+    "requestHash": "c47ab50716b98f510e89d1afbe09fd26108e0302b06185b6c235e3ffb484dd5e",
+    "responseHash": "0dfefb832f370c0fa31106822f28a462b0799c3c9a17d941a99bda12deab27c8",
+    "events": [
+      {
+        "stage": "dispatch",
+        "id": "teaching-deck",
+        "model": "gpt-5.4-mini-2026-03-17",
+        "inputHash": "ad7e3102504070bb51edcd15e98b5d03e6352749ac0530725c0bdadb8b0ee2b7",
+        "systemHash": "e471b345001aa74c7fa8dafb74bf8a5dedab5b20c4ad887c26ab9ef32338c190",
+        "schema": "studio_lesson_deck",
+        "promptHash": "7ad7994a339357a079a668f533a13dc1c767f478db867aa3e8cd7b0b25120005"
+      },
+      {
+        "stage": "response",
+        "id": "teaching-deck",
+        "status": 200,
+        "model": "gpt-5.4-mini-2026-03-17",
+        "usage": {
+          "prompt_tokens": 4085,
+          "completion_tokens": 1847,
+          "total_tokens": 5932,
+          "prompt_tokens_details": {
+            "cached_tokens": 0,
+            "audio_tokens": 0
+          },
+          "completion_tokens_details": {
+            "reasoning_tokens": 0,
+            "audio_tokens": 0,
+            "accepted_prediction_tokens": 0,
+            "rejected_prediction_tokens": 0
+          }
+        },
+        "finish": "stop",
+        "nanoUSD": 11375250,
+        "responseKind": "content",
+        "hasUsage": true,
+        "text": "{\"title\":\"线性预测、正则化与分类评估\",\"objective\":\"如何比较线性模型的预测目标、正则化与评估方法？\",\"modules\":{\"A\":{\"heading\":\"线性预测与拟合目标\",\"comparison\":{\"left\":\"D1\",\"right\":\"D6\",\"axis\":\"预测目标与拟合准则\",\"common\":\"两章都用输入的线性组合做预测，并据观测值选参数。\",\"difference\":\"前者强调连续数值的回归预测，而后者明确用条件期望并最小化残差平方和。\"},\"question\":\"线性回归要预测什么类型的目标？\",\"answer\":\"线性回归预测连续数值量。\",\"check\":\"D1\"},\"B\":{\"heading\":\"交叉验证与泛化评估\",\"comparison\":{\"left\":\"D2\",\"right\":\"D10\",\"axis\":\"K 折划分与验证方式\",\"common\":\"两章都把数据分成若干折，并用留出的一折做评估。\",\"difference\":\"前者强调每轮用其余 K−1 折重训并在第 i 折算验证损失，而后者说明可行时各折等大，且当 k=n 时等价于留一法。\"},\"question\":\"K 折交叉验证每轮用多少折训练、在哪一折评估？\",\"answer\":\"每轮用其余 K−1 折训练，在留出折评估。\",\"check\":\"D10\"},\"C\":{\"heading\":\"分类指标与正则化\",\"comparison\":{\"left\":\"D3\",\"right\":\"D7\",\"axis\":\"正则化形式与强度作用\",\"common\":\"两章都在损失之外加入对参数大小的惩罚。\",\"difference\":\"前者把欧氏范数平方并入原损失，而后者用 ℓ₂ 范数惩罚系数大小且 α≥0 越大收缩越强。\"},\"question\":\"权重衰减与岭回归惩罚的是参数的什么量？\",\"answer\":\"对系数大小施加 ℓ₂ 范数惩罚。\",\"check\":\"D7\"}},\"lessons\":{\"D1\":{\"theme\":\"A\",\"passage\":\"A\",\"heading\":\"连续值回归\",\"explain\":\"线性回归把输入映射为连续数值，适合估价这类问题。\",\"application\":\"房屋面积和房龄可用于预测售价。\",\"derivation\":null},\"D2\":{\"theme\":\"B\",\"passage\":\"A\",\"heading\":\"K 折验证\",\"explain\":\"K 折验证轮流留出一折，剩余 K−1 折训练并评估。\",\"application\":\"五折交叉验证可轮流留出一折。\",\"derivation\":{\"condition\":\"总折数为K。\",\"symbols\":\"K表示折数，i表示第i折，D_i表示留出折。\",\"start\":\"共有K个折，每轮留出1折。\",\"step\":\"其余K−1折用于训练，因此在第i折上评估验证损失。\",\"result\":\"K 折交叉验证就是轮流留出一折评估泛化。\"}},\"D3\":{\"theme\":\"C\",\"passage\":\"A\",\"heading\":\"权重衰减\",\"explain\":\"权重衰减把参数欧氏范数平方加进损失，参数越大惩罚越重。\",\"application\":\"两组误差相同，系数更大者总损失更高。\",\"derivation\":{\"condition\":\"比较两组参数时原损失相同。\",\"symbols\":\"w表示系数向量，||w||₂²表示欧氏范数平方。\",\"start\":\"原损失+||w||₂²。\",\"step\":\"范数平方越大，加入损失中的惩罚项越大。\",\"result\":\"权重衰减是在原损失上加参数平方惩罚。\"}},\"D4\":{\"theme\":\"A\",\"passage\":\"A\",\"heading\":\"类别误差倍数\",\"explain\":\"把类别编号当数值会让远近关系失真，平方误差会放大编号差距。\",\"application\":\"把 T 恤判成短靴的惩罚比判成裤子大得多。\",\"derivation\":{\"condition\":\"比较两个编号误差平方。\",\"symbols\":\"1表示T恤，2表示裤子，10表示短靴。\",\"start\":\"(10−1)²，(2−1)²。\",\"step\":\"分别得81和1，再比较惩罚倍数，用两个平方值相除。\",\"result\":\"81÷1=81，所以把T恤误判为短靴的惩罚是误判为裤子的81倍。\"}},\"D5\":{\"theme\":\"C\",\"passage\":\"A\",\"heading\":\"分类评估指标\",\"explain\":\"正例稀少时，准确率会被真负例掩盖，需分看精确率与召回率。\",\"application\":\"漏报罕见疾病时，应更关注召回率。\",\"derivation\":{\"condition\":\"分母非零且正例稀少。\",\"symbols\":\"TP为真正例，FP为假正例，FN为假负例。\",\"start\":\"TP/(TP+FN)，TP/(TP+FP)。\",\"step\":\"两式共享TP，分别衡量找全正例与避免报错正例。\",\"result\":\"召回率是TP/(TP+FN)，精确率是TP/(TP+FP)。\"}},\"D6\":{\"theme\":\"A\",\"passage\":\"A\",\"heading\":\"残差最小化\",\"explain\":\"线性回归用观测减预测的残差，平方后相加避免正负抵消。\",\"application\":\"房价偏高和偏低都应计入误差。\",\"derivation\":{\"condition\":\"观测值与预测值已给定。\",\"symbols\":\"y表示观测目标，Xw表示线性预测。\",\"start\":\"y−Xw。\",\"step\":\"残差逐项平方后相加，可避免正负抵消并据此选系数。\",\"result\":\"线性模型通过最小残差平方和拟合观测目标。\"}},\"D7\":{\"theme\":\"C\",\"passage\":\"A\",\"heading\":\"ℓ₂ 惩罚\",\"explain\":\"Ridge 在原损失中加 ℓ₂ 范数惩罚，α越大系数越向零收缩。\",\"application\":\"同样误差下，较大α会压小系数。\",\"derivation\":null},\"D8\":{\"theme\":\"C\",\"passage\":\"A\",\"heading\":\"Lasso 稀疏化\",\"explain\":\"Lasso 用 ℓ₁ 正则化压缩系数，部分系数可被压到零。\",\"application\":\"某些特征系数可被压成零并剔除。\",\"derivation\":null},\"D9\":{\"theme\":\"C\",\"passage\":\"A\",\"heading\":\"逻辑回归分类\",\"explain\":\"逻辑回归在此作为分类线性模型，可做二分类和多分类。\",\"application\":\"同一分类器可设一对其余或多项式形式。\",\"derivation\":null},\"D10\":{\"theme\":\"B\",\"passage\":\"A\",\"heading\":\"折留一法\",\"explain\":\"K 折把样本分成 k 折，训练用 k−1 折，剩下一折测试。\",\"application\":\"k=n 时，每次只留一个样本测试。\",\"derivation\":{\"condition\":\"k个折且k可取n。\",\"symbols\":\"k表示折数，n表示样本数。\",\"start\":\"k个折，训练用k−1折。\",\"step\":\"留出的那一折用于测试；若k=n，则等价于留一法。\",\"result\":\"KFold 按折训练和测试，k=n 时就是 Leave One Out。\"}},\"D11\":{\"theme\":\"C\",\"passage\":\"A\",\"heading\":\"精确率与召回率\",\"explain\":\"精确率防止误报正类，召回率保证尽量找全正类。\",\"application\":\"误报传染病多时要提高精确率。\",\"derivation\":null},\"D12\":{\"theme\":\"C\",\"passage\":\"A\",\"heading\":\"准确率计算\",\"explain\":\"准确率统计预测正确比例，多标签时要求整组标签完全一致。\",\"application\":\"多标签样本全对得1.0，否则得0.0。\",\"derivation\":null}}}"
+      },
+      {
+        "stage": "archive",
+        "id": "teaching-deck",
+        "state": "failed",
+        "error": "模型已返回内容，但推导需分别说明前提、符号含义、起点、中间理由与结论，本次不扣平台积分。",
+        "reused": false,
+        "units": 0,
+        "attempts": 1,
+        "confirmed": 0,
+        "estimatedUSD": "0.011375250"
+      }
+    ]
+  },
+  {
+    "promptVersion": 11,
+    "requestHash": "3e06c05afbb01c8afc0af13b7aa45bfaf77f1bfdc116d478ae3a3c519b8573cc",
+    "responseHash": "ee61ad15beca725eb5a5400ea5a044569f9ff1a72bb0fb87ee70708524ece1dc",
+    "events": [
+      {
+        "stage": "dispatch",
+        "id": "teaching-deck",
+        "model": "gpt-5.4-mini-2026-03-17",
+        "inputHash": "ad7e3102504070bb51edcd15e98b5d03e6352749ac0530725c0bdadb8b0ee2b7",
+        "systemHash": "e471b345001aa74c7fa8dafb74bf8a5dedab5b20c4ad887c26ab9ef32338c190",
+        "schema": "studio_lesson_deck",
+        "promptHash": "6bb83525a1504531062bfe2af6cd1cab1b196170372d86df18aeb8b0b3e18245"
+      },
+      {
+        "stage": "response",
+        "id": "teaching-deck",
+        "status": 200,
+        "model": "gpt-5.4-mini-2026-03-17",
+        "usage": {
+          "prompt_tokens": 4133,
+          "completion_tokens": 1859,
+          "total_tokens": 5992,
+          "prompt_tokens_details": {
+            "cached_tokens": 0,
+            "audio_tokens": 0
+          },
+          "completion_tokens_details": {
+            "reasoning_tokens": 0,
+            "audio_tokens": 0,
+            "accepted_prediction_tokens": 0,
+            "rejected_prediction_tokens": 0
+          }
+        },
+        "finish": "stop",
+        "nanoUSD": 11465250,
+        "responseKind": "content",
+        "hasUsage": true,
+        "text": "{\"title\":\"线性模型、正则化与评估\",\"objective\":\"线性模型先预测什么目标，再用什么方式约束复杂度，并如何用交叉验证和分类指标判断模型真能泛化？\",\"modules\":{\"A\":{\"heading\":\"线性回归与分类目标\",\"comparison\":{\"left\":\"D1\",\"right\":\"D9\",\"axis\":\"预测目标与任务类型\",\"common\":\"两章都用线性形式把输入映射为输出分数或数值。\",\"difference\":\"前者直接预测连续数值，而后者把线性模型用于分类并可选正则化。\"},\"question\":\"线性回归与分类线性模型分别面对什么输出目标？\",\"answer\":\"线性回归预测连续数值，分类线性模型预测类别。\",\"check\":\"D1\"},\"B\":{\"heading\":\"正则化与模型复杂度\",\"comparison\":{\"left\":\"D3\",\"right\":\"D7\",\"axis\":\"正则化形式与收缩作用\",\"common\":\"两章都通过对系数大小加惩罚来抑制模型过大。\",\"difference\":\"前者在损失中加入关于‖w‖₂²的光滑惩罚项，而后者用ℓ₂范数惩罚系数大小且α越大收缩越强。\"},\"question\":\"权重衰减和Ridge都如何限制系数大小？\",\"answer\":\"都对系数大小加惩罚，系数会向零收缩。\",\"check\":\"D3\"},\"C\":{\"heading\":\"交叉验证与分类指标\",\"comparison\":{\"left\":\"D2\",\"right\":\"D11\",\"axis\":\"评估目标与指标含义\",\"common\":\"两章都关注模型在未见样本上的表现。\",\"difference\":\"前者用K折交叉验证反复留出一折估计泛化，而后者用precision与recall衡量分类器少报和全找的能力。\"},\"question\":\"K折交叉验证怎样估计泛化，precision和recall分别看什么？\",\"answer\":\"K折轮流留出一折评估泛化；precision看少误报，recall看全找出。\",\"check\":\"D2\"}},\"lessons\":{\"D1\":{\"theme\":\"A\",\"passage\":\"A\",\"heading\":\"线性回归预测连续量\",\"explain\":\"线性回归把输入仿射组合成连续预测值。\",\"application\":\"房屋面积和房龄用来估算售价。\",\"derivation\":null},\"D2\":{\"theme\":\"C\",\"passage\":\"A\",\"heading\":\"K折交叉验证\",\"explain\":\"K折把数据分成K份，轮流留一份做验证。\",\"application\":\"五折交叉验证轮流评估五次。\",\"derivation\":{\"condition\":\"K个折，留一折验证。\",\"symbols\":\"K表示总折数，D_i表示第i折。\",\"start\":\"数据集分成K个等大折。\",\"step\":\"每轮用其余K−1折训练，并在留出的一折评估。\",\"result\":\"K折交叉验证用轮流留出一折估计泛化损失。\"}},\"D3\":{\"theme\":\"B\",\"passage\":\"A\",\"heading\":\"权重衰减\",\"explain\":\"权重衰减把‖w‖₂²作为光滑惩罚加入损失。\",\"application\":\"系数过大时总损失会被额外惩罚。\",\"derivation\":{\"condition\":\"比较两组拟合误差相同。\",\"symbols\":\"w表示系数向量，‖w‖₂²表示欧氏范数平方。\",\"start\":\"原损失+关于‖w‖₂²的惩罚项。\",\"step\":\"在原损失相同时，‖w‖₂²更大者惩罚项更大，因而总损失更高。\",\"result\":\"权重衰减通过系数范数平方抬高复杂模型的总损失。\"}},\"D4\":{\"theme\":\"A\",\"passage\":\"A\",\"heading\":\"类别编号的平方误差\",\"explain\":\"类别编号只是名称，平方误差会把远离真实类的错判惩罚得更重。\",\"application\":\"把1误判成10比误判成2惩罚更大。\",\"derivation\":{\"condition\":\"比较编号1的两次平方误差。\",\"symbols\":\"10−1和2−1分别表示两种误判距离。\",\"start\":\"(10−1)² 和 (2−1)²。\",\"step\":\"分别得81和1，再相除比较惩罚倍数。\",\"result\":\"81÷1=81，T恤误判为短靴的平方误差是误判为裤子的81倍。\"}},\"D5\":{\"theme\":\"C\",\"passage\":\"A\",\"heading\":\"分类指标与适用条件\",\"explain\":\"类别均衡且错误代价相同时，准确率才合适。\",\"application\":\"正例很少时更该看召回率和精确率。\",\"derivation\":{\"condition\":\"分母非零且正例稀少。\",\"symbols\":\"TP是真正例，FP是假正例，FN是假负例。\",\"start\":\"正类检测的总数分别为TP+FN和TP+FP。\",\"step\":\"因为两式共享TP，所以分别除以各自总数得到召回率与精确率。\",\"result\":\"召回率是TP/(TP+FN)，精确率是TP/(TP+FP)。\"}},\"D6\":{\"theme\":\"A\",\"passage\":\"B\",\"heading\":\"最小二乘线性回归\",\"explain\":\"线性模型用观测减预测的残差平方和来选系数。\",\"application\":\"残差不相互抵消时更能反映整体误差。\",\"derivation\":{\"condition\":\"观测值与预测值已给出。\",\"symbols\":\"y表示观测目标，Xw表示线性预测。\",\"start\":\"残差=观测值−预测值。\",\"step\":\"残差逐项平方后求和，可避免正负抵消并据此选最小值。\",\"result\":\"线性回归通过最小化残差平方和来拟合系数和截距。\"}},\"D7\":{\"theme\":\"B\",\"passage\":\"B\",\"heading\":\"Ridge的ℓ2惩罚\",\"explain\":\"Ridge用ℓ2范数惩罚系数大小，α越大收缩越强。\",\"application\":\"α增大时系数会更靠近零。\",\"derivation\":null},\"D8\":{\"theme\":\"B\",\"passage\":\"B\",\"heading\":\"Lasso稀疏系数\",\"explain\":\"Lasso在损失中加ℓ1范数项，能把部分系数压到零。\",\"application\":\"某个特征系数变成零就可删去。\",\"derivation\":null},\"D9\":{\"theme\":\"A\",\"passage\":\"B\",\"heading\":\"逻辑回归的分类用途\",\"explain\":\"逻辑回归在这里是分类线性模型，不是回归输出。\",\"application\":\"二分类或多分类都可用该线性分类器。\",\"derivation\":null},\"D10\":{\"theme\":\"C\",\"passage\":\"B\",\"heading\":\"K折切分训练\",\"explain\":\"K折把样本分成K组，训练用K−1组，测试留下一组。\",\"application\":\"十折时每轮留一折做测试。\",\"derivation\":{\"condition\":\"k个组且可分等大。\",\"symbols\":\"k表示组数，n表示样本数。\",\"start\":\"样本被分成k个fold。\",\"step\":\"每轮用k−1折学习，留出的那折用于测试。\",\"result\":\"KFold用k−1折训练、剩余一折测试；k=n时等价于留一法。\"}},\"D11\":{\"theme\":\"C\",\"passage\":\"A\",\"heading\":\"precision与recall\",\"explain\":\"precision看少把负例判正，recall看是否找全正例。\",\"application\":\"误报多时precision会下降，漏报多时recall会下降。\",\"derivation\":null},\"D12\":{\"theme\":\"C\",\"passage\":\"A\",\"heading\":\"准确率与多标签判定\",\"explain\":\"准确率统计预测与真值完全一致的比例或数量。\",\"application\":\"多标签完全匹配才记为1，否则记为0。\",\"derivation\":null}}}"
+      },
+      {
+        "stage": "archive",
+        "id": "teaching-deck",
+        "state": "failed",
+        "error": "模型已返回内容，但讲解的原文无法唯一定位，本次不扣平台积分。",
+        "reused": false,
+        "units": 0,
+        "attempts": 1,
+        "confirmed": 0,
+        "estimatedUSD": "0.011465250"
+      }
+    ]
+  },
+  {
+    "promptVersion": 12,
+    "requestHash": "a335134b748e604d302514ece93a36d158ecb5c01f851e34633dc815b11d4284",
+    "responseHash": "083456a6e3273508f6c366cfb943c0e20da52450c7741e51604847e33b54b5e6",
+    "events": [
+      {
+        "stage": "dispatch",
+        "id": "teaching-deck",
+        "model": "gpt-5.4-mini-2026-03-17",
+        "inputHash": "ad7e3102504070bb51edcd15e98b5d03e6352749ac0530725c0bdadb8b0ee2b7",
+        "systemHash": "e471b345001aa74c7fa8dafb74bf8a5dedab5b20c4ad887c26ab9ef32338c190",
+        "schema": "studio_lesson_deck",
+        "promptHash": "eec437aee94048e5e687d9f292cf0197842b35e66fb065ded906ba87dcdfbaf7"
+      },
+      {
+        "stage": "response",
+        "id": "teaching-deck",
+        "status": 200,
+        "model": "gpt-5.4-mini-2026-03-17",
+        "usage": {
+          "prompt_tokens": 4131,
+          "completion_tokens": 1858,
+          "total_tokens": 5989,
+          "prompt_tokens_details": {
+            "cached_tokens": 0,
+            "audio_tokens": 0
+          },
+          "completion_tokens_details": {
+            "reasoning_tokens": 0,
+            "audio_tokens": 0,
+            "accepted_prediction_tokens": 0,
+            "rejected_prediction_tokens": 0
+          }
+        },
+        "finish": "stop",
+        "nanoUSD": 11459250,
+        "responseKind": "content",
+        "hasUsage": true,
+        "text": "{\"title\":\"线性模型、正则化与评估\",\"objective\":\"线性模型先学什么、再用什么约束、最后怎样评估泛化效果？\",\"modules\":{\"A\":{\"heading\":\"线性预测与损失\",\"comparison\":{\"left\":\"D1\",\"right\":\"D6\",\"axis\":\"预测目标\",\"common\":\"两章都用线性形式把输入映射到输出，并通过数据拟合参数。\",\"difference\":\"前者面向连续售价预测，而后者面向条件期望与残差平方和最小化。\"},\"question\":\"线性回归要预测什么类型的输出？\",\"answer\":\"预测房屋售价这类连续数值。\",\"check\":\"D1\"},\"B\":{\"heading\":\"正则化约束\",\"comparison\":{\"left\":\"D3\",\"right\":\"D7\",\"axis\":\"正则化方式\",\"common\":\"两章都通过对系数加惩罚来限制模型复杂度。\",\"difference\":\"前者把欧氏范数平方并入损失，而后者用ℓ₂范数惩罚系数且强度由α控制。\"},\"question\":\"权重衰减在损失函数里加了什么惩罚？\",\"answer\":\"对参数的欧氏范数平方加光滑惩罚。\",\"check\":\"D3\"},\"C\":{\"heading\":\"交叉验证与分类评估\",\"comparison\":{\"left\":\"D2\",\"right\":\"D10\",\"axis\":\"K折划分与验证方式\",\"common\":\"两章都把数据分成若干折，轮流留出一折做评估。\",\"difference\":\"前者强调每轮用其余K−1折从零训练并在留出折上看验证损失，而后者说明k折中用k−1折学习、剩下一折测试，k=n时等价于留一法。\"},\"question\":\"K折交叉验证每轮用多少折训练、在哪一折评估？\",\"answer\":\"每轮用其余K−1折训练，在留出折评估。\",\"check\":\"D2\"}},\"lessons\":{\"D1\":{\"theme\":\"A\",\"passage\":\"A\",\"heading\":\"连续值回归\",\"explain\":\"线性回归把输入做仿射组合，直接逼近连续数值输出。\",\"application\":\"房屋面积预测售价属于回归。\",\"derivation\":null},\"D2\":{\"theme\":\"C\",\"passage\":\"A\",\"heading\":\"K折验证\",\"explain\":\"K折把数据分成K份，轮流留出一份做验证，其余K−1份训练。\",\"application\":\"五折时每轮用四折训练。\",\"derivation\":{\"condition\":\"K折中每轮留一折。\",\"symbols\":\"K表示总折数，D_i表示第i折，D\\\\D_i表示其余折。\",\"start\":\"数据集分成K折。\",\"step\":\"每轮留出一折验证，其余K−1折用于训练。\",\"result\":\"K折交叉验证就是轮流在留出折上评估验证损失。\"}},\"D3\":{\"theme\":\"B\",\"passage\":\"A\",\"heading\":\"权重衰减\",\"explain\":\"权重衰减在原损失上加ℓ₂范数平方惩罚，参数越大惩罚越重。\",\"application\":\"同样拟合误差时，范数更大者总损失更高。\",\"derivation\":{\"condition\":\"原损失相同且强度相同。\",\"symbols\":\"w表示参数向量，‖w‖₂²表示欧氏范数平方。\",\"start\":\"总损失=原损失+惩罚项。\",\"step\":\"参数范数越大，ℓ₂平方惩罚越大，因此总损失更高。\",\"result\":\"权重衰减用参数的ℓ₂范数平方约束模型，含义是压低系数大小。\"}},\"D4\":{\"theme\":\"A\",\"passage\":\"A\",\"heading\":\"类别误差对比\",\"explain\":\"无序类别不能用数字大小解释，平方误差会把远离真类的错分罚得更重。\",\"application\":\"把T恤误判为短靴比误判为裤子罚得更重。\",\"derivation\":{\"condition\":\"比较两种误判的平方误差。\",\"symbols\":\"1表示T恤，2表示裤子，10表示短靴。\",\"start\":\"(10−1)² 和 (2−1)²。\",\"step\":\"分别算得81和1，再用两个平方值相除比较惩罚倍数。\",\"result\":\"平方误差是81倍，说明把T恤判成短靴比判成裤子重得多。\"}},\"D5\":{\"theme\":\"C\",\"passage\":\"A\",\"heading\":\"精确率与召回率\",\"explain\":\"正例稀少时，准确率会被真负例掩盖，需要分开看查准率和查全率。\",\"application\":\"漏掉病人看召回率，误报病人看精确率。\",\"derivation\":{\"condition\":\"两指标分母都非零。\",\"symbols\":\"TP表示真正例，FP表示假正例，FN表示假负例。\",\"start\":\"TP+FP 与 TP+FN。\",\"step\":\"共同分子都是TP，因为两项都只统计被判为正且真正为正的部分。\",\"result\":\"精确率是TP/(TP+FP)，召回率是TP/(TP+FN)。\"}},\"D6\":{\"theme\":\"A\",\"passage\":\"A\",\"heading\":\"最小二乘\",\"explain\":\"最小二乘用观测减预测的残差，平方后求和来选参数。\",\"application\":\"残差大且正负互消时，平方和仍会变大。\",\"derivation\":{\"condition\":\"残差按观测减预测。\",\"symbols\":\"y表示观测值，Xw表示预测值。\",\"start\":\"残差= y−Xw。\",\"step\":\"残差平方后再相加，可避免正负抵消并据此选系数。\",\"result\":\"线性回归通过最小化残差平方和来拟合系数与截距。\"}},\"D7\":{\"theme\":\"B\",\"passage\":\"A\",\"heading\":\"岭回归\",\"explain\":\"岭回归在系数大小上加ℓ₂惩罚，α越大，系数收缩越明显。\",\"application\":\"α增大时，回归系数通常更靠近零。\",\"derivation\":null},\"D8\":{\"theme\":\"B\",\"passage\":\"A\",\"heading\":\"Lasso\",\"explain\":\"Lasso用ℓ₁正则让部分系数变成零，从而得到稀疏模型。\",\"application\":\"某特征系数为零时，可从模型中去掉。\",\"derivation\":null},\"D9\":{\"theme\":\"A\",\"passage\":\"A\",\"heading\":\"逻辑回归\",\"explain\":\"逻辑回归在这里是分类线性模型，可选多种正则化方式。\",\"application\":\"二分类和多分类都可用逻辑回归。\",\"derivation\":null},\"D10\":{\"theme\":\"C\",\"passage\":\"A\",\"heading\":\"K折切分\",\"explain\":\"KFold把样本尽量平均分成k折，每轮用k−1折学习，剩下一折测试。\",\"application\":\"k=n时可退化成留一法。\",\"derivation\":{\"condition\":\"k折且可尽量等分。\",\"symbols\":\"k表示折数，n表示样本数。\",\"start\":\"样本分成k组。\",\"step\":\"每轮用k−1折学习，留下的一折作测试；若k=n，则等价于留一法。\",\"result\":\"KFold按折轮流测试，k=n时等价于Leave One Out。\"}},\"D11\":{\"theme\":\"C\",\"passage\":\"A\",\"heading\":\"精确率召回率\",\"explain\":\"精确率防止把负样本判成正样本，召回率保证尽量找全正样本。\",\"application\":\"误报多时要重视精确率，漏报多时要重视召回率。\",\"derivation\":null},\"D12\":{\"theme\":\"C\",\"passage\":\"A\",\"heading\":\"准确率\",\"explain\":\"准确率统计预测正确的比例，多标签时要求整组标签完全一致。\",\"application\":\"三标签全对才记1，否则记0。\",\"derivation\":null}}}"
+      },
+      {
+        "stage": "archive",
+        "id": "teaching-deck",
+        "state": "failed",
+        "error": "模型已返回内容，但平方误差示例需列出两次计算并据此推出原文的倍数，本次不扣平台积分。",
+        "reused": false,
+        "units": 0,
+        "attempts": 1,
+        "confirmed": 0,
+        "estimatedUSD": "0.011459250"
+      }
+    ]
+  }
+]

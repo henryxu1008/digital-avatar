@@ -643,6 +643,8 @@ async function courseAIAction(b,actor,env,db,fetcher,{deadline=Date.now()+gatewa
   if(reviewEnabled&&!structured)throw fail(409,'独立复核需要为该课程模型启用 Studio 结构化输出。');
   if(outlineRequest&&input.patch&&(!documentStep||!structured))
    throw fail(409,'局部修订需要启用章节结构化输出的后台模型。');
+  if(outlineRequest&&input.teaching&&(!documentStep||!structured))
+   throw fail(409,'教学讲解需要启用章节结构化输出的后台模型。');
   if(structured?.unavailable)throw fail(400,'没有可引用的原文段落，请检查资料后重试。');
   if(structured)modelInput=structured.input;
   const intent=teaching?teachingIntent(input.mode,input.question):'other';
@@ -810,7 +812,8 @@ async function courseAIAction(b,actor,env,db,fetcher,{deadline=Date.now()+gatewa
   }
   if(graph){const issue=knowledgeGraphIssue(result.text,input.sources);if(issue){await partial.clear();throw fail(502,'模型已返回内容，但知识图谱结构校验未通过，本次不扣平台积分。请重试。')}}
   if(studio){
-   const issue=outlineRequest?readOutlineResult(input,result.text).issue:studioCardsIssue(result.text,input.sources,input.kind,cardCount);
+   const parsed=outlineRequest?readOutlineResult(input,result.text):undefined;
+   const issue=parsed?parsed.issue??lessonClaimIssues(parsed.output)[0]?.issue:studioCardsIssue(result.text,input.sources,input.kind,cardCount);
    if(issue){
     rejection=issue;
     console.warn('[course-studio] validation failed',JSON.stringify({model:config.model,kind:input.kind,reason:issue}));
@@ -1836,5 +1839,6 @@ export function createSkillGateway({env=process.env,fetcher=fetch,redis,teaching
  }});
 }
 import {outlineInputIssue,outlinePrompt,readOutlineResult} from '../shared/studio-outline.mjs';
+import {lessonClaimIssues} from '../shared/studio-lesson-quality.mjs';
 import {studioTextKinds,studioSystem,studioCardsIssue,studioOutputTokens} from '../shared/studio-format.mjs';
 import {teachingSystem,lessonRepair,teachingQuizInstructions,teachingIntent,normalizeTeachingOutput,validTeachingOutput,teachingOutputIssue} from '../shared/teaching-format.mjs';

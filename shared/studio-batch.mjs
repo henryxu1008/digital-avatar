@@ -48,6 +48,7 @@ export function studioMaterials(plan){
 function documentInput(plan){
  const {kind,goal,document:{mode,difficulty,outline,coverage}}=plan;
  return {question:'生成'+kind,kind,outlineVersion:2,mode,goal,difficulty,sources:ordered(plan.sources),
+  ...(plan.document.teaching!==undefined?{teaching:plan.document.teaching}:{}),
   ...(plan.document.patch?{patch:orderedPatch(plan.document.patch)}:{}),
   ...(coverage.course?{course:orderedCourse(coverage.course)}:{}),
   ...(plan.document.semantic?{semantic:orderedPairs(plan.document.semantic)}:{}),

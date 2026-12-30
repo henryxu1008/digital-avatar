@@ -1,5 +1,8 @@
+import {diceCoefficient} from 'dice-coefficient';
 import {chapterKey} from '../shared/graph-review.ts';
 import type {StudioBatchOutput} from '../shared/studio-batch.mjs';
+import {lessonLines} from '../shared/studio-lesson.mjs';
+import {derivationIssue,lessonClaimIssues,lessonFormulaConflict} from '../shared/studio-lesson-quality.mjs';
 import type {OutlineTopic} from '../shared/studio-outline.mjs';
 import {plain} from '../shared/studio-passages.mjs';
 import {displayFormula,lessonParagraphs} from './studio-lesson-text.ts';
@@ -24,6 +27,10 @@ const risk={
  partial:'引文截取了部分句子，请核对完整语境。',
  quantity:'数值或单位与引文不一致。',
  formula:'公式、符号或范数与引文不一致。',
+ derivation:'引文含运算，请核对推导步骤。',
+ qualification:'请核对讲解中的适用条件、否定或限定语。',
+ strength:'原文限定惩罚强度 α 非负，请在本讲中说明取值范围。',
+ measure:'引文还介绍了 F 度量，请核对是否需要讲解精确率和召回率的加权调和平均。',
  condition:'适用条件、否定或限定语与引文不一致。',
  scope:'具体方法与上位概念的范围可能不同。',
  answer:'首尾填空与答案无法还原本节原句。'
@@ -47,6 +54,7 @@ function formulas(s:string){
 // necessarily to the page's first topic. Reconstruct each cloze separately.
 function claimsFor(output:StudioBatchOutput,topic:OutlineTopic,links:string[][]){
  const headings=new Set([topic.heading]),bodies=new Set([topic.text]),pages:number[]=[];
+ const lesson=output.teaching?.lessons.find(l=>l.topic===topic.id);
  const slides=output.slides??[];
  let broken=false;
  for(const node of output.nodes??[])if(node.topic===topic.id){
@@ -63,7 +71,8 @@ function claimsFor(output:StudioBatchOutput,topic:OutlineTopic,links:string[][])
   pages.push(index+1);
   if(!page.bulletTopics){
    headings.add(page.heading);
-   bodies.add(lessonParagraphs(page.bullets,topic.evidence).join(' '));
+   if(lesson)for(const line of page.bullets)bodies.add(line);
+   else bodies.add(lessonParagraphs(page.bullets,topic.evidence).join(' '));
    continue;
   }
   for(const [i,id] of page.bulletTopics.entries()){
@@ -78,10 +87,25 @@ function claimsFor(output:StudioBatchOutput,topic:OutlineTopic,links:string[][])
    }else if(page.type!=='objective'&&(page.type!=='summary'||!slides[0].bullets[i]?.includes('____')))bodies.add(line);
   }
  }
- return {headings,bodies,pages,broken};
+ return {headings,bodies,pages,broken,lesson};
 }
 
 const sentences=typeof Intl.Segmenter==='function'?new Intl.Segmenter('zh',{granularity:'sentence'}):undefined;
+function teachingCondition(lines:string[],evidence:string){
+ const text=lines.join('\n');
+ if(!citationDifferences(text,evidence,[],false).condition)return false;
+ // An explicit obligation or changed bound matters even in a translation.
+ const strict=/(?:仅当|只有[^。!?！？\n]{1,48}才|必须|禁止|必然|总是|一律|除非|\b(?:only if|must|always|unless)\b)/iu;
+ const bound=/(?:不超过|不低于|不少于|不高于|低于|高于|小于|大于|至多|至少|超过|[<>≤≥]=?)\s*[+-]?\d/u;
+ if(strict.test(text)!==strict.test(evidence)||bound.test(text)&&bound.test(evidence))return true;
+ // A negative verb elsewhere in a paragraph need not deny the same claim.
+ // Use lexical overlap only to select comparable statements for review.
+ const clauses=(s:string)=>(sentences?Array.from(sentences.segment(s),v=>v.segment):[s])
+  .map(line=>compact(line).replace(/只有当/gu,'只有')).filter(Boolean);
+ const original=clauses(evidence);
+ return clauses(text).some(line=>original.some(source=>
+  diceCoefficient(line,source)>=0.35&&citationDifferences(line,source,[],false).condition));
+}
 const classification=/(?:分类|\bclassification\b)/iu;
 const training=/(?:训练|\btrain(?:ing|ed)?\b)/iu;
 const validation=/(?:验证|评估|\b(?:validation|test|evaluat\w*)\b)/iu;
@@ -137,9 +161,10 @@ export function auditPublication(sample:Sample,output:StudioBatchOutput):Publica
   record.ids.length===scope.ids.length&&record.ids.every((id,i)=>scope.ids[i]===id);
  const order=[...new Set(sources.map(chapterKey))];
  const links=(output.slides??[]).map((_,i)=>slideLessonTopics(output,i));
+ const claimIssues=lessonClaimIssues(output);
  return outline.filter(t=>!parents.has(t.id)).map(topic=>{
   const {source,heading,evidence}=topic;
-  const {headings,bodies,pages,broken}=claimsFor(output,topic,links);
+  const {headings,bodies,pages,broken,lesson}=claimsFor(output,topic,links);
   const row:PublicationAudit={topic:topic.id,source,heading,material:'',section:'',chapter:0,points:[],pages,
    matched:false,evidence,before:'',after:'',support:[],flags:[]};
   const matches=sources.filter(s=>s.id===source);
@@ -167,14 +192,34 @@ export function auditPublication(sample:Sample,output:StudioBatchOutput):Publica
   context(text,at,row,headings,flags);
   if(broken)flags.add(risk.answer);
   const terms=(index.terms??[]).filter(t=>t.mentions.some(m=>m.chapter===chapter.id));
-  const original=formulas(evidence);
+  // The map contains just the explanation. Check the complete note, even
+  // there. A condition stated on the first line qualifies later steps too.
+  if(lesson){
+    for(const item of claimIssues)if(item.topic===topic.id)flags.add(item.issue);
+   for(const line of lessonLines(lesson))bodies.add(line);
+    // A slide may omit a secondary concept without contradicting the
+    // source. Surface the gap to a reviewer without rejecting the lesson.
+    const note=compact([...bodies].join('\n'));
+    if(/(?:α|\\alpha)\s*(?:≥|>=|\\geq?)\s*0/u.test(evidence)&&/(?:α|alpha)/iu.test(note)&&
+      !/(?:非负|不(?:小|低)于[0零]|≥0|>=0|\\geq?0|0≤)/u.test(note))flags.add(risk.strength);
+    if(/\bF[- ]measure\b/iu.test(evidence)&&/weighted harmonic mean/iu.test(evidence)&&
+      !/(?:F[值分度指β₁1_]|调和平均|F[- ]?measure)/iu.test(note))flags.add(risk.measure);
+   if(teachingCondition([...bodies],evidence))flags.add(risk.qualification);
+   for(const field of Object.values(lesson.derivation??{}))bodies.add(field);
+   if(derivationIssue(lesson.derivation,evidence))flags.add(risk.derivation);
+  }
+  const original=lesson?undefined:formulas(evidence);
   for(const parts of [headings,bodies])for(const claim of parts){
    if(compact(claim)===compact(evidence))continue;
    const isHeading=parts===headings;
    const diff=citationDifferences(claim,evidence,terms,isHeading);
    if(diff.quantity)flags.add(risk.quantity);
-   if(diff.condition)flags.add(risk.condition);
+   if(diff.condition&&!lesson)flags.add(risk.condition);
    if(diff.scope)flags.add(risk.scope);
+   if(!original){
+    if(diff.norm||lessonFormulaConflict(claim,evidence))flags.add(risk.formula);
+    continue;
+   }
    const actual=formulas(claim);
    if(diff.norm||[...actual].some(t=>!original.has(t))||
       !isHeading&&[...original].some(t=>!actual.has(t)))flags.add(risk.formula);

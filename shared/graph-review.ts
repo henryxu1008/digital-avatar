@@ -20,6 +20,21 @@ export const reviewSchema=z.strictObject({
 });
 export type ReviewSource=z.infer<typeof sourceSchema>;
 export type StudioReview=z.infer<typeof reviewSchema>;
+type BoundPoint={id:string;chapters:number[]};
+// The first occurrence introduces the concept. Keep server admission and
+// the published reader's interpretation of teacher links identical.
+export function reviewedPrerequisites(points:BoundPoint[],relations:KnowledgeModel['relations']){
+ const byId=new Map(points.map(p=>[p.id,p.chapters]));
+ const links:[number,number][]=[];
+ for(const {source,target} of relations){
+  const from=byId.get(source)?.[0];
+  if(from)for(const to of byId.get(target)??[])if(from!==to)links.push([from,to]);
+ }
+ return links;
+}
+export function reviewedRecaps(points:BoundPoint[]){
+ return points.flatMap(p=>p.chapters.slice(1).map(to=>[p.chapters[0],to] as const));
+}
 export const canonical=(s:string)=>s.normalize('NFKC').toLowerCase();
 export const key=({material,assetId,section,focus}:ReviewSource)=>JSON.stringify([material,assetId,section,focus]);
 

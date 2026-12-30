@@ -157,3 +157,20 @@ export function courseLessonIssue(course,chapters,outline,slides){
   return '知识点讲解顺序与本册已核实的先修关系不一致';
  return null;
 }
+
+// Group order follows explicit dependencies, never citations. A -> B -> A
+// between modules can still be a valid chapter DAG. Interleave those
+// modules in chapter order, keeping each parent before its own leaves.
+export function arrangeCourse(course,chapters,keys,members){
+ if(!course)return {keys,members};
+ const byId=new Map(chapters.map((c,i)=>[course.ids[i],members[i]]));
+ const graph=new Graph().setNodes(keys);
+ for(const [from,to,kind] of course.links){
+  const a=byId.get(from)?.theme,b=byId.get(to)?.theme;
+  if(kind==='requires'&&a&&b&&a!==b)graph.setEdge(a,b);
+ }
+ const ordered=courseOrder(course).map(id=>byId.get(id));
+ if(!alg.isAcyclic(graph))return {keys:[...new Set(ordered.map(t=>t.theme))],members:ordered,interleave:true};
+ const aligned=graph.edges().every(e=>keys.indexOf(e.v)<keys.indexOf(e.w));
+ return {keys:aligned?keys:alg.topsort(graph),members:ordered};
+}

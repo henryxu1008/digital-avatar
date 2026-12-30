@@ -7,12 +7,13 @@ export type OutlineTopic={id:string;parent:string|null;heading:string;text:strin
 export type OutlineNode={topic:string;heading:string;text:string};
 export type OutlineSlide={topic:string;type:'objective'|'concept'|'example'|'practice'|'summary';heading:string;bullets:string[];bulletTopics?:string[]};
 export type OutlineInput={
+ teaching?:1;
  patch?:import('./studio-patch.mjs').LessonPatch;
  semantic?:import('./studio-course.mjs').SemanticPair[];
  outlineVersion:2;kind:OutlineKind;question:string;mode:string;goal:string;difficulty:'基础'|'进阶'|'综合';
  sources:StudioSource[];outline?:OutlineTopic[];course?:import('./studio-course.mjs').CourseWindow
 };
-type Rendered={semantic?:OutlineInput['semantic'];outline:OutlineTopic[];cards:{heading:string;text:string;source:string;label:string;evidence:string;parent?:number|null}[]}&
+type Rendered={teaching?:import('./studio-lesson.mjs').LessonNotes;semantic?:OutlineInput['semantic'];outline:OutlineTopic[];cards:{heading:string;text:string;source:string;label:string;evidence:string;parent?:number|null}[]}&
  ({kind:'思维导图';nodes:OutlineNode[]}|{kind:'课件PPT';slides:OutlineSlide[]});
 export function outlineInputIssue(input:OutlineInput):string|null;
 export function overviewIssue(slides:OutlineSlide[],outline:OutlineTopic[]):string|null;

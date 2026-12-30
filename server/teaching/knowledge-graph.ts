@@ -30,7 +30,7 @@ export async function latestRevision(client:PoolClient,courseId:number){
 
 // All views, including history and restore, use today's authorized question
 // references. The saved versions themselves are never rewritten by a roster sync.
-async function loadGraph(client:PoolClient,courseId:number,revision:number){
+export async function loadGraph(client:PoolClient,courseId:number,revision:number){
  const params=[courseId,revision];
  const version=await client.query<Pick<Version,'entity_count'|'relation_count'>>(`
   SELECT entity_count,relation_count FROM teaching.graph_versions WHERE course_id=$1 AND revision=$2`,params);
