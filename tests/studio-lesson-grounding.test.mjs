@@ -25,6 +25,15 @@ test('两次错分的平方及倍数可由算式或文字表达',()=>{
  ])assert.equal(calculationIssue(d,evidence),undefined,JSON.stringify(d));
 });
 
+test('带下标的两项平方误差保留右侧的数值等式',()=>{
+ const d={symbols:'a表示短靴编号，b表示裤子编号，e表示平方误差。',start:'e₁=(10−1)²，e₂=(2−1)²。',
+  step:'分别平方得81和1，再做比81÷1。',result:'81÷1=81，说明把T恤误判为短靴的惩罚是误判为裤子的81倍。'};
+ assert.equal(calculationIssue(d,evidence),undefined);
+ assert.equal(calculationIssue({...d,start:'e_1=(10−1)²=81，e_2=(2−1)²=1。'},evidence),undefined);
+ for(const start of ['e₁=(10−1)²=1，e₂=(2−1)²。','1=(10−1)²，2=(2−1)²。'])
+  assert.match(calculationIssue({...d,start},evidence),/平方误差/u);
+});
+
 test('正确倍数不能掩盖错误平方、分母、换例或仅报结论',()=>{
  for(const d of [
   {...online,start:'(10−1)²与(2−1)²。',step:'先得9和1，再相除。'},

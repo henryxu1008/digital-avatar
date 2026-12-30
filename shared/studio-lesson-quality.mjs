@@ -53,7 +53,12 @@ export function needsDerivation(evidence){
 }
 
 function norms(text){
- const s=text.replace(/欧氏范数|euclidean norm|[二2]阶?范数/giu,' L2').replace(/[一1]阶?范数/gu,' L1');
+ // A pair of indexed losses in an inequality can be mistaken for norm
+ // names. Only disambiguate the pair in the presence of the corresponding
+ // squared-norm comparison. Keep explicit norm names and penalties.
+ const compared=/‖[^‖]+‖_?2\^2\s*[<>]\s*‖[^‖]+‖_?2\^2/u.test(text)?
+  text.replace(/(?<![\w])L_([12])\s*[<>]\s*L_(?!\1)[12](?![\w]|范数|惩罚|正则)/gu,''):text;
+ const s=compared.replace(/欧氏范数|euclidean norm|[二2]阶?范数/giu,' L2').replace(/[一1]阶?范数/gu,' L1');
  return new Set(Array.from(s.matchAll(/(?:(?<![a-z0-9])L|‖)\s*_?\s*([12])(?!\d)/giu),m=>m[1]));
 }
 
@@ -167,11 +172,61 @@ function ratioCondition(condition,reference){
  return expected.size===seen.size;
 }
 
+// Only newly generated layers use these admission rules. Do not reject
+// an archived, already settled V1 lesson when restoring its projection.
+export function layeredDerivationIssue(lesson,evidence){
+ const d=lesson.derivation;
+ if(!d)return;
+ const source=math(evidence);
+ const reference=ratios(source).filter(r=>r.numerator==='TP'&&['FP+TP','FN+TP'].includes(r.terms));
+ if(reference.length){
+  if(/分母(?:分别|仅|只|是|为|统计|计算)*(?:漏报|误报|漏检|假阳性|假阴性)(?:数|量|与|和|、|[，。；]|$)/u.test(d.step))
+   return '分母应统计实际或预测正例总数，不能只统计漏报或误报';
+  if(/(?:类别|两类|样本)(?:均衡|平衡)/u.test(d.condition)&&!/(?:无须|不必|不要求|无需)/u.test(d.condition))
+   return '请分开准确率的适用条件和比率的计算条件，召回率与精确率无需类别均衡';
+  // Check complete sums first, then look for individual counts wrongly
+  // described as denominators. A count can be zero even when both ratios exist.
+  const single=math(d.condition).replace(/\s+/gu,'').replace(/零/gu,'0').replace(/\\neq?|!=/gu,'≠')
+   .replace(/\b(?:TP|FN|FP)\+(?:TP|FN|FP)\b/gu,'总数');
+  if(ratioCondition(d.condition,reference)===false||
+     /(?:TP|FN|FP)(?:分别|均|都|皆|各|需|须|必须|应|为|是|作)*(?:分母|≠0|>0|≥1|非0|不(?:能|可|得)?为0|大于0|不等于0|为正)/u.test(single)||
+     /分母(?:是|为|取|分别|:)*(?:TP|FP|FN)|0(?:<|≠)(?:TP|FP|FN)/u.test(single))
+   return '非零条件针对每个分母的和，不能把 TP、FP 或 FN 单独当作分母或要求各项非零';
+ }
+ if(!/欧氏范数(?:的)?平方|(?:L_?2|二)范数(?:的)?平方|squared (?:euclidean|L2) norm|‖[^‖\n]+‖_?2\^2/iu.test(source))return;
+ if(/固定\s*[λα]\s*>\s*0[。.]?$/u.test(d.condition)&&!/(?:原损失|误差|拟合损失|基础损失)/u.test(d.condition))
+  return '比较总损失时请同时说明原损失相同和惩罚强度固定为正';
+ const work=math([d.condition,d.symbols,d.start,d.step,d.result].join('\n'))
+  .replace(/[ \t]+/gu,'').replace(/\\lambda/gu,'λ').replace(/\\alpha/gu,'α').replace(/零/gu,'0');
+ // A bare additive norm silently chooses unit strength. A qualitative
+ // “原损失+惩罚项” does not specify a coefficient and should remain valid.
+ const unit=/(?:λ|α|惩罚强度|惩罚系数)(?:固定|取|设为|为|等于|=)+1(?:\.0+)?(?![.\d])/u;
+ if(/(?:\+|惩罚项=)\(?‖[^‖\n]+‖(?:_?2)?\^2(?!\)?\*?[λα])/u.test(work)&&!unit.test(work)&&!unit.test(source))
+  return '原文未指定单位惩罚系数，请保留惩罚系数，或用“原损失+惩罚项”讲解';
+ if(/(?:更强收缩|收缩越强)(?:更占优|越好|更好)|参数更平滑|更平滑的参数/u.test(d.result))
+  return '光滑描述的是惩罚项，不能推断参数更平滑或收缩越强越好，请比较固定原损失时的惩罚大小';
+ const strict=/[<>](?!=)|[更较越][大小高低优重轻强弱]|高于|低于|优于|大于|小于/u;
+ const positive=/(?:λ|α|惩罚强度|惩罚系数)(?:相同|固定|不变|相等|且|并|为|取|是|严格|均|都)*(?:>\d|大于0|正(?!则)|[=≥](?:[1-9]|0\.\d*[1-9]))|0<[λα]|正(?:的)?惩罚(?:强度|系数)/u;
+ if(/[λα]/u.test(work)&&strict.test([d.step,d.result,lesson.explain,lesson.application].join('\n'))&&!positive.test(work))
+  return '严格比较总损失须固定原损失，并限定同一正惩罚系数，例如 λ>0，仅说系数相同不够';
+}
+
 // The generic operator scan deliberately skips ordinary words (e.g.
 // "cross-validation"). A matrix product like Xw can still be a complete
 // operand when both the quote and the symbol definitions use that name.
 function definedDifference(start,symbols,evidence){
- const parts=math(start).match(/^\s*([A-Za-z]{1,6})\s*-\s*([A-Za-z]{1,6})\s*[。. ]?$/u);
+ // A residual may have a left-hand name and a common sample index.
+ // Remove only matching indices and verify any explicit intercept.
+ let expression=math(start);
+ if(/residual sum of squares|残差平方和/iu.test(evidence)){
+  const indexed=start.replace(/\s/gu,'').match(/^r(ᵢ|_i)[=＝]y\1[-−－]\((Xw)[＋+]b\)\1[。.]?$/u);
+  if(indexed&&/\bb\s*(?:为|表示|代表|是)截距/u.test(symbols)&&/intercept|截距/iu.test(evidence))
+   expression='y-Xw';
+  expression=expression.replace(/^\s*r\s*=\s*/u,'');
+  if(/^y\s*-\s*ŷ[。. ]?$/u.test(expression)&&
+     /y\s*(?:为|表示|代表|是)(?:实际|真实|观测)/u.test(symbols)&&/ŷ\s*(?:为|表示|代表|是)(?:线性)?预测/u.test(symbols))return true;
+ }
+ const parts=expression.match(/^\s*([A-Za-z]{1,6})\s*-\s*([A-Za-z]{1,6})\s*[。. ]?$/u);
  if(!parts||parts[1]===parts[2])return false;
  const names=t=>new Set(math(t).match(/\b[A-Za-z]+\b/gu));
  const defined=names(symbols),quoted=names(evidence);

@@ -84,6 +84,62 @@ test('029 is a valid rollback source but not a U document worker schema',async t
  await assert.rejects(migrate(pool),/Studio document ledger/);
 });
 
+test('033 gates the first layered dispatch and permits just one PPT repair per invocation',async t=>{
+ const {pool}=await teachingDatabase(t);
+ const iss='studio-layered',plan={kind:'课件PPT',modelId:9,revision:1,courseId:42};
+ const scope={iss,batchKey:'a'.repeat(64),step:1,plan};
+ const layered={...scope,batchKey:'b'.repeat(64),plan:{...plan,document:{teaching:1,layered:1}}};
+ const generation={phase:'generation',provider:'local-compatible',model:'fixture'};
+ const repair={...generation,phase:'repair'};
+ const receive=meter=>meter.observe({outcome:'received',input:38,output:22});
+ const ordinary=ledger.studioMeter(pool,scope,[]);
+ const step=ledger.studioMeter(pool,layered,[]);
+ for(const version of [30,32]){
+  const previous=await installTeachingRelease(t,pool,version);
+  await verifyTeachingRelease(pool,previous);
+  await ledger.requireDocumentLedger(pool);
+  await assert.rejects(ledger.requireDocumentLedger(pool,true),{status:503});
+  await assert.rejects(step.start(generation),/先升级教学数据库/);
+ }
+ await ordinary.start(generation);
+ await receive(ordinary);
+ await ordinary.verdict(true,[]);
+ await ledger.confirmStudioCalls(pool,scope,ordinary.id);
+ const reports=async()=>(await studioReport(pool,iss,{byBatch:true})).rows;
+ const before=await reports();
+ assert.deepEqual(before.map(r=>[r.batch_key,r.confirmed_items]),[[scope.batchKey,1]]);
+ const name='studio_provider_calls_document_phase_check';
+ const definition=async()=>(await pool.query(`SELECT pg_get_constraintdef(oid) AS rule FROM pg_constraint
+  WHERE conrelid='teaching.studio_provider_calls'::regclass AND conname=$1`,[name])).rows[0].rule;
+ const previous=await definition();
+ await migrate(pool);
+ assert.deepEqual(await reports(),before);
+ await ledger.requireDocumentLedger(pool,true);
+ const current=await definition();
+ // A restore may put back the old predicate under the very same name.
+ const replace=rule=>pool.query(`ALTER TABLE teaching.studio_provider_calls
+  DROP CONSTRAINT ${name}, ADD CONSTRAINT ${name} ${rule}`);
+ await replace(previous);
+ assert.equal(await ledger.studioDocumentsReady(pool),false);
+ await assert.rejects(step.start(generation),/先升级教学数据库/);
+ await assert.rejects(migrate(pool),/Studio document ledger/);
+ await replace(current);
+ await assert.rejects(ordinary.start(repair),{status:503});
+ await step.start(generation);
+ await receive(step);
+ await step.verdict(false,['content']);
+ await step.start(repair);
+ await receive(step);
+ await step.verdict(true,[]);
+ await assert.rejects(step.start(repair),{status:503});
+ for(const assignment of ["kind='思维导图'","phase='review'"])
+  await assert.rejects(pool.query(`UPDATE teaching.studio_provider_calls SET ${assignment} WHERE phase='repair'`),
+   {code:'23514',constraint:name});
+ await ledger.confirmStudioCalls(pool,layered,step.id);
+ const result=(await reports()).find(r=>r.batch_key===layered.batchKey);
+ assert.deepEqual([result.attempts,result.repairs,result.rejected,result.confirmed_items],[2,1,1,1]);
+});
+
 test('a restored 021 kind constraint with the 029 name cannot admit documents',async t=>{
  const {pool}=await teachingDatabase(t);
  await migrate(pool);

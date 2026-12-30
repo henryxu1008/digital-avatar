@@ -7,6 +7,7 @@ const original='71dc417152847d63b88639482b5f9655583390d5cc3a42bb49bed093d0b0301e
 const alerts='4a84f06064148676e4a92e0591a28933a3a0957ea65c304eafe813edf5bf4b3c';
 const phases='030_studio_document_phases.sql';
 const documents='029_studio_documents.sql';
+const repairs='033_studio_lesson_repair.sql';
 export function alternateStudio(row:Migration|undefined){
  return row?.version===20&&row.filename==='020_studio_documents.sql'&&row.digest===original;
 }
@@ -22,16 +23,23 @@ const predicate="(phase <> 'continuation'::text)";
 const kinds="(kind = ANY (ARRAY['自测题'::text, '记忆闪卡'::text, '思维导图'::text, '课件PPT'::text]))";
 const channelKinds="CHECK ((((channel = 'studio'::text) AND "+kinds+" AND (course_id IS NOT NULL) AND (model_id IS NOT NULL) AND (revision IS NOT NULL)) OR ((channel <> 'studio'::text) AND (kind = channel))))";
 const rules="(phase = 'generation'::text) OR ((kind = ANY (ARRAY['自测题'::text, '记忆闪卡'::text])) AND (phase = ANY (ARRAY['repair'::text, 'review'::text]))) OR ((kind = ANY (ARRAY['思维导图'::text, '课件PPT'::text])) AND (phase = 'continuation'::text))";
-async function guards(db:Pool|PoolClient,variant:'original'|'029'|'current'){
+const repairRule=" OR ((kind = '课件PPT'::text) AND (phase = 'repair'::text))";
+async function guards(db:Pool|PoolClient,variant:'original'|'029'|'current',layered=false){
  const legacy=variant==='original',current=variant==='current';
+ const definition="CHECK (("+(current?"(channel <> 'studio'::text) OR ":'')+rules;
+ // Compare the installed release and the physical phase constraint in the
+ // same snapshot. 030–032 can still run ordinary documents after a restore.
  const result=await db.query(`SELECT 1 FROM pg_constraint c
+  LEFT JOIN teaching.migrations m ON m.version=33
   WHERE c.conrelid=to_regclass('teaching.studio_provider_calls') AND c.contype='c' AND c.convalidated
    AND c.conname=$1 AND pg_get_constraintdef(c.oid)=$2
    AND EXISTS (SELECT 1 FROM teaching.migrations WHERE filename=$3)
    AND (NOT $4 OR EXISTS (SELECT 1 FROM teaching.migrations WHERE filename=$5 AND version=30))
+   AND (m.version IS NULL OR m.filename=$9) AND (NOT $10 OR m.version IS NOT NULL)
    AND ($6 OR (EXISTS (
      SELECT 1 FROM pg_constraint p WHERE p.conrelid=c.conrelid AND p.contype='c' AND p.convalidated
-      AND p.conname='studio_provider_calls_document_phase_check' AND pg_get_constraintdef(p.oid)=$7
+      AND p.conname='studio_provider_calls_document_phase_check'
+      AND pg_get_constraintdef(p.oid)=CASE WHEN m.version IS NULL THEN $7 ELSE $11 END
     ) AND EXISTS (
      SELECT 1 FROM pg_index i WHERE i.indrelid=c.conrelid AND i.indisvalid AND i.indisready AND i.indislive
       AND i.indexrelid=to_regclass('teaching.studio_provider_calls_single_phase')
@@ -40,8 +48,9 @@ async function guards(db:Pool|PoolClient,variant:'original'|'029'|'current'){
   legacy?'studio_provider_calls_document_kind_check':'studio_provider_calls_channel_kind_check',
   legacy?'CHECK ('+kinds+')':channelKinds,
   legacy?'020_studio_documents.sql':documents,current,phases,variant==='029',
-  'CHECK (('+(current?"(channel <> 'studio'::text) OR ":'')+rules+'))',
-  index+(current?"((channel = 'studio'::text) AND "+predicate+")":predicate)
+  definition+'))',
+  index+(current?"((channel = 'studio'::text) AND "+predicate+")":predicate),
+  repairs,layered,definition+repairRule+'))'
  ]);
  return result.rowCount===1;
 }
@@ -59,8 +68,8 @@ async function conversionReady(db:Pool|PoolClient){
 }
 
 // A pool may reconnect to a restored database. Never cache a positive result.
-export async function studioDocumentsReady(db:Pool|PoolClient){
- return await guards(db,'current')&&await conversionReady(db);
+export async function studioDocumentsReady(db:Pool|PoolClient,layered=false){
+ return await guards(db,'current',layered)&&await conversionReady(db);
 }
 export async function checkStudioHistory(client:PoolClient,history:Migration[]){
  const row=history.find(m=>m.version===20),alternate=alternateStudio(row);
