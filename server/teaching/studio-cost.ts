@@ -8,8 +8,8 @@ import {accountKey,admitCall,LimitExceeded} from './ai-limits.ts';
 import {inTransaction,studioDocumentsReady} from './db.ts';
 export {studioDocumentsReady};
 
-export async function requireDocumentLedger(db:Pool|PoolClient){
- if(!await studioDocumentsReady(db))fail(503,'导图和课件后台生成需要先升级教学数据库。');
+export async function requireDocumentLedger(db:Pool|PoolClient,layered=false){
+ if(!await studioDocumentsReady(db,layered))fail(503,'导图和课件后台生成需要先升级教学数据库。');
 }
 
 type Call={provider:string;model:string;phase:'generation'|'repair'|'review'|'continuation';
@@ -22,7 +22,7 @@ type Observation={
 type Item=StudioQuestion|StudioCard;
 type Scope={iss:string;batchKey:string;plan:StudioPlan;step:number;sub?:string};
 type Dispatch={iss:string;batchKey:string;step:number;sub?:string;channel:string;kind:string;
- courseId?:number;modelId?:number;revision?:number;documentCall?:boolean};
+ courseId?:number;modelId?:number;revision?:number;documentCall?:boolean;layered?:boolean};
 
 type Price={
  input:number|null;output:number|null;cached:number|null;reasoning:number|null;
@@ -92,7 +92,10 @@ export function providerMeter(pool:Pool,scope:Dispatch,id:string,ordinal:number)
    await inTransaction(pool,async client=>{
     // A queued job may outlive a restore. Recheck each paid attempt, including
     // continuations, without blocking read-only receipt recovery.
-    if(scope.documentCall)await requireDocumentLedger(client);
+    if(scope.documentCall){
+     if(call.phase==='repair'&&!scope.layered)fail(503,'只有分层讲解步骤可以自动修复。');
+     await requireDocumentLedger(client,scope.layered);
+    }
     await admitCall(client,{iss,accountKey:account,courseId,provider:call.provider,model:call.model,
      reserveNanoUSD:reserve,projectId:call.projectId});
     if((await client.query(`SELECT 1 FROM teaching.ai_settlements
@@ -135,7 +138,7 @@ export function providerMeter(pool:Pool,scope:Dispatch,id:string,ordinal:number)
 export function studioMeter(pool:Pool,scope:Scope,previous:Item[],id=randomUUID()){
  const {plan}=scope;
  const dispatch={...scope,channel:'studio',kind:plan.kind,documentCall:isDocumentPlan(plan),courseId:plan.courseId,
-  modelId:plan.modelId,revision:plan.revision};
+  modelId:plan.modelId,revision:plan.revision,layered:plan.document?.layered===1};
  let ordinal=1,meter=providerMeter(pool,dispatch,id,ordinal);
  const awaitingValidation:string[]=[];
  // Continuations are separate supplier calls. Only the assembled document

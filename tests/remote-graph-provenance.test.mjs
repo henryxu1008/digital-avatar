@@ -157,7 +157,7 @@ test('withdrawing one book retires its reviewed edge even when both points survi
  assert.deepEqual(sample.courseIndex.reviewed.prerequisites,[]);
  // The database still contains the original edge until the next edit.
  // Admit the same visible edition as the reader, with distinct private IDs
- // for a lesson and a plain deck even though they share the billing format.
+ // for both lesson modes and a plain deck despite their shared billing format.
  const me={school:roster.iss,userId:'S001',role:'学生端'};
  const actor={iss:me.school,sub:me.userId,role:me.role,courseIds:[courseId]};
  const plan=kind=>publicationPlan(me,student,sample,kind,{modelId:1,revision:1});
@@ -165,16 +165,21 @@ test('withdrawing one book retires its reviewed edge even when both points survi
   const course=await authorizeCourse(client,actor,courseId);
   await checkPublicationPlan(client,actor,course,task,()=>assert.fail('unexpected patch'));
  });
- const lesson=plan('教学讲解'),deck=plan('课件PPT');
+ const lesson=plan('教学讲解'),layered=plan('分层讲解'),deck=plan('课件PPT');
  const {digest,part}=sample.coverage.course;
- for(const task of [lesson,deck,plan('思维导图')]){
-  const kind=publishedKind(task.kind,task.document.teaching);
+ for(const [kind,task] of [['教学讲解',lesson],['分层讲解',layered],['课件PPT',deck],['思维导图',plan('思维导图')]]){
+  assert.equal(publishedKind(task.kind,task.document.teaching,task.document.layered),kind);
   assert.equal(task.id,publishedId(me.school,me.userId,me.role,courseId,1,digest,part,kind));
   await admit(task);
  }
- assert.notEqual(lesson.id,deck.id);
+ assert.equal(new Set([lesson.id,layered.id,deck.id]).size,3);
+ assert.equal(layered.count,sample.sources.length+2);
  assert.equal(publishedKind('思维导图',1),undefined);
  assert.equal(publishedKind('课件PPT','1'),undefined);
+ assert.equal(publishedKind('课件PPT',undefined,1),undefined);
+ assert.equal(publishedKind('课件PPT',1,'1'),undefined);
+ await assert.rejects(admit({...lesson,id:layered.id}),{status:409});
+ await assert.rejects(admit({...layered,id:lesson.id}),{status:409});
  await assert.rejects(admit({...lesson,id:deck.id}),{status:409});
  await assert.rejects(admit({...deck,id:lesson.id}),{status:409});
  for(const view of [student,await call('T002'),await call('T001',undefined,base+'/versions/1')]){

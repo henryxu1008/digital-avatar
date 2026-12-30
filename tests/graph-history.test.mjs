@@ -192,10 +192,10 @@ function lessons(pool,iss,courseId){
   const course=await authorizeCourse(client,owner,courseId);
   await checkPublicationPlan(client,owner,course,plan,()=>assert.fail('a lesson cannot be a patch'));
  });
- const record=async revision=>{
+ const record=async (revision,kind='教学讲解')=>{
   const source=await getCourseGraph(pool,owner,courseId);
   const plan=publicationPlan({school:iss,userId:owner.sub,role:owner.role},source,publishedSample(source),
-   '教学讲解',{modelId:9,revision:1});
+   kind,{modelId:9,revision:1});
   await admit(plan);
   const key=sha256(plan.id),digest=sha256(studioPlanInput(plan));
   await insertBatch(pool,key,{owner,plan,digest,publicationRoster:revision,steps:[],events:[]},'failed',1);
@@ -225,6 +225,7 @@ test('031 withdrawals are scoped, audited exactly once and preserve subsequent a
  await migrate(pool);
  const lesson=lessons(pool,iss,courseId);
  const secondLesson=await lesson.record(roster.revision);
+ const secondLayered=await lesson.record(roster.revision,'分层讲解');
  assert.equal((await get(otherId)).pending.id,before);
  assert.equal((await get()).pending.id,after);
  assert.ok((await get(courseId,1)).studio);
@@ -270,8 +271,12 @@ test('031 withdrawals are scoped, audited exactly once and preserve subsequent a
  assert.equal((await findBatch(pool,lateOldJob)).withdrawn,true);
  assert.equal((await findBatch(pool,lateWJob)).withdrawn,true);
  assert.equal((await findBatch(pool,secondJob)).withdrawn,false);
- assert.equal((await findBatch(pool,secondLesson.key)).withdrawn,false);
- await lesson.admit(secondLesson.plan);
+ // Both modes use the same PPT storage kind. The edition check must
+ // reconstruct each distinct ID to preserve the later approval.
+ for(const record of [secondLesson,secondLayered]){
+  assert.equal((await findBatch(pool,record.key)).withdrawn,false);
+  await lesson.admit(record.plan);
+ }
  const restore=(expectedRevision,revision)=>execute(pool,actor,randomUUID(),
   {courseId,kind:'restoreGraph',body:{expectedRevision,revision}});
  await restore(2,1);
@@ -319,6 +324,7 @@ test('teacher history quarantines an approval across withdrawal and rejects recy
  const derived=await job(3,3);
  const lesson=lessons(pool,iss,courseId);
  const oldLesson=await lesson.record(roster.revision);
+ const oldLayered=await lesson.record(roster.revision,'分层讲解');
  assert.equal((await get()).model.entities[0].name,'旧提案');
  source.coverage='reviewed';
  source.sections=[section];
@@ -340,10 +346,11 @@ test('teacher history quarantines an approval across withdrawal and rejects recy
   assert.equal(graph.studio,undefined);
   assert.deepEqual(graph.model,{revision,entities:[],relations:[]});
  }
- for(const key of [revoked,derived,oldLesson.key])assert.equal((await findBatch(pool,key)).withdrawn,true);
+ for(const key of [revoked,derived,oldLesson.key,oldLayered.key])assert.equal((await findBatch(pool,key)).withdrawn,true);
  // The revision and the approved excerpts still match. The teacher's
  // withdrawal between proposal and approval is the only reason to deny it.
  await assert.rejects(lesson.admit(oldLesson.plan),{status:409});
+ await assert.rejects(lesson.admit(oldLayered.plan),{status:409});
  await assert.rejects(restore(3,1),/提案已失效/);
  const {materialsDigest}=await get(),focus='重新授权的节选';
  const catalogue=chapters(focus);

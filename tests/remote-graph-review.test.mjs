@@ -408,6 +408,10 @@ test('032 retains an approved 031 book and pending proposal until the next actua
   VALUES ($1,$2,$3,$4,'教师甲',1,$5,$6,$7,$8,'旧版提案') RETURNING course_id,id)
   INSERT INTO teaching.graph_pending(course_id,proposal_id) SELECT course_id,id FROM p`,
  [id,courseId,iss,actor,model,JSON.stringify(plain.questionVersions),data,resources]);
+ for(const version of [32,33]){
+  await installTeachingRelease(t,pool,version);
+  await assert.rejects(get(),{status:503});
+ }
  await migrate(pool);
  const upgraded=await get();
  assert.equal(upgraded.pending.id,id);

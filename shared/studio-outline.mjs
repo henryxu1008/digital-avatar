@@ -4,6 +4,7 @@ import {courseWindowIssue,courseGuidance,courseLessonIssue} from './studio-cours
 import {studioEvidenceConflict} from './studio-evidence.mjs';
 import {semanticSchema,groundedPairs} from './studio-semantic.mjs';
 import {compileLesson,comparisonTopics} from './studio-lesson.mjs';
+import {layeredMaterialsIssue} from './studio-layered.mjs';
 
 // Both old and new publications use V1 cards. The private outline, verbatim
 // evidence and source inventory must stay with the owner's artifact.
@@ -133,18 +134,24 @@ const coverage=z.strictObject({
 });
 const documentMeta=z.strictObject({
  teaching:request.shape.teaching,
+ layered:z.literal(1).optional(),
  patch:patch.optional(),
  semantic:semanticSchema.optional(),
  version:z.literal(2),mode:request.shape.mode,difficulty:request.shape.difficulty,
  outline:outlineSchema.optional(),coverage
 });
 export function documentPlanIssue(plan){
- if(!plan||plan.count!==1||plan.avoidQuestion!==''||!documentMeta.safeParse(plan.document).success)
+ if(!plan||plan.avoidQuestion!==''||!documentMeta.safeParse(plan.document).success||
+    (plan.document.layered?(!plan.document.teaching||!Array.isArray(plan.sources)||plan.count!==plan.sources.length+2):plan.count!==1))
   return '整份课件或导图必须使用一次生成的完整计划';
  const {document:d,kind,goal,sources}=plan;
  const issue=outlineInputIssue({question:'生成'+kind,kind,goal,sources,outlineVersion:2,
   mode:d.mode,difficulty:d.difficulty,outline:d.outline,course:d.coverage.course,semantic:d.semantic,patch:d.patch,teaching:d.teaching});
  if(issue)return issue;
+ if(d.layered){
+  const unavailable=layeredMaterialsIssue(sources);
+  if(unavailable)return unavailable;
+ }
  const {files,sectionCount,sentChunks,totalChunks}=d.coverage;
  const invalid='资料覆盖记录与提交片段不匹配';
  if(sentChunks!==sources.length||sectionCount<1||sectionCount>totalChunks||

@@ -3,7 +3,7 @@ import {createHash} from 'node:crypto';
 import {createPostgresBackend,withBackend,runMigrations,DelayedError,type Job} from 'bullmq';
 import type {Pool,PoolClient} from 'pg';
 import {z} from 'zod';
-import {documentOutput,documentPlanIssue,isDocumentPlan,studioBatchOutput,studioDigestInput,studioItem,studioMaterials,studioPlanInput,studioRequest,
+import {verifyDocumentStep,documentPlanIssue,isDocumentPlan,studioBatchOutput,studioDigestInput,studioItem,studioMaterials,studioPlanInput,studioRequest,
  type StudioBatchOutput,type StudioBatchView,type StudioDocument,type StudioProgress,type StudioEvent,type StudioPlan,
  type StudioReceipt,type StudioStepRequest} from '../../shared/studio-batch.mjs';
 import {fail,type Actor} from './context.ts';
@@ -70,10 +70,12 @@ function verifiedSteps({steps,plan,digest}:Task){
   fail(409,'生成任务与请求摘要不匹配。');
  function append(receipt:StudioReceipt){
   if(isDocumentPlan(plan)){
-   if(document||receipt.digest!==hash(studioDigestInput(studioRequest(plan,[]))))
+   if(document||receipt.digest!==hash(studioDigestInput(studioRequest(plan,titles))))
     fail(409,'已结算内容与当前步骤不匹配，请核对积分用量。');
-   document=documentOutput(plan,receipt.text);
-   if(!document)fail(409,'已结算的导图或课件与原始资料不匹配，请核对积分用量。');
+   const part=verifyDocumentStep(plan,titles,receipt.text);
+   if(part.issue)fail(409,'已结算的导图或课件与原始资料不匹配，请核对积分用量。');
+   document=part.output;
+   if(plan.document.layered)titles.push(receipt.text);
    return;
   }
   const item=verifiedItem(plan,titles,receipt);
@@ -147,7 +149,20 @@ export async function studioBatches(pool:Pool,connectionString:string,issuer:str
   const checkLease=async()=>{
    if(!job.token||!await job.extendLock(job.token,leaseMs))throw Error('Worker no longer owns the task');
   };
-  const verify=async()=>{await checkLease();await authorize(owner,plan)};
+  const verify=async()=>{
+   await checkLease();
+   await authorize(owner,plan);
+  };
+  const verifyDispatch=async()=>{
+   await verify();
+   // A chapter, a repair and settlement may run in different graph
+   // revisions. Never carry authorization forward from the planning call.
+   if(plan.document?.layered)await inTransaction(pool,async client=>{
+    const course=await authorizeCourse(client,owner,plan.courseId);
+    if(course.phase!=='进行中')fail(409,'仅进行中的课程可以生成学习资源。');
+    await checkPublicationPlan(client,owner,course,plan,verifiedOutput);
+   });
+  };
   const save=async(type:StudioEvent['type'],step:number,output?:StudioBatchOutput)=>{
    await checkLease();
    event(data,type,step);
@@ -210,7 +225,7 @@ export async function studioBatches(pool:Pool,connectionString:string,issuer:str
      const retrying=resumed&&!firstDispatch;
      const previousFailures=retrying?data.events.filter(e=>e.step===index&&e.type==='failed').length:0;
      const meter=studioMeter(pool,scope,items);
-     try{result=await invoke(owner,request,verify,false,{plan,retrying,previousFailures,meter})}
+     try{result=await invoke(owner,request,verifyDispatch,false,{plan,retrying,previousFailures,meter})}
      catch(e){
       // A busy wallet rejects the step before inference. Let BullMQ delay
       // it without holding a worker slot or retrying uncertain payments.
@@ -434,7 +449,7 @@ export async function studioBatches(pool:Pool,connectionString:string,issuer:str
    fail(400,'生成任务与请求摘要不匹配。');
   if(context&&plan&&isDocumentPlan(plan)&&(context.mode!==plan.document.mode||context.difficulty!==plan.document.difficulty))
    fail(400,'生成任务的模式或难度与导图、课件计划不匹配。');
-  if(op==='submit'&&plan&&isDocumentPlan(plan))await requireDocumentLedger(pool);
+  if(op==='submit'&&plan&&isDocumentPlan(plan))await requireDocumentLedger(pool,!!plan.document.layered);
   const transaction=op==='read'?snapshot:inTransaction;
   return transaction(pool,async client=>{
    const course=await authorizeCourse(client,actor,courseId,op!=='read');

@@ -95,7 +95,7 @@ async function bindJobs(client,issuer,changes){
   SELECT w.ordinal,b.course_id,b.owner_id,b.owner_role,b.batch_key,b.task_id,
    b.data#>>'{plan,document,coverage,course,digest}' AS digest,
    b.data#>>'{plan,document,coverage,course,part}' AS part,b.data#>>'{plan,kind}' AS kind,
-   b.data#>'{plan,document,teaching}' AS teaching
+   b.data#>'{plan,document,teaching}' AS teaching,b.data#>'{plan,document,layered}' AS layered
   FROM jsonb_to_recordset($2::jsonb) AS w(ordinal int,section text,kind text,subject text,recorded timestamptz,invalid int[])
   JOIN teaching.courses c ON c.iss=$1 AND c.external_id=w.section
   JOIN teaching.studio_batches b ON b.course_id=c.course_id AND b.iss=$1
@@ -114,7 +114,7 @@ async function bindJobs(client,issuer,changes){
     WHERE l.created_at>$2 AND p.data->'catalogue' @> jsonb_build_array(jsonb_build_object('material',$3::text))`,
    [b.course_id,w.recorded,w.subject])).rows;
   }
-  const kind=publishedKind(b.kind,b.teaching??undefined);
+  const kind=publishedKind(b.kind,b.teaching??undefined,b.layered??undefined);
   if(!kind||!versions.some(v=>publishedId(issuer,b.owner_id,b.owner_role,b.course_id,v.revision,b.digest,Number(b.part),kind)===b.task_id))
    w.stale.push(b.batch_key);
  }

@@ -105,6 +105,21 @@ function comparisonIssue(c,left,right){
   return '跨教材对比中的数值、单位或公式与对应引文不符';
 }
 
+// Both generation protocols check a chapter before projecting it. The
+// layered protocol also calls this before settling that chapter's receipt.
+export function lessonChapterIssue(lesson,evidence,passages,members){
+ const issue=lessonIssue(lesson,evidence,passages)||calculationIssue(lesson.derivation,evidence);
+ if(issue)return issue;
+ const step=lesson.derivation?.step;
+ if([lesson.explain,lesson.application,...Object.values(lesson.derivation??{})].some(unfinishedLessonText)||
+   step?.length===fullStage.shape.step.maxLength&&!/[。.!！?？]$/u.test(step))
+  return '本章讲解或推导在句中截断';
+ if(members.some(r=>repeated(r.explain,lesson.explain)||repeated(r.application,lesson.application)))
+  return '章节讲解或应用重复，请重新编排';
+ const lines=lessonLines(lesson);
+ if(lines.some(s=>s.length>80)||lines.join('').length>240)return '本章讲解与推导超出一页容量';
+}
+
 // Model output contains no writable citations, graph edges, page numbers
 // or topic ids. Rebuild them from the same versioned request on every read.
 export function compileLesson(input,value){
@@ -117,16 +132,8 @@ export function compileLesson(input,value){
  for(const s of sources){
   const lesson=lessons[s.id],evidence=lessonPassages(s.text)[lesson.passage];
   if(!evidence||s.text.indexOf(evidence)!==s.text.lastIndexOf(evidence))return {issue:'讲解的原文无法唯一定位'};
-  const issue=lessonIssue(lesson,evidence,passages)||calculationIssue(lesson.derivation,evidence);
+  const issue=lessonChapterIssue(lesson,evidence,passages,members);
   if(issue)return {issue};
-  const step=lesson.derivation?.step;
-  if([lesson.explain,lesson.application,...Object.values(lesson.derivation??{})].some(unfinishedLessonText)||
-    step?.length===fullStage.shape.step.maxLength&&!/[。.!！?？]$/u.test(step))
-   return {issue:'本章讲解或推导在句中截断'};
-  if(members.some(r=>repeated(r.explain,lesson.explain)||repeated(r.application,lesson.application)))
-   return {issue:'章节讲解或应用重复，请重新编排'};
-  const lines=lessonLines(lesson);
-  if(lines.some(s=>s.length>80)||lines.join('').length>240)return {issue:'本章讲解与推导超出一页容量'};
   members.push({...lesson,source:s.id,material:s.material,evidence});
  }
  const bySource=new Map(members.map(r=>[r.source,r]));

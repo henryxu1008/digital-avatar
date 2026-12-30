@@ -19,7 +19,9 @@ type Annotations=Pick<CourseGraph,'studio'|'pending'|'decisions'|'exclusions'|'m
 // A site may still run the pre-review schema. Keep ordinary graph reads and
 // saves available there, but never admit a proposal without its audit tables.
 async function installed(client:PoolClient){
- const {rowCount}=await client.query('SELECT 1 FROM teaching.migrations WHERE version IN (31,32,33)');
+ // 033 added Studio repairs only. It cannot authorize historical graph reads.
+ const {rowCount}=await client.query(`SELECT 1 FROM teaching.migrations
+  WHERE version IN (31,32) OR (version=34 AND filename='034_graph_history.sql')`);
  if(rowCount&&rowCount!==3)fail(503,'请先升级教学数据库再使用图谱复核。');
  return rowCount===3;
 }

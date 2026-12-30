@@ -37,6 +37,19 @@ export const extraTranslations=`
 思维导图|Mind map
 课件PPT|PowerPoint slides
 教学讲解|Guided lessons
+分层讲解|Stepwise lessons
+教学计划|Lesson plan
+综合对照与问答|Comparisons and review questions
+步骤进度|Steps passed
+保存成品|Saving final materials
+查看步骤和结算记录|View steps and charges
+每步通过后按实际用量扣积分。质量检查未通过时，仅自动修复当前步骤一次。修复通过后合计两次用量，仍未通过则本步不扣积分。手动重试不会重复扣除已通过步骤的积分。|Each step is charged for actual usage after it passes. A failed quality check triggers one automatic repair for that step. A successful repair includes usage from both calls. If the repair fails, the step costs no credits. Retrying will not charge you again for completed steps.
+按先修顺序逐章讲解，最后生成综合对照与问答。讲解、课件和导图共用同一份成品。|Lessons follow prerequisite order, then compare the chapters and pose review questions. The lessons, slides and map share one result.
+所有步骤均已通过。继续保存成品，不重复扣费？|All steps passed. Save the final materials without additional charges?
+仅重试失败步骤，再继续剩余任务。已通过的步骤不会重复扣费，是否继续？|Retry the failed step and continue with the remaining steps? Completed steps will not be charged again.
+分层生成教学计划、各章讲解和综合问答。每步通过后按实际用量扣除积分，是否继续？|Generate a lesson plan, chapter lessons and review questions? Credits are charged for actual usage when each step passes.
+继续保存成品|Resume saving
+重试失败步骤|Retry failed step
 讲解路径|Lesson sequence
 教学课件|Lesson slides
 教学导图|Lesson map
@@ -75,6 +88,10 @@ export const extraTranslations=`
 请重新加载。|Please reload.
 正在读取图谱…|Loading the graph…
 云端生成记录与原任务不匹配。|The saved generation record does not match the original task.
+进度连接中断，请从生成记录核对原任务。|The progress connection was lost. Refresh the generation record to check the original task.
+云端学习产物不完整，请稍后重新找回。|The saved learning materials are incomplete. Try retrieving them again later.
+任务尚未完成，无法读取学习产物。|The learning materials will be available when the task is complete.
+生成回执与原任务不匹配，请核对积分用量。|The generation receipt does not match the original task. Check your credit usage.
 上一版没有可用的同册个人记录。|You have no available record for this volume in the previous version.
 没有可安全局部更新的章节组合，请核对分册、学习目标和章节结构。|The chapters could not be aligned for a partial update. Check the volume, learning goal and chapter structure.
 只修订列出的章节并按实际用量扣除积分？|Update only the listed chapters and charge points based on usage?

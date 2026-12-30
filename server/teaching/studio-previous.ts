@@ -19,7 +19,7 @@ type Match={record:StudioRecord;chapters:Catalogue;catalogue:Catalogue};
 
 function matches(actor:Actor,revision:number,plan:StudioPlan,catalogue:Catalogue){
  const window=plan.document?.coverage.course;
- const kind=publishedKind(plan.kind,plan.document?.teaching);
+ const kind=publishedKind(plan.kind,plan.document?.teaching,plan.document?.layered);
  if(!kind||!window||window.version!==2||window.total!==catalogue.length||window.ids.length!==plan.sources.length||
     plan.id!==publishedId(actor.iss,actor.sub,actor.role,plan.courseId,revision,window.digest,window.part,kind))return;
  const selected=window.ids.map(id=>catalogue[id-1]);
@@ -67,7 +67,7 @@ export async function previousDocument(client:PoolClient,actor:Actor,course:Cour
   SELECT task_id,data,state,attempt,created_at,updated_at,output FROM teaching.studio_batches b
   WHERE iss=$1 AND owner_id=$2 AND owner_role=$3 AND course_id=$4 AND materials <@ $5::text[]
    AND ${publishedRecord} AND NOT ${withdrawnPublication} AND state='completed' AND data#>>'{plan,kind}'=$6
-   AND data#>'{plan,document,teaching}' IS NULL
+   AND data#>'{plan,document,teaching}' IS NULL AND data#>'{plan,document,layered}' IS NULL
    AND data#>>'{plan,document,coverage,course,part}'=$7
    AND ($8::text IS NULL OR task_id=$8)
   ORDER BY created_at DESC,task_id DESC LIMIT 20`,

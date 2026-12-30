@@ -55,7 +55,7 @@ test('Studio uses existing school, course and account rules for each paid phase,
 
 test('Studio responses awaiting verdict remain visible to limited operators, long after their reporting window',async t=>{
  const {pool}=await teachingDatabase(t);
- await installTeachingRelease(t,pool,34);
+ await installTeachingRelease(t,pool,35);
  const {courseId}=await seedTeaching(pool),{iss}=teachingSnapshot();
  const scope=task(iss,courseId),meter=studioMeter(pool,scope,[]);
  await meter.start(request);
