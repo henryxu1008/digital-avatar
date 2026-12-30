@@ -340,3 +340,20 @@
  .tsa-class-support>button{width:100%}.tsa-class-day-list>article>span:last-child{text-align:left;flex-basis:100%}
 }
 @media(prefers-reduced-motion:reduce){.tsa-class-metrics>.tsa-stat-card{transition:none}.tsa-class-metrics>.tsa-stat-card:hover{transform:none}}
+
+/* Course first, then independently selected classes. */
+.tsa-scope-controls{display:grid;grid-template-columns:minmax(190px,.82fr) minmax(300px,1.18fr);align-items:start;gap:12px;width:min(690px,68%)}
+.tsa-scope-controls .tsa-course-select{width:100%;min-width:0}
+.tsa-class-filter{min-width:0;margin:0;padding:7px 10px 9px;border:1px solid #e1e3ec;border-radius:10px;background:#fff}
+.tsa-class-filter legend{padding:0 4px;color:#777e91;font-size:12px;font-weight:650}
+.tsa-class-filter legend small{margin-left:5px;color:#9298aa;font-size:11px;font-weight:500}
+.tsa-class-filter>div{display:flex;gap:6px;flex-wrap:wrap;max-height:72px;overflow:auto}
+.tsa-class-filter label{display:flex;align-items:center;gap:6px;min-height:30px;padding:4px 8px;border:1px solid #e6e3ef;border-radius:8px;background:#fff;color:#48516a;cursor:pointer}
+.tsa-class-filter label.is-selected{border-color:#a99bf0;background:#f5f2ff;color:#4938a7}
+.tsa-class-filter input{width:14px;height:14px;margin:0;accent-color:#6754cf}
+.tsa-class-filter label>span{display:grid;gap:1px}
+.tsa-class-filter label b{font-size:12px;font-weight:600}
+.tsa-class-filter label small{color:#8a90a2;font-size:10px}
+.tsa-class-filter>div:empty:after{content:'当前课程暂无授权班级';padding:5px 2px;color:#8990a2;font-size:12px}
+@media(max-width:900px){.tsa-toolbar{align-items:flex-start}.tsa-scope-controls{width:min(100%,680px);grid-template-columns:minmax(180px,.8fr) minmax(250px,1.2fr)}}
+@media(max-width:600px){.tsa-scope-controls{width:100%;grid-template-columns:1fr}.tsa-class-filter>div{max-height:108px}}

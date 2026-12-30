@@ -32,8 +32,6 @@
 .student-source-note-preview>header h2{margin:4px 0 0;color:#292641;font-size:20px;line-height:1.4;overflow-wrap:anywhere}
 .student-source-note-preview>header button{flex:none;width:36px;height:36px;border:1px solid #e3e0ed;border-radius:9px;background:#fff;color:#625b77;font-size:20px;cursor:pointer}
 .student-source-note-preview-content{min-height:0;overflow:auto;padding:20px 24px;color:#30334a;font-size:15px;line-height:1.8}
-.student-source-note-preview-content .response-markdown{max-width:680px;margin:0 auto}
-.student-source-note-preview-content .response-markdown h4{margin:.85em 0 .35em;color:#514397;font-size:17px}
-.student-source-note-preview-content .response-markdown ul,.student-source-note-preview-content .response-markdown ol{padding-left:1.4em}
+.student-source-note-preview-content .response-markdown{width:100%;margin:0}
 @media(max-width:620px){.student-source-note-preview{max-height:calc(100dvh - 28px)}.student-source-note-preview>header{padding:15px 16px}.student-source-note-preview-content{padding:16px}}
 @container (max-width:290px){.student-source-preview span{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}.student-source-card{padding:10px}}

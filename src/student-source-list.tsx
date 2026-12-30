@@ -49,6 +49,6 @@ export function StudentSourceList({course,selected,onChange,onPreview,teacherNot
    {supplements(notesForBook(book,index))}
   </section>)}
   {!!unassigned.length&&<section className="student-source-group"><h4><BookOpen size={16} aria-hidden="true"/>其他资料</h4>{unassigned.map(m=>row(m))}{books.length===0&&supplements(teacherNotes)}</section>}
-  {previewNote&&<div className="overlay student-source-note-overlay" onMouseDown={event=>{if(event.target===event.currentTarget)setPreviewNote(null)}}><section className="modal student-source-note-preview" role="dialog" aria-modal="true" aria-label={'预览教师补充资料：'+previewNote.title}><header><div><small>教师补充资料</small><h2>{previewNote.title}</h2></div><button type="button" aria-label="关闭预览" onClick={()=>setPreviewNote(null)}>×</button></header><div className="student-source-note-preview-content"><ModelTestResponse text={previewNote.content} organize/></div></section></div>}
+  {previewNote&&<div className="overlay student-source-note-overlay" onMouseDown={event=>{if(event.target===event.currentTarget)setPreviewNote(null)}}><section className="modal student-source-note-preview" role="dialog" aria-modal="true" aria-label={'预览教师补充资料：'+previewNote.title}><header><div><small>教师补充资料</small><h2>{previewNote.title}</h2></div><button type="button" aria-label="关闭预览" onClick={()=>setPreviewNote(null)}>×</button></header><div className="student-source-note-preview-content learning-document-content"><ModelTestResponse text={previewNote.content} organize studyHeadings/></div></section></div>}
  </div>;
 }

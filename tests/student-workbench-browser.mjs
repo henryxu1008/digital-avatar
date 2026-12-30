@@ -9,7 +9,7 @@ const server=spawn(process.execPath,['node_modules/vite/bin/vite.js','--host','1
 let browser;
 try {
  for(let i=0;i<80;i++){try{if((await fetch(origin)).ok)break}catch{}await new Promise(r=>setTimeout(r,250))}
- browser=await chromium.launch();
+ browser=await chromium.launch({executablePath:process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE||undefined});
  const p=await browser.newPage({viewport:{width:1440,height:900}}),errors=[];
  p.setDefaultTimeout(7000);p.on('pageerror',e=>errors.push(e.message));
  await p.goto(origin);
@@ -52,6 +52,16 @@ try {
  }
  await root.getByRole('button',{name:'课后复习',exact:true}).click();
  assert.equal(await root.getByRole('button',{name:'课后复习',exact:true}).getAttribute('aria-pressed'),'true');
+ await root.getByRole('button',{name:'考前冲刺',exact:true}).click();
+ const startOpenQuiz=root.getByRole('button',{name:'开始教师开放自测（2题）',exact:true});await startOpenQuiz.waitFor();await startOpenQuiz.click();
+ const quizPicker=root.locator('.wb-exam-question-picker[aria-label="选择自测题目"]');await quizPicker.waitFor();
+ const quizChoices=quizPicker.locator('.wb-exam-question-option');assert.equal(await quizChoices.count(),2);assert.equal(await quizChoices.locator('input:checked').count(),2,'teacher-open questions are selected by default');
+ await quizChoices.first().locator('input').uncheck();assert.equal(await quizPicker.getByText('已选 1 / 2 题',{exact:true}).count(),1);
+ await quizPicker.getByRole('button',{name:'开始自测（1题）',exact:true}).click();
+ const inlineQuiz=root.locator('.wb-inline-quiz-turn');await inlineQuiz.waitFor();assert.equal(await inlineQuiz.locator('.quiz-sequence-meta').innerText(),'单选题 · 大语言模型\n第 1 / 1 题','inline self-test contains only the selected question');assert.match(await inlineQuiz.locator('.quiz-question-body h3').innerText(),/大语言模型的常见能力/);
+ await inlineQuiz.getByRole('button',{name:'结束自测',exact:true}).click();
+ assert.equal(await root.locator('.wb-inline-quiz-turn').count(),0);
+ await root.getByRole('button',{name:'课后复习',exact:true}).click();
  await root.locator('textarea').fill('请总结本章重点');
  await root.getByRole('button',{name:'发送',exact:true}).click();
  await root.getByText('请总结本章重点',{exact:true}).waitFor();
