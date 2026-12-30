@@ -234,7 +234,9 @@ export async function verifyScope(me:Me,attempt:Attempt,context:Context){
   }
  }else if(attempt.command.kind==='batch'){
   const active=await request('/me',meSchema,me);
-  if(actorKey(active)===actorKey(me)&&attempt.command.body.targets.every(t=>active.courses.some(c=>t.courseId===c.id)))return;
+  const {targets,sourceCourse}=attempt.command.body;
+  const required=sourceCourse?[...targets,sourceCourse]:targets;
+  if(actorKey(active)===actorKey(me)&&required.every(t=>active.courses.some(c=>t.courseId===c.id)))return;
  }
  throw new TeachingError(404,'当前身份无法查看原请求对应的教学记录。');
 }

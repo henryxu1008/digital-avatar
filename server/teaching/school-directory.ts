@@ -5,7 +5,7 @@ import {digest} from './digest.ts';
 import {fail} from './context.ts';
 import {auditSchool} from './school-controls.ts';
 import {syncMode} from './school-sessions.ts';
-import {readDirectory,directoryAudit,type DirectoryState} from './directory-state.ts';
+import {readDirectory,markCurrent,directoryAudit,type DirectoryState} from './directory-state.ts';
 import {directorySchema,directoryRelations,writeDirectoryPeople,writeSection,type SchoolDirectory} from './roster.ts';
 
 const issuedAt=z.iso.datetime({offset:true}).refine(v=>Number.isFinite(Date.parse(v)));
@@ -139,24 +139,6 @@ function project(before:DirectoryState,change:Update){
  return {relations,changed:{...change,courses:affected}};
 }
 
-// A school can withdraw a section today and its class tomorrow. Keep the
-// historical keys for existing work, out of the next delta's input set.
-async function markCurrent(client:PoolClient,change:Update){
- const removed=change.kind==='delta'?change.remove:null;
- const sets=[
-  ['accounts','id',change.accounts.map(a=>a.id)],
-  ['classes','id',change.classes.map(c=>c.id)],
-  ['courses','external_id',change.courses.map(c=>c.externalId)]
- ] as const;
- for(const [table,key,updated] of sets){
-  if(removed&&!updated.length&&!removed[table].length)continue;
-  await client.query(`UPDATE teaching.${table} SET directory_current=(${key}=ANY($2::text[]))
-   WHERE iss=$1 AND ($3::text[] IS NULL OR ${key}=ANY($3::text[]))
-    AND directory_current<>(${key}=ANY($2::text[]))`,
-    [change.iss,updated,removed?[...updated,...removed[table]]:null]);
- }
-}
-
 export async function applySchoolFeed(pool:Pool,school:string,input:unknown):Promise<{revision:number;replayed:boolean}>{
  const parsed=delivery.safeParse(input);
  if(!parsed.success||parsed.data.iss!==school)fail(400,'学校目录来源或格式无效。');
@@ -182,7 +164,7 @@ export async function applySchoolFeed(pool:Pool,school:string,input:unknown):Pro
    const {relations,changed}=project(before,change);
    const revoked=await writeDirectoryPeople(client,changed,true,change.kind==='delta'?change.remove:undefined);
    for(const course of changed.courses)await writeSection(client,school,revision,course,relations);
-   await markCurrent(client,change);
+   await markCurrent(client,change,change.kind==='delta'?change.remove:undefined);
    await client.query('UPDATE teaching.schools SET revision=$2,source_digest=$3 WHERE iss=$1',[school,revision,checksum]);
    const narrowed=await directoryAudit(client,school,revision,before,'roster.'+kind);
    if(narrowed||revoked)await auditSchool(client,school,{action:'sync.revoked',revision,count:revoked,

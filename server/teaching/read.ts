@@ -2,8 +2,8 @@ import type {Pool,PoolClient} from 'pg';
 import type {Me,TeachingCourse,WorkDetail,WorksPage,WorkSummary} from '../../shared/teaching-api.ts';
 import {projectAssignmentItems,type PaperGrades,type PaperItem} from '../../shared/assignment-rules.ts';
 import {blockedAnswers,disclosed,type Face} from './disclosure.ts';
-import {account,authorizeCourse,identityCourses,authorizeWork,snapshot,studentProfile,type ProfileCourse} from './db.ts';
-import {experimentAdmin,knowledgeAdmin,creditAdmin,fail,type Actor} from './context.ts';
+import {account,accountName,authorizeCourse,identityCourses,authorizeWork,snapshot,studentProfile,type ProfileCourse} from './db.ts';
+import {experimentAdmin,knowledgeAdmin,creditAdmin,workspaceAdmin,fail,type Actor} from './context.ts';
 export {study} from './study.ts';
 
 function profileCourse(c:ProfileCourse,pendingInterventions:number,questions:TeachingCourse['questions']):TeachingCourse{
@@ -11,15 +11,30 @@ function profileCourse(c:ProfileCourse,pendingInterventions:number,questions:Tea
   rosterVersion:c.roster_version,bankVersion:c.bank_version,pendingInterventions,questions};
 }
 
-export async function me(pool:Pool,actor:Actor,structured=true):Promise<Me>{
+export async function me(pool:Pool,actor:Actor,structured=true,workspace=false):Promise<Me>{
  if(actor.role==='学生端'){
   const rows=await studentProfile(pool,actor);
   return {school:actor.iss,userId:actor.sub,name:rows[0].student_name,role:actor.role,
    courses:rows.flatMap(c=>c.course_id===null?[]:[profileCourse(c,c.pending,[])])};
  }
  return snapshot(pool,async client=>{
-  const user=await account(client,actor);
+  const user=workspace&&workspaceAdmin(actor)?await accountName(client,actor):await account(client,actor);
   const courses=actor.role==='管理端'&&!experimentAdmin(actor)?[]:await identityCourses(client,actor);
+  const members=new Map<number,{id:string;name:string}[]>();
+  // Only the original teacher's class picker needs this projection. Use
+  // one read in the same authorized snapshot as the course revisions.
+  if(workspace&&actor.role==='教师端'&&courses.length){
+   const roster=await client.query<{course_id:number;id:string;name:string}>(`
+    SELECT c.course_id,a.id,a.name FROM teaching.courses c
+    JOIN teaching.class_members m ON m.iss=c.iss AND m.class_id=c.class_id
+    JOIN teaching.accounts a ON a.iss=m.iss AND a.id=m.account_id
+    WHERE c.iss=$1 AND c.course_id=ANY($2::int[]) AND c.linked AND a.enabled AND a.role='学生端'
+    ORDER BY c.course_id,a.id`,[actor.iss,courses.map(c=>c.course_id)]);
+   for(const {course_id,id,name} of roster.rows){
+    const list=members.get(course_id)??[];
+    list.push({id,name});members.set(course_id,list);
+   }
+  }
   const labels=new Map<number,TeachingCourse['questions']>();
   if(actor.role==='教师端'&&courses.length){
    const result=await client.query<{course_id:number;id:string;version:number;question:string;
@@ -38,10 +53,22 @@ export async function me(pool:Pool,actor:Actor,structured=true):Promise<Me>{
     labels.set(course_id,list);
    }
   }
+  let routingTargets:Me['routingTargets'];
+  if(workspace&&actor.role==='管理端'&&actor.permissions?.includes('models:manage')){
+   // Routing selectors require identifiers and labels only, never the class roster or grades.
+   const people=await client.query<{id:string;name:string;role:'学生端'|'教师端'}>(
+    "SELECT id,name,role FROM teaching.accounts WHERE iss=$1 AND enabled AND role IN ('学生端','教师端') ORDER BY id",[actor.iss]);
+   const targets=await client.query<{id:number;name:string;className:string;groupId:string}>(
+    'SELECT c.course_id AS id,c.name,k.name AS "className",c.group_id AS "groupId" FROM teaching.courses c JOIN teaching.classes k ON k.iss=c.iss AND k.id=c.class_id WHERE c.iss=$1 AND c.linked ORDER BY c.course_id',[actor.iss]);
+   routingTargets={people:people.rows,courses:targets.rows};
+  }
   return {school:actor.iss,userId:actor.sub,name:user.name,role:actor.role,
+   ...(routingTargets?{routingTargets}:{}),
    ...(creditAdmin(actor)?{creditManager:true as const}:{}),
    ...(knowledgeAdmin(actor)?{knowledgeManager:true as const}:{}),
-   courses:courses.map(c=>profileCourse(c,0,labels.get(c.course_id)??[]))};
+   ...(workspace&&actor.role==='管理端'?{permissions:actor.permissions??[]}:{}),
+   courses:courses.map(c=>({...profileCourse(c,0,labels.get(c.course_id)??[]),
+    ...(workspace&&actor.role==='教师端'?{students:members.get(c.course_id)??[],materials:c.materials}:{})}))};
  });
 }
 

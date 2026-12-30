@@ -26,8 +26,8 @@ export function checkText(check:Awaited<ReturnType<PublicationPolicy>>,text:stri
 export function product(p:Product,privateView=false){
  const {id,version,revision,name,description,owner_id:ownerId,state,spec:s}=p;
  const {audience,courseId,model:{modelId,model,revision:modelRevision},inputRate,outputRate,commissionRate,avatarName,allowOpen}=s;
- return {id,version,revision,name,description,ownerId,state,audience,courseId,modelId,model,modelRevision,inputRate,
-  outputRate,commissionRate,avatarName,allowOpen,...(privateView?{...s.selection.avatar,resources:s.resources,reason:p.reason}: {})};
+ return {id,version,revision,name,description,ownerId,ownerRole:p.owner_role,state,audience,courseId,modelId,model,modelRevision,inputRate,
+  outputRate,commissionRate,avatarName,allowOpen,...(privateView?{...s.selection.avatar,resources:s.resources,reason:p.reason,updatedAt:p.updated_at}: {})};
 }
 export function service(p:Product){
  const {commissionRate,commissionVersion,inputRate,outputRate,model}=p.spec;

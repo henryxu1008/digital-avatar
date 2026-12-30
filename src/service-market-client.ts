@@ -8,7 +8,7 @@ export type MarketActor={sub:string;role:string;permissions:string[]};
 export type MarketAvatar={avatarId:string;avatarRevision:number;mountRevision:number;name:string};
 export type MarketModel={modelId:number;model:string;revision:number;inputRate:string;outputRate:string};
 export type MarketProduct=Share&{
- revision:number;name:string;description:string;ownerId:string;
+ revision:number;name:string;description:string;ownerId:string;ownerRole?:string;updatedAt?:string;
  state:'pending'|'rejected'|'publishing'|'live'|'withdrawn';
  audience:'public'|'campus'|'course';courseId?:number;reason?:string;allowOpen:boolean;
  avatarName:string;avatarId?:string;avatarRevision?:number;mountRevision?:number;resources?:string[];

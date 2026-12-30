@@ -13,7 +13,7 @@ export type Spec={
 export type Product={
  iss:string;id:string;owner_id:string;owner_role:Actor['role'];version:number;revision:number;
  state:'pending'|'rejected'|'publishing'|'live'|'withdrawn';name:string;description:string;reason?:string;
- spec:Spec;digest:string;
+ spec:Spec;digest:string;updated_at?:Date;
 };
 type Target='pricing'|'share'|'open';
 export type Copies={

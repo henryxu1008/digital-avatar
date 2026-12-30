@@ -28,6 +28,7 @@ import type {AvatarMemory} from './avatar-memory.ts';
 import {productDocuments,productKnowledgeMatches} from './product-knowledge.ts';
 import {officialDocuments,officialKnowledgeIssue,officialKnowledgeMatch} from './official-knowledge.ts';
 import {officialAvatarUnavailableReason} from './official-avatar-readiness.ts';
+import {marketWorkspace,workspaceKey,workspacePrincipal} from './market-workspace-data.ts';
 import {marketEnabled} from './service-market-route.ts';
 
 export type VisitorAccount={id:string;name:string;credential?:VisitorCredential;profilePhoto?:string;status?:'启用'|'停用';createdAt?:string;points:number;ledger:{orderId:string;amount:number;time:string}[]};
@@ -50,7 +51,7 @@ export function openVisitorAccount(s:Store,id:string):Store{
 export function marketEntries(s:Store,platform:DiscoverAgent[]):MarketEntry[]{
  // A local snapshot can outlive a withdrawal. Apply the switch at the shared
  // selector too, including group pickers and old favorites outside the plaza.
- if(marketEnabled)return [];
+ if(marketEnabled)return marketWorkspace(s)?.entries??[];
  const personal:MarketEntry[]=s.users.filter(isPersonalUser).flatMap(owner=>(s.personal[owner.id]?.trainingProducts||[]).flatMap(p=>{
   const a=s.personal[owner.id]?.avatars.find(a=>a.id===p.avatarId);
   if(!a||p.status!=='已发布'||!p.policy||p.policy.courseId!==undefined||trainingPublishIssue(s,owner,p,true))return [];
@@ -67,7 +68,13 @@ export function marketEntries(s:Store,platform:DiscoverAgent[]):MarketEntry[]{
 }
 export const ticketMarketKey=(ownerId:string,avatarId:number,ticket:string)=>'ticket:'+ownerId+':'+avatarId+':'+ticket;
 export function courseServiceEntry(s:Store,buyer:User,courseId:number,ownerId?:string):MarketEntry|undefined{
- if(marketEnabled)return;
+ if(marketEnabled){
+  const view=marketWorkspace(s);
+  if(!view||!workspacePrincipal(view,{userId:buyer.id}))return;
+  const match=view.state.items.filter(p=>p.audience==='course'&&p.courseId===courseId&&(!ownerId||p.ownerId===ownerId));
+  if(match.length!==1)return;
+  return view.entries.find(e=>e.key===workspaceKey(match[0]));
+ }
  const actor=activeUser(s,buyer.id);if(!actor||!courseIds(s,actor).includes(courseId))return;
  const creator=s.courses.find(c=>c.id===courseId)?.createdBy;
  const owners=s.users.filter(u=>u.role==='教师端'&&u.status==='启用'&&(!ownerId||u.id===ownerId)&&courseIds(s,u).includes(courseId))
@@ -79,7 +86,11 @@ export function courseServiceEntry(s:Store,buyer:User,courseId:number,ownerId?:s
  }
 }
 export function resolveMarketEntry(s:Store,platform:DiscoverAgent[],key:string,p:MarketPrincipal):MarketEntry|undefined{
- if(marketEnabled)return;
+ if(marketEnabled){
+  const view=marketWorkspace(s);
+  if(!view||view.state.actor&&!workspacePrincipal(view,p))return;
+  return view.entries.find(e=>e.key===key);
+ }
  if(key.startsWith('course-service:')&&'userId' in p){
   const actor=activeUser(s,p.userId);if(!actor)return;
   for(const id of courseIds(s,actor)){const entry=courseServiceEntry(s,actor,id,key.split(':')[1]);if(entry?.key===key)return entry}
@@ -95,7 +106,7 @@ export function resolveMarketEntry(s:Store,platform:DiscoverAgent[],key:string,p
 }
 export function marketKeyForAgent(a:DiscoverAgent){return a.ownerId&&a.avatarId!==undefined?'avatar:'+a.ownerId+':'+a.avatarId:a.courseId===undefined&&!a.ownerId?'agent:'+a.id:undefined}
 export function marketSessions(s:Store,p:MarketPrincipal){
- if(marketEnabled)return [];
+ if(marketEnabled){const view=marketWorkspace(s);return view&&workspacePrincipal(view,p)?view.sessions:[]}
  const key=principalKey(s,p);return key?(s.marketConversations||[]).filter(c=>c.principalId===key).sort((a,b)=>b.updatedAt.localeCompare(a.updatedAt)):[];
 }
 export function updateMarketConversation(s:Store,p:MarketPrincipal,id:string,change:{title?:string;archived?:boolean}):Store{
@@ -128,6 +139,10 @@ export function serviceSendIssue(s:Store,p:MarketPrincipal,platform:DiscoverAgen
  if(!serverBilled&&available<quote.points)return '可用积分不足，本次不会扣费。请补充适用积分后重试。';
 }
 export function startMarketConversation(s:Store,p:MarketPrincipal,platform:DiscoverAgent[],agentKey:string):{store:Store;id?:string}{
+ if(marketEnabled){
+  const view=marketWorkspace(s);
+  return view&&workspacePrincipal(view,p)&&view.entries.some(e=>e.key===agentKey)?{store:s,id:'draft:'+crypto.randomUUID()}:{store:s};
+ }
  const principal=principalKey(s,p),entry=resolveMarketEntry(s,platform,agentKey,p);
  if(!principal||!entry?.products[0]?.policy)return {store:s};
  const id=crypto.randomUUID();

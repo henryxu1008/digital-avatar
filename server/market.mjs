@@ -90,9 +90,10 @@ export function createMarket({env,redis,teachingPool,wake,models,policy,dispatch
   }
   if(body.action.startsWith('open-')){
    if(access||!actor||actor.iss!==issuer||actor.role==='访客端')fail(403,'需要付款人本人操作。');
-   if(sharedState(env)||body.action==='open-revoke')return inTransaction(pool,async c=>{
-    const current=await marketActor(c,actor,undefined,config.oidc);
-    if(body.action==='open-revoke')
+   const admin=body.action.startsWith('open-admin-'),revoke=body.action==='open-revoke'||body.action==='open-admin-revoke';
+   if(sharedState(env)||revoke||admin)return inTransaction(pool,async c=>{
+    const current=await marketActor(c,actor,admin?'open:manage':undefined,config.oidc);
+    if(revoke)
      await c.query('SELECT pg_advisory_xact_lock(hashtextextended($1,0))',['open:'+body.ref]);
     return open.manage(current,body,c);
    });

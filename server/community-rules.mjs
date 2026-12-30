@@ -26,17 +26,19 @@ export function snapshotInput(a,b){
     return data;
 }
 export function publicationChange(actor,b,w,time,snap,safe,verified){
-   if(b.action==='submit'){
+   if(b.action==='submit'||b.action==='draft'){
+    const draft=b.action==='draft';
     if(!['学生端','教师端'].includes(actor.role)||w&&w.ownerId!==actor.sub)throw fail(403,'无提交权限。');
-    if(w&&(!['审核未通过','已撤回'].includes(w.status)||b.expectedRevision!==w.serverRevision))throw fail(409,'作品状态已变化，请刷新。');
+    if(w&&(!(draft?['草稿']:['草稿','审核未通过','已撤回']).includes(w.status)||b.expectedRevision!==w.serverRevision))throw fail(409,'作品状态已变化，请刷新。');
     if(!w&&b.expectedRevision!==0)throw fail(409,'作品版本无效。');
     const x=b.work;
     if(!snap||!x||snap.sourceId!==x.sourceId||snap.sourceType!==x.sourceType||JSON.stringify(snap.sourceFileNames||[])!==JSON.stringify(x.sourceFileNames||[])||snap.content!==x.content||snap.kind!==x.kind||snap.courseId!==x.courseId)throw fail(403,'请先保存本人学习内容快照。');
-    if(b.consent!==true||!x||!id(x.sourceId)||!text(x.title,80)||!text(x.description,1000)||!text(x.content,100000)||
+    if(!draft&&b.consent!==true||!x||!id(x.sourceId)||!text(x.title,80)||!text(x.description,1000)||!text(x.content,100000)||
      x.courseId!==undefined&&(!Number.isSafeInteger(x.courseId)||x.courseId<1)||x.kind!==undefined&&!text(x.kind,80))throw fail(400,'作品内容或授权无效。');
     const candidate={id:b.id,ownerId:actor.sub,sourceId:x.sourceId,...(x.sourceType?{sourceType:x.sourceType}:{}),...(x.sourceFileNames?.length?{sourceFileNames:x.sourceFileNames}:{}),snapshotId:snap.id,title:x.title.trim(),description:x.description.trim(),content:x.content,
      ...(x.kind?{kind:x.kind}:{}),...(x.courseId?{courseId:x.courseId}:{}),status:'待审核',
      history:[...(w?.history||[]),{status:'待审核',time}]};
+    if(draft)return change({...candidate,status:'草稿',history:[]},'保存个人草稿');
     if(!safe(candidate))throw fail(422,'作品未通过公开内容安全规则。');
     return change(candidate,'提交公开审核');
    }else if(b.action==='withdraw'){

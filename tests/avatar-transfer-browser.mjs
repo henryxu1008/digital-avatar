@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import getPort from 'get-port';
+import {createHash,randomUUID} from 'node:crypto';
+import {existsSync} from 'node:fs';
+import {teachingBase} from '../shared/request-limits.mjs';
 import {teachingTestServer} from './teaching-test-server.mjs';
 import {readFile} from 'node:fs/promises';
 import {zipSync,strToU8} from 'fflate';
@@ -30,7 +32,8 @@ store.personal.S002.avatars[0].id=101;
 store.personal.S001.ledger[0].reason='private ledger reason';
 let browser;
 try{
- browser=await chromium.launch({channel:process.env.DIGITAL_AVATAR_BROWSER_CHANNEL});
+ browser=await chromium.launch({channel:process.env.DIGITAL_AVATAR_BROWSER_CHANNEL||
+  (!existsSync(chromium.executablePath())&&process.platform==='win32'?'msedge':undefined)});
  const exported=[];
  async function device(){
   const context=await browser.newContext({viewport:{width:375,height:812}});
@@ -157,61 +160,84 @@ try{
   return [...sizes,row.version,row.sections[0].label];
  });
  assert.deepEqual(sizes,[3,5,0,undefined,undefined,'legacy']);
- // Feed the actual files into a separate origin with an empty browser
- // profile. Re-exporting one installation must reuse the original alias.
+ // Feed the exact browser downloads to a clean school HTTP server. The
+ // archived standalone campus interface is not part of the upstream app.
  await test('two actual local downloads, two devices, one school owner',async t=>{
-  const campus=await teachingTestServer(t,{port:await getPort({host:'127.0.0.1'})});
-  const context=await browser.newContext();
-  t.after(()=>context.close());
-  await campus.login(context,'S001');
-  const p=await context.newPage();
-  p.on('pageerror',e=>errors.push(e.message));
-  await p.goto(campus.origin+'/student/assignments?teaching=campus',{waitUntil:'domcontentloaded'});
-  await p.getByRole('button',{name:'我的分身',exact:true}).click();
-  const panel=p.getByRole('dialog',{name:'我的分身',exact:true});
-  const click=name=>panel.getByRole('button',{name,exact:true}).click();
+  const campus=await teachingTestServer(t,{browser:false});
+  const owner='S001',peer='S002';
+  async function request(path,options={},sub=owner,status=200){
+   const result=await campus.request(sub,path,options);
+   assert.equal(result.status,status,path+' '+result.status);
+   assert.equal(result.cache,'no-store');
+   return result.data;
+  }
+  const forbidden=path=>request(path,{},peer,404);
+  const ids=[];
   assert.equal(exported.length,3);
   for(const [index,buffer] of exported.entries()){
-   await click('导入本机分身');
-   await panel.getByLabel('分身迁移文件').setInputFiles({name:'avatar-private.json',mimeType:'application/json',buffer});
-   await panel.getByRole('checkbox').check();
-   await click('确认导入');
-   await panel.getByText(/导入已核对/).waitFor();
-   const {data}=await campus.request('S001','/avatars');
+   const [{source,fields}]=parseAvatarTransfer(buffer.toString('utf8')).items;
+   const body={...fields,source,expectedRevision:0},key=randomUUID();
+   const receipt=await request('/avatars',{body,key});
+   assert.deepEqual(await request('/avatars',{body,key}),receipt);
+   assert.deepEqual(await request('/avatars/receipts/'+key),receipt);
+   await forbidden('/avatars/receipts/'+key);
+   ids.push(receipt.avatarId);
+   const data=await request('/avatars');
    assert.equal(data.total,index<2?1:2);
    for(const item of data.items){
-    for(const [key,value] of Object.entries(privateText(chosen)))assert.equal(item[key],value);
+    for(const [field,value] of Object.entries(privateText(chosen)))assert.equal(item[field],value);
    }
   }
-  assert.equal((await campus.request('S002','/avatars')).data.total,0);
-  await click('关闭');
-  const avatar=(await campus.request('S001','/avatars')).data.items[0];
-  const links=()=>campus.request('S001','/avatars/'+avatar.avatarId+'/resources').then(r=>r.data.links);
-  assert.deepEqual(await links(),[]);
-  const library=await campus.request('S001','/library-graphs',{body:{scope:'personal',name:'手稿库',intro:'',enabled:true,
+  assert.equal(ids[0],ids[1]);
+  assert.notEqual(ids[0],ids[2]);
+  assert.equal((await request('/avatars',{},peer)).total,0);
+  const avatarPath='/avatars/'+ids[0],mountPath=avatarPath+'/resources';
+  const avatar=await request(avatarPath);
+  await forbidden(avatarPath);
+  await forbidden(mountPath);
+  assert.deepEqual((await request(mountPath)).links,[]);
+  const library=await request('/library-graphs',{body:{scope:'personal',name:'手稿库',intro:'',enabled:true,
    visibility:'internal',expectedRevision:0,entries:[],entities:[],relations:[]}});
-  assert.equal(library.status,200);
-  await p.getByRole('button',{name:'资源与挂载',exact:true}).click();
-  const resources=p.getByRole('dialog',{name:'资源与挂载'});
-  const press=name=>resources.getByRole('button',{name,exact:true}).click();
+  const links=[],originals=[];
   for(const [kind,file] of [['knowledge',paper],['skill',skillZip]]){
-   await press('新建资源');
-   await resources.getByLabel('资源类型',{exact:true}).selectOption(kind);
-   if(kind==='knowledge')await resources.getByLabel('所属知识库',{exact:true}).selectOption(library.data.libraryId);
-   await resources.getByLabel('选择原件',{exact:true}).setInputFiles(file);
-   await resources.getByText('已核对原件 · '+file.name).waitFor();
-   await press('保存资源');
-   await resources.getByText(/保存资源已确认/).waitFor();
+   const sha256=createHash('sha256').update(file.buffer).digest('hex');
+   const upload=await request('/resource-files',{body:{name:file.name,purpose:kind,size:file.buffer.length,sha256}});
+   assert.ok(file.buffer.length<=upload.partBytes);
+   const path='/resource-files/'+upload.fileId;
+   const response=await fetch(campus.origin+teachingBase+path+'/parts/0',{method:'POST',headers:{
+    authorization:campus.authorization(owner),'content-type':file.mimeType,'x-part-sha256':sha256,
+    'x-teaching-actor':encodeURIComponent(JSON.stringify([campus.env.SKILL_SESSION_ISSUER,owner,'学生端']))
+   },body:file.buffer});
+   assert.equal(response.status,200);
+   await response.json();
+   const ready=await request(path+'/complete',{body:{}});
+   assert.equal(ready.status,'ready');
+   assert.equal(ready.sha256,sha256);
+   await forbidden(path+'/content');
+   const body={kind,title:file.name,text:'',indexed:false,published:false,links:[],expectedRevision:0,fileId:upload.fileId,
+    ...(kind==='knowledge'?{library:{libraryId:library.libraryId,revision:library.revision}}:{})};
+   const key=randomUUID(),saved=await request('/resources',{body,key});
+   assert.deepEqual(await request('/resources/receipts/'+key),saved);
+   const {resourceId,revision}=saved;
+   links.push({resourceId,revision});
+   originals.push({path:'/resources/'+resourceId+'/content?revision='+revision,bytes:file.buffer});
   }
-  assert.deepEqual(await links(),[]);
-  await press('分身挂载');
-  await resources.getByLabel('选择分身',{exact:true}).selectOption(avatar.avatarId);
-  await press('编辑挂载');
-  await resources.getByLabel(/my-paper\.docx/).check();
-  await resources.getByLabel(/reading\.zip/).check();
-  await press('保存挂载');
-  await resources.getByText(/保存挂载已确认/).waitFor();
-  assert.equal((await links()).length,2);
+  const before=await request(mountPath);
+  assert.deepEqual(before.links,[]);
+  const body={avatarRevision:avatar.revision,expectedRevision:before.revision,links},key=randomUUID();
+  const saved=await request(mountPath,{body,key});
+  await campus.restart();
+  assert.deepEqual(await request(mountPath,{body,key}),saved);
+  const after=await request(mountPath);
+  assert.equal(after.unavailable,0);
+  assert.equal(after.links.length,2);
+  assert.deepEqual(after.links,links);
+  assert.deepEqual((await request('/avatars/'+ids[2]+'/resources')).links,[]);
+  await forbidden(mountPath);
+  for(const {path,bytes} of originals){
+   assert.deepEqual(await request(path,{binary:true}),bytes);
+   await forbidden(path);
+  }
  });
  assert.deepEqual(errors,[]);
  console.log('Avatar transfer preview, ownership, device isolation and read-only legacy inventory passed.');

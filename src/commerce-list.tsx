@@ -24,10 +24,13 @@ export function useMediaPage(store:Store,principal:string,page:number,size:numbe
  return {rows:result.data??[],total,pages,current,status:result.loading||result.failed?<HistoryReadStatus {...result}/>:null};
 }
 
+import {marketWorkspace,workspaceCharges} from './market-workspace-data';
 export function ServiceReceipt({store,principal,id,compact}:{store:Store;principal:string;id:string;compact?:boolean}){
- const request=useMemo(()=>async()=>buyerService(store,principal,id),[store,principal,id]);
+ const view=marketWorkspace(store);
+ const request=useMemo(()=>async()=>view?undefined:buyerService(store,principal,id),[store,principal,id,view]);
  const result=useHistoryRead(request),usage=result.data;
- if(!usage)return result.failed?<HistoryReadStatus {...result}/>:null;
- return <><small className="muted">{usage.estimated?'演示估算':'供应商用量'} · 输入 {usage.inputTokens} / 输出 {usage.outputTokens} Token · {usage.freeReason||usage.points.toFixed(4)+' 积分'}</small>
-  {!compact&&usage.fallbackFrom&&<small className="muted">已从 {usage.fallbackFrom} 切换至 {usage.modelProvider} · {usage.modelName} · {usage.fallbackReason}</small>}</>;
+ const row=view&&workspaceCharges(view,principal).find(row=>row.id===id);
+ if(!usage&&!row)return result.failed?<HistoryReadStatus {...result}/>:null;
+ return <><small className="muted">{row?row.points.toFixed(4)+' 积分':usage&&((usage.estimated?'演示估算':'供应商用量')+' · 输入 '+usage.inputTokens+' / 输出 '+usage.outputTokens+' Token · '+(usage.freeReason||usage.points.toFixed(4)+' 积分'))}</small>
+  {!compact&&usage?.fallbackFrom&&<small className="muted">已从 {usage.fallbackFrom} 切换至 {usage.modelProvider} · {usage.modelName} · {usage.fallbackReason}</small>}</>;
 }

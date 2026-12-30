@@ -1,3 +1,4 @@
+import {publishWorkspace} from './workspace-settings';
 import {translate as tr, formatMessage} from './i18n';
 import {useEffect,useRef,useState} from 'react';
 import {RoutingTabs,RoutingPanel} from './routing-tabs';
@@ -95,13 +96,17 @@ export function ModelRoutingPanel({store,user,setStore,notify,onModels,leaveGuar
   patch(tab==='courses'?{courseModels:map}:{productModels:map});setSelectedRows([]);setBulkModel('');notify('批量设置已应用到草稿，请保存配置。');
  }
  function reset(){if(dirty&&!window.confirm('放弃尚未保存的修改并恢复已保存配置？'))return;const value=structuredClone(routingFor(store));baseline.current=routingSnapshot(value);setDraft(value);setResult('');setBackup('');setSelectedRows([]);setBulkModel('');notify('已恢复已保存的配置。')}
- function save(){
+ async function save(){
   if(conflict||validation.length)return;
   if(!draft.automaticRouting&&draft.defaultModelId!==routingFor(store).defaultModelId){
    const inherited=store.courses.filter(c=>!draft.courseModels?.[c.id]&&routingScenes.some(scene=>!draft.scenes[scene])).length;
    if(!window.confirm(formatMessage('routingDefaultWarning',{count:inherited})))return;
   }
-  const next=saveRouting(store,user,draft,'场景路由');if(next===store){notify('保存失败，请检查模型及授权配置。');return}
+  let next=saveRouting(store,user,draft,'场景路由');if(next===store){notify('保存失败，请检查模型及授权配置。');return}
+  if(store.school){
+   try{next=await publishWorkspace(store,next,'routing')}
+   catch(e){notify(e instanceof Error?e.message:'配置发布失败，请核对。');return}
+  }
   baseline.current=routingSnapshot(routingFor(next));setDraft(structuredClone(routingFor(next)));setStore(next);setResult('');setSelectedRows([]);setBulkModel('');notify('模型分配已保存。');
  }
  const editingExists=!!editing&&rows.some(r=>r.id===editing.id);

@@ -9,8 +9,9 @@ export {visitorRegistrationTime} from './visitor-registration.ts';
 
 export const directoryTypes=['管理员','教师','学生','访客'] as const;
 export type DirectoryType=typeof directoryTypes[number];
-export type DirectoryRow={id:string;name:string;type:DirectoryType;status:'启用'|'停用';orgId?:string;contact?:string;createdAt?:string;user?:User;visitor?:VisitorAccount;demo?:boolean};
+export type DirectoryRow={id:string;name:string;type:DirectoryType;status:'启用'|'停用';orgId?:string;contact?:string;createdAt?:string;user?:User;visitor?:VisitorAccount;demo?:boolean;schoolPermissions?:string[]};
 export function directoryRoleName(store:Store,row:DirectoryRow){
+ if(row.schoolPermissions)return row.schoolPermissions.join('、')||'无有效授权';
  if(row.type!=='管理员'||!row.user)return '';
  return store.adminRoles?.find(r=>r.id===row.user?.adminRoleId)?.name||(!row.user.adminRoleId&&row.user.access==='完整管理'?'系统管理员':'历史查看角色');
 }

@@ -1,3 +1,4 @@
+import {schoolSession,schoolFetch} from './school-session.ts';
 import {useEffect,useState} from 'react';
 
 export const PAYMENT_CONFIG_KEY='digital-avatar-demo-payment-config';
@@ -12,7 +13,7 @@ export function readLocalPointBasis(storage:Pick<Storage,'getItem'>):number|unde
   return validPointBasis(value)?value:undefined;
  }catch{return undefined}
 }
-const remote=import.meta.env?.VITE_PAYMENT_SERVICE==='true'||(import.meta.env?.PROD&&import.meta.env?.VITE_STATIC_PREVIEW!=='true');
+const remote=!!schoolSession||import.meta.env?.VITE_PAYMENT_SERVICE==='true'||(import.meta.env?.PROD&&import.meta.env?.VITE_STATIC_PREVIEW!=='true');
 export function usePlatformPointBasis(){
  const [basis,setBasis]=useState<number|undefined>(()=>remote?undefined:readLocalPointBasis(localStorage));
  const [loading,setLoading]=useState(remote),[error,setError]=useState(''),[revision,refresh]=useState(0);
@@ -27,7 +28,7 @@ export function usePlatformPointBasis(){
    }
    setLoading(true);setBasis(undefined);
    try{
-    const res=await fetch('/api/payments',{method:'POST',credentials:'include',headers:{'Content-Type':'application/json'},body:JSON.stringify({op:'pricing-basis'}),signal:controller.signal});
+    const res=await schoolFetch('/api/payments',{method:'POST',credentials:'include',headers:{'Content-Type':'application/json'},body:JSON.stringify({op:'pricing-basis'}),signal:controller.signal});
     const data=await res.json();const n=data?.pointsPerYuan;
     if(!res.ok||!validPointBasis(n))throw Error('无法读取平台兑换比例，请检查模型管理权限和服务连接。');
     if(!controller.signal.aborted)setBasis(n);

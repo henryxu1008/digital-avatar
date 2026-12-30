@@ -149,12 +149,12 @@ test(useModel?'P6 local inference and replay':'P5 real market delivery, P3 conve
  await executeResource(pool,teacher,randomUUID(),{kind:'mount',avatarId,body:{
   avatarRevision:1,expectedRevision:0,links:[source,skill,{resourceId:note.resourceId,revision:note.revision}]}});
  await restart();
- await t.test('the admin bundle, public share and existing campus paths stay distinct',async()=>{
+ await t.test('admin, public share and campus pages use the upstream bundle and cannot load the archived app',async()=>{
   const page=async path=>(await fetch(origin+path)).text();
   const html=await page('/admin/');
   assert.match(html,/name="service-market" content="enabled"/);
-  assert.match(html,/<main>dist-admin<\/main>/);
-  assert.equal(await page('/admin/assets/view.js'),'dist-admin');
+  assert.match(html,/<main>dist<\/main>/);
+  assert.equal((await fetch(origin+'/admin/assets/view.js')).status,404);
   assert.match(await page('/admin/products'),/<main>dist<\/main>/);
   assert.match(await page('/?service=expired&version=1'),/<main>dist<\/main>/);
  });
@@ -296,6 +296,35 @@ test(useModel?'P6 local inference and replay':'P5 real market delivery, P3 conve
   await until(()=>status(last.taskId),x=>x.status==='revoked');
   assert.equal(prompts.length,4);
   assert.equal((await value('SELECT count(*)::int n FROM teaching.market_accruals')).n,3);
+  const seller={action:'earnings',actorId:teacher.sub,admin:false,end:Date.now()+60000};
+  const {summary}=await api(teacher,seller);
+  const {rows}=await api(teacher,{...seller,offset:0,term:'复习'});
+  assert.equal(rows.length,3);assert.equal(summary.calls,3);
+  assert.ok(rows.every(r=>r.version===version&&r.settlement==='accrued'));
+  assert.equal(summary.share,Number(rows.reduce((n,r)=>n+r.share,0).toFixed(4)));
+  assert.ok(rows.every(r=>!r.buyerId&&!r.model&&r.points===null&&r.retained===null&&!r.question));
+  assert.equal((await api(student,{...seller,actorId:student.sub})).summary.calls,0);
+  await api(student,seller,403);
+  await api(teacher,{...seller,admin:true},403);
+  const finance={...seller,actorId:manager.sub,admin:true,offset:0};
+  const creditsOnly=await api({...manager,permissions:['credits:manage']},{action:'state',workspace:true,actorId:manager.sub});
+  assert.equal(creditsOnly.commissionRate,Number(env.MARKET_COMMISSION_RATE??20));
+  assert.deepEqual(creditsOnly.reviews,[]);
+  assert.equal((await api(manager,finance)).rows.length,3);
+  await api({...manager,permissions:['products:manage']},finance,403);
+  const history=await api(student,{action:'state',workspace:true});
+  assert.equal(history.commissionRate,undefined);
+  assert.equal(history.calls.length,0);assert.ok(history.charges.length>0);
+  assert.ok(history.charges.every(r=>!r.question&&!r.answer&&r.points>0));
+  const page={action:'charge-history',actorId:student.sub,page:1};
+  const ledger=await api(student,page);
+  assert.equal(ledger.total,history.charges.length);
+  assert.deepEqual(ledger.charges.map(r=>r.requestId),history.charges.map(r=>r.requestId));
+  assert.equal(+ledger.units,history.charges.reduce((sum,r)=>sum+Math.round(r.points*10000),0));
+  assert.equal((await api(student,{...page,asOf:ledger.asOf,term:ledger.charges[0].requestId})).total,1);
+  assert.ok(ledger.charges.every(r=>!r.question&&!r.answer&&!r.name));
+  await api(teacher,page,403);
+  assert.equal((await api(teacher,{action:'state',workspace:true})).mine.find(p=>p.id===id).state,'withdrawn');
   assert.equal(await raw(['GET','wallet:units:S001']),'4880000');
   assert.deepEqual((await reconcileWallet({pool,env,redis:raw})).issues,[]);
  });
@@ -346,9 +375,12 @@ test(useModel?'P6 local inference and replay':'P5 real market delivery, P3 conve
    try{await api(reviewer,approve,404)}finally{await toggle(true)}
   }
   assert.equal(await raw(['GET','wallet:units:T001']),null);
+  const sellerRows=async()=> (await api(teacher,{action:'earnings',actorId:teacher.sub,admin:false,offset:0,end:Date.now()+60000})).rows;
+  assert.ok((await sellerRows()).some(r=>r.settlement==='pending'));
   lostPayout='before';
   await api(reviewer,approve,500);
   assert.equal(lostPayout,false);
+  assert.ok((await sellerRows()).some(r=>r.settlement==='approved'));
   await wallet.recover();
   const pending=await reconcileWallet({pool,env,redis:raw,record:true});
   assert.deepEqual(pending.issues,[{batch,accountId:teacher.sub,code:'settlement_credit_pending'}]);
@@ -372,6 +404,7 @@ test(useModel?'P6 local inference and replay':'P5 real market delivery, P3 conve
   const retry=write(reviewer,{...approve,action:'settlement-retry'});
   const receipts=await Promise.all([api(reviewer,approve),api(reviewer,approve),api(reviewer,retry)]);
   assert.ok(receipts.every(r=>r.status==='paid'&&r.attempt===receipts[0].attempt));
+  assert.ok((await sellerRows()).some(r=>r.settlement==='paid'&&!r.buyerId));
   await api(reviewer,{...approve,action:'settlement-reject'},409);
   const report=(await state(teacher)).settlements;
   assert.deepEqual(report.previews,[]);

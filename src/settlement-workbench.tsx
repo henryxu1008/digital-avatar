@@ -1,3 +1,6 @@
+import {marketEnabled} from './service-market-route';
+import {marketWorkspace} from './market-workspace-data';
+import {earningsTotals,earningsSource} from './market-earnings';
 import {settlementTotals} from './operations-query';
 import {commerceSnapshot,mediaTotal,serviceBuckets} from './commerce-index';
 import {settlementSource,settlementSummary} from './settlement-source';
@@ -42,15 +45,16 @@ export function SettlementWorkbench({store,userId,admin=false,onSession,setStore
  const [tab,setTab]=useState<Tab>(admin?'调用记录':'收益分账'),[period,setPeriod]=useState('本月'),[query,setQuery]=useState(''),[kind,setKind]=useState('全部'),[page,setPage]=useState(1),[selected,setSelected]=useState<SettlementRow|null>(null);
  const dialog=useDialogKeyboard(!!selected,()=>setSelected(null));
  const user=activeUser(store,userId);
- const allowed=!!user&&(admin?canManageAdminPage(store,user,'服务结算'):['学生端','教师端'].includes(user.role));
+ const actor=marketWorkspace(store)?.state.actor;
+ const allowed=!!user&&(!marketEnabled||actor?.sub===userId&&(!admin||actor.permissions.includes('credits:manage')))&&(admin?canManageAdminPage(store,user,'服务结算'):['学生端','教师端'].includes(user.role));
  const range=useMemo(()=>settlementBounds(period),[period,store]);
- const projected=!!commerceSnapshot(store);
- const request=useMemo(()=>allowed&&projected?(signal:AbortSignal)=>settlementTotals(store,userId,admin,range,signal):undefined,
+ const projected=marketEnabled||!!commerceSnapshot(store);
+ const request=useMemo(()=>allowed&&projected?(signal:AbortSignal)=>marketEnabled?earningsTotals(userId,admin,range,signal):settlementTotals(store,userId,admin,range,signal):undefined,
   [allowed,projected,store,userId,admin,range]);
  const totals=useHistoryRead(request),status=totals.loading||totals.failed?<HistoryReadStatus {...totals}/>:null;
  const summary=totals.data??settlementSummary(projected?[]:serviceBuckets(store,range.start,range.end,admin?undefined:userId)??[],userId,admin);
  const term=query.trim().toLowerCase();
- const source=useMemo(()=>allowed&&(!projected||totals.data)&&tab!=='结算规则'?settlementSource(store,userId,admin,range,
+ const source=useMemo(()=>allowed&&(!projected||totals.data)&&tab!=='结算规则'?marketEnabled?earningsSource(userId,admin,range,term):settlementSource(store,userId,admin,range,
   tab==='模型用量'?kind:undefined,tab==='异常记录',term):undefined,[store,userId,admin,range,tab,kind,term,allowed,projected,totals.data]);
  let size:number|undefined;
  if(!term&&totals.data){
@@ -65,6 +69,7 @@ export function SettlementWorkbench({store,userId,admin=false,onSession,setStore
  }
  const history=useHistoryPage(source,page,size);
  const filtered=history.data;
+ useLayoutEffect(()=>{if(marketEnabled&&!allowed)setSelected(null)},[userId,allowed]);
  const {pages=1,current=1,total=0,rows=[]}=filtered??{};
  const changeTab=(t:Tab)=>{setTab(t);setQuery('');setKind('全部');setPage(1)};
  const [exporting,setExporting]=useState(false),[exportFailed,setExportFailed]=useState(false);
@@ -89,20 +94,20 @@ export function SettlementWorkbench({store,userId,admin=false,onSession,setStore
  ] as const;
  if(!allowed)return null;
  return <div className="settlement-workbench">
-  <header className="sw-heading"><div><div className="sw-eyebrow">结算工作台</div><h1>服务结算</h1><p>{admin?'查看服务调用、积分流向与模型计量。':'查看已发布服务产生的积分收益。'}</p></div>
+  <header className="sw-heading"><div><div className="sw-eyebrow">结算工作台</div><h1>服务结算</h1><p>{admin?marketEnabled?'查看已确认的服务扣费与收益分账。':'查看服务调用、积分流向与模型计量。':'查看已发布服务产生的积分收益。'}</p></div>
    <label className="sw-period">统计周期 <select value={period} onChange={e=>{setPeriod(e.target.value);setPage(1)}}>{['本月','近30天','全部时间'].map(p=><option key={p}>{p}</option>)}</select></label>
   </header>
   {status}<div className="sw-metrics">{metrics.map(([label,value,unit,Icon])=><div className="sw-metric" key={label}><div className="sw-metric-top"><span>{label}</span><Icon size={17}/></div><strong>{value}</strong><small>{unit}</small></div>)}</div>
   <p className="sw-caption">概况统计服务对话记录 · 北京时间 · {admin?'全平台':'本人相关记录'}{summary.issue&&' · 部分记录需核对分账'}</p>
   <section className="sw-panel">
-   <div className="sw-tabs" role="tablist" aria-label="结算分类">{tabs.filter(t=>(admin||t==='收益分账')&&(t!=='结算规则'||!!(admin&&user&&setStore&&notify&&canManageAdminPage(store,user,'额度与兑换码')))).map(t=><button role="tab" aria-selected={tab===t} tabIndex={tab===t?0:-1} onKeyDown={e=>{
+   <div className="sw-tabs" role="tablist" aria-label="结算分类">{tabs.filter(t=>(!marketEnabled||t==='调用记录'||t==='收益分账')&&(admin||t==='收益分账')&&(t!=='结算规则'||!!(admin&&user&&setStore&&notify&&canManageAdminPage(store,user,'额度与兑换码')))).map(t=><button role="tab" aria-selected={tab===t} tabIndex={tab===t?0:-1} onKeyDown={e=>{
     if(!['ArrowLeft','ArrowRight','Home','End'].includes(e.key))return;
     e.preventDefault();const buttons=Array.from(e.currentTarget.parentElement!.querySelectorAll<HTMLButtonElement>('[role="tab"]'));
     const i=buttons.indexOf(e.currentTarget),next=e.key==='Home'?0:e.key==='End'?buttons.length-1:(i+(e.key==='ArrowRight'?1:-1)+buttons.length)%buttons.length;
     buttons[next].focus();buttons[next].click();
    }} className={tab===t?'active':''} key={t} onClick={()=>changeTab(t)}>{t}{t==='异常记录'&&summary.issue&&<span className="sw-dot"/>}</button>)}</div>
    <div role="tabpanel" className="sw-body">
-    {admin&&user&&setStore&&notify&&canManageAdminPage(store,user,'额度与兑换码')&&<div hidden={tab!=='结算规则'}><CreditRules {...{store,user,setStore,notify,leaveGuard}}/></div>}
+    {!marketEnabled&&admin&&user&&setStore&&notify&&canManageAdminPage(store,user,'额度与兑换码')&&<div hidden={tab!=='结算规则'}><CreditRules {...{store,user,setStore,notify,leaveGuard}}/></div>}
     {tab==='结算规则'?null:<>
     <div className="sw-toolbar"><div><h2>{tab}</h2><p>{tab==='调用记录'?'按次查看服务对话及扣费。':tab==='收益分账'?'查看服务收益与平台留存的分配。':tab==='模型用量'?'查看文本及媒体模型的计量记录。':'查看缺少分账信息或金额不一致的记录。'}</p></div>
      <button className="sw-export" disabled={!total||exporting} onClick={()=>void download()}><Download size={15}/> {tab==='模型用量'?'导出表内记录':'导出明细'}</button>
@@ -126,7 +131,7 @@ export function SettlementWorkbench({store,userId,admin=false,onSession,setStore
    <dl className="sw-details">{[['时间',time(selected.time)],['类型',kindName[selected.kind]],['调用账号',selected.actor],...(admin?[['模型',selected.model]]:[]),
     ...(admin&&selected.owner?[['服务作者',selected.owner]]:[]),
     ...((admin||selected.ownerId===userId)&&selected.share!==undefined?[['作者收益',points(selected.share)]]:[]),
-    ...(admin&&selected.retained!==undefined?[['平台留存',points(selected.retained)]]:[]),...(admin?selected.fields:[['记录编号',selected.id]])].map(([k,v])=><div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>
+    ...(admin&&selected.retained!==undefined?[['平台留存',points(selected.retained)]]:[]),...(admin||marketEnabled?selected.fields:[['记录编号',selected.id]])].map(([k,v])=><div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>
    {selected.issue&&<p className="sw-warning">{selected.issue}</p>}
    <div className="sw-dialog-actions">{onSession&&selected.sessionId&&(store.marketConversations||[]).some(c=>c.id===selected.sessionId&&c.principalId===userId)&&<button onClick={()=>{onSession(selected.sessionId!);setSelected(null)}}>查看会话</button>}<button onClick={()=>setSelected(null)}>关闭</button></div>
   </div></div>}

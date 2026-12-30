@@ -1,12 +1,13 @@
 import type {PoolClient} from 'pg';
 import {fail,type Actor} from './context.ts';
-import {lockSchool} from './db.ts';
+import {lockSchool,lockOpenManager} from './db.ts';
 import {syncMode} from './school-sessions.ts';
 
 // Background consumers don't have an HTTP cookie. Always check the roster,
 // emergency holds, identity revocation and freshness for both principals.
 export async function marketActor(c:PoolClient,a:Actor,permission?:string,requireIdentity=false){
- await lockSchool(c,a);
+ if(permission==='open:manage')await lockOpenManager(c,a);
+ else await lockSchool(c,a);
  const {rows:[row]}=await c.query<{active:boolean|null;permissions:string[]|null}>(`
   SELECT i.active,i.permissions FROM teaching.accounts a
   LEFT JOIN teaching.school_identities i ON i.iss=a.iss AND i.account_id=a.id

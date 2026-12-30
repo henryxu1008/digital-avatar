@@ -71,8 +71,37 @@ export function createMarketGateway({env,market,copies,now=Date.now,detail}){
    .get(issuer,ref,id,v,buyerId,now())&&copies.acceptsOpen(id,v);
  }
  async function manage(actor,b,c){
-  if(actor.iss!==issuer||actor.sub!==b.actorId||!['教师端','学生端'].includes(actor.role))
-   fail(403,'需要付款人本人操作。');
+  if(actor.iss!==issuer||actor.sub!==b.actorId)fail(403,'当前身份不匹配。');
+  if(b.action?.startsWith('open-admin-')){
+   if(actor.role!=='管理端'||!actor.permissions?.includes('open:manage'))fail(403,'缺少开放平台管理权限。');
+   if(!configured())fail(503,'尚未配置开放平台。');
+   if(b.action==='open-admin-list'){
+    const grants=postgres?await postgres.managed(c):store().prepare(`SELECT buyer,${fields}
+     FROM market_open_grants g WHERE issuer=? ORDER BY created_at DESC,ref`).all(issuer);
+    return {grants};
+   }
+   const ref=parse(z.uuid(),b.ref);
+   if(b.action==='open-admin-usage'){
+    const grant=postgres?await postgres.usage(ref,c):store().prepare(`SELECT ${fields}
+     FROM market_open_grants g WHERE issuer=? AND ref=?`).get(issuer,ref);
+    if(!grant)fail(404,'找不到该授权。');
+    return {grant};
+   }
+   if(b.action!=='open-admin-revoke')fail(400,'未知开放平台操作。');
+   const changes=postgres?await postgres.revokeManaged(actor,ref,c,v5('open-admin-revoke:'+ref,v5.URL),digest([issuer,actor.sub,ref])):
+    store().prepare(`UPDATE market_open_grants SET revoked_at=coalesce(revoked_at,?),signing=NULL
+     WHERE issuer=? AND ref=?`).run(now(),issuer,ref).changes;
+   if(!changes)fail(404,'找不到该授权。');
+   return {revoked:true,ref};
+  }
+  if(!['教师端','学生端'].includes(actor.role))fail(403,'需要付款人本人操作。');
+  if(b.action==='open-receipt'){
+   const requestId=parse(z.uuid(),b.requestId);
+   const grant=postgres?await postgres.receipt(actor,requestId,c):store().prepare(`SELECT ${fields}
+    FROM market_open_grants g WHERE issuer=? AND buyer=? AND role=? AND request_id=?`).get(issuer,actor.sub,actor.role,requestId);
+   if(!grant)fail(404,'找不到该授权。');
+   return {grant};
+  }
   if(b.action==='open-list'){
    if(!configured())return {configured:false,grants:[]};
    const grants=postgres?await postgres.list(actor,c):store().prepare(`SELECT ${fields} FROM market_open_grants g

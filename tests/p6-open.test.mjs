@@ -199,5 +199,30 @@ test('shared open API survives Web replacement, serializes quota and revoke, rec
  assert.ok(!JSON.stringify(events).includes(old.payload.text));
  assert.equal((await pool.query('SELECT signing FROM teaching.market_open_grants WHERE issuer=$1 AND ref=$2',[roster.iss,withdraw.ref])).rows[0].signing,null);
  assert.equal((await pair[1].usage()).limit,grant.limit);
+
+ // A products reviewer must not inherit grant administration. Reconcile by
+ // the original payer's request id, then race the same revoke on two hosts.
+ const list={action:'open-admin-list',actorId:'A001'};
+ await b.market('A001',list,403);
+ const admin=async(web,action,expected=200)=>{
+  const response=await fetch('http://127.0.0.1:'+web.port+'/api/market',{method:'POST',
+   headers:{authorization:web.client.authorization('A001',{permissions:['open:manage']}),origin,'content-type':'application/json'},
+   body:JSON.stringify({action,actorId:'A001',ref:grant.ref})});
+  const result=await response.json();
+  assert.equal(response.status,expected,result.error);
+  return result;
+ };
+ const receipt={action:'open-receipt',actorId:buyer,requestId:grant.requestId};
+ assert.equal((await c.market(buyer,receipt)).grant.ref,grant.ref);
+ const view=await admin(b,'open-admin-list');
+ assert.ok(view.grants.some(g=>g.ref===grant.ref&&g.buyer===buyer&&g.used===1));
+ assert.doesNotMatch(JSON.stringify(view),/key_hash|signing|"value"/);
+ await Promise.all(nodes.map(web=>admin(web,'open-admin-revoke')));
+ assert.ok((await admin(c,'open-admin-usage')).grant.revoked);
+ assert.ok((await b.market(buyer,receipt)).grant.revoked);
+ assert.equal((await pair[0].usage()).code,401);
+ assert.equal((await pool.query(`SELECT 1 FROM teaching.market_events WHERE iss=$1 AND target_id=$2
+  AND action='open-admin-revoke' AND actor='A001'`,[roster.iss,'open:'+grant.ref])).rowCount,1);
+ assert.equal(await redis(['LLEN','skill:usage:'+buyer]),3);
  testContext.diagnostic(JSON.stringify({webProcesses:3,openEvents:events.length,accounting}));
 });

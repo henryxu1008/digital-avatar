@@ -1,4 +1,62 @@
 export const extraTranslations=`
+已显示前 100 个账号，请缩小筛选范围或在用户管理中分页查看。|Showing the first 100 accounts. Refine the filters or use the pages in User Management.
+按姓名、账号、授权或状态筛选。|Filter by name, account, permission or status.
+按校方名册查看管理员及其有效授权。|View administrators and their current permissions from the school directory.
+校方授权仅供查阅。|School permissions are read-only.
+按分组展开查看菜单。|Expand a group to see its menus.
+按校方有效授权项查看关联账号数与对应菜单。|View the account count and available menus for each current school permission.
+校方授权|School permissions
+该授权没有对应的上游菜单。|This permission has no corresponding menu.
+该授权由学校统一维护。|The school manages this permission.
+当前学校名册。|Current school directory.
+校方仅提供学校节点和名册统计。|The roster provides the school and its directory statistics only.
+自测记录已更新，请核对本人答题历史。|Your quiz record has changed. Check your answer history.
+按身份查看校方名册与管理员授权。|View the school directory and administrator permissions by role.
+查看管理员账号|View administrator accounts
+选择课程|Choose a course
+请检查作品服务、来源、标题、简介和公开授权。|Check the publication service, source, title, description and consent to publish.
+保存后停止服务端自动发放。|Saving will stop automatic grants on the server.
+保存后由服务器按学校名单自动执行，请核对预览。|Check the preview. The server will use the school roster after you save.
+停用已保存规则|Disable saved rule
+按学校授权名单预览，由服务器按已保存规则执行。|Preview the authorized school roster. The server will apply the saved rule.
+兑换码已创建|Redemption code created
+兑换码状态已更新。|Redemption code status updated.
+发放记录已更新，请重新核对。|The grant history has changed. Check it again.
+正在提交发放，请保持页面打开。|Submitting the grant. Keep this page open.
+确认后将核对名单并整批入账。|After confirmation, the server will verify the roster and credit all recipients together.
+确认后将锁定名单并分批入账。|After confirmation, the roster will be locked and credits issued in batches.
+重复创建任务会再次发放。|Creating another task will issue the credits again.
+% · 由服务端统一配置|% · Set on the server
+未读取到校园结算规则。|Could not retrieve the school settlement policy.
+校园结算规则由服务端维护，无法写入本机。|The server manages school settlement rules. Local changes cannot be saved.
+暂无已确认的授权。|No confirmed grants.
+当前仅支持本地测试账号，请勿输入真实校园密码。|Use only local test accounts here. Do not enter your school password.
+请使用学校统一身份认证登录。|Sign in with your school account.
+请确认学校会话后重试。|Verify your school session and try again.
+截止时间已过或无效，请调整后再发布|Choose a valid future deadline before publishing.
+请重新打开作业核对题目。|Reopen the assignment and check the questions.
+课程分组或班级已变化，请重新选择。|The course group or class changed. Select it again.
+请在服务记录中核对已结算的积分。|Check the settled credits in your service history.
+审核师生商品，管理正式发布状态。|Review teacher and student products and manage their publication status.
+请使用已授权的会话连接。|Connect using an authorized session.
+查看已确认的服务扣费与收益分账。|View confirmed service charges and revenue shares.
+· 第|· Question
+单选题|Single choice
+判断题|True or false
+多选题|Multiple choice
+结合所选原文和平台模型生成|Use the selected source and platform model to generate
+题型|Question type
+，附正确答案、解析和出处。模型调用按实际用量扣除积分。|, including answers, explanations and sources. Model usage is charged in credits.
+已有发放成功的批次，请核对发放记录后再发放。|A grant has already been posted. Check the grant history before issuing another.
+· 允许开放平台调用|· Open API access allowed
+。服务会使用所选分身及其全部挂载资料，提交前请核对授权。|. The service uses the selected avatar and all its attached resources. Verify permissions before submitting.
+使用正式服务目录和审核结果。课程专属服务仅供授权用户使用。|The service directory and review results come from the server. Course services require authorization.
+原服务已变化，请核对服务列表。|The service has changed. Check the service list.
+撤回后该版本将下架，确认继续？|Withdrawing this version will take it off the market. Continue?
+无挂载资源|No attached resources
+暂无提交审核的正式服务。|No services submitted for review.
+调用模型|Model
+选择可用模型|Select an available model
 请到服务市场选择当前账号可用的课程服务。|Choose an available course service in the service market.
 查看已有回执|View existing receipt
 市场已暂停发布和调用，仍可下架服务或撤销授权。|Publishing and calls are paused. You can still withdraw services or revoke access.

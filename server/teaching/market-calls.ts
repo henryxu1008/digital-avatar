@@ -14,7 +14,7 @@ export const number=z.int().positive().max(2147483646);
 export const key={id:z.string().regex(/^personal-[0-9a-f-]{36}$/),version:number};
 export const invoke=z.strictObject({action:z.literal('invoke'),...key,requestId:z.uuid(),
  text:z.string().trim().min(1).max(4000).refine(t=>!t.includes('\0')),
- conversationId:z.uuid().optional(),expectedRevision:number.optional()});
+ conversationId:z.uuid().optional(),expectedRevision:number.optional(),expectedCallCount:z.int().nonnegative().optional()});
 export type Access={channel:'open';ref:string;check:(client:PoolClient)=>Promise<boolean>;
  bind?:(client:PoolClient,taskId:string)=>Promise<void>};
 const channel=(a:Principal,access?:Access)=>access?'open':a.role==='访客端'?'visitor':'site';
@@ -37,6 +37,17 @@ export async function accept(c:PoolClient,a:Principal,b:z.infer<typeof invoke>,c
  const {p}=await authorizeCall(c,a,b.id,b.version,config,access);
  const scope=channel(a,access);
  const room=b.conversationId??randomUUID();
+ // Two devices can open the same first turn before either knows the room id.
+ // Serialize on this actor + offer, not on text (legitimate repeats are allowed
+ // once the caller has seen the accepted turn). Exact receipt replay runs first.
+ if(b.expectedCallCount!==undefined){
+  if(b.conversationId||access)changed();
+  const identity=[a.iss,a.sub,a.role,p.id,p.version,scope];
+  await c.query('SELECT pg_advisory_xact_lock(hashtextextended($1,0))',[JSON.stringify(['market-start',...identity])]);
+  const {rows:[prior]}=await c.query(`SELECT count(*)::int AS n FROM teaching.market_calls
+   WHERE iss=$1 AND buyer_id=$2 AND buyer_role=$3 AND product_id=$4 AND version=$5 AND channel=$6`,identity);
+  if(prior.n!==b.expectedCallCount)changed();
+ }
  if(b.conversationId){
   const {rows:[row]}=await c.query(`SELECT r.revision FROM teaching.conversations r WHERE r.iss=$1 AND r.id=$2
    AND r.market AND r.owner_id=$3 AND r.owner_role=$4 AND EXISTS(

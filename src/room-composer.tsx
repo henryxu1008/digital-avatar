@@ -120,7 +120,7 @@ export function RoomComposer({store,user,platform,setStore,roomId,drafts,preferr
    const current=latestStore.current,hasMessage=roomsFor(current,user,platform).find(r=>r.id===roomId)?.messages.some(m=>m.id===postedMessageId),base=hasMessage?current:postedStore;
    const next=sendRoomServiceMessage(base,user,platform,roomId,message,sendKey,attachment,external,mentions,serviceInput,postedMessageId,mentionedAgent.image,managed?.id,references.data,!!managed&&remoteAccountCredits);
    if(next===base){setError('提问已显示在小组中，但智能体回复未能保存，请重试。');return}
-   if(managed){persistEditorStore(next,base);managed.complete()}
+   if(managed){persistEditorStore(next,base);await managed.complete()}
    setStore(next);
   }catch(e){setError(controller.signal.aborted?(posted?'提问已发送，已停止等待智能体回复。':'已停止等待，提问未发送。'):posted?e instanceof Error?`提问已发送，但智能体回复失败：${e.message}`:'提问已发送，但智能体回复失败。':e instanceof Error?e.message:'发送失败。')}finally{stream.clear();if(publishedService)creditsChanged();abortRef.current=null;sendingRef.current=false;setSending(false);setReplyingName('');if(!posted&&attachment)await removeChatAttachment(attachment.id)}
  }

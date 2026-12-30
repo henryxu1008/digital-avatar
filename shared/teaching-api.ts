@@ -39,7 +39,7 @@ const target=z.strictObject({courseId:id,rosterVersion:revision,bankVersion:revi
 export const batchSchema=z.strictObject({
  paperVersion,kind:taskKind,allowPublished:z.boolean().optional(),
  title:text.trim().min(1).max(120),dueAt:timestamp.optional(),
- targets:z.array(target).min(1).max(100),questions:z.array(question).min(1).max(100),
+ sourceCourse:target.optional(),targets:z.array(target).min(1).max(100),questions:z.array(question).min(1).max(100),
 }).openapi('BatchInput');
 export const submitSchema=z.strictObject({paperVersion,expectedRevision:revision,answers:z.record(z.uuid(),text.max(6000))}).openapi('SubmitInput');
 export const gradeSchema=z.strictObject({expectedRevision:revision,grades:z.record(z.uuid(),grade),comment:text.max(3000)}).openapi('GradeInput');
@@ -52,10 +52,16 @@ export const deadlineSchema=z.strictObject({expectedRevision:revision,dueAt:time
 const course=z.strictObject({
  id,name:z.string(),className:z.string(),term:z.string(),groupId:z.string(),phase:z.enum(['未开始','进行中','已结束']),
  rosterVersion:revision,bankVersion:revision,pendingInterventions:revision,
+ students:z.array(z.strictObject({id:z.string(),name:z.string()})).optional(),materials:z.array(z.string()).optional(),
  questions:z.array(z.strictObject({id:z.string(),version:id,question:z.string(),type:z.enum(quizTypes).optional(),
   disclosure:z.enum(['practice','retest','feedback','legacy']).optional()})),
 });
 export const meSchema=z.strictObject({
+ permissions:z.array(z.string()).optional(),
+ routingTargets:z.strictObject({
+  people:z.array(z.strictObject({id:z.string(),name:z.string(),role:z.enum(['学生端','教师端'])})),
+  courses:z.array(z.strictObject({id,name:z.string(),className:z.string(),groupId:z.string()}))
+ }).optional(),
  knowledgeManager:z.literal(true).optional(),
  creditManager:z.literal(true).optional(),
  school:z.string(),userId:z.string(),name:z.string(),role:z.enum(['教师端','学生端','管理端']),courses:z.array(course),
@@ -72,6 +78,16 @@ export const workSchema=work.extend({
 }).openapi('WorkDetail');
 const labelId=text.min(1).max(128);
 const count=z.number().int().nonnegative();
+export const schoolPermissionSchema=z.enum(['knowledge:manage','experiments:manage','experiments:finalize','credits:manage',
+ 'products:manage','products:operate','ops:read','safety:manage','content:review','models:manage','open:manage','directory:read']);
+export const schoolDirectoryPageSchema=z.strictObject({
+ school:z.string(),revision:id,page:id,pageSize:id.max(100),total:count,
+ counts:z.strictObject({teachers:count,students:count,admins:count,activeAdmins:count,classes:count}),
+ grants:z.array(z.strictObject({permission:schoolPermissionSchema,count})),
+ items:z.array(z.strictObject({id:z.string(),name:z.string(),role:z.enum(['教师端','学生端','管理端']),
+  enabled:z.boolean(),permissions:z.array(schoolPermissionSchema)})).max(100)
+}).openapi('SchoolDirectoryPage');
+export type SchoolDirectoryPage=z.infer<typeof schoolDirectoryPageSchema>;
 const page={courseId:id,page:id,pageSize:id,total:count};
 const quizResult={selected:count,correct:count,explanation:text};
 const structuredResult={answer:text,expectedAnswer:text,isCorrect:z.boolean(),explanation:text};

@@ -1,3 +1,6 @@
+import {marketEnabled} from './service-market-route.ts';
+import {useMarketCatalog} from './market-catalog.ts';
+import {marketWorkspace} from './market-workspace-data.ts';
 import {visitorHref} from './app-routes';
 import {navigateTo} from './browser-navigation';
 import {serviceConsultationOpen} from './service-consultation-default.ts';
@@ -50,14 +53,14 @@ function LandingCard({name,image,category,provider,organization,title,providerKi
 function LocalSharedServicePage({store,setStore,platform,serviceKey,user,initialChat=false}:{store:Store;setStore:Dispatch<SetStateAction<Store>>;platform:DiscoverAgent[];serviceKey:string;user?:User;initialChat?:boolean}){
  const entry=marketEntries(store,platform).find(e=>e.key===serviceKey);
  const personal=user&&['教师端','学生端'].includes(user.role)?user:undefined;
- const visitorId=sessionStorage.getItem('digital-avatar-visitor');
- const visitor=store.visitorAccounts?.find(v=>v.id===visitorId&&v.status!=='停用');
+ const visitorId=marketEnabled?(marketWorkspace(store)?.visitor?marketWorkspace(store)?.state.actor?.sub:undefined):sessionStorage.getItem('digital-avatar-visitor');
+ const visitor=marketEnabled?(visitorId?{id:visitorId}:undefined):store.visitorAccounts?.find(v=>v.id===visitorId&&v.status!=='停用');
  const viewer=personal?.id||(visitor?visitorKey(visitor.id):undefined);
  const visit=useRef({key:serviceKey,id:sharedVisitId(serviceKey),recorded:false});
  const [chat,setChat]=useState(initialChat),[consult,setConsult]=useState(false);
  useEffect(()=>{
   if(visit.current.key!==serviceKey)visit.current={key:serviceKey,id:sharedVisitId(serviceKey),recorded:false};
-  if(!entry||visit.current.recorded)return;
+  if(marketEnabled||!entry||visit.current.recorded)return;
   visit.current.recorded=true;
   const id=visit.current.id;
   setStore(s=>recordSharedServiceVisit(s,entry,id,viewer));
@@ -70,23 +73,26 @@ function LocalSharedServicePage({store,setStore,platform,serviceKey,user,initial
  const owner=store.users.find(u=>u.id===entry?.ownerId);
  return <main className="shared-service-page shared-landing">
   <a className="shared-back" href={visitorHref()}>← 返回资源广场</a>
-  {!entry?<div className="shared-landing-empty" role="status">该服务已下架或链接无效。</div>:chat?
+  {!entry?<div className="shared-landing-empty" role="status">该服务已下架或链接无效。</div>:chat&&(personal||visitor)?
    <><button type="button" onClick={()=>setChat(false)}>返回服务介绍</button><MarketConversation store={store} setStore={setStore} platform={platform} principal={personal?{userId:personal.id}:{visitorId:visitor!.id}} entryKey={serviceKey}/></>:
    <LandingCard name={entry.name} image={entry.image} intro={entry.intro} providerKind={entry.kind==='教师分身'?'教师分身':entry.kind==='学生分身'?'学生分身':'官方智能体'} provider={owner?.name||entry.providerName||'平台'} organization={owner?organizationPath(store,owner.orgId)||undefined:undefined} title={owner?.professionalTitle}
     category={product?.policy?.category?serviceCategoryPath(store,product.policy.category).join(' / '):undefined}
-    onChat={open} onConsult={entry.ownerId&&product&&serviceConsultationOpen(product)&&viewer!==entry.ownerId?()=>setConsult(true):undefined}/>}
+    onChat={open} onConsult={!marketEnabled&&entry.ownerId&&product&&serviceConsultationOpen(product)&&viewer!==entry.ownerId?()=>setConsult(true):undefined}/>}
   {consult&&entry?.ownerId&&product&&<ServiceConsultationDialog store={store} setStore={setStore} actorId={viewer} selection={{ownerId:entry.ownerId,productId:product.id,version:product.updatedAt,name:entry.name,ownerName:entry.providerName||'服务作者',source:'分享链接'}} onClose={()=>setConsult(false)}/>}
  </main>;
 }
 
 type SharedPageProps=Parameters<typeof LocalSharedServicePage>[0];
-export function SharedServicePage(props:SharedPageProps){
+export function SharedServicePage(props:SharedPageProps&{expired?:boolean}){
+ const store=useMarketCatalog(props.store,props.user?.id);
  const [mode,setMode]=useState<'loading'|'local'|'remote'>('loading'),[item,setItem]=useState<SharedSnapshot|null>(null),[error,setError]=useState('');
  const [form,setForm]=useState(false),[receipt,setReceipt]=useState(''),[busy,setBusy]=useState(false),[localChat,setLocalChat]=useState(false);
  const [input,setInput]=useState({requestId:crypto.randomUUID(),name:'',contactType:'电子邮箱',contact:'',need:'',consent:false});
  useEffect(()=>{
   let active=true;
   async function load(){
+   if(props.expired){setMode('remote');setItem(null);return}
+   if(marketEnabled){setMode('local');return}
    let configured=false;try{configured=(await sharingStatus()).configured}catch{}
    if(!active)return;
    if(!configured){setMode('local');return}
@@ -98,13 +104,13 @@ export function SharedServicePage(props:SharedPageProps){
    }catch(e){if(active)setError(e instanceof Error?e.message:'服务暂不可用。')}
   }
   void load();return()=>{active=false};
- },[props.serviceKey]);
+ },[props.serviceKey,props.expired]);
  async function submit(e:React.FormEvent){
   e.preventDefault();if(busy)return;setBusy(true);setError('');
   try{const r=await sharedPublicAction({action:'lead',key:props.serviceKey,...input});setReceipt(r.id)}
   catch(e){setError(e instanceof Error?e.message:'提交失败。')}finally{setBusy(false)}
  }
- if(mode==='local')return <LocalSharedServicePage {...props}/>;
+ if(mode==='local')return <LocalSharedServicePage {...props} store={store}/>;
  if(mode==='loading')return <main className="shared-service-page" role="status">正在加载服务…</main>;
  const localEntry=marketEntries(props.store,props.platform).find(e=>e.key===props.serviceKey);
  function openChat(){

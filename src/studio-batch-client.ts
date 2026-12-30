@@ -9,7 +9,7 @@ import {remoteAccountCredits,creditsChanged} from './account-credits-client';
 import {spendablePoints} from './wallet-allocation';
 import {quizOutputTokens} from './quiz-counts';
 import {studioOutputTokens,studioSystem} from '../shared/studio-format.mjs';
-import {studioItem,studioRequest,studioPlanInput,studioDigestInput,quizSystem,courseUsageUnits,documentPlanIssue,documentOutput,
+import {studioItem,studioRequest,studioPlanInput,studioDigestInput,quizPrompt,courseUsageUnits,documentPlanIssue,documentOutput,
  type StudioPlan,type StudioReceipt,type StudioBatchView,type StudioProgress,type StudioStepRequest} from '../shared/studio-batch.mjs';
 import type {GrsaiResult} from './grsai-client';
 import {completeAIStudioCards,pinOutline,type StudioRun,type StudioTask} from './studio-tasks';
@@ -176,7 +176,7 @@ async function observeQueue(ctx:BatchControl,plan:StudioPlan|undefined,fresh:boo
 
 function checkCost(store:Store,user:User,task:StudioTask,run:StudioRun,request:StudioStepRequest){
  const quiz=task.kind==='自测题';
- const system=quiz?quizSystem:studioSystem('记忆闪卡',1);
+ const system=quiz?quizPrompt(task.quizType):studioSystem('记忆闪卡',1);
  const limit=quiz?quizOutputTokens(1):studioOutputTokens('记忆闪卡',1);
  const p=store.personal[user.id];
  const estimate=courseUsageUnits(run,new TextEncoder().encode(request.input+system).length+256,limit)/10000;
@@ -269,7 +269,7 @@ export async function runStudioBatch(ctx:BatchControl,files:Parameters<typeof qu
  if(!sources.length)throw Error('所选资料没有可用文本。');
  const run=task.run??await configure(ctx);
  const plan:StudioPlan={id:task.id,courseId:task.courseId,kind:task.kind,count:batchSize(task),
-  goal:task.goal,avoidQuestion:task.avoidQuestion||'',sources,modelId:run.modelId,revision:run.revision};
+  goal:task.goal,avoidQuestion:task.avoidQuestion||'',...(task.quizType?{quizType:task.quizType}:{}),sources,modelId:run.modelId,revision:run.revision};
  const digest=await hash(studioPlanInput(plan));
  if(task.run&&run.digest!==digest)throw Error('任务配置或课程资料已变化，无法恢复本次生成。');
  if(!task.run)await updateRun(ctx,runEvent({...run,digest},'queued',0));

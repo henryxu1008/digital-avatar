@@ -3,11 +3,13 @@ import {sharedPool} from './shared-state.mjs';
 const fail=(status,message)=>{throw Object.assign(Error(message),{status})};
 const clock='floor(extract(epoch FROM clock_timestamp())*1000)::bigint';
 const active=`revoked_at IS NULL AND expires_at>${clock}`;
-const summary=`SELECT ref,name,product AS id,version,max_calls AS "limit",expires_at::float8 AS expires,
+const fields=`ref,name,product AS id,version,max_calls AS "limit",expires_at::float8 AS expires,
  created_at::float8 AS created,revoked_at::float8 AS revoked,suffix,request_id AS "requestId",
  (signing IS NOT NULL)::int AS webhook,
  (SELECT count(*)::int FROM teaching.market_open_events e WHERE e.issuer=g.issuer AND e.ref=g.ref) AS used
  FROM teaching.market_open_grants g WHERE issuer=$1`;
+
+const summary='SELECT '+fields;
 
 // Every operation is issuer-scoped. Critical sections borrow the market's
 // current transaction, including the final authorization before settlement.
@@ -27,6 +29,21 @@ export function postgresOpen(env){
   async list(a,c){
    return (await db(c).query(summary+' AND buyer=$2 AND role=$3 ORDER BY created_at DESC,ref',[issuer,a.sub,a.role])).rows;
   },
+  receipt(a,requestId,c){
+   return one(c,summary+' AND buyer=$2 AND role=$3 AND request_id=$4',a.sub,a.role,requestId);
+  },
+  async managed(c){
+   return (await db(c).query('SELECT buyer,'+fields+' ORDER BY created_at DESC,ref',[issuer])).rows;
+  },
+  async revokeManaged(a,ref,c,requestId,fingerprint){
+   // The gateway holds the same per-grant lock as publication and settlement.
+   // Retrying an uncertain HTTP result must not write a second event.
+   const {rowCount}=await c.query(`UPDATE teaching.market_open_grants SET revoked_at=${clock},signing=NULL
+    WHERE issuer=$1 AND ref=$2 AND revoked_at IS NULL`,[issuer,ref]);
+   if(rowCount)await c.query(`INSERT INTO teaching.market_events(iss,request_id,actor,role,digest,action,target_id,revision,state)
+    VALUES ($1,$2,$3,$4,$5,'open-admin-revoke',$6,1,'revoked')`,[issuer,requestId,a.sub,a.role,fingerprint,'open:'+ref]);
+   return rowCount||!!await one(c,'SELECT 1 FROM teaching.market_open_grants WHERE issuer=$1 AND ref=$2',ref);
+  },
   async revoke(a,ref,c){
    const {rowCount}=await db(c).query(`UPDATE teaching.market_open_grants SET revoked_at=coalesce(revoked_at,${clock}),signing=NULL
     WHERE issuer=$1 AND buyer=$2 AND role=$3 AND ref=$4`,[issuer,a.sub,a.role,ref]);
@@ -41,7 +58,7 @@ export function postgresOpen(env){
    const grant=await one(c,summary+' AND buyer=$2 AND role=$3 AND request_id=$4',a.sub,a.role,requestId);
    return {grant,changes:rowCount};
   },
-  usage(ref){return one(undefined,summary+' AND ref=$2',ref)},
+  usage(ref,c){return one(c,summary+' AND ref=$2',ref)},
   // The market holds the business key and shared revocation fence. Serialize
   // quota on this grant only. The following statement takes a fresh READ
   // COMMITTED snapshot after waiting, so it sees the preceding winner.

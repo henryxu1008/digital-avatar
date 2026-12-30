@@ -28,11 +28,18 @@ local raw=redis.call('GET',KEYS[1])
 local op=ARGV[1]
 if op=='create' then
  if raw then return {0} end
+ if KEYS[5] then redis.call('LPUSH',KEYS[5],KEYS[1]) end
  redis.call('SET',KEYS[1],ARGV[2]);return {1}
 end
 if not raw then return {0} end
 local code=cjson.decode(raw)
-if op=='toggle' then code.enabled=ARGV[2]=='true';redis.call('SET',KEYS[1],cjson.encode(code));return {1} end
+if op=='toggle' then
+ if ARGV[6] and tonumber(ARGV[6])~=(code.version or 0) then return {-3} end
+ if ARGV[2]=='true' and (code.expires<=tonumber(ARGV[3]) or redis.call('SCARD',KEYS[2])>=code.limit) then return {0} end
+ code.enabled=ARGV[2]=='true';code.version=(code.version or 0)+1
+ redis.call('SET',KEYS[1],cjson.encode(code));return {1}
+end
+if op=='receipt' then return {redis.call('SISMEMBER',KEYS[2],ARGV[2]),tostring(code.units)} end
 if not code.enabled or code.expires<=tonumber(ARGV[3]) then return {0} end
 if redis.call('SISMEMBER',KEYS[2],ARGV[2])==1 then return {-1} end
 if redis.call('SCARD',KEYS[2])>=code.limit then return {0} end
@@ -56,6 +63,11 @@ if old then
  if old~=ARGV[1] then return -1 end
  return 2
 end
+local history
+if #ARGV>2+(#KEYS-1)/2 then
+ history=cjson.decode(ARGV[#ARGV])
+ if redis.call('LLEN',history.key)~=history.previous then return -3 end
+end
 for i=2,#KEYS,2 do
  local balance=tonumber(redis.call('GET',KEYS[i]) or '0')
  if not balance or balance<0 or balance~=math.floor(balance) or balance+tonumber(ARGV[2])>9007199254740991 then return -2 end
@@ -66,6 +78,7 @@ for i=2,#KEYS,2 do
  redis.call('INCRBY',KEYS[i],ARGV[2])
  redis.call('LPUSH',KEYS[i+1],ARGV[i/2+2])
 end
+if history then redis.call('LPUSH',history.key,history.record) end
 redis.call('SET',KEYS[1],ARGV[1])
 return 1
 `;
@@ -75,6 +88,18 @@ local old=redis.call('GET',KEYS[1])
 if old then
  if old~=ARGV[1] then return -1 end
  return 2
+end
+-- A classroom plan still has one teacher wallet and one credit per student.
+-- Check the last acknowledged revision and every child proof before writing.
+local plan
+if string.sub(KEYS[1],1,15)=='course:receipt:' then
+ plan=cjson.decode(ARGV[4])
+ local previous=redis.call('GET',plan.head) or ''
+ local acknowledged=redis.call('GET',plan.ack) or ''
+ if previous~=plan.previous or acknowledged~=previous then return -3 end
+ for _,part in ipairs(plan.parts) do
+  if redis.call('EXISTS',part.key)==1 then return -1 end
+ end
 end
 local total=tonumber(ARGV[2])
 local balance=tonumber(redis.call('GET',KEYS[2]) or '0')
@@ -89,7 +114,15 @@ for i=4,#KEYS,2 do
  if not n or n<0 or n~=math.floor(n) or n+tonumber(ARGV[3])>9007199254740991 then return -2 end
 end
 redis.call('DECRBY',KEYS[2],total)
-redis.call('LPUSH',KEYS[3],ARGV[4])
+if plan then
+ for _,part in ipairs(plan.parts) do
+  redis.call('LPUSH',KEYS[3],part.debit)
+  redis.call('SET',part.key,part.fingerprint)
+ end
+ redis.call('SET',plan.head,plan.revision)
+else
+ redis.call('LPUSH',KEYS[3],ARGV[4])
+end
 for i=4,#KEYS,2 do
  redis.call('INCRBY',KEYS[i],ARGV[3])
  redis.call('LPUSH',KEYS[i+1],ARGV[i/2+3])

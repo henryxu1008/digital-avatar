@@ -2,6 +2,10 @@ import {useEffect,useState} from 'react';
 import type {ConversationTask} from '../shared/conversation-api.ts';
 import {schoolSession} from './school-session.ts';
 
+export function checkTaskCursor(task:ConversationTask,taskId:string,after:number){
+ if(task.taskId!==taskId||task.events.some((e,i)=>e.seq!==after+i+1)||task.lastSeq!==after+task.events.length)
+  throw Error('Unexpected task cursor');
+}
 type Stream<T>={task?:T;error?:string;paused?:boolean};
 // A fresh document reconstructs the stream from authorized events. During a
 // network interruption retain the last acknowledged cursor, never a POST.
@@ -27,8 +31,7 @@ export function useTaskStream<T extends ConversationTask>(taskId:string,
      return;
     }
     // Do not skip a gap or append the same delta twice.
-    if(task.events.some((e,i)=>e.seq!==after+i+1)||task.lastSeq!==after+task.events.length)
-     throw Error('Unexpected task cursor');
+    checkTaskCursor(task,taskId,after);
     prior={...task,events:[...(prior?.events??[]),...task.events]};
     set({task:prior});
     backoff=400;

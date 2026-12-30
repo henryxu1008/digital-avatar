@@ -1,3 +1,4 @@
+import {publishWorkspace} from './workspace-settings';
 import {memoryModel} from './provider-catalog';
 import {ModelTestResponse} from './model-test-response';
 import './model-test-workspace.css';
@@ -175,7 +176,14 @@ export function ModelManagement({store,user,setStore,notify}:{store:Store;user:U
    else document.getElementById('model-tab-'+section)?.focus();
   });
  }
- function save(confirmed=false){
+ async function commitCatalog(next:Store){
+  if(!store.school){setStore(next);return true}
+  try{
+   const saved=await publishWorkspace(store,next,'catalog');
+   latestStore.current=saved;setStore(saved);return true;
+  }catch(e){notify(e instanceof Error?e.message:'目录未确认，请检查连接。');return false}
+ }
+ async function save(confirmed=false){
   if(pendingMediaProtocol||pendingCurrency)return;
   const actor=authorized();if(!actor)return;
   const parameters=parseMediaParameters(mediaParametersText);
@@ -256,16 +264,16 @@ export function ModelManagement({store,user,setStore,notify}:{store:Store;user:U
   if(!confirmed&&(changesReferences||warnings.length)){setReviewReferences(changesReferences);setReviewWarnings([...(changesReferences?['修改将影响以下引用。请确认新的模型和接口配置。']:[]),...warnings]);setReviewUpdate(true);setDiscardPrompt(false);setResult('');return}
   const id=old?.id??Math.max(store.nextModelId||1,...store.models.map(m=>m.id+1));
   const model:Model={id,provider:provider.trim(),name:name.trim(),enabled:(old?.enabled??true)&&(textEnabled||!!cleanMedia||preset?.kind==='cloud-compatible'&&capabilities.tasks.some(t=>t==='embedding'||t==='rerank')),...(textEnabled||managed?{connection:clean}:{}),...capabilities,...(cleanMedia?{mediaBilling:cleanMedia}:{}),...(textEnabled||speechPricing?{pricingMethod:'auto' as const}:{}),...(rates.inputRate?{pointRates:rates}:{}),...(savedCosts.input!==''&&savedCosts.output!==''?{providerCosts:costs}:{}),...((textEnabled&&autoRates||speechRates)?{pricingCalculator:{...pricingDraft,pointsPerYuan:String(pointBasis.basis)}}:calculator?{pricingCalculator:calculator}:{})};
-  setStore(audit({...store,...(!old?{nextModelId:id+1}:{}),models:old?store.models.map(m=>m.id===old.id?model:m):[...store.models,model]},actor,(old?'更新':'新增')+'模型 '+model.name));
+  if(!await commitCatalog(audit({...store,...(!old?{nextModelId:id+1}:{}),models:old?store.models.map(m=>m.id===old.id?model:m):[...store.models,model]},actor,(old?'更新':'新增')+'模型 '+model.name)))return;
   if(!old||old.provider!==model.provider)chooseVendor('');
   resetFilters();setPage(Math.floor((old?(old.provider===model.provider?visibleModels:store.models).findIndex(m=>m.id===id):store.models.length)/12)+1);
   close();notify('模型配置已保存。');
  }
- function toggle(m:Model,confirmed=false){
+ async function toggle(m:Model,confirmed=false){
   const actor=authorized();if(!actor)return;
   if(m.enabled&&!confirmed){setDisabling(m.id);return}
   if(!m.enabled&&!configuredModel(m)&&!memoryModel(m)&&!validMediaBilling(m,m.mediaBilling)){notify('请先完成模型接入配置。');return}
-  setStore(audit({...store,models:store.models.map(x=>x.id===m.id?{...x,enabled:!x.enabled}:x)},actor,(m.enabled?'停用':'启用')+'模型 '+m.name));
+  if(!await commitCatalog(audit({...store,models:store.models.map(x=>x.id===m.id?{...x,enabled:!x.enabled}:x)},actor,(m.enabled?'停用':'启用')+'模型 '+m.name)))return;
   if(confirmed)close();notify(m.enabled?'模型已停用。':'模型已启用。');
  }
  // Testing a connection does not publish it. Publish the saved provider
@@ -280,6 +288,10 @@ export function ModelManagement({store,user,setStore,notify}:{store:Store;user:U
   const next=m.enabled?current:audit({...current,models:current.models.map(x=>x.id===m.id?{...x,enabled:true}:x)},actor,'启用模型 '+m.name);
   setPublishing(true);setResult('');
   try{
+   if(current.school){
+    if(await commitCatalog(next))setResult('模型已同步。');
+    return;
+   }
    if(next!==current){
     persistEditorStore(next,current);
     testSnapshot.current=JSON.stringify(next.models.find(x=>x.id===m.id));
@@ -290,25 +302,32 @@ export function ModelManagement({store,user,setStore,notify}:{store:Store;user:U
   }catch(e){setResult('同步未完成，请重试。'+(e instanceof Error?e.message:''))}
   finally{setPublishing(false)}
  }
- function confirmDelete(){
+ async function confirmDelete(){
   if(deleting===null||!authorized())return;
   const next=removeModel(store,user,deleting);
   if(next===store){setResult('删除失败，请先解除模型引用并检查权限。');return}
-  setStore(next);close();notify('模型已删除。');
+  if(await commitCatalog(next)){close();notify('模型已删除。')}
  }
  async function test(){
   const m=store.models.find(x=>x.id===testing),c=m&&modelConnection(m);if(!m||busy||!authorized()||(testMode==='text'&&!c))return;
   if(JSON.stringify(m)!==testSnapshot.current){setKey('');setResult('模型配置已变更，请关闭后重新打开测试。');return}
   const controller=new AbortController();abort.current=controller;setBusy(true);setResult('');setPreview(undefined);setTestResponse(undefined);setCopyStatus('');
   try{
-   if(testMode==='text'&&c){
+   if(store.school){
+    // Keep school probes on the provider metering channel. Do not write a
+    // second local token settlement or fall back to a browser credential.
+    if(testMode!=='text'||key||!serverModel(user.id,m)||store.workspaceRevision===undefined)
+     throw Error('学校试调需要已登记的服务端文本模型。');
+    const r=await serverChat(user.id,m,'',question,controller.signal,store.workspaceRevision);
+    if(!controller.signal.aborted)setTestResponse({text:r.text,model:r.model});
+   }else if(testMode==='text'&&c){
     const auth=authorizeToken(store,user,m.id,'模型连接测试','平台');
     if(!auth)throw Error('请先配置模型的输入和输出积分费率。');
     const r=!key&&serverModel(user.id,m)?await serverChat(user.id,m,'',question,controller.signal):await testModelConnection(c,m.name,key||shared,question,controller.signal);
     if(!controller.signal.aborted){
      const current=latestStore.current,next=settleToken(current,user,auth,r);
      if(next===current)throw Error('本轮未结算，请检查模型配置。');
-     persistEditorStore(next,current);setStore(next);
+     if(!current.school)persistEditorStore(next,current);setStore(next);
      setTestResponse({text:r.text,model:r.model});
     }
    }else if(testMode!=='text'&&m.mediaBilling&&validMediaBilling(m,m.mediaBilling)){
@@ -380,15 +399,16 @@ export function ModelManagement({store,user,setStore,notify}:{store:Store;user:U
      models[i]={...local,enabled:true,pointRates:remote.pointRates};
     }
     next={...current,models,nextModelId:Math.max(current.nextModelId||1,...models.map(m=>m.id+1))};
-    persistEditorStore(next,current);latestStore.current=next;setStore(next);
+    if(!current.school){persistEditorStore(next,current);latestStore.current=next;setStore(next)}
    }
-   await syncPlatformModels(platformModelSnapshot(next,user.id),false,platformSpeechSnapshot(next,user.id),platformBailianMediaSnapshot(next,user.id));
+   if(current.school){if(!await commitCatalog(next))return}
+   else await syncPlatformModels(platformModelSnapshot(next,user.id),false,platformSpeechSnapshot(next,user.id),platformBailianMediaSnapshot(next,user.id));
    setCatalogGuard('ready');setSyncError('');notify('模型目录已同步。');
   }catch(e){setSyncError(e instanceof Error?e.message:'同步失败，请重试。')}
  }
  const syncedSnapshot=useRef<string|undefined>(undefined);
  useEffect(()=>{
-  if(catalogGuard!=='ready'||providerState==='unavailable'||!canManageAdminPage(store,user,'模型管理'))return;
+  if(store.school||catalogGuard!=='ready'||providerState==='unavailable'||!canManageAdminPage(store,user,'模型管理'))return;
   const signature=JSON.stringify([syncSnapshot,providerState,keysVersion,syncRetry]);
   const initial=syncedSnapshot.current===undefined;
   if(initial&&!JSON.parse(syncSnapshot).text.length&&!JSON.parse(syncSnapshot).speech.length&&!JSON.parse(syncSnapshot).media.length)return;
@@ -491,15 +511,15 @@ export function ModelManagement({store,user,setStore,notify}:{store:Store;user:U
    <div className="vendor-layout">
  <ProviderList owner={user.id} models={store.models} value={vendor} onChange={v=>{chooseVendor(v);setProviderShortcut(0);resetFilters()}}/>
  <div className="vendor-main">
- {selectedProvider?<ProviderPanel key={vendor+':'+providerShortcut} startWithKey={providerShortcut>0} p={selectedProvider} models={store.models} onChange={()=>updateKeys(n=>n+1)} owner={user.id} onImport={(p,names,hints)=>{
+ {selectedProvider?<ProviderPanel key={vendor+':'+providerShortcut} startWithKey={providerShortcut>0} p={selectedProvider} models={store.models} onChange={()=>updateKeys(n=>n+1)} owner={user.id} onImport={async(p,names,hints)=>{
   const actor=authorized();if(!actor)return;
   const added=newModels(store.models,store.nextModelId||1,p,names,hints);
   const updated=backfillModels(store.models,p,names,hints);
   if(!added.length&&!updated.length){notify('这些模型已存在。');return}
   const byId=new Map(updated.map(m=>[m.id,m]));
   const result='新增 '+added.length+' 个，补齐能力 '+updated.length+' 个，跳过 '+(names.length-added.length-updated.length)+' 个。';
-  setStore(audit({...store,nextModelId:added.length?added[added.length-1].id+1:store.nextModelId,
-   models:[...store.models.map(m=>byId.get(m.id)??m),...added]},actor,'同步 '+p.name+' · '+result));
+  if(!await commitCatalog(audit({...store,nextModelId:added.length?added[added.length-1].id+1:store.nextModelId,
+   models:[...store.models.map(m=>byId.get(m.id)??m),...added]},actor,'同步 '+p.name+' · '+result)))return;
   resetFilters();setPage(Math.floor((added.length?visibleModels.length:visibleModels.findIndex(m=>byId.has(m.id)))/12)+1);
   notify(result);
  }}/>:<div className="vendor-overview"><strong>{vendor||'全部模型'}</strong><span>选择供应商可配置密钥、同步模型</span></div>}
@@ -508,10 +528,10 @@ export function ModelManagement({store,user,setStore,notify}:{store:Store;user:U
  <select aria-label="接入类型筛选" value={scope} onChange={e=>{setScope(e.target.value);setPage(1)}}><option value="all">全部接入类型</option><option value="external">外部接口</option><option value="local">本地接口</option></select>
  <select aria-label="模型状态筛选" value={statusFilter} onChange={e=>{setStatusFilter(e.target.value);setPage(1)}}><option value="all">全部状态</option><option value="unknown">待确认能力</option><option value="pending">待配置</option><option value="enabled">已启用</option><option value="disabled">已停用</option></select>
  {(cap||query||scope!=='all'||statusFilter!=='all')&&<button onClick={resetFilters}>清除筛选</button>}</div>
- {filtered.length>0&&<CatalogBatch key={JSON.stringify([vendor,query,scope,statusFilter,cap])} pointBasis={pointBasis.basis} store={store} models={filtered} apply={(changes,label)=>{
+ {filtered.length>0&&<CatalogBatch key={JSON.stringify([vendor,query,scope,statusFilter,cap])} pointBasis={pointBasis.basis} store={store} models={filtered} apply={async(changes,label)=>{
    const actor=authorized();if(!actor)return;
    const byId=new Map(changes.map(m=>[m.id,m]));
-   setStore(audit({...store,models:store.models.map(m=>byId.get(m.id)||m)},actor,label+' · '+changes.map(m=>m.id).join(',')));
+   if(!await commitCatalog(audit({...store,models:store.models.map(m=>byId.get(m.id)||m)},actor,label+' · '+changes.map(m=>m.id).join(','))))return;
    notify(label+'完成，共 '+changes.length+' 个模型。');
  }}/>}
  <table className="model-catalog-table"  aria-label="模型目录"><tbody>

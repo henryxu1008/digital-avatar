@@ -6,7 +6,7 @@ import {fail,TeachingError,type Actor} from './context.ts';
 import {inTransaction} from './db.ts';
 import {digest} from './digest.ts';
 import {marketActor} from './market-actor.ts';
-import {settlementSummary} from './market-settlements.ts';
+import {settlementSummary,settlementStatus} from './market-settlements.ts';
 import {marketOperations,verifyVisitor} from './market-operations.ts';
 import {head,enqueue,recoverPublications,type Product,type Spec} from './market-publication.ts';
 import {approved,material,live,eligible,checkText,changed,product,unavailable,type MarketConfig,type Principal} from './market-policy.ts';
@@ -20,8 +20,15 @@ const submit=z.strictObject({action:z.literal('submit'),requestId:z.uuid(),id:ke
  modelId:number,modelRevision:number,inputRate:rate,outputRate:rate});
 const decide=z.strictObject({action:z.enum(['reject','approve','withdraw']),requestId:z.uuid(),...key,
  expectedRevision:number,reason:text(1000).optional()});
-const schema=z.discriminatedUnion('action',[
- submit,decide,invoke,z.strictObject({action:z.literal('state')}),z.strictObject({action:z.literal('detail'),...key}),
+const earnings=z.strictObject({action:z.literal('earnings'),admin:z.boolean(),
+ start:z.int().nonnegative().optional(),end:z.int().nonnegative(),offset:z.int().nonnegative().optional(),
+ term:z.string().trim().max(256).default('')});
+const resolveInvoke=z.strictObject({action:z.literal('resolve-invoke'),...key,requestId:z.uuid()});
+const buyerHistory=z.strictObject({action:z.literal('charge-history'),page:z.int().min(1).max(10000000),
+ asOf:z.iso.datetime().optional(),focusedId:z.uuid().optional(),term:z.string().trim().max(256).default(''),
+ matching:z.array(z.string().max(128)).max(1000).default([])});
+const schema=z.discriminatedUnion('action',[earnings,resolveInvoke,buyerHistory,
+ submit,decide,invoke,z.strictObject({action:z.literal('state'),workspace:z.boolean().optional()}),z.strictObject({action:z.literal('detail'),...key}),
  z.strictObject({action:z.literal('task'),taskId:z.uuid(),after:z.int().nonnegative().max(2147483647).default(0)})]);
 const manages=(a?:Principal)=>a?.role==='管理端'&&a.permissions?.includes('products:manage');
 const owns=(a:Principal,p:Product)=>p.owner_id===a.sub&&p.owner_role===a.role;
@@ -82,7 +89,39 @@ async function publication(c:PoolClient,a:Principal,b:z.infer<typeof submit>|z.i
    b.action==='submit'?null:b.reason]);
  return receipt;
 }
-async function catalog(c:PoolClient,a:Principal|undefined,config:MarketConfig){
+// The upstream workspace reads an authorized projection. Revoked or withdrawn
+// conversations have no text here, even if a charge was already confirmed.
+async function workspace(c:PoolClient,a:Principal,visible:Set<string>){
+ const canRead=eligible(a)||a.role==='访客端'&&a.permissions?.includes('invoke');
+ const args=[a.iss,a.sub,a.role,a.role==='访客端'?'visitor':'site',canRead?[...visible]:[]];
+ const {rows:[snapshot]}=await c.query(`
+  WITH mine AS (
+   SELECT m.*, (m.product_id||'/'||m.version::text)=ANY($5::text[]) AS visible
+   FROM teaching.market_calls m
+   WHERE m.iss=$1 AND m.buyer_id=$2 AND m.buyer_role=$3 AND m.channel=$4
+  ), counts AS (
+   SELECT product_id||'/'||version::text AS key,count(*)::int AS n FROM mine
+    WHERE visible GROUP BY product_id,version
+  ), recent AS (
+   SELECT m.product_id AS id,m.version,m.request_id AS "requestId",m.task_id AS "taskId",
+    m.room_id AS "conversationId",r.revision,t.status,t.points::float8 AS points,
+    u.body AS question,CASE WHEN t.status='completed' THEN reply.body END AS answer,m.created_at AS "createdAt"
+   FROM mine m JOIN teaching.conversation_tasks t ON t.id=m.task_id
+   JOIN teaching.conversations r ON r.iss=m.iss AND r.id=m.room_id
+   JOIN teaching.conversation_messages u ON u.task_id=m.task_id AND u.role='user'
+   LEFT JOIN teaching.conversation_messages reply ON reply.task_id=m.task_id AND reply.role='assistant'
+   WHERE m.visible AND t.status<>'revoked' ORDER BY m.created_at DESC,t.message_seq DESC LIMIT 100
+  ), charges AS (
+   SELECT m.request_id AS "requestId",m.task_id AS "taskId",m.room_id AS "conversationId",
+    m.product_id AS id,m.version,a.created_at AS "createdAt",a.charged_units::float8/10000 AS points
+   FROM mine m JOIN teaching.market_accruals a USING(iss,task_id)
+   ORDER BY a.created_at DESC,m.request_id DESC LIMIT 100
+  )
+  SELECT (SELECT jsonb_object_agg(key,n) FROM counts) AS counts,
+   (SELECT jsonb_agg(recent) FROM recent) AS calls,(SELECT jsonb_agg(charges) FROM charges) AS charges`,args);
+ return {counts:snapshot.counts??{},charges:snapshot.charges??[],calls:snapshot.calls??[]};
+}
+async function catalog(c:PoolClient,a:Principal|undefined,config:MarketConfig,includeWorkspace=false){
  const {rows}=await c.query<Product>(head+` WHERE p.iss=$1 AND
    (p.state='live' OR p.owner_id=$2 AND p.owner_role=$3 OR $4) ORDER BY p.id FOR SHARE OF p`,
   [config.issuer,a?.sub,a?.role,!!manages(a)]);
@@ -103,7 +142,7 @@ async function catalog(c:PoolClient,a:Principal|undefined,config:MarketConfig){
   items.push(product(p));
   allowed.add(p.id+'/'+p.version);
  }
- const calls=a&&(a.role!=='访客端'||a.permissions?.includes('invoke'))?
+ const calls=!includeWorkspace&&a&&(a.role!=='访客端'||a.permissions?.includes('invoke'))?
   (await c.query(callRows+` AND m.channel<>'open' AND t.status<>'revoked' ORDER BY m.created_at DESC LIMIT 100`,
    [a.iss,a.sub,a.role])).rows.filter(r=>allowed.has(r.id+'/'+r.version)):[];
  const avatars=eligible(a)?(await c.query(`SELECT a.id AS "avatarId",a.revision AS "avatarRevision",v.name,
@@ -111,6 +150,12 @@ async function catalog(c:PoolClient,a:Principal|undefined,config:MarketConfig){
    FROM teaching.avatars a JOIN teaching.avatar_revisions v ON (v.iss,v.avatar_id,v.revision)=(a.iss,a.id,a.revision)
    WHERE a.iss=$1 AND a.owner_id=$2 AND a.owner_role=$3 AND NOT a.archived ORDER BY a.created_at`,[a.iss,a.sub,a.role])).rows:[];
  const finance=a?.role==='管理端'&&a.permissions?.includes('credits:manage');
+ const models=eligible(a)&&!config.paused?await snapshot.models(a).catch(()=>[]):[];
+ if(includeWorkspace){
+  const data=a?await workspace(c,a,allowed):{counts:{},calls:[],charges:[]};
+  return {actor:a?{sub:a.sub,role:a.role,permissions:a.permissions??[]}:undefined,
+   items,mine,reviews,avatars,models,...data,commissionRate:finance?config.commissionRate:undefined,paused:config.paused};
+ }
  const earnings=a&&(finance||eligible(a))?(await c.query(`SELECT m.product_id AS id,m.version,v.name,l.owner_id AS "ownerId",count(*)::int AS count,
    sum(charged_units)::float8 AS "chargedUnits",sum(author_units)::float8 AS "authorUnits",sum(platform_units)::float8 AS "platformUnits"
    FROM teaching.market_accruals l JOIN teaching.market_calls m USING(task_id,iss)
@@ -118,9 +163,74 @@ async function catalog(c:PoolClient,a:Principal|undefined,config:MarketConfig){
    WHERE l.iss=$1 AND ($3 OR l.owner_id=$2) GROUP BY m.product_id,m.version,v.name,l.owner_id ORDER BY m.product_id,m.version`,[a.iss,a.sub,!!finance])).rows:[];
  const settlements=a&&a.role!=='访客端'&&(finance||earnings.length)?
   await settlementSummary(c,a,!!config.settlementEnabled):undefined;
- const models=eligible(a)&&!config.paused?await snapshot.models(a).catch(()=>[]):[];
  return {actor:a?{sub:a.sub,role:a.role,permissions:a.permissions??[]}:undefined,
   items,mine,reviews,models,avatars,calls,earnings,settlements,allowOpen:config.open,paused:config.paused};
+}
+
+// The upstream settlement workbench reports booked accruals. Its personal view
+// may only expose the seller's share. Never return buyer identifiers or chat
+// content through a personal earnings query.
+async function booked(c:PoolClient,a:Principal,b:z.infer<typeof earnings>){
+ if(b.admin?a.role!=='管理端'||!a.permissions?.includes('credits:manage'):!eligible(a))deny();
+ const filter=` FROM teaching.market_accruals l JOIN teaching.market_calls m USING(iss,task_id)
+  JOIN teaching.market_versions v USING(iss,product_id,version)
+  WHERE l.iss=$1 AND ($3 OR l.owner_id=$2 AND m.buyer_id<>$2)
+  AND l.created_at>=to_timestamp($4::float8/1000) AND l.created_at<to_timestamp($5::float8/1000)`;
+ const values=[a.iss,a.sub,b.admin,b.start??0,b.end];
+ if(b.offset===undefined){
+  const {rows:[summary]}=await c.query(`SELECT count(*)::int AS calls,count(*) FILTER(WHERE author_units>0)::int AS paid,
+   coalesce(sum(author_units),0)::float8/10000 AS share,
+   CASE WHEN $3 THEN coalesce(sum(charged_units),0)::float8/10000 END AS points,
+   CASE WHEN $3 THEN coalesce(sum(platform_units),0)::float8/10000 END AS retained`+filter,values);
+  return {summary};
+ }
+ const {rows}=await c.query(`SELECT l.task_id AS id,l.created_at AS time,v.name AS title,l.owner_id AS "ownerId",
+    m.version,CASE WHEN l.author_units=0 THEN 'none' ELSE coalesce((
+     SELECT ${settlementStatus} FROM teaching.market_settlement_lines ln
+     JOIN teaching.market_settlements b ON b.iss=ln.iss AND b.id=ln.batch
+     LEFT JOIN teaching.market_settlement_decisions d ON d.iss=ln.iss AND d.batch=ln.batch
+     LEFT JOIN teaching.market_settlement_payments p ON p.iss=ln.iss AND p.batch=ln.batch
+     WHERE ln.iss=l.iss AND ln.charge=l.attempt
+     ORDER BY b.created_at DESC,b.id DESC LIMIT 1
+    ),'accrued') END AS settlement,
+    l.author_units::float8/10000 AS share,
+    CASE WHEN $3 THEN l.charged_units::float8/10000 END AS points,
+    CASE WHEN $3 THEN l.platform_units::float8/10000 END AS retained,
+    CASE WHEN $3 THEN m.buyer_id END AS "buyerId",
+    CASE WHEN $3 THEN v.spec->'model'->>'model' END AS model`+filter+`
+    AND strpos(lower(concat_ws(' ',v.name,l.task_id::text,
+     CASE WHEN $3 THEN concat_ws(' ',m.buyer_id,l.owner_id,v.spec->'model'->>'model') END)),lower($6))>0
+    ORDER BY l.created_at DESC,l.task_id DESC LIMIT 100 OFFSET $7`,[...values,b.term,b.offset]);
+ return {rows};
+}
+
+// A buyer can read their financial proof after withdrawal, never a former
+// grant's messages or product metadata. Resolve names from the live catalog
+// in the browser. The cutoff and unique sort key keep newer rows from
+// shifting page boundaries while the user is reading or searching history.
+async function chargeHistory(c:PoolClient,a:Principal,b:z.infer<typeof buyerHistory>){
+ if(!eligible(a)&&a.role!=='访客端')return deny();
+ const {rows:[history]}=await c.query(`
+  WITH cutoff AS (SELECT least(coalesce($5::timestamptz,statement_timestamp()),statement_timestamp()) AS at),
+  rows AS (
+   SELECT m.request_id AS "requestId",m.task_id AS "taskId",m.room_id AS "conversationId",m.product_id AS id,
+    m.version,l.created_at AS "createdAt",l.charged_units AS units,
+    row_number() OVER (ORDER BY l.created_at DESC,m.request_id DESC) AS n
+   FROM teaching.market_calls m JOIN teaching.market_accruals l USING(iss,task_id)
+   WHERE m.iss=$1 AND m.buyer_id=$2 AND m.buyer_role=$3 AND m.channel=$4 AND l.created_at<=(SELECT at FROM cutoff)
+    AND ($6='' OR strpos(lower(concat_ws(' ',m.product_id,m.room_id,m.request_id)),lower($6))>0
+     OR (m.product_id||'/'||m.version::text)=ANY($7::text[]))
+  ), totals AS (
+   SELECT count(*)::int AS total,coalesce(sum(units),0)::text AS units,
+    least(greatest(1,(count(*)+14)/15),coalesce((min(n) FILTER(WHERE "requestId"=$8)-1)/15+1,$9::int))::int AS page
+   FROM rows
+  )
+  SELECT total,units,page,to_char((SELECT at FROM cutoff) AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS "asOf",
+   coalesce((SELECT jsonb_agg(jsonb_build_object('id',id,'version',version,'requestId',"requestId",'taskId',"taskId",
+    'conversationId',"conversationId",'createdAt',"createdAt",'points',r.units::numeric/10000) ORDER BY n) FROM rows r
+    WHERE r.n>(page-1)*15 AND r.n<=page*15),'[]'::jsonb) AS charges
+  FROM totals`,[a.iss,a.sub,a.role,a.role==='访客端'?'visitor':'site',b.asOf??null,b.term,b.matching,b.focusedId??null,b.page]);
+ return history;
 }
 
 export async function marketRequest(pool:Pool,who:Principal|undefined,body:Record<string,unknown>,config:MarketConfig,access?:Access){
@@ -140,7 +250,7 @@ export async function marketRequest(pool:Pool,who:Principal|undefined,body:Recor
  const result=await inTransaction(pool,async c=>{
   const a=!who?undefined:who.role==='访客端'?await verifyVisitor(c,who,'browse'):
    await marketActor(c,who,undefined,config.oidc);
-  if(b.action==='state')return catalog(c,a,config);
+  if(b.action==='state')return catalog(c,a,config,b.workspace);
   if(b.action==='detail'){
    const p=await findProduct(c,iss,b.id,b.version);
    await live(c,a,p,config);
@@ -149,10 +259,35 @@ export async function marketRequest(pool:Pool,who:Principal|undefined,body:Recor
   if(!a)return deny();
   if(b.action==='task')return task(c,a,b.taskId,b.after,config,access);
   if(actorId!==a.sub)return deny();
+  if(b.action==='earnings')return booked(c,a,b);
+  if(b.action==='charge-history')return chargeHistory(c,a,b);
   const keys=[iss,a.sub,a.role,b.requestId],checksum=digest([b,access?.ref]);
   await c.query('SELECT pg_advisory_xact_lock(hashtextextended($1,0))',[JSON.stringify(keys)]);
   const {rows:[prior]}=await c.query(`SELECT checksum,receipt FROM teaching.market_receipts
    WHERE iss=$1 AND actor_id=$2 AND actor_role=$3 AND request_id=$4`,keys);
+  if(b.action==='resolve-invoke'){
+   // Take the original invocation's lock. Absence alone is not proof that a
+   // delayed POST cannot still arrive. An immutable cancellation occupies
+   // the same receipt key, so exactly one of acceptance and cancellation wins.
+   await authorizeCall(c,a,b.id,b.version,config);
+   if(prior){
+    const receipt=prior.receipt;
+    if(receipt.id!==b.id||receipt.version!==b.version||receipt.requestId!==b.requestId)changed();
+    if(prior.checksum===checksum&&receipt.cancelled===true)return receipt;
+    const {rows:[call]}=await c.query(`SELECT t.status FROM teaching.market_calls m
+     JOIN teaching.conversation_tasks t ON m.task_id=t.id AND m.iss=t.iss
+     WHERE m.iss=$1 AND m.buyer_id=$2 AND m.buyer_role=$3 AND m.request_id=$4
+      AND m.product_id=$5 AND m.version=$6 AND m.channel=$7`,
+     [...keys,b.id,b.version,a.role==='访客端'?'visitor':'site']);
+    if(!call)unavailable();
+    if(call.status==='revoked')return {id:b.id,version:b.version,requestId:b.requestId,cancelled:false,revoked:true};
+    return {...receipt,cancelled:false};
+   }
+   const receipt={id:b.id,version:b.version,requestId:b.requestId,cancelled:true};
+   await c.query(`INSERT INTO teaching.market_receipts(iss,actor_id,actor_role,request_id,checksum,receipt)
+    VALUES($1,$2,$3,$4,$5,$6)`,[...keys,checksum,receipt]);
+   return receipt;
+  }
   if(prior){
    if(prior.checksum!==checksum)fail(409,'该请求编号已用于其他操作。');
    if(b.action==='invoke'){

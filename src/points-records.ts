@@ -5,7 +5,7 @@ import {type Store} from './identity.ts';
 import {activityKey,activityRow} from './activity-records.ts';
 import {pointKey,type CreditRecord} from './points-projection.ts';
 import {namesForRecords,withPoints,pointPage,scanPoints,type PointsRead} from './points-query.ts';
-import type {HistorySource} from './history-page.ts';
+import {readHistoryPage,type HistorySource} from './history-page.ts';
 import type {AutomationAward} from './credit-automation-engine.ts';
 import type {AllocationBatch} from './credit-allocation.ts';
 import type {Cell} from './learning-database.ts';
@@ -47,7 +47,27 @@ async function includes(ctx:PointsRead,row:CreditRecord,term:string){
  return matched;
 }
 
+function schoolRecords(store:Store,filter?:Filter){
+ const names=new Map(store.users.map(u=>[u.id,u.name]));
+ for(const visitor of store.visitorAccounts??[])names.set(visitor.id,visitor.name);
+ const rows:RecordBatch[]=[],term=filter?.query.trim().toLowerCase();
+ function add(batch:AllocationBatch,automatic?:AutomationAward){
+  const {recipients,...rest}=batch;
+  const summary:CreditRecord={...rest,source:automatic?'award':'batch',count:recipients.length};
+  if(filter&&!matches(summary,filter))return;
+  const row={...batch,summary,automatic,actorName:names.get(batch.actorId)??batch.actorId};
+  if(!term||contains(row,term))rows.push(row);
+ }
+ for(const batch of store.creditAllocationBatches??[])add(batch);
+ for(const award of store.creditAutomationAwards??[]){
+  const {accountId:id,role,amount,createdAt:time}=award;
+  add({id:award.id,role,amount,total:amount,time,actorId:'wallet-automation',
+   recipients:[{id,name:names.get(id)??id}]},award);
+ }
+ return rows.sort((a,b)=>Date.parse(b.time)-Date.parse(a.time));
+}
 export function allocationRecordsPage(store:Store,filter:Filter,page:number,signal:AbortSignal){
+ if(store.school)return readHistoryPage(exportAllocations(store,filter),page,undefined,signal,10);
  const term=filter.query.trim().toLowerCase();
  return withPoints(store,pageName,async ctx=>pointPage<CreditRecord,RecordBatch>(ctx,pointKey(ctx.space,'records'),page,10,signal,async row=>{
   if(!matches(row,filter))return;
@@ -55,6 +75,12 @@ export function allocationRecordsPage(store:Store,filter:Filter,page:number,sign
  },Object.values(filter).some(Boolean)),signal);
 }
 export function allocationRecordDetail(store:Store,row:CreditRecord,signal:AbortSignal,page=0){
+ if(store.school){
+  signal.throwIfAborted();
+  const detail=schoolRecords(store).find(r=>r.id===row.id&&r.summary?.source===row.source);
+  const offset=Math.min(page,Math.max(0,Math.ceil(row.count/20)-1))*20;
+  return Promise.resolve(detail&&{...detail,recipients:detail.recipients.slice(offset,offset+20)});
+ }
  return withPoints(store,pageName,async ctx=>{
   let detail:RecordBatch|undefined;
   await expand(ctx,row,batch=>{detail=batch},Math.min(page,Math.max(0,Math.ceil(row.count/20)-1))*20,20);
@@ -62,6 +88,10 @@ export function allocationRecordDetail(store:Store,row:CreditRecord,signal:Abort
  },signal);
 }
 export function exportAllocations(store:Store,filter:Filter):HistorySource<RecordBatch>{
+ if(store.school)return async(visit,signal,offset)=>{
+  signal.throwIfAborted();
+  for(const row of schoolRecords(store,filter).slice(offset))if(visit(row)===false)break;
+ };
  const term=filter.query.trim().toLowerCase();
  return (visit,signal,offset)=>withPoints(store,pageName,ctx=>scanPoints<CreditRecord>(ctx,pointKey(ctx.space,'records'),0,async rows=>{
   for(const row of rows){

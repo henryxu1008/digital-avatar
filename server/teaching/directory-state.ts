@@ -8,6 +8,23 @@ type Account=SchoolDirectory['accounts'][number]&{bound:boolean};
 type Group=SchoolDirectory['classes'][number];
 type Section=SchoolDirectory['courses'][number];
 
+// A school can withdraw a section today and its class tomorrow. Keep the
+// historical keys for existing work, out of the next delta's input set.
+export async function markCurrent(client:PoolClient,change:SchoolDirectory,removed?:{accounts:string[];classes:string[];courses:string[]}){
+ const sets=[
+  ['accounts','id',change.accounts.map(a=>a.id)],
+  ['classes','id',change.classes.map(c=>c.id)],
+  ['courses','external_id',change.courses.map(c=>c.externalId)]
+ ] as const;
+ for(const [table,key,updated] of sets){
+  if(removed&&!updated.length&&!removed[table].length)continue;
+  await client.query(`UPDATE teaching.${table} SET directory_current=(${key}=ANY($2::text[]))
+   WHERE iss=$1 AND ($3::text[] IS NULL OR ${key}=ANY($3::text[]))
+    AND directory_current<>(${key}=ANY($2::text[]))`,
+    [change.iss,updated,removed?[...updated,...removed[table]]:null]);
+ }
+}
+
 // Use the teaching relations as the delta base. Never cache a second copy
 // of the school feed, raw OIDC subjects or course content in a sync table.
 export async function readDirectory(client:PoolClient,iss:string,currentOnly=false){

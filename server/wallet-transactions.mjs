@@ -39,7 +39,7 @@ function describe(command,issuer){
  const keys=command.slice(3,3+n),args=command.slice(3+n);
  if(kind==='redeem'&&args[0]!=='redeem')return;
  const accounts=keys.filter(k=>k.startsWith('wallet:units:')).map(k=>k.slice(13));
- let business=keys[0],signature,source,usage=0,courseId,credit=0,actor,accrual;
+ let business=keys[0],signature,source,usage=0,courseId,courseIds,credit=0,actor,accrual;
  switch(kind){
   case 'initialize':{
    const entry=JSON.parse(args[1]);business=entry.id;signature=[entry.actor,args[0]];source='account';credit=Number(args[0]);break;
@@ -48,6 +48,10 @@ function describe(command,issuer){
   case 'grant':case 'transfer':case 'reward':{
    const entry=JSON.parse(args[kind==='transfer'?3:2]);
    business=entry.id;signature=args[0];source='account';courseId=entry.courseId;actor=entry.actor;
+   if(kind==='transfer'&&keys[0].startsWith('course:receipt:')){
+    // One teacher debit across courses, with a course on each recipient.
+    courseIds=[courseId??null,...args.slice(4).map(raw=>JSON.parse(raw).courseId)];
+   }
    credit=Number(args[kind==='transfer'?2:1]);break;
   }
   case 'payment':case 'refund':{
@@ -78,7 +82,7 @@ function describe(command,issuer){
   sha(JSON.stringify([issuer,kind,actor,business,kind==='redeem'?accounts:undefined]));
  const digest=sha(JSON.stringify([operation,accounts,signature]));
  const ai=keys.at(-1)?.startsWith('ai:proof:')?{key:keys.at(-1),value:args.at(-1)}:undefined;
- return {kind,business,accounts,operation,digest,source,usage,courseId,credit,actor,ai,accrual};
+ return {kind,business,accounts,operation,digest,source,usage,courseId,courseIds,credit,actor,ai,accrual};
 }
 
 // Overlay a compare-and-set on the existing operation, including its original
@@ -165,7 +169,7 @@ async function confirm(client,issuer,meta,raw){
  const lines=meta.rows.map((r,i)=>{
   const [a,h]=p.lines[i].map(Number);
   if(![a,h,a+h].every(n=>Number.isSafeInteger(n)&&n>=0)||!p.applied&&(a!==Number(r.available)||h!==Number(r.held)))throw frozen();
-  return {id:r.id,a,h,da:a-Number(r.available),dh:h-Number(r.held),seq:i+1};
+  return {id:r.id,a,h,da:a-Number(r.available),dh:h-Number(r.held),seq:i+1,course:meta.courseIds?.[i]};
  });
  await client.query('BEGIN');
  try{
@@ -189,7 +193,7 @@ async function confirm(client,issuer,meta,raw){
     if(!posted.rowCount)throw frozen();
    }
    await client.query(`INSERT INTO teaching.wallet_entries(iss,attempt,sequence,account_id,available_delta,held_delta,usage_units,source,course_id)
-    SELECT $1,$2,seq,id,da,dh,$4,$5,$6 FROM jsonb_to_recordset($3) AS l(id text,seq int,da bigint,dh bigint)`,
+    SELECT $1,$2,seq,id,da,dh,$4,$5,coalesce(course,$6::int) FROM jsonb_to_recordset($3) AS l(id text,seq int,da bigint,dh bigint,course int)`,
     [issuer,meta.attempt,data,meta.usage,meta.source,meta.courseId]);
    await client.query(`INSERT INTO teaching.wallet_heads(iss,account_id,available,held,version)
     SELECT $1,id,a,h,$2 FROM jsonb_to_recordset($3) AS l(id text,a bigint,h bigint)
@@ -316,7 +320,7 @@ export function walletClient({redis,issuer,pool}){
     return {id,version:h?.version??'',available:h?.available??'0',held:h?.held??'0',fresh:!h};
    });
    const attempt=randomUUID();
-   const meta={attempt,kind,digest,rows,usage:intent.usage,courseId:intent.courseId,source:intent.source,
+   const meta={attempt,kind,digest,rows,usage:intent.usage,courseId:intent.courseId,courseIds:intent.courseIds,source:intent.source,
     credit:intent.credit,ai:intent.ai,accrual:intent.accrual};
    if(kind==='grant'&&business?.startsWith?.('settlement:'))meta.actor=intent.actor;
    if(intent.source){

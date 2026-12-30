@@ -1,5 +1,7 @@
 # 以上游原页面为准的统一后端审计与开发计划
 
+> 这是改造前的审计基线。当前状态和未开放的操作见 [P0 实施与回归记录](p0-implementation.md)。旧入口代码及原始行号可在本地版本 `f449118` 核对。
+
 2026-12-30 · 上游 [main · 7e67483](https://github.com/zhonghaizhong/digital-avatar/tree/7e67483ec04e4f8bcfc093b6c3c51621066c196a) · 统一后端 `8c72637`
 
 [7 项上游业务问题与复现证据](logic.md) · [108 项原页面对接清单](pages.md) · [入口差异与上游 6 次更新](upstream.md) · [99 项需求基线](requirements.md)
@@ -41,11 +43,11 @@
 
 <a id="a1"></a>
 
-**1. A1　原入口与学校身份。** [启动分流](../../src/bootstrap.tsx#L9)在加载数据前选择应用，学校会话通常绕过上游入口。应保留数据隔离，把选择对象改为正式或演示数据源。先解析学校会话和可用权限，再按需读教学 [`/me`](../../server/teaching/api.ts#L127)。复用 [schoolFetch](../../src/school-session.ts#L96)、[校方名册](../../server/teaching/roster.ts#L26)和原角色路由。独立审核、策略管理员会被[教学身份检查](../../server/teaching/api.ts#L92)挡住，应从学校会话取得其自身权限，不给无关教学角色。先验证原角色登录、原班级列表、原管理员账号和权限读取，覆盖无课、跨设备、撤权、换号及刷新深链。
+**1. A1　原入口与学校身份。** [启动分流](../../archive/pre-upstream-pages/src/bootstrap.tsx#L9)在加载数据前选择应用，学校会话通常绕过上游入口。应保留数据隔离，把选择对象改为正式或演示数据源。先解析学校会话和可用权限，再按需读教学 [`/me`](../../server/teaching/api.ts#L128)。复用 [schoolFetch](../../src/school-session.ts#L96)、[校方名册](../../server/teaching/roster.ts#L26)和原角色路由。独立审核、策略管理员会被[教学身份检查](../../server/teaching/api.ts#L92)挡住，应从学校会话取得其自身权限，不给无关教学角色。先验证原角色登录、原班级列表、原管理员账号和权限读取，覆盖无课、跨设备、撤权、换号及刷新深链。
 
 <a id="d1"></a>
 
-**2. D1　课程发放、个人钱包与查账。** 首先将原课程发放接到[课程转账和查单](../../server/account-credits.mjs#L100)及名册校验，按子批次核对后再确认结果。随后接原学生实验积分、教师个人积分、额度与兑换码、积分与账务及已有对账操作。复用[统一钱包](../../server/wallet-transactions.mjs)和[核账工具](../../server/wallet-reconciliation.mjs)。补按业务号和时间稳定翻页，区分预留、计提、到账与冲正。浏览器模拟余额绝不导入正式账本。
+**2. D1　课程发放、个人钱包与查账。** 首先将原课程发放接到[课程转账和查单](../../server/account-credits.mjs#L259)及名册校验，按子批次核对后再确认结果。随后接原学生实验积分、教师个人积分、额度与兑换码、积分与账务及已有对账操作。复用[统一钱包](../../server/wallet-transactions.mjs)和[核账工具](../../server/wallet-reconciliation.mjs)。补按业务号和时间稳定翻页，区分预留、计提、到账与冲正。浏览器模拟余额绝不导入正式账本。
 
 <a id="d2"></a>
 
@@ -53,29 +55,29 @@
 
 <a id="b2"></a>
 
-**4. B2　教师出题、跨班作业与学生作答。** 先统一课程组标识和多选题校验，接入[跨班组卷](../../server/teaching/commands.ts#L87)、[提交、批改与发布成绩](../../server/teaching/api.ts#L273)。同名未关联课程要分开，停用题不可静默变成手填题，已发试卷按快照保存。原考前选题传题号和版本，进度与错题跟随本人。后续在 B1 之上补分批生成、来源确认、未发布入库、按用途开放及助教版本，复用[题库版本](../../server/teaching/question-bank.ts#L40)。
+**4. B2　教师出题、跨班作业与学生作答。** 先统一课程组标识和多选题校验，接入[跨班组卷](../../server/teaching/commands.ts#L90)、[提交、批改与发布成绩](../../server/teaching/api.ts#L274)。同名未关联课程要分开，停用题不可静默变成手填题，已发试卷按快照保存。原考前选题传题号和版本，进度与错题跟随本人。后续在 B1 之上补分批生成、来源确认、未发布入库、按用途开放及助教版本，复用[题库版本](../../server/teaching/question-bank.ts#L40)。
 
 <a id="a2"></a>
 
-**5. A2　作品送审与策略。** 原社区、我的作品、公开作品、内容审核与敏感词策略已有条件服务调用。[学校会话](../../server/school-login.mjs#L145)要求会话头且拒绝 Bearer。按身份域适配原请求，从可信学习产物登记来源，经[作品快照和审核](../../server/community-postgres.mjs#L103)到公开只读结果。保留[规则版本冲突检查](../../server/safety-store.mjs#L53)。两名审核员并发处理只能有一项有效决定，来源失效或撤回后原链接、评论和收藏按权限同步失效。
+**5. A2　作品送审与策略。** 原社区、我的作品、公开作品、内容审核与敏感词策略已有条件服务调用。[学校会话](../../server/school-login.mjs#L145)要求会话头且拒绝 Bearer。按身份域适配原请求，从可信学习产物登记来源，经[作品快照和审核](../../server/community-postgres.mjs#L110)到公开只读结果。保留[规则版本冲突检查](../../server/safety-store.mjs#L53)。两名审核员并发处理只能有一项有效决定，来源失效或撤回后原链接、评论和收藏按权限同步失效。
 
 <a id="a3"></a>
 
-**6. A3　模型、场景路由和全局配置。** 原模型试调、课程与商品批量分配涉及[目录同步](../../src/platform-model-sync.ts#L37)和[模型网关](../../server/skill-gateway.mjs#L1216)。补目录与策略的统一修订号、并发冲突、发布回执和回滚。原保存后，实际执行要能核对命中场景、备用模型、费率和配置版本。试调及正式用量分别记录。
+**6. A3　模型、场景路由和全局配置。** 原模型试调、课程与商品批量分配涉及[目录同步](../../src/platform-model-sync.ts#L37)和[模型网关](../../server/skill-gateway.mjs#L1275)。补目录与策略的统一修订号、并发冲突、发布回执和回滚。原保存后，实际执行要能核对命中场景、备用模型、费率和配置版本。试调及正式用量分别记录。
 
 <a id="a4"></a>
 
-**7. A4　应用管理与 API 中心。** 保留原开放控制台，区分演示工具、独立网关与正式商品授权。复用[签发](../../server/market-gateway.mjs#L89)和[共享回执](../../server/market-open-postgres.mjs#L48)。当前签发意图依赖[组件内存](../../src/market-open-grants.tsx#L50)，网络中断后按原申请号核对，禁止重签和在浏览器持久化明文凭据。撤销后其他设备和在途任务都要重验。
+**7. A4　应用管理与 API 中心。** 保留原开放控制台，区分演示工具、独立网关与正式商品授权。复用[签发](../../server/market-gateway.mjs#L118)和[共享回执](../../server/market-open-postgres.mjs#L65)。当前签发意图依赖[组件内存](../../archive/pre-upstream-pages/src/market-open-grants.tsx#L50)，网络中断后按原申请号核对，禁止重签和在浏览器持久化明文凭据。撤销后其他设备和在途任务都要重验。
 
 ### P1　补齐教学、会话、资源和经营流程
 
 <a id="b1"></a>
 
-**B1　课程资料与问答发布。** 按上游教师课程管理、教材与资料、问答库、AI 学习工作台的顺序，复用[分片续传](../../src/remote-teaching/resource-transfers.ts#L70)、[私有原件](../../server/teaching/resource-file-store.ts#L19)和[学习接口](../../server/teaching/api.ts#L239)。补教师草稿、审定、分班发布和撤回。学生在原课程读取指定版本，撤回后不能继续检索。教务课表、教师补充内容和个人进度分别管理。
+**B1　课程资料与问答发布。** 按上游教师课程管理、教材与资料、问答库、AI 学习工作台的顺序，复用[分片续传](../../src/remote-teaching/resource-transfers.ts#L70)、[私有原件](../../server/teaching/resource-file-store.ts#L19)和[学习接口](../../server/teaching/api.ts#L240)。补教师草稿、审定、分班发布和撤回。学生在原课程读取指定版本，撤回后不能继续检索。教务课表、教师补充内容和个人进度分别管理。
 
 <a id="b3"></a>
 
-**B3　学情、复习与干预。** 从[课程统计](../../server/teaching/api.ts#L186)、[提醒和干预](../../server/teaching/api.ts#L198)、[历史自测](../../server/teaching/api.ts#L248)汇总原驾驶舱、学情和复习进度。逐班确认授课权，撤销一个班的权限后所有汇总同步变化。考前重练提示与操作不符，等待上游确定表述或原动作默认值。
+**B3　学情、复习与干预。** 从[课程统计](../../server/teaching/api.ts#L187)、[提醒和干预](../../server/teaching/api.ts#L199)、[历史自测](../../server/teaching/api.ts#L249)汇总原驾驶舱、学情和复习进度。逐班确认授课权，撤销一个班的权限后所有汇总同步变化。考前重练提示与操作不符，等待上游确定表述或原动作默认值。
 
 <a id="b4"></a>
 
@@ -87,7 +89,7 @@
 
 <a id="c5"></a>
 
-**C5　会话与小组检索。** 对接原首页对话、会话工作区和现有群聊。保留[异步检索快照](../../src/service-retrieval.ts#L11)，原问题用于检索，讨论上下文供生成。使用[既有消费者](../../server/conversation-worker.mjs)和[事件游标](../../src/task-stream.ts#L17)跨设备续读。保留[群聊的私人资料限制](../../server/teaching/conversations.ts#L154)，不能为小组智能体开放成员的私人挂载。
+**C5　会话与小组检索。** 对接原首页对话、会话工作区和现有群聊。保留[异步检索快照](../../src/service-retrieval.ts#L11)，原问题用于检索，讨论上下文供生成。使用[既有消费者](../../server/conversation-worker.mjs)和[事件游标](../../src/task-stream.ts#L21)跨设备续读。保留[群聊的私人资料限制](../../server/teaching/conversations.ts#L154)，不能为小组智能体开放成员的私人挂载。
 
 <a id="c2"></a>
 
@@ -105,7 +107,7 @@
 
 **D3　访客身份与支付。** 原访客标签保持不变。核对[市场访客](../../server/market-visitors.mjs#L65)与[支付账户](../../server/payments.mjs#L17)映射，订单仍依赖 SQLite。先对账，再迁移到共享存储，无法确认归属的余额保持隔离。覆盖重复通知、支付成功未到账、换机续付及[退款核对](../../server/payment-refunds.mjs)。没有真实渠道回单时不能认定退款完成。
 
-**D2 后续经营。** 对齐官方智能分身、媒体规格、原广场分类、线索、周报、申诉及工单，复用[市场运营](../../server/teaching/market-operations.ts#L331)。[服务历史](../../server/teaching/market.ts#L106)目前取最新 100 条后过滤，需按获准范围稳定翻页。实训模拟履约、积分分成、渠道现金退款分账核对。
+**D2 后续经营。** 对齐官方智能分身、媒体规格、原广场分类、线索、周报、申诉及工单，复用[市场运营](../../server/teaching/market-operations.ts#L331)。[服务历史](../../server/teaching/market.ts#L142)目前取最新 100 条后过滤，需按获准范围稳定翻页。实训模拟履约、积分分成、渠道现金退款分账核对。
 
 ### P2　统一原有设置与管理功能
 

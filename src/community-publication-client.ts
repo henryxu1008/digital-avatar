@@ -1,9 +1,11 @@
+import {schoolFetch,schoolSession} from './school-session.ts';
 import {requestBody} from '../shared/request-limits.mjs';
 import type {CommunityWork,CommunityInteraction} from './community';
-export const publicationServerMode=import.meta.env.VITE_CONTENT_SAFETY_SERVER==='true';
+export const publicationServerMode=!!schoolSession||import.meta.env?.VITE_CONTENT_SAFETY_SERVER==='true';
 async function request(path:string,token:string,body?:unknown,actor?:string){
- const response=await fetch('/api/community-publications'+path,{method:body===undefined?'GET':'POST',credentials:'same-origin',redirect:'error',cache:'no-store',
-  headers:{...(actor?{'X-Community-Actor':actor}:{}),...(token?{Authorization:'Bearer '+token}:{}),...(body!==undefined?{'Content-Type':'application/json'}:{})},
+ const publicRead=body===undefined&&!actor&&(path==='?view=public'||path.startsWith('?comments='));
+ const response=await (publicRead?fetch:schoolFetch)('/api/community-publications'+path,{method:body===undefined?'GET':'POST',credentials:'same-origin',redirect:'error',cache:'no-store',
+  headers:{...(actor?{'X-Community-Actor':actor}:{}),...(token&&!schoolSession?{Authorization:'Bearer '+token}:{}),...(body!==undefined?{'Content-Type':'application/json'}:{})},
   ...(body!==undefined?{body:requestBody('/api/community-publications',body)}:{}),signal:AbortSignal.timeout(20000)});
  const data=await response.json();
  if(!response.ok)throw Object.assign(Error(data.error||'服务暂不可用。'),{status:response.status});

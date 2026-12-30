@@ -1,13 +1,14 @@
 import {createHash} from 'node:crypto';
 import type {Pool,PoolClient} from 'pg';
 import {z} from 'zod';
+import {schoolPermissionSchema} from '../../shared/teaching-api.ts';
 import {bankQuestionSchema} from '../../shared/question-types.ts';
 import {assignmentUse,bankUpgradeIssue,practiceUse,syncQuestions} from './question-bank.ts';
 import {prepareBankSeparation} from './disclosure.ts';
 import {convertUpstream} from './upstream-bank.ts';
 import {fail} from './context.ts';
 import {inTransaction,normalizeCourseQAQuestion} from './db.ts';
-import {directoryAudit,readDirectory} from './directory-state.ts';
+import {directoryAudit,markCurrent,readDirectory} from './directory-state.ts';
 import {oidcSubject,syncSchoolIdentities} from './school-sessions.ts';
 
 const label=z.string().refine(s=>!/[\u0000\ud800-\udfff]/u.test(s));
@@ -23,9 +24,8 @@ const question=z.strictObject({
 }).refine(q=>q.correct<q.options.length);
 export const importedQuestionSchema=z.union([question,bankQuestionSchema]);
 export type ImportedQuestion=z.infer<typeof importedQuestionSchema>;
-const permissions=z.array(z.enum(['knowledge:manage','experiments:manage','experiments:finalize','credits:manage',
- 'products:manage','products:operate','ops:read','safety:manage','content:review']))
- .max(9).refine(unique).refine(values=>values.includes('experiments:manage')===values.includes('experiments:finalize'))
+const permissions=z.array(schoolPermissionSchema)
+ .max(schoolPermissionSchema.options.length).refine(unique).refine(values=>values.includes('experiments:manage')===values.includes('experiments:finalize'))
  .transform(values=>values.sort());
 export const directorySchema=z.strictObject({
  iss:text(512),revision,
@@ -244,14 +244,15 @@ export async function replaceRoster(pool:Pool,input:unknown):Promise<Map<string,
  const {prior}=converted;
  const {iss,revision,timeZone}=data,checksum=digest(prior.length?{data,prior}:data);
  return inTransaction(pool,async client=>{
-  const zone=await client.query<{versioned:boolean;upgraded:boolean;identities:boolean;sessions:boolean;installed:boolean;audited:boolean;policy:boolean}>(`
+  const zone=await client.query<{versioned:boolean;upgraded:boolean;identities:boolean;sessions:boolean;installed:boolean;audited:boolean;policy:boolean;directory:boolean}>(`
    SELECT to_regclass('teaching.question_versions') IS NOT NULL AS versioned,
    to_regclass('teaching.question_disclosures') IS NOT NULL AS upgraded,
    to_regclass('teaching.school_identities') IS NOT NULL AS identities,
    to_regclass('teaching.school_sessions') IS NOT NULL AS sessions,
    EXISTS (SELECT 1 FROM teaching.migrations WHERE version=23) AS installed,
    EXISTS (SELECT 1 FROM teaching.migrations WHERE version=24) AS audited,
-   EXISTS (SELECT 1 FROM teaching.migrations WHERE version=25) AS policy
+   EXISTS (SELECT 1 FROM teaching.migrations WHERE version=25) AS policy,
+   EXISTS (SELECT 1 FROM teaching.migrations WHERE version=28) AS directory
    FROM pg_timezone_names WHERE name=$1`,[timeZone]);
   if(!zone.rows.length)fail(400,'学校时区无效。');
   const {versioned,identities,sessions,installed}=zone.rows[0];
@@ -288,6 +289,7 @@ export async function replaceRoster(pool:Pool,input:unknown):Promise<Map<string,
    await writeQuestions(client,courseId,questions);
    await syncLearning(client,courseId,resources,faqs);
   }
+  if(zone.rows[0].directory)await markCurrent(client,data);
   await checkSeparation?.();
   if(previous)await directoryAudit(client,iss,revision,previous,'roster.manual');
   // A manual revision is not proof of an up-to-date automated feed.

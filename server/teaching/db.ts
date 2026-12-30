@@ -4,7 +4,7 @@ import type {Pool,PoolClient} from 'pg';
 import {checkAlertHistory,pilotUpgrade} from './alert-upgrade.ts';
 import {alternateStudio,checkStudioHistory,finishStudioUpgrade,prepareStudioUpgrade,studioUpgrade} from './studio-upgrade.ts';
 export {studioDocumentsReady} from './studio-upgrade.ts';
-import {experimentAdmin,knowledgeAdmin,creditAdmin,marketAdmin,fail,type Actor} from './context.ts';
+import {experimentAdmin,knowledgeAdmin,creditAdmin,marketAdmin,directoryReader,fail,type Actor} from './context.ts';
 
 export async function inTransaction<T>(pool:Pool,run:(client:PoolClient)=>Promise<T>):Promise<T>{
  const client=await pool.connect();
@@ -256,7 +256,12 @@ export type CourseRow={
 };
 
 export async function account(client:PoolClient,actor:Actor):Promise<{name:string}>{
+
  if(actor.role==='管理端'&&!experimentAdmin(actor)&&!knowledgeAdmin(actor)&&!creditAdmin(actor)&&!marketAdmin(actor))fail(403,'缺少教学授权。');
+ return accountName(client,actor);
+}
+
+export async function accountName(client:PoolClient,actor:Actor){
  const {rows}=await client.query<{name:string}>(
   'SELECT name FROM teaching.accounts WHERE iss=$1 AND id=$2 AND role=$3 AND enabled',
   [actor.iss,actor.sub,actor.role]);
@@ -278,11 +283,37 @@ export function bindSchoolSession(actor:Actor,check:(client:PoolClient)=>Promise
  sessionChecks.set(actor,check);
 }
 
-export async function lockSchool(client:PoolClient,actor:Actor):Promise<void>{
+async function lockSchoolSession(client:PoolClient,actor:Actor):Promise<void>{
  if(!await lockRoster(client,actor.iss))fail(404,'教学账户不存在。');
  const recheck=sessionChecks.get(actor);
  if(recheck)await recheck(client);
+}
+
+export async function lockSchool(client:PoolClient,actor:Actor):Promise<void>{
+ await lockSchoolSession(client,actor);
  await account(client,actor);
+}
+
+// Directory access is separate from teaching, model and market privileges.
+export async function lockDirectoryReader(client:PoolClient,actor:Actor){
+ if(!directoryReader(actor))fail(403,'没有查看学校目录的授权。');
+ await lockSchoolSession(client,actor);
+ const {rows:[row]}=await client.query<{revision:number}>(`
+  SELECT s.revision FROM teaching.schools s
+  JOIN teaching.accounts a ON a.iss=s.iss AND a.id=$2 AND a.role='管理端' AND a.enabled AND a.directory_current
+  JOIN teaching.school_identities i ON i.iss=a.iss AND i.account_id=a.id
+  WHERE s.iss=$1 AND i.active AND 'directory:read'=ANY(i.permissions)
+   AND NOT EXISTS(SELECT FROM teaching.school_holds h WHERE h.iss=a.iss AND h.active AND h.target=a.id)`,
+  [actor.iss,actor.sub]);
+ if(!row)fail(403,'没有查看学校目录的授权。');
+ return row.revision;
+}
+
+// Open grant administrators have no implicit academic or catalog privileges.
+export async function lockOpenManager(client:PoolClient,actor:Actor):Promise<void>{
+ if(actor.role!=='管理端'||!actor.permissions?.includes('open:manage'))fail(403,'缺少开放平台管理权限。');
+ await lockSchoolSession(client,actor);
+ await accountName(client,actor);
 }
 
 // Ordinary activity writers can proceed together. Decisions and experiment

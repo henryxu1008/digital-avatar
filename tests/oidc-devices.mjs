@@ -22,6 +22,8 @@ import {configureSchoolSync} from '../server/teaching/school-directory.ts';
 import {runSchoolFeed} from '../server/teaching/school-feed.ts';
 import {controlSchool} from '../server/teaching/school-controls.ts';
 import {web} from './deployment-fixture.mjs';
+import {walletClient} from '../server/wallet-transactions.mjs';
+import {initializeScript} from '../server/wallet-scripts.mjs';
 import {teachingTestWallet} from './teaching-model-fixture.mjs';
 import {teachingDatabase} from './teaching-postgres.mjs';
 import {experimentSnapshot} from './teaching-test-server.mjs';
@@ -32,7 +34,9 @@ const [{dir}]=await once(process,'message');
 process.disconnect();
 const button=(page,name)=>page.getByRole('button',{name,exact:true});
 const heading=(page,name)=>page.getByRole('heading',{name,exact:true});
-const entry=page=>page.getByRole('link',{name:'使用学校账号登录',exact:true});
+const entry=page=>button(page,'登录');
+const roleOf=id=>id.startsWith('A')?'管理端':id.startsWith('T')?'教师端':'学生端';
+const route=(origin,id,page)=>origin+'/?teaching=campus#/'+encodeURIComponent(roleOf(id))+'/'+encodeURIComponent(page);
 const title='学校登录跨设备练习';
 const row=page=>page.locator('.assignment-table tr').filter({hasText:title});
 
@@ -125,60 +129,80 @@ async function school(t){
  }
  const suspend=()=>controlSchool(pool,roster.iss,{scope:'school',action:'suspend',ticket:'outage-1'});
  const courses=roster.courses.map(c=>ids.get(c.externalId));
- await redis(['SET','wallet:units:T001',100000]);
+ // Seed both the immutable journal and the Redis balance. A raw SET leaves
+ // an unexplained opening balance, which correctly freezes every transfer.
+ const wallet=walletClient({pool:appPool,issuer:roster.iss,redis});
+ const entry=JSON.stringify({id:'initialize:T001',actor:'A001',accountId:'T001',units:100000,
+  kind:'initialize',time:new Date().toISOString()});
+ assert.equal(Number(await wallet(['EVAL',initializeScript,6,'wallet:units:T001','skill:hold:T001',
+  'skill:usage:T001','voice:usage:T001','payment:ledger:T001','account:ledger:T001',100000,entry])),1);
  return {site,idp,origin,pin,disable,courses,restartOffline,suspend,redis};
 }
 
 async function campusCredits(page,origin,courses,redis,login,logout){
  const [courseId]=courses;
- const endpoint=origin+'/api/account-credits',sent=[],statuses=[];
+ const endpoint=origin+'/api/account-credits',sent=[],statuses=[],reads=[];
+ const committed=Promise.withResolvers();
  await page.route(endpoint,async route=>{
-  if(route.request().method()!=='POST')return route.continue();
-  const command=route.request().postDataJSON();
+  const req=route.request();
+  if(req.method()!=='POST')return route.continue();
+  const command=req.postDataJSON();
+  if(command.action==='course-receipts')reads.push(command.actorId);
+  if(command.action!=='course-transfer')return route.continue();
   sent.push(command);
-  if(command.action!=='transfer')return route.continue();
-  // First disconnect before dispatch, then drop a committed response.
-  if(sent.length>1)statuses.push((await route.fetch()).status());
+  // Fail once before dispatch, then lose the committed response. The
+  // upstream confirmation stays open until the server recovers its receipt.
+  if(sent.length>1){
+   const response=await route.fetch();
+   statuses.push(response.status());
+   committed.resolve(response.ok()?undefined:(await response.json()).error);
+  }
   return route.abort('failed');
  });
- const dialog=page.getByRole('dialog',{name:'课程积分发放'});
- await page.getByLabel('当前教学班',{exact:true}).selectOption(String(courseId));
- await button(page,'课程积分发放').click();
- await dialog.getByRole('checkbox',{name:'学生甲 · S001'}).check();
- assert.equal(await dialog.getByRole('checkbox').count(),2);
- await dialog.getByLabel('每人积分').fill('1.25');
- await button(dialog,'核对发放').click();
- await dialog.getByText('共 1 人，每人 1.25 积分，合计扣除 1.25 积分',{exact:true}).waitFor();
+ const open=async id=>{
+  await page.goto(route(origin,id,'课程积分发放'));
+  await heading(page,'课程积分发放').waitFor();
+ };
+ await open('T001');
+ await page.locator('.tc-course-bar select').selectOption('group:AI101-2026-1');
+ await page.locator('.tc-class-list label').filter({hasText:'人工智能一班'}).locator('input').check();
+ await page.locator('.tc-list label').filter({hasText:'S001'}).locator('input').check();
+ assert.equal(await page.locator('.tc-list input').count(),2);
+ await page.locator('.tc-list label').filter({hasText:'S002'}).locator('input').uncheck();
+ await page.locator('.tc-amount-panel input').fill('1.25');
+ await button(page,'核对发放').click();
+ const dialog=page.getByRole('dialog');
+ await dialog.locator('.tc-detail-list').getByText('学生甲',{exact:true}).waitFor();
  await button(dialog,'确认发放').click();
- await button(dialog,'核对回执').click();
- await button(dialog,'按原编号重试').click();
- await dialog.getByText(/连接中断/).waitFor();
+ await dialog.getByRole('alert').last().waitFor();
+ await button(dialog,'确认发放').click();
+ assert.equal(await Promise.race([committed.promise,new Promise(resolve=>setTimeout(()=>resolve('原发放回执超时'),20000).unref())]),undefined);
+ await heading(page,'我的发放记录').waitFor();
+ await page.locator('.teacher-credit tbody tr').waitFor();
  assert.deepEqual(statuses,[200]);
- // A second teacher in the same class must not inherit the unresolved
- // transfer when using this browser. Its owner can resume after a reload.
- await button(dialog,'关闭').click();
  await logout(page);
  await login(page,'T002',[courseId]);
- await button(page,'课程积分发放').click();
- await dialog.getByRole('checkbox',{name:'学生甲 · S001'}).waitFor();
- assert.equal(await button(dialog,'核对回执').count(),0);
- await button(dialog,'关闭').click();
+ await open('T002');
+ await button(page,'发放记录').click();
+ await heading(page,'我的发放记录').waitFor();
+ assert.equal(await page.locator('.teacher-credit tbody tr').count(),0);
  await logout(page);
  await login(page,'T001',courses);
+ await open('T001');
  await page.reload();
- await page.getByLabel('当前教学班',{exact:true}).selectOption(String(courseId));
- await button(page,'课程积分发放').click();
- await button(dialog,'核对回执').click();
- await dialog.getByText('课程积分发放已确认。',{exact:true}).waitFor();
- await button(dialog,'关闭').click();
+ await heading(page,'我的发放记录').waitFor();
+ await page.locator('.teacher-credit tbody tr').waitFor();
  await page.unroute(endpoint);
- assert.deepEqual(sent.map(r=>r.action),['transfer','transfer-status','transfer','transfer-status']);
- assert.equal(new Set(sent.map(r=>r.id)).size,1);
- assert.equal(sent[0].courseId,courseId);
+ assert.ok(reads.includes('T002')&&reads.filter(id=>id==='T001').length>=3);
+ assert.equal(sent.length,2);
+ assert.deepEqual(sent[0],sent[1]);
+ assert.equal(sent[0].batches[0].courseId,courseId);
  assert.equal(sent[0].actorId,'T001');
- assert.deepEqual(sent[0].ids,['S001']);
+ assert.deepEqual(sent[0].batches[0].ids,['S001']);
  assert.deepEqual(await redis(['MGET','wallet:units:T001','wallet:units:S001']),['87500','12500']);
- assert.equal(await redis(['LLEN','account:ledger:T001']),1);
+ const entries=(await redis(['LRANGE','account:ledger:T001',0,-1])).map(row=>JSON.parse(row));
+ assert.deepEqual(entries.map(e=>e.kind).sort(),['initialize','transfer-out']);
+ assert.equal(await redis(['LLEN','account:ledger:S001']),1);
 }
 
 test('school OIDC controls campus and teaching access across tabs, devices and roster changes',
@@ -212,13 +236,13 @@ test('school OIDC controls campus and teaching access across tabs, devices and r
  }
  async function anonymous(page){
   await entry(page).waitFor();
-  assert.ok(await heading(page,'校园统一登录').isVisible());
-  assert.equal(await page.locator('.campus,.rt-top,.assignment-table').count(),0);
+  await page.locator('.auth-screen').getByText('请使用学校统一身份认证登录。',{exact:true}).waitFor();
+  assert.equal(await page.locator('.menu-scroll,.assignment-table,.identity-chip,input[type="password"]').count(),0);
  }
  async function failure(page,reason){
   await page.waitForURL(url=>url.origin===origin&&url.searchParams.get('schoolError')===reason);
   await anonymous(page);
-  await page.getByRole('alert').filter({hasText:reason==='denied'?'学校未授予教学访问权限':'学校登录服务暂时不可用'}).waitFor();
+  await page.getByRole('status').filter({hasText:reason==='denied'?'学校未授予教学访问权限':'学校登录服务暂时不可用'}).waitFor();
  }
  async function login(page,id,expectedCourses){
   await entry(page).click();
@@ -228,33 +252,49 @@ test('school OIDC controls campus and teaching access across tabs, devices and r
    return;
   }
   const [response]=await Promise.all([
-   page.waitForResponse(r=>r.url()===origin+'/api/teaching/v1/me'&&r.ok()),
+   page.waitForResponse(r=>r.url()===origin+'/api/teaching/v1/me?workspace=upstream'&&r.ok()),
    idp.signIn(page,id)
   ]);
   const me=await response.json();
   assert.equal(me.userId,id);
   assert.deepEqual(me.courses.map(c=>c.id).sort(),[...expectedCourses].sort());
   if(id==='A001'){
-   await page.locator('.rt-top').filter({hasText:id}).waitFor();
-   await page.waitForURL(url=>url.pathname.endsWith('/experiments'));
+   assert.ok(me.permissions.includes('experiments:manage'));
+   await page.locator('.identity-chip').filter({hasText:id}).waitFor();
   }else await campus(page,id);
  }
  async function campus(page,id){
-  await heading(page,'作业与测验').waitFor();
-  await page.locator('.campus .top-right').filter({hasText:id}).waitFor();
-  assert.equal(new URL(page.url()).pathname,id.startsWith('T')?'/teacher/assignments':'/student/assignments');
+  await page.goto(route(origin,id,'作业与测验'));
+  await page.locator('.assignment-workspace').waitFor();
+  await page.locator('.identity-chip').filter({hasText:id}).waitFor({state:'attached'});
+  assert.equal(await page.locator('nav[aria-label="'+roleOf(id)+'导航"]').count(),1);
  }
  async function logout(page,all=false){
-  if(all)page.once('dialog',dialog=>dialog.accept());
-  const [response]=await Promise.all([
-   page.waitForResponse(r=>r.url()===origin+'/api/school/logout'+(all?'-all':'')),
-   button(page,all?'退出全部设备':'退出本设备').click()
-  ]);
-  assert.equal(response.status(),204);
+  if(all){
+   // The upstream account menu only signs out the current device. Exercise
+   // the original all-device endpoint without adding a UI-only control.
+   assert.equal(await page.evaluate(async()=>{
+    const {sessionTag}=await (await fetch('/api/school/session',{cache:'no-store'})).json();
+    return (await fetch('/api/school/logout-all',{method:'POST',headers:{'X-School-Session':sessionTag}})).status;
+   }),204);
+   await page.reload();
+  }else{
+   const [response]=await Promise.all([
+    page.waitForResponse(r=>r.url()===origin+'/api/school/logout'),
+    button(page,'退出登录').click()
+   ]);
+   assert.equal(response.status(),204);
+  }
   await anonymous(page);
-  await page.getByText('已退出本站，学校账号可能仍保持登录。',{exact:true}).waitFor();
  }
-
+ let completed=false;
+ cleanup.unshift(async()=>{
+  if(!completed)for(const context of browser.contexts())for(const page of context.pages()){
+   if(!page.isClosed()&&new URL(page.url()).origin===origin)
+    t.diagnostic((await page.locator('body').innerText({timeout:1000}).catch(()=>'')).slice(-480));
+  }
+  if(errors.length)t.diagnostic(JSON.stringify(errors));
+ });
  const teacher=await device();
  await entry(teacher).click();
  await button(teacher,'拒绝授权').click();
@@ -262,36 +302,39 @@ test('school OIDC controls campus and teaching access across tabs, devices and r
  await login(teacher,'UNLISTED');
  await login(teacher,'T001',courses);
  await campusCredits(teacher,origin,courses,redis,login,logout);
- await teacher.goto(origin+'/teaching');
- await heading(teacher,'作业列表').waitFor();
- await button(teacher,'布置作业').click();
- await teacher.getByLabel('作业标题',{exact:true}).fill(title);
- await teacher.getByLabel('第 1 题来源',{exact:true}).selectOption({label:'题库 · 判断模型泛化能力应优先使用哪类数据？'});
- await button(teacher,'发布作业').click();
- await teacher.getByText('布置作业已确认。',{exact:true}).waitFor();
+ await campus(teacher,'T001');
+ await button(teacher,'＋ 发布作业与测验').click();
+ const editor=teacher.getByRole('dialog',{name:'发布作业与测验'});
+ await editor.getByLabel('作业标题').fill(title);
+ await editor.getByRole('checkbox',{name:/人工智能一班/}).check();
+ await editor.getByRole('checkbox',{name:/人工智能二班/}).uncheck();
+ await editor.getByLabel(/引用已确认题目/).selectOption('q1');
+ await button(editor,'发布任务 · 1 个班级').click();
+ await editor.waitFor({state:'hidden'});
 
  const laptop=await device(),phone=await device(390);
  await login(laptop,'S001',[courses[0]]);
  assert.equal(await button(laptop,'课程积分发放').count(),0);
  await login(phone,'S001',[courses[0]]);
  await button(row(phone),'去作答').click();
- await phone.getByRole('radio',{name:'独立测试集',exact:true}).check();
- await button(phone,'提交作业').click();
- await phone.getByText('提交作业已确认。',{exact:true}).waitFor();
+ await phone.getByRole('radio',{name:'独立测试集'}).check();
+ await button(phone,'提交作答').click();
+ await button(phone,'确认提交').click();
+ await button(phone,'查看提交').waitFor();
  await laptop.reload();
  await button(row(laptop),'查看提交').waitFor();
- await teacher.goto(origin);
- await button(row(teacher).filter({hasText:'S001'}),'教师批阅').click();
- await teacher.getByLabel('第 1 题得分',{exact:true}).fill('92.5');
- await teacher.getByLabel('第 1 题评语',{exact:true}).fill('请说明独立测试集的作用');
- await teacher.getByLabel('总评',{exact:true}).fill('教师已核对');
+ await teacher.reload();
+ await button(teacher,'教师批阅').click();
+ await teacher.getByLabel('教师确认分数',{exact:true}).fill('92.5');
+ await teacher.getByLabel('第1题评语',{exact:true}).fill('请说明独立测试集的作用');
+ await teacher.getByLabel('评语',{exact:true}).fill('教师已核对');
  await button(teacher,'保存批阅').click();
- await teacher.getByText('保存批阅已确认。',{exact:true}).waitFor();
+ await button(teacher,'发布成绩').waitFor();
 
  async function readWork(page,action){
-  await page.goto(origin);
+  await page.reload();
   const [response]=await Promise.all([
-   page.waitForResponse(r=>/\/api\/teaching\/v1\/works\/\d+$/.test(r.url())&&r.ok()),
+   page.waitForResponse(r=>/\/api\/teaching\/v1\/works\/\d+$/.test(new URL(r.url()).pathname)&&r.ok()),
    button(row(page),action).click()
   ]);
   return response.json();
@@ -301,26 +344,32 @@ test('school OIDC controls campus and teaching access across tabs, devices and r
  assert.doesNotMatch(JSON.stringify(saved),/score|awarded|comment|referenceAnswer/);
  teacher.once('dialog',dialog=>dialog.accept());
  await button(teacher,'发布成绩').click();
- await teacher.getByText('发布成绩已确认。',{exact:true}).waitFor();
+ await teacher.getByText('成绩已发布',{exact:true}).first().waitFor();
  for(const page of [laptop,phone]){
   const published=await readWork(page,'查看成绩');
   assert.equal(published.id,saved.id);
   assert.equal(published.score,92.5);
-  await page.getByText('总分 92.5 / 100',{exact:true}).waitFor();
-  await page.getByText(/评语.*请说明独立测试集的作用/).waitFor();
+  await page.getByText('教师已核对',{exact:true}).waitFor();
+  await page.getByText('请说明独立测试集的作用',{exact:true}).waitFor();
+  await page.locator('.assessment-score').filter({hasText:'92.5/100'}).waitFor();
+  await button(page,'关闭').click();
+  await page.locator('.assessment-detail').waitFor({state:'hidden'});
  }
 
  const secondTab=await laptop.context().newPage();
- await secondTab.goto(origin+'/teaching');
- await secondTab.locator('.rt-top').filter({hasText:'S001'}).waitFor();
+ await campus(secondTab,'S001');
  await logout(laptop);
+ await secondTab.bringToFront();
  await anonymous(secondTab);
  await laptop.reload();
  await anonymous(laptop);
  await phone.goto(origin);
  await campus(phone,'S001');
  await login(laptop,'S003',[courses[1]]);
- await secondTab.locator('.rt-top').filter({hasText:'S003'}).waitFor();
+ // A revoked document cannot adopt another account's replacement cookie.
+ await anonymous(secondTab);
+ await secondTab.reload();
+ await campus(secondTab,'S003');
  assert.equal(await secondTab.getByText(title).count(),0);
  await disable('S003');
  await laptop.reload();
@@ -358,4 +407,5 @@ test('school OIDC controls campus and teaching access across tabs, devices and r
  await emergencyDevice.reload();
  await anonymous(emergencyDevice);
  assert.deepEqual(errors,[]);
+ completed=true;
 });

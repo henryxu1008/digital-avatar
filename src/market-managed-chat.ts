@@ -2,8 +2,9 @@ import type {Model,Store} from './identity';
 import {requestBody} from '../shared/request-limits.mjs';
 import type {MarketEntry} from './market-conversations';
 import type {GrsaiMessage} from './grsai-client';
-import {courseAIAvailable} from './course-ai-gateway';
-import {managedChatTurn} from './managed-chat-turn';
+import type {GrsaiResult} from './grsai-client';
+import {courseAIAvailable,courseAIChat,CourseGatewayError} from './course-ai-gateway';
+import {reservePurchase} from './market-purchase';
 import {studentModelReady} from './student-ai-client';
 import {platformServiceSnapshot} from './platform-service-sync';
 import {marketEntries} from './market-conversations';
@@ -55,8 +56,19 @@ export async function requestPublishedMarketChat(model:Model,service:{id:string;
  if(!config)throw Error('发布模型尚未同步到平台服务，请联系管理员。');
  const system=messages[0]?.role==='system'?messages[0].content:'你是教学助手。';
  const turns=messages.filter(m=>m.role!=='system');
- return managedChatTurn(JSON.stringify([identity,scope]),'market-ai-chat',{
+ const body={
   modelId:model.id,revision:config.revision,serviceId:service.id,
   serviceVersion:service.version,...identity,context:system.slice(0,24000),messages:turns
- },signal,onDelta);
+ };
+ const action='market-ai-chat';
+ const attempt=await reservePurchase(JSON.stringify(['managed-market-v1',identity,scope,service.id]),body);
+ if(Date.now()-attempt.created>=23*3600000)throw Error('该请求已超出回执核对时间，请先核对积分流水。');
+ try{
+  const result=await courseAIChat<GrsaiResult>(action,{...body,id:attempt.id},signal,onDelta);
+  signal.throwIfAborted();
+  return {...attempt,result};
+ }catch(error){
+  if(error instanceof CourseGatewayError&&[400,401,402,403,413,423].includes(error.status))await attempt.complete();
+  throw error;
+ }
 }

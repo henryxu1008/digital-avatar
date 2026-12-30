@@ -14,6 +14,8 @@ import {useEffect,useState} from 'react';
 import {runtimeValues} from './runtime-settings';
 import {publicProfile} from './consultation';
 import {ArrowUpRight,MessageCircle,Share2} from 'lucide-react';
+import {marketEnabled} from './service-market-route.ts';
+import {workspaceHref} from './market-workspace-data.ts';
 import {avatarHref,serviceHref} from './app-routes';
 import {LearningHeroArt} from './learning-hero-art';
 import type {MarketEntry} from './market-conversations';
@@ -78,7 +80,7 @@ export function MarketDirectory({store,setStore,actorId,entries,kind,query,setKi
  });
  const size=runtimeValues(store.runtimeConfig).directoryPageSize;
  const [page,setPage]=useState(1);
- const request=useProductPage(store,{kind:'market',page,size,query,path:selectedPath,source});
+ const request=useProductPage(store,marketEnabled?undefined:{kind:'market',page,size,query,path:selectedPath,source});
  const official=visible.filter(e=>!e.ownerId),meta=request.page;
  const total=meta?meta.total+official.length:visible.length;
  const pages=Math.max(1,Math.ceil(total/size)),currentPage=Math.min(page,pages);
@@ -111,7 +113,7 @@ export function MarketDirectory({store,setStore,actorId,entries,kind,query,setKi
     const rates=policy?(usesModelRates(policy)?store.models.filter(m=>m.enabled&&configuredModel(m)&&supportsText(m)).flatMap(m=>{const r=modelPointRates(store,m.id);return r?[retailPointRates(policy,r)]:[]}):[effectivePointRates(store,policy)].filter((r):r is NonNullable<typeof r>=>!!r)):[];
     const rateRange=(key:"inputRate"|"outputRate")=>{const values=[...new Set(rates.map(r=>Number(r[key])))].sort((a,b)=>a-b);return values.length>1?values[0]+"–"+values[values.length-1]:String(values[0]??"")};
     const reviews=(store.productFeedback||[]).filter(x=>x.ownerId===(e.ownerId||'platform')&&x.productId===product?.id);
-    const service=e.ownerId&&product?publicServiceConsultation(store,e.ownerId,product.id):null;
+    const service=!marketEnabled&&e.ownerId&&product?publicServiceConsultation(store,e.ownerId,product.id):null;
     return <article className={'directory-card tone-'+(e.kind==='教师分身'?'teacher':e.kind==='学生分身'?'student':'agent')} key={e.key}>
      <div className="directory-card-top">
       <div className="directory-icon"><DirectoryAvatar key={profile?.image||e.image||e.key} image={profile?.image||e.image} kind={e.kind} name={e.name}/></div>
@@ -144,7 +146,7 @@ export function MarketDirectory({store,setStore,actorId,entries,kind,query,setKi
    {request.failed&&<p role="alert">{translate('目录读取失败，请重试。')}</p>}
    {!total&&!request.pending&&<div className="directory-empty"><div className="directory-empty-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none"><path d="M3 7a2 2 0 0 1 2-2h5l2 2h7a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"/><path d="M9 13h6"/></svg></div><b>{entries.length?t('暂无匹配的公开资源','No matching public resources'):translate('暂无已发布商品')}</b><p>{entries.length?translate('试试其他关键词或业务分类。'):t('公开发布的服务会显示在这里，供你浏览和对话。','Published public services will appear here for browsing and conversations.')}</p>{(query||kind!=='全部'||source!=='全部来源')&&<button onClick={()=>{setQuery('');setKind('全部');setSubcategoryPath([]);setSource('全部来源')}}>{t('清除筛选','Clear filters')}</button>}{!entries.length&&!query&&kind==='全部'&&onManage&&<button onClick={onManage}>{translate(onManageLabel)}</button>}</div>}
   </section>
-  {shareKey&&<div className="overlay" onMouseDown={e=>{if(e.target===e.currentTarget)setShareKey(null)}}><div className="modal" role="dialog" aria-modal="true" aria-label={t('分享链接','Share link')}><div className="modal-head"><h2>{t('分享链接','Share link')}</h2><button type="button" onClick={()=>setShareKey(null)} aria-label={t('关闭','Close')}>×</button></div><p className="muted">{t('分享已发布服务。实际打开链接后计入商品访问，复制操作不计数。','Share this published service. Opening the link counts as a visit; copying does not.')}</p><label className="field">{t('服务链接','Service link')}<input readOnly value={new URL(serviceHref(shareKey),location.href).href} onFocus={e=>e.currentTarget.select()}/></label>{copyStatus&&<p role="status">{copyStatus}</p>}<div className="modal-actions"><button type="button" onClick={()=>setShareKey(null)}>{t('关闭','Close')}</button><button type="button" className="primary" onClick={async()=>{try{await navigator.clipboard.writeText(new URL(serviceHref(shareKey),location.href).href);setCopyStatus(t('链接已复制','Link copied'))}catch{setCopyStatus(t('请选中上方链接手动复制','Select and copy the link above'))}}}>{t('复制链接','Copy link')}</button></div></div></div>}
+  {shareKey&&<div className="overlay" onMouseDown={e=>{if(e.target===e.currentTarget)setShareKey(null)}}><div className="modal" role="dialog" aria-modal="true" aria-label={t('分享链接','Share link')}><div className="modal-head"><h2>{t('分享链接','Share link')}</h2><button type="button" onClick={()=>setShareKey(null)} aria-label={t('关闭','Close')}>×</button></div><p className="muted">{t('分享已发布服务。实际打开链接后计入商品访问，复制操作不计数。','Share this published service. Opening the link counts as a visit; copying does not.')}</p><label className="field">{t('服务链接','Service link')}<input readOnly value={new URL(workspaceHref(shareKey)??serviceHref(shareKey),location.href).href} onFocus={e=>e.currentTarget.select()}/></label>{copyStatus&&<p role="status">{copyStatus}</p>}<div className="modal-actions"><button type="button" onClick={()=>setShareKey(null)}>{t('关闭','Close')}</button><button type="button" className="primary" onClick={async()=>{try{await navigator.clipboard.writeText(new URL(workspaceHref(shareKey)??serviceHref(shareKey),location.href).href);setCopyStatus(t('链接已复制','Link copied'))}catch{setCopyStatus(t('请选中上方链接手动复制','Select and copy the link above'))}}}>{t('复制链接','Copy link')}</button></div></div></div>}
   {consult&&<ServiceConsultationDialog store={store} setStore={setStore} selection={consult} actorId={actorId} onClose={()=>setConsult(null)}/>}
  </div>
 }

@@ -145,6 +145,8 @@ export function createProductionServer({env=process.env,dist=root,redis,gateway:
      return json(res,403,{error:'试点站点来源不匹配。'});
     if(url.pathname.startsWith('/api/')&&!await isolated())return json(res,503,{error:'试点隔离校验未通过。'});
    }
+   if(req.method==='GET'&&url.pathname==='/api/community-publications'&&
+    (url.searchParams.get('view')==='public'||url.searchParams.has('comments')))return await dispatch(req,res,url);
    if(market&&['/api/market/public','/api/market/visitor'].includes(url.pathname))return await dispatch(req,res,url);
    if(school&&url.pathname.startsWith('/api/')){
     // Independent machine endpoints keep their own credential contracts.
@@ -292,9 +294,8 @@ export function createProductionServer({env=process.env,dist=root,redis,gateway:
    if(url.pathname.startsWith('/api/'))return json(res,404,{error:'接口不存在'});
    if(!['GET','HEAD'].includes(req.method))return json(res,405,{error:'请求方式无效'});
    let decoded;try{decoded=decodeURIComponent(url.pathname)}catch{return json(res,400,{error:'路径无效'})}
-   const admin=market&&(decoded==='/admin/'||decoded.startsWith('/admin/assets/'));
-   const base=admin?resolve(dist,'../dist-admin'):resolve(dist);
-   const resource=admin?decoded==='/admin/'?'/index.html':decoded.slice(6):appEntry(url.pathname)?'/index.html':decoded;
+   const base=resolve(dist);
+   const resource=appEntry(url.pathname)||decoded==='/admin/'?'/index.html':decoded;
    const file=resolve(base,'.'+resource);
    if(!file.startsWith(base+sep)||decoded.includes('\\')||decoded.includes('\0'))return json(res,403,{error:'路径无效'});
    if(restricted&&studioVectorAsset(file.slice(base.length+1)))return json(res,404,{error:'文件不存在'});

@@ -42,6 +42,13 @@ test('market with the web role, real school sessions and isolated visitor sessio
  const publish=async more=>{
   const {id,version}=await write(seller,{action:'submit',name:'助教',description:'答疑',expectedRevision:0,
    avatarId,avatarRevision:1,mountRevision:0,inputRate:'1',outputRate:'2',modelId:1,modelRevision:1,allowOpen:false,...more});
+  const catalog={action:'state',workspace:true};
+  const owner=await send(seller,catalog),review=await send(admin,catalog);
+  const current=owner.mine.find(p=>p.id===id);
+  assert.equal(current.avatarId,avatarId);assert.equal(current.state,'pending');
+  assert.equal(current.updatedAt.getTime()>0,true);
+  assert.equal(review.reviews.find(p=>p.id===id).revision,current.revision);
+  assert.deepEqual((await send(outside,catalog)).reviews,[]);
   const approval={action:'approve',expectedRevision:1,id,version};
   await assert.rejects(write(ops,approval),{status:403});
   const result=await write(admin,approval);
@@ -67,6 +74,8 @@ test('market with the web role, real school sessions and isolated visitor sessio
   assert.equal((await send(second.actor,{action:'task',taskId:accepted.taskId})).status,'queued');
   await endSchoolSession(runtime,issuer,device.sessionId);
   await revoked(accepted);
+  const resolution={action:'resolve-invoke',...course,requestId:accepted.requestId};
+  assert.deepEqual(await send(second.actor,resolution),{...course,requestId:accepted.requestId,cancelled:false,revoked:true});
   await assert.rejects(send(second.actor,{action:'task',taskId:accepted.taskId}),{status:404});
  });
  const ref=await publish({audience:'public'});
@@ -83,7 +92,10 @@ test('market with the web role, real school sessions and isolated visitor sessio
    expectedRevision:revision,permissions,note:'访客权限核准'});
   await access(1,['browse','invoke']);
   const queued=await write(visitor,call);
+  const check={action:'resolve-invoke',...ref,requestId:queued.requestId};
+  assert.deepEqual(await send(visitor,check),{...queued,cancelled:false});
   await access(2,['browse']);
+  await assert.rejects(send(visitor,check),{status:403});
   await revoked(queued);
   assert.equal(await visitors.actor(req),undefined);
   await assert.rejects(send(visitor,{action:'task',taskId:queued.taskId}),{status:403});
@@ -92,6 +104,9 @@ test('market with the web role, real school sessions and isolated visitor sessio
  await t.test('a missing projection blocks reads, then the original queued task resumes once after repair',async()=>{
   const submit={action:'invoke',...ref,text:'恢复服务',requestId:randomUUID()};
   const receipt=await send(second.actor,submit);
+  const pending=await send(second.actor,{action:'state',workspace:true});
+  assert.equal(pending.calls[0].requestId,submit.requestId);
+  assert.equal(pending.counts[ref.id+'/'+ref.version],1);
   config.copies.verify=async()=>false;
   await assert.rejects(send(second.actor,{action:'task',taskId:receipt.taskId}),{status:503});
   assert.deepEqual((await send(undefined,{action:'state'})).items,[]);
@@ -111,6 +126,56 @@ test('market with the web role, real school sessions and isolated visitor sessio
   assert.equal(await runNextConversation(runtime,resume),false);
   assert.equal(dispatches,1);
   assert.equal((await send(second.actor,{action:'task',taskId:receipt.taskId})).answer,'完成');
+  const other=(await login('S001')).actor;
+  const history=await send(other,{action:'state',workspace:true});
+  assert.equal(history.calls[0].requestId,submit.requestId);
+  assert.equal(history.calls[0].answer,'完成');
+  assert.equal(history.calls[0].points,1);
+  assert.equal((await send(outside,{action:'state',workspace:true})).calls.length,0);
+ });
+ await t.test('upstream workspace recovers a lost ACK, fences parallel devices and hides withdrawn text',async()=>{
+  const other=(await login('S001')).actor;
+  const item=await publish({audience:'public'});
+  const start={action:'invoke',text:'首次调用',...item,expectedCallCount:0,requestId:randomUUID()};
+  const duplicate={...start,requestId:randomUUID()};
+  const attempts=await Promise.allSettled([send(second.actor,start),send(other,duplicate)]);
+  const [ok]=attempts.filter(x=>x.status==='fulfilled'),[conflict]=attempts.filter(x=>x.status==='rejected');
+  assert.equal(conflict.reason.status,409);
+  const saved=ok.value;
+  const original=saved.requestId===start.requestId?start:duplicate;
+  assert.deepEqual(await send(other,original),saved);
+  assert.equal((await send(other,{action:'state',workspace:true})).calls.filter(r=>r.id===item.id).length,1);
+  assert.equal((await runtime.query('SELECT count(*)::int AS n FROM teaching.market_calls WHERE product_id=$1',[item.id])).rows[0].n,1);
+  await write(admin,{action:'withdraw',...item,expectedRevision:2});
+  assert.ok(!(await send(other,{action:'state',workspace:true})).calls.some(r=>r.id===item.id));
+  await assert.rejects(send(other,original),{status:404});
+  await assert.rejects(send(other,{action:'task',taskId:saved.taskId}),{status:404});
+ });
+ await t.test('interrupted reservations resolve atomically against delayed invokes and survive a lost resolution reply',async()=>{
+  const other=(await login('S001')).actor;
+  const item=await publish({audience:'public'});
+  const ask={action:'invoke',text:'断网后迟到的原请求',...item,expectedCallCount:0,requestId:randomUUID()};
+  const resolve={action:'resolve-invoke',...item,requestId:ask.requestId};
+  const cancelled=await send(second.actor,resolve);
+  assert.equal(cancelled.cancelled,true);
+  assert.deepEqual(await send(other,resolve),cancelled);
+  await assert.rejects(send(second.actor,ask),{status:409});
+  assert.equal((await send(other,{action:'state',workspace:true})).calls.some(r=>r.id===item.id),false);
+  const delivered={...ask,requestId:randomUUID()};
+  const receipt=await send(other,delivered);
+  assert.deepEqual(await send(second.actor,{...resolve,requestId:delivered.requestId}),{...receipt,cancelled:false});
+  const isolated=await send(outside,{...resolve,requestId:delivered.requestId});
+  assert.equal(isolated.cancelled,true);
+  assert.deepEqual(await send(other,delivered),receipt);
+  const race={...ask,requestId:randomUUID(),expectedCallCount:1};
+  const [post,probe]=await Promise.allSettled([send(second.actor,race),send(other,{...resolve,requestId:race.requestId})]);
+  assert.equal(probe.status,'fulfilled');
+  if(probe.value.cancelled)assert.equal(post.reason.status,409);
+  else assert.equal(probe.value.taskId,post.value.taskId);
+  const count=(await runtime.query('SELECT count(*)::int AS n FROM teaching.market_calls WHERE product_id=$1',[item.id])).rows[0].n;
+  assert.equal(count,probe.value.cancelled?1:2);
+  await write(admin,{action:'withdraw',...item,expectedRevision:2});
+  await assert.rejects(send(second.actor,{...resolve,requestId:delivered.requestId}),{status:404});
  });
  await t.test('a paused rollout closes public reads while withdrawal and audit remain available',async()=>{
   config.paused=true;

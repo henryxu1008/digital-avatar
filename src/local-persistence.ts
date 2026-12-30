@@ -693,6 +693,7 @@ export function saveProject(store:Store,mode:'screen'|'direct'='direct'){
  try{save(session,store,mode)}catch(error){fail(session,error);throw error}
 }
 export function persistEditorStore(store:Store,previous:Store){
+ if(previous.school||store.school)throw Error('学校数据不能写入本机演示项目。');
  if(session){
   if(!isCurrentStore(previous))throw new StoreConflict();
   save(session,store,'journal');

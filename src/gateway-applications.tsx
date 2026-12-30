@@ -4,9 +4,9 @@ import {Activity,Boxes,KeyRound,ShieldCheck} from 'lucide-react'
 import {pages} from './open-sandbox'
 
 type Skill={id:string;name:string;instruction:string;agentId:string}
-type App={id?:string;name:string;owner:string;orgId:string;limit:number;daily:number;enabled:boolean;scopes:string[];agentIds:string[];skills:Skill[];usage?:{day:string;count:number}}
+type App={id?:string;name:string;owner:string;orgId:string;limit:number;daily:number;enabled:boolean;scopes:string[];agentIds:string[];skills:Skill[];used?:number;usage?:{day:string;count:number}}
 type Log={id:string;subject:string;trace:string;time:number;action:string;code:number}
-type Snapshot={applications?:App[];organizations?:{id:string;name:string}[];tokens:{id:string;appId?:string;name:string;revoked:boolean;expiresAt:number;suffix?:string}[];logs:Log[];agents:{id:string;enabled?:boolean}[]}
+export type Snapshot={school?:boolean;notice?:string;applications?:App[];organizations?:{id:string;name:string}[];tokens:{id:string;appId?:string;name:string;revoked:boolean;expiresAt:number;suffix?:string}[];logs:Log[];agents:{id:string;enabled?:boolean}[]}
 type Props={section:string;state:Snapshot;published:PlatformSkill[];base:string;go:(s:string)=>void;refresh:()=>Promise<void>;request:(path:string,method?:string,data?:unknown,credential?:string)=>Promise<{code:number;body:any;trace:string}>}
 const operations=[
  ['技能执行','skills:execute','POST','/api/v1/skills/{id}/execute'],
@@ -17,15 +17,16 @@ const operations=[
 const blank=():App=>({name:'',owner:'',orgId:'',limit:60,daily:5000,enabled:true,skills:[],scopes:[],agentIds:[]})
 const toggle=(a:string[],x:string)=>a.includes(x)?a.filter(v=>v!==x):[...a,x]
 const today=()=>new Date().toISOString().slice(0,10)
-const usage=(a:App)=>a.usage?.day===today()?a.usage.count:0
+const usage=(a:App)=>a.used??(a.usage?.day===today()?a.usage.count:0)
 export function GatewayApplications({section,state,published,base,go,refresh,request}:Props){
  const [editing,edit]=useState<App|null>(null),[selected,select]=useState(''),[keyName,nameKey]=useState(''),[days,setDays]=useState(90)
  const [busy,wait]=useState(false),[error,report]=useState(''),[issued,reveal]=useState(''),[token,setToken]=useState('')
- const [op,pick]=useState(0),[target,setTarget]=useState(''),[input,setInput]=useState(''),[result,show]=useState(''),[query,search]=useState('')
+ const {school}=state
+ const [op,pick]=useState(school?3:0),[target,setTarget]=useState(''),[input,setInput]=useState(''),[result,show]=useState(''),[query,search]=useState('')
  const apps=state.applications||[],app=apps.find(a=>a.id===selected),agents=state.agents.filter(a=>a.enabled!==false)
- const [title,scope,method,pattern]=operations[op]
+ const [title,scope,method,pattern]=school?['用量查询','open:manage','POST','/api/market']:operations[op]
  const path=target?pattern.replace('{id}',encodeURIComponent(target)):pattern
- const payload=op===0?{input}:op===2?{messages:[{role:'user',content:input}]}:undefined
+ const payload=school?{ref:app?.id}:op===0?{input}:op===2?{messages:[{role:'user',content:input}]}:undefined
  const resources=op===0?app?.skills:app?.agentIds.map(id=>({id,name:id}))
  const change=(id:string)=>{select(id);setTarget('');show('');setToken('');reveal('');report('')}
  async function submit(route:string,data:unknown){
@@ -41,8 +42,8 @@ export function GatewayApplications({section,state,published,base,go,refresh,req
   }catch(e){report(e instanceof Error?e.message:'提交失败')}finally{wait(false)}
  }
  async function run(){
-  if(busy||!app||!token.trim())return
-  if(method==='POST'&&!window.confirm('将向服务端智能体发送输入内容，可能产生费用。确认调用？'))return
+  if(busy||!app||!school&&!token.trim())return
+  if(!school&&method==='POST'&&!window.confirm('将向服务端智能体发送输入内容，可能产生费用。确认调用？'))return
   wait(true);report('');show('')
   try{
    const start=performance.now(),r=await request(path,method,payload,token.trim())
@@ -65,15 +66,15 @@ export function GatewayApplications({section,state,published,base,go,refresh,req
  <div className="oactions">{pages.slice(1).map(p=><button key={p} onClick={()=>go(p)}>{p}</button>)}</div>{activity}</>
  const patch=(v:Partial<App>)=>editing&&edit({...editing,...v})
  return <>
- {error&&<p role="alert">{error}</p>}
+ {(state.notice||error)&&<p role="alert">{state.notice||error}</p>}
  {section===pages[1]&&<>
- <section><div className="obar"><h2>网关应用</h2><button className="opr" disabled={busy} onClick={()=>{change('');edit(blank())}}>创建应用</button></div>
- <div className="owrap"><table><thead><tr>{['名称','负责人','能力','今日用量 / 上限','状态','操作'].map(x=><th key={x}>{x}</th>)}</tr></thead><tbody>
+ <section><div className="obar"><h2>网关应用</h2>{!school&&<button className="opr" disabled={busy} onClick={()=>{change('');edit(blank())}}>创建应用</button>}</div>
+ <div className="owrap"><table><thead><tr>{['名称','负责人','能力',school?'累计用量 / 上限':'今日用量 / 上限','状态','操作'].map(x=><th key={x}>{x}</th>)}</tr></thead><tbody>
  {apps.map(a=><tr key={a.id}><td>{a.name}</td><td>{a.owner}</td><td>{a.scopes.length} 项</td><td>{usage(a)} / {a.daily}</td><td>{a.enabled?'已启用':'已停用'}</td>
- <td><button disabled={busy} className="ol" onClick={()=>{change(a.id!);edit(null)}}>管理密钥</button><button className="ol" disabled={busy} onClick={()=>{change('');edit(a)}}>编辑授权</button>
- <button className="ol" disabled={busy} onClick={()=>window.confirm('确认变更应用状态？所有关联密钥立即生效。')&&submit('/admin/applications/status',{id:a.id,enabled:!a.enabled})}>{a.enabled?'停用':'启用'}</button></td></tr>)}</tbody></table></div>
- {!apps.length&&<p>创建应用并授权后，再生成调用密钥。</p>}</section>
- {editing&&<section className="oform"><h2>{editing.id?'编辑应用':'创建网关应用'}</h2>
+ <td><button disabled={busy} className="ol" onClick={()=>{change(a.id!);edit(null)}}>管理密钥</button>{!school&&<><button className="ol" disabled={busy} onClick={()=>{change('');edit(a)}}>编辑授权</button>
+ <button className="ol" disabled={busy} onClick={()=>window.confirm('确认变更应用状态？所有关联密钥立即生效。')&&submit('/admin/applications/status',{id:a.id,enabled:!a.enabled})}>{a.enabled?'停用':'启用'}</button></>}</td></tr>)}</tbody></table></div>
+ {!apps.length&&<p>{school?'暂无已确认的授权。':'创建应用并授权后，再生成调用密钥。'}</p>}</section>
+ {!school&&editing&&<section className="oform"><h2>{editing.id?'编辑应用':'创建网关应用'}</h2>
  <div className="orow"><label>应用名称<input value={editing.name} maxLength={60} onChange={e=>patch({name:e.target.value})}/></label><label>负责人<input value={editing.owner} onChange={e=>patch({owner:e.target.value})}/></label></div>
  <h3>能力授权</h3>
  {operations.map(([n,s])=><div key={s} className="ogrant"><label><input type="checkbox" checked={editing.scopes.includes(s)} onChange={()=>patch({scopes:toggle(editing.scopes,s)})}/>{n}<small>{s}</small></label></div>)}
@@ -89,18 +90,18 @@ export function GatewayApplications({section,state,published,base,go,refresh,req
  <div className="oactions"><button disabled={busy} onClick={()=>edit(null)}>取消</button><button className="opr" disabled={busy} onClick={()=>submit('/admin/applications',editing)}>保存应用</button></div></section>}
  {app&&<section className="oform"><h2>{app.name} · 应用密钥</h2>
  {state.tokens.filter(k=>k.appId===app.id).map(k=><div key={k.id} className="obar"><span>{k.name} · ••••{k.suffix} · {new Date(k.expiresAt).toLocaleDateString()} 到期</span>{k.revoked?'已撤销':k.expiresAt<=Date.now()?'已过期':<button disabled={busy} onClick={()=>window.confirm('确认撤销此密钥？')&&submit('/admin/tokens/'+k.id+'/revoke',{})}>撤销</button>}</div>)}
- <div className="orow"><label>密钥名称<input value={keyName} onChange={e=>nameKey(e.target.value)}/></label><label>有效天数<input type="number" value={days} onChange={e=>setDays(+e.target.value)}/></label></div>
- <button disabled={!app.enabled||busy||!keyName.trim()} onClick={()=>submit('/admin/applications/keys',{id:app.id,name:keyName,days})}>生成应用密钥</button>
+ {!school&&<><div className="orow"><label>密钥名称<input value={keyName} onChange={e=>nameKey(e.target.value)}/></label><label>有效天数<input type="number" value={days} onChange={e=>setDays(+e.target.value)}/></label></div>
+ <button disabled={!app.enabled||busy||!keyName.trim()} onClick={()=>submit('/admin/applications/keys',{id:app.id,name:keyName,days})}>生成应用密钥</button></>}
  {issued&&<><label>仅展示一次，离开前请妥善保存<input readOnly value={issued} onFocus={e=>e.target.select()}/></label><button onClick={()=>reveal('')}>关闭显示</button></>}
- <button className="opr" disabled={busy} onClick={()=>{pick(0);setTarget('');show('');reveal('');go(pages[2])}}>前往在线调试</button></section>}
+ <button className="opr" disabled={busy} onClick={()=>{pick(school?3:0);setTarget('');show('');reveal('');go(pages[2])}}>前往在线调试</button></section>}
  </>}
  {section===pages[2]&&<section className="oform"><h2>API 中心 · 真实请求</h2>
- <div className="oactions">{operations.map(([label],i)=><button className={i===op?'chosen':''} key={label} onClick={()=>{pick(i);setTarget('');show('')}}>{label}</button>)}</div>
+ <div className="oactions">{operations.map(([label],i)=>(!school||i===3)&&<button className={i===op?'chosen':''} key={label} onClick={()=>{pick(i);setTarget('');show('')}}>{label}</button>)}</div>
  <div className="opath"><b>{method}</b><code>{path}</code>{scope}</div>
- <div className="orow">{selector}<label>应用密钥<input type="password" autoComplete="off" value={token} onChange={e=>setToken(e.target.value)}/></label></div>
- {method==='POST'&&<><label>目标资源<select value={target} onChange={e=>{setTarget(e.target.value);show('')}}><option value="">请选择</option>{resources?.map(r=><option key={r.id} value={r.id}>{r.name}</option>)}</select></label>
+ <div className="orow">{selector}{!school&&<label>应用密钥<input type="password" autoComplete="off" value={token} onChange={e=>setToken(e.target.value)}/></label>}</div>
+ {!school&&method==='POST'&&<><label>目标资源<select value={target} onChange={e=>{setTarget(e.target.value);show('')}}><option value="">请选择</option>{resources?.map(r=><option key={r.id} value={r.id}>{r.name}</option>)}</select></label>
  <label>输入内容<textarea rows={4} value={input} onChange={e=>setInput(e.target.value)}/></label></>}
- <details><summary>cURL 示例</summary><pre>{'curl -X '+method+' '+JSON.stringify(base+path)+' -H "Authorization: Bearer $API_KEY"'+(payload?' -H "Content-Type: application/json" -d '+JSON.stringify(payload).replaceAll("'","'\\''").replace(/^|$/g,"'"):'')}</pre></details>
- <button className="opr" disabled={busy||!app?.enabled||!token.trim()||method==='POST'&&(!target||!input.trim())} onClick={run}>发送{title}请求</button>{result&&<pre role="status">{result}</pre>}</section>}
+ {!school&&<details><summary>cURL 示例</summary><pre>{'curl -X '+method+' '+JSON.stringify(base+path)+' -H "Authorization: Bearer $API_KEY"'+(payload?' -H "Content-Type: application/json" -d '+JSON.stringify(payload).replaceAll("'","'\\''").replace(/^|$/g,"'"):'')}</pre></details>}
+ <button className="opr" disabled={busy||!app||!school&&(!app.enabled||!token.trim()||method==='POST'&&(!target||!input.trim()))} onClick={run}>发送{title}请求</button>{result&&(!school||app)&&<pre role="status">{result}</pre>}</section>}
  </>
 }

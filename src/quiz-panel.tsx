@@ -3,7 +3,9 @@ import {quizAttemptExpectedAnswer,quizAttemptIsCorrect} from './quiz-attempt.ts'
 import {isCalculationAnswer,validStructuredAnswer,shuffled} from '../shared/question-types.ts';
 import {QuizHistoryPanel} from './quiz-history-panel';
 import {saveArtifact} from './learning-artifacts';
-import {useMemo,useRef,useState} from 'react';
+import {useEffect,useMemo,useRef,useState} from 'react';
+import {schoolQuizInput,submitPractice,type useSchoolPractice} from './school-practice';
+import {errorMessage} from './remote-teaching/client';
 import {useDialogKeyboard} from './use-dialog-keyboard';
 import type {Store,User} from './identity';
 import {scopedState} from './identity';
@@ -29,19 +31,51 @@ export function TeacherQuiz({store,user,courseId,setStore,notify,seedDraft,onAss
  {draft.type==='计算题'&&<label className="field">允许误差（数值答案）<input type="number" min="0" max="1000000" step="any" value={draft.tolerance||0} onChange={e=>setDraft({...draft,tolerance:Number(e.target.value)||0})}/></label>}{draft.type==='填空题'&&<label className="field">多空答案（每行对应一空，多个可接受写法用 | 分隔）<textarea rows={3} value={(draft.blankAnswers||[]).map(row=>row.join('|')).join('\n')} onChange={e=>{const blankAnswers=e.target.value.split(/\r?\n/).map(line=>line.split('|'));setDraft({...draft,blankAnswers:e.target.value?blankAnswers:[]})}} placeholder="例如：GDP | 国内生产总值；另一个空另起一行"/></label>}{['填空题','简答题','论述题','案例分析题','计算题','材料分析题'].includes(quizType(draft))&&<label className="field">{draft.type==='填空题'?'标准答案（每行填写一种可接受写法）':draft.type==='计算题'?'数值参考答案':'参考答案与评分要点'}<textarea maxLength={6000} rows={4} value={draft.answer||''} placeholder={draft.type==='填空题'?'例如：公共物品\n公共品':'写出参考答案及评分要点'} onChange={e=>setDraft({...draft,answer:e.target.value})}/></label>}<label className="field">{['简答题','论述题','案例分析题','材料分析题'].includes(quizType(draft))?'评分标准与讲解':'答案解析'}<textarea maxLength={2000} rows={3} value={draft.explanation} onChange={e=>setDraft({...draft,explanation:e.target.value})}/></label><fieldset className="quiz-option-set quiz-usage-options"><legend>使用场景</legend><label className="source"><input type="checkbox" checked={!!draft.assignmentEnabled} onChange={e=>setDraft({...draft,assignmentEnabled:e.target.checked})}/>允许教师布置作业</label><label className="source"><input type="checkbox" checked={!!draft.selfTestEnabled} disabled={!autoGradable} onChange={e=>setDraft({...draft,selfTestEnabled:e.target.checked})}/>开放学生自测{!autoGradable&&<small> · 主观题需教师批阅，暂不支持自动自测</small>}</label></fieldset><label className="source"><input type="checkbox" checked={draft.enabled} onChange={e=>setDraft({...draft,enabled:e.target.checked})}/>启用题目（总开关）</label><div className="modal-actions"><button onClick={close}>取消</button><button className="primary" onClick={()=>{if(commit({...draft,type:quizType(draft)}))setDraft(null)}}>保存到题库</button></div></div></div>}</section>
 }
 
-export function StudentQuiz({store,user,courseId,setStore,notify,initialMaterial,initialPoint,materials,questionIds}:Props&{initialMaterial?:string;initialPoint?:string;materials?:string[];questionIds?:string[]}){
- const [reviewVersions]=useState(()=>questionIds?Object.fromEntries(studentQuestions(store,user,courseId).filter(q=>questionIds.includes(q.id)).map(q=>[q.id,q.version])):undefined);
- const questions=studentQuestions(store,user,courseId).filter(q=>(!questionIds||questionIds.includes(q.id)&&reviewVersions?.[q.id]===q.version)&&(!materials||!!q.material&&materials.includes(q.material))),attempts=visibleQuizAttempts(store,user,courseId).filter(a=>(!questionIds||questionIds.includes(a.questionId))&&(!materials||!!a.material&&materials.includes(a.material)));
+export function StudentQuiz({store,user,courseId,setStore,notify,initialMaterial,initialPoint,materials,questionIds,refreshPractice}:Props&{refreshPractice?:ReturnType<typeof useSchoolPractice>;initialMaterial?:string;initialPoint?:string;materials?:string[];questionIds?:string[]}){
+ const bank=studentQuestions(store,user,courseId);
+ const versions=useRef<Record<string,number>|undefined>(undefined);
+ if(questionIds&&!versions.current&&bank.length)versions.current=Object.fromEntries(bank.filter(q=>questionIds.includes(q.id)).map(q=>[q.id,q.version]));
+ const questions=bank.filter(q=>(!questionIds||questionIds.includes(q.id)&&versions.current?.[q.id]===q.version)&&(!materials||!!q.material&&materials.includes(q.material))),attempts=visibleQuizAttempts(store,user,courseId).filter(a=>(!questionIds||questionIds.includes(a.questionId))&&(!materials||!!a.material&&materials.includes(a.material)));
  const [qid,setQid]=useState(()=>questions.find(q=>initialPoint?q.point===initialPoint:initialMaterial?q.material===initialMaterial:false)?.id||questions[0]?.id||''),[selected,setSelected]=useState<number|string|null>(null),[resultId,setResultId]=useState('');
  const q=questions.find(q=>q.id===qid),result=attempts.find(a=>a.id===resultId),summary=quizSummary(attempts);
+ const [busy,setBusy]=useState(false);
+ const sending=useRef(false);
  const qIndex=questions.findIndex(x=>x.id===qid);
+ const first=questions[0]?.id;
+ // A second device may have answered or the teacher may have replaced the
+ // question while the learner was choosing. Never rebase that answer.
+ useEffect(()=>{
+  if(!store.school)return;
+  if(!q&&first)setQid(first);
+  if(!result){setSelected(null);setResultId('')}
+ },[store.school,q?.id,q?.version,q?.schoolPractice?.revision,first]);
+ async function submit(){
+  if(!q||selected===null||sending.current)return;
+  if(store.school){
+   if(!refreshPractice)return;
+   sending.current=true;setBusy(true);
+   try{
+    const id=await submitPractice(store.school,courseId,schoolQuizInput(q,selected));
+    const snapshot=await refreshPractice();
+    if(!snapshot?.attempts.some(a=>a.id===id)){notify('自测记录已更新，请核对本人答题历史。');return}
+    setResultId(id);
+   }catch(error){
+    notify(errorMessage(error));
+    await refreshPractice().catch(()=>{});
+   }finally{sending.current=false;setBusy(false)}
+   return;
+  }
+  const id=crypto.randomUUID(),next=submitQuiz(store,user,courseId,q.id,q.version,selected,id);
+  if(next===store){notify('题目已更新或权限失效，请重新选择');return}
+  setStore(saveArtifact(next,user,'自测报告',String(courseId)));setResultId(id);
+ }
  const resetAnswer=()=>{setResultId('');setSelected(null)};
  const displayOrder=useMemo(()=>q?.type==='排序题'?shuffled(q.options):q?.type==='连线题'?shuffled(q.matchingRight??[]):undefined,[q?.id,q?.version,courseId]);
  const structured=q?.type&&q.type!=='单选题'&&q.type!=='判断题'?{...q,type:q.type,
   ...(q.type==='排序题'?{options:displayOrder}:q.type==='连线题'?{matchingRight:displayOrder}:{})}:undefined;
  const value=typeof selected==='string'?selected:'';
  const complete=structured?validStructuredAnswer(structured,value)&&(structured.type!=='计算题'||isCalculationAnswer(value)):typeof selected==='number';
- return <div className="course-quiz"><div className="course-list-toolbar"><h2>知识点自测</h2><span className="muted">已答 {summary.answered} 题 · 当前错题 {summary.wrong.length} 题</span></div>{!questions.length?<p className="empty">{questionIds?'关联题目已停用或更新，请返回学情重新选择。':'教师尚未开放可自动核对的课程题目。请教师在课程题库中启用客观题，主观题请通过作业完成。'}</p>:<><div className="quiz-question-list">{questions.map(x=><button key={x.id} className={qid===x.id?'selected':''} onClick={()=>{setQid(x.id);resetAnswer()}}><span>{x.point}</span><b>{x.question}</b></button>)}</div>{q&&<div className="quiz-question-body"><div className="quiz-sequence-meta"><small className="quiz-type-badge">{quizType(q)} · {q.point}</small><span>第 {qIndex+1} / {questions.length} 题</span></div><h3>{q.question}</h3>{structured?<fieldset disabled={!!result}>
+ return <div className="course-quiz"><div className="course-list-toolbar"><h2>知识点自测</h2><span className="muted">已答 {summary.answered} 题 · 当前错题 {summary.wrong.length} 题</span></div>{!questions.length?<p className="empty">{questionIds?'关联题目已停用或更新，请返回学情重新选择。':'教师尚未开放可自动核对的课程题目。请教师在课程题库中启用客观题，主观题请通过作业完成。'}</p>:<><div className="quiz-question-list">{questions.map(x=><button key={x.id} disabled={busy} className={qid===x.id?'selected':''} onClick={()=>{setQid(x.id);resetAnswer()}}><span>{x.point}</span><b>{x.question}</b></button>)}</div>{q&&<div className="quiz-question-body"><div className="quiz-sequence-meta"><small className="quiz-type-badge">{quizType(q)} · {q.point}</small><span>第 {qIndex+1} / {questions.length} 题</span></div><h3>{q.question}</h3>{structured?<fieldset disabled={busy||!!result}>
   <QuestionAnswer item={structured} index={1} value={value} edit={setSelected} practice/>
- </fieldset>:q.options.map((o,i)=><label className="source" key={i}><input type="radio" name={'quiz-'+courseId} checked={selected===i} disabled={!!result} onChange={()=>setSelected(i)}/>{String.fromCharCode(65+i)}. {o}</label>)}{result?<div className="notice"><b>{quizAttemptIsCorrect(result)?'回答正确':'回答错误'}</b><p>正确答案：{quizAttemptExpectedAnswer(result)}</p><p>{result.explanation}</p><button onClick={resetAnswer}>再练一次</button><button type="button" onClick={()=>{setQid(questions[(qIndex+1)%questions.length].id);resetAnswer()}}>{qIndex<questions.length-1?'下一题':'再练一轮'}</button></div>:<button className="primary" disabled={!complete} onClick={()=>{if(selected===null)return;const id=crypto.randomUUID();const next=submitQuiz(store,user,courseId,q.id,q.version,selected,id);if(next===store){notify('题目已更新或权限失效，请重新选择');return}setStore(saveArtifact(next,user,'自测报告',String(courseId)));setResultId(id)}}>提交答案</button>}</div>}</>}<QuizHistoryPanel key={user.id+':'+courseId} store={store} user={user} courseId={courseId}/></div>
+ </fieldset>:q.options.map((o,i)=><label className="source" key={i}><input type="radio" name={'quiz-'+courseId} checked={selected===i} disabled={busy||!!result} onChange={()=>setSelected(i)}/>{String.fromCharCode(65+i)}. {o}</label>)}{result?<div className="notice"><b>{quizAttemptIsCorrect(result)?'回答正确':'回答错误'}</b><p>正确答案：{quizAttemptExpectedAnswer(result)}</p><p>{result.explanation}</p><button onClick={resetAnswer}>再练一次</button><button type="button" onClick={()=>{setQid(questions[(qIndex+1)%questions.length].id);resetAnswer()}}>{qIndex<questions.length-1?'下一题':'再练一轮'}</button></div>:<button className="primary" disabled={busy||!complete} onClick={()=>void submit()}>提交答案</button>}</div>}</>}<QuizHistoryPanel key={user.id+':'+courseId} store={store} user={user} courseId={courseId}/></div>
 }

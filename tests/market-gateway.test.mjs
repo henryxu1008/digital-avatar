@@ -7,6 +7,7 @@ import {DatabaseSync} from 'node:sqlite';
 import {createServer} from 'node:http';
 import {createHash,createHmac,randomUUID} from 'node:crypto';
 import {createPublicationCopies} from '../server/publication-copies.mjs';
+import {manageSchoolGrant,grantSnapshot} from '../src/gateway-school.ts';
 import {createMarketGateway} from '../server/market-gateway.mjs';
 import {createGateway} from '../server/open-platform-gateway.mjs';
 import {createServiceSharing} from '../server/service-sharing.mjs';
@@ -245,4 +246,61 @@ test('signed inbound and bearer invocation share a receipt, concurrent quota and
  const next=await first.manage({...application(),limit:1});
  const race=await Promise.all([first,second].map(d=>d.chat(next.value,{...payload,requestId:randomUUID()})));
  assert.deepEqual(race.map(r=>r.status).sort(),[200,429]);
+});
+
+test('grant receipt survives lost ACK and delisting, only open administrators can inspect or revoke without minting',async t=>{
+ const {first,second,state}=await setup(t,{webhook:true}),cmd=application();
+ const admin={...actor,role:'管理端',sub:'A001',permissions:['open:manage']};
+ const {grant,value}=await first.manage(cmd);
+ const receipt={action:'open-receipt',requestId:cmd.requestId};
+ const usage={action:'open-admin-usage',ref:grant.ref},revoke={action:'open-admin-revoke',ref:grant.ref};
+ const list={action:'open-admin-list'};
+ state.current=withdrawn;
+ assert.deepEqual({...((await second.manage(receipt)).grant)},{...grant});
+ await assert.rejects(second.manage(receipt,{...actor,sub:'S002'}),denied(404));
+ await assert.rejects(second.manage(receipt,{...actor,role:'教师端'}),denied(404));
+ await assert.rejects(second.manage({...cmd,actorId:admin.sub},admin),denied(403));
+ for(const input of [list,usage,revoke]){
+  await assert.rejects(first.manage(input,{...admin,permissions:['products:manage']}),denied(403));
+  await assert.rejects(first.manage(input,{...admin,iss:'other'}),denied(403));
+  await assert.rejects(first.manage(input,{...actor,permissions:['open:manage']}),denied(403));
+  const result=await first.manage(input,admin);
+  assert.doesNotMatch(JSON.stringify(result),/key_hash|signing|"value"/);
+  assert.ok(!JSON.stringify(result).includes(value));
+  if(input===list)assert.equal(result.grants[0].buyer,actor.sub);
+  if(input===usage)assert.equal(result.grant.requestId,cmd.requestId);
+ }
+ await second.manage(revoke,admin);
+ assert.ok((await second.manage(receipt)).grant.revoked);
+ assert.equal((await first.call(value,'usage')).status,401);
+});
+
+test('upstream application controls drop secrets, recover a lost revoke ACK by reading the same grant, and never issue on behalf of a payer',async t=>{
+ const {first,second}=await setup(t,{webhook:true}),cmd=application();
+ const admin={...actor,role:'管理端',sub:'A001',permissions:['open:manage']};
+ const {grant,value}=await first.manage(cmd);
+ const selected={...grant,buyer:actor.sub,key_hash:'hidden',value};
+ const view=grantSnapshot({grants:[selected]});
+ assert.ok(!JSON.stringify(view).includes(value));
+ assert.equal(view.applications[0].id,grant.ref);
+ assert.equal(view.applications[0].owner,actor.sub);
+ const calls=[];
+ t.mock.method(globalThis,'fetch',async(url,{body})=>{
+  assert.equal(url,'/api/market');
+  const request=JSON.parse(body);
+  calls.push(request);
+  const response=await second.manage(request,admin);
+  if(request.action==='open-admin-revoke')throw Error('lost acknowledgement');
+  return Response.json({grant:{...response.grant,value}});
+ });
+ const route='/admin/tokens/'+grant.ref+'/revoke';
+ await assert.rejects(manageSchoolGrant(admin.sub,'/admin/applications/keys','POST',{ref:grant.ref}));
+ await assert.rejects(manageSchoolGrant(admin.sub,route,'POST',{},value));
+ const recovered=await manageSchoolGrant(admin.sub,route,'POST');
+ assert.deepEqual(recovered.body,{ref:grant.ref,revoked:true});
+ const usage=await manageSchoolGrant(admin.sub,'/api/market','POST',{ref:grant.ref,action:'open-grant',consent:true});
+ assert.equal(usage.trace,cmd.requestId);
+ assert.ok(usage.body.grant.revoked);
+ assert.ok(!JSON.stringify(usage).includes(value));
+ assert.deepEqual(calls,['open-admin-revoke','open-admin-usage','open-admin-usage'].map(action=>({action,actorId:admin.sub,ref:grant.ref})));
 });

@@ -115,8 +115,15 @@ export function createWalletAutomation({env=process.env,redis,teachingPool,clock
     run=audit.run_id;
     const {awards,period,prior}=await plan(client,iss,oidc,rule,run,clock(),db());
     const digest=checksum([iss,actor.sub,body.revision,rule,run,period,awards.map(a=>[a.id,units(a.amount)])]);
-    if(body.action==='automation-preview')return {period,prior,digest,count:awards.length,
-     total:awards.reduce((sum,a)=>sum+units(a.amount),0)/10000};
+    if(body.action==='automation-preview'){
+     const summary={period,prior,digest,count:awards.length,total:awards.reduce((sum,a)=>sum+units(a.amount),0)/10000};
+     if(!body.details)return summary;
+     const query=String(body.details.query??'').slice(0,200).toLowerCase(),role=body.details.role;
+     const filtered=awards.filter(a=>(!role||a.role===role)&&(!query||[a.accountId,...a.lines.map(l=>l.label)].join(' ').toLowerCase().includes(query)));
+     const page=Math.max(0,Math.min(Math.ceil(filtered.length/10)-1,Number(body.details.page)||0));
+     return {...summary,accounts:new Set(awards.map(a=>a.accountId)).size,matched:filtered.length,
+      awards:filtered.slice(page*10,page*10+10)};
+    }
     if(body.digest!==digest)fail(409,'预览或发放范围已变化，请重新核对。');
    }else if(body.action!=='automation-save')fail(400,'请先启用待核对规则。');
    rule.version=randomUUID();

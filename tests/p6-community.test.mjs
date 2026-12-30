@@ -104,3 +104,45 @@ test('SQLite import, shared review, concurrent replay, source and reviewer revoc
  await assert.rejects(pubs[0].list('review',admin),{status:403});
  assert.equal((await pool.query('SELECT * FROM teaching.community_events')).rowCount,4);
 });
+
+test('school source validation, private drafts on two devices, conflict, deletion and withdrawal',async t=>{
+ const {pool,connectionString}=await teachingDatabase(t);
+ await migrate(pool);
+ const roster=experimentSnapshot();
+ await replaceRoster(pool,roster);
+ const {iss}=roster;
+ const a={SKILL_SESSION_ISSUER:iss,CONTENT_REQUIRE_VERIFIED_SOURCES:'true',PLATFORM_SHARED_STATE:'postgres',TEACHING_DATABASE_URL:connectionString},b={...a};
+ t.after(()=>Promise.all([closeShared(a),closeShared(b)]));
+ await importShared(pool,iss,{fresh:true});
+ const user={iss,sub:'S001',role:'学生端',courseIds:[]},admin={iss,sub:'A001',role:'管理端',permissions:['content:review'],courseIds:[]};
+ const pubs=[a,b].map(communityPublications),learning=[a,b].map(communityLearning);
+ // The original school picker must only submit an authenticated owner's
+ // source. A draft is private, even from the review queue.
+ const asset=randomUUID();
+ await pool.query(`INSERT INTO teaching.asset_heads(iss,id,owner_id,owner_role,kind,revision)
+  VALUES($1,$2,$3,$4,'note',1)`,[iss,asset,user.sub,user.role]);
+ await pool.query(`INSERT INTO teaching.asset_versions(iss,resource_id,revision,author_id,archived,title,body,
+  published,indexed,links,status,parser,fragment_count)
+  VALUES($1,$2,1,$3,false,'笔记','正文',false,false,'[]','ready','plain',0)`,[iss,asset,user.sub]);
+ const {sources:[source]}=await learning[0].view(user,'sources');
+ assert.equal(source.id,'school-note:'+asset+':1');
+ const note={title:'课堂',description:'介绍',kind:source.kind,sourceId:source.id,sourceType:source.type,content:source.content};
+ await assert.rejects(learning[1].execute(user,{action:'snapshot',...note,content:'替换'}),/学习来源/);
+ const {id:snapshotId}=await learning[1].execute(user,{action:'snapshot',...note});
+ const draft={action:'draft',id:'d',work:note,snapshotId,expectedRevision:0};
+ await pubs[0].execute(user,draft);
+ assert.equal((await pubs[1].list('workspace',user)).find(w=>w.id==='d').status,'草稿');
+ assert.ok(!(await pubs[1].list('review',admin)).some(w=>w.id==='d'));
+ const changes=await Promise.allSettled(pubs.map(p=>p.execute(user,{...draft,expectedRevision:1})));
+ assert.deepEqual(changes.map(r=>r.reason?.status??200).sort(),[200,409]);
+ await pubs[0].execute(user,{...draft,id:'deleted'});
+ await pubs[1].execute(user,{id:'deleted',action:'delete-draft',expectedRevision:1});
+ await assert.rejects(pubs[0].execute(user,{...draft,id:'deleted'}),/状态/);
+ assert.ok(!(await pubs[1].list('workspace',user)).some(w=>w.id==='deleted'));
+ await pubs[1].execute(user,{...draft,action:'submit',consent:true,expectedRevision:2});
+ await pubs[0].execute(admin,{action:'review',id:'d',reason:'同意',approved:true,expectedRevision:3});
+ assert.equal((await pubs[1].list('public')).some(w=>w.id==='d'),true);
+ await pool.query('UPDATE teaching.asset_heads SET revision=2 WHERE id=$1',[asset]);
+ assert.equal((await pubs[0].list('public')).some(w=>w.id==='d'),false);
+ await assert.rejects(pubs[0].execute(user,{...draft,id:'again'}),/学习来源/);
+});

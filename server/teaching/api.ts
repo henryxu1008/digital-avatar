@@ -21,8 +21,9 @@ import {bodyLimit} from 'hono/body-limit';
 import {requestBytes,teachingLimits,teachingBase as prefix} from '../../shared/request-limits.mjs';
 import {HTTPException} from 'hono/http-exception';
 import type {Pool} from 'pg';
-import {TeachingError,experimentAdmin,knowledgeAdmin,creditAdmin,marketAdmin,fail} from './context.ts';
+import {TeachingError,experimentAdmin,knowledgeAdmin,creditAdmin,marketAdmin,workspaceAdmin,directoryReader,fail} from './context.ts';
 import type {Actor} from './context.ts';
+import {schoolDirectoryPage} from './directory-read.ts';
 import {me,listWorks,getWork,study} from './read.ts';
 import {listReviewRequests,registerReviewRequest} from './assignment-requests.ts';
 import {reviewRequestInput,reviewRequestSchema,reviewRequestsSchema} from '../../shared/assignment-requests.ts';
@@ -38,7 +39,7 @@ import {
 import {execute,getReceipt} from './commands.ts';
 import {
  batchSchema,submitSchema,gradeSchema,publishSchema,deadlineSchema,
- meSchema,listSchema,workSchema,studySchema,studySummarySchema,studyResponseSchema,receiptSchema,
+ meSchema,schoolDirectoryPageSchema,schoolPermissionSchema,listSchema,workSchema,studySchema,studySummarySchema,studyResponseSchema,receiptSchema,
  learningSchema,quizHistorySchema,askSchema,replySchema,quizSchema,progressSchema,
  interventionsSchema,interventionSchema,interveneSchema,receiveSchema,learnSchema,retestSchema,feedbackSchema,
 } from '../../shared/teaching-api.ts';
@@ -63,6 +64,11 @@ const formatQuery=z.object({format});
 const paperHeaders=headers.extend(formatHeader.shape);
 const structured=(query?:string,header?:string)=>(query??header)==='2';
 const pageQuery=z.object({page:integer.default(1),pageSize:integer.max(100).default(50)});
+const directoryQuery=pageQuery.extend({
+ revision:integer.optional(),role:z.enum(['教师端','学生端','管理端','师生']).optional(),
+ enabled:z.enum(['true','false']).optional(),permission:schoolPermissionSchema.optional(),
+ q:z.string().trim().max(256).refine(s=>!s.includes('\0')).optional()
+}).strict();
 
 export function createTeachingApp(pool:Pool,authenticate:Auth,publicOrigin:string,recoverRewards?:()=>void,publicationCheck?:PublicationPolicy,conversations?:Conversations){
  const app=new OpenAPIHono<Env>({defaultHook:result=>{
@@ -89,7 +95,9 @@ export function createTeachingApp(pool:Pool,authenticate:Auth,publicOrigin:strin
     fail(400,part?'请提交二进制分片。':'请提交 JSON 数据。');
   }
   const actor=authenticate(c.req.raw);
-  if(!['教师端','学生端'].includes(actor.role)&&!experimentAdmin(actor)&&!knowledgeAdmin(actor)&&!creditAdmin(actor)&&!marketAdmin(actor)||!Array.isArray(actor.courseIds)||
+  const profile=c.req.method==='GET'&&c.req.path===prefix+'/me'&&c.req.query('workspace')==='upstream'&&workspaceAdmin(actor);
+  const directory=c.req.method==='GET'&&c.req.path===prefix+'/directory'&&directoryReader(actor);
+  if(!directory&&!profile&&!['教师端','学生端'].includes(actor.role)&&!experimentAdmin(actor)&&!knowledgeAdmin(actor)&&!creditAdmin(actor)&&!marketAdmin(actor)||!Array.isArray(actor.courseIds)||
     !actor.courseIds.every(n=>Number.isSafeInteger(n)&&n>=1&&n<=2147483647))
    fail(403,'缺少教学授权。');
   if(actor.role==='管理端'){
@@ -98,7 +106,7 @@ export function createTeachingApp(pool:Pool,authenticate:Auth,publicOrigin:strin
    const library=knowledgeAdmin(actor)&&(path===libraryPath||path.startsWith(libraryPath+'/')||
     /^\/(?:resources|resource-files)(?:\/|$)/.test(path));
    const experiments=experimentAdmin(actor)&&/^\/(?:receipts\/[^/]+|courses\/\d+\/experiments(?:\/.*)?)$/.test(path);
-   if(path!=='/me'&&path!=='/capabilities'&&path!=='/openapi.json'&&!library&&!experiments)fail(403,'没有此项教学操作的授权。');
+   if(path!=='/me'&&path!=='/capabilities'&&path!=='/openapi.json'&&!library&&!experiments&&!directory)fail(403,'没有此项教学操作的授权。');
   }
   if(c.req.path!==prefix+'/me'&&c.req.header('x-teaching-actor')!==encodeURIComponent(JSON.stringify([actor.iss,actor.sub,actor.role])))
    fail(403,'登录身份已变化，请重新打开教学页面。');
@@ -124,8 +132,10 @@ export function createTeachingApp(pool:Pool,authenticate:Auth,publicOrigin:strin
  registerStudioArchive(app,pool,publicationCheck);
  registerConversations(app,pool,publicationCheck,conversations);
  registerResourceReview(app,pool);
- app.openapi(createRoute({method:'get',path:'/me',request:{headers:formatHeader,query:formatQuery},responses:response(meSchema)}),
-  async c=>c.json(meSchema.parse(await me(pool,c.get('actor'),structured(c.req.query('format'),c.req.header('x-teaching-format')))),200));
+ app.openapi(createRoute({method:'get',path:'/me',request:{headers:formatHeader,query:formatQuery.extend({workspace:z.literal('upstream').optional()})},responses:response(meSchema)}),
+  async c=>c.json(meSchema.parse(await me(pool,c.get('actor'),structured(c.req.query('format'),c.req.header('x-teaching-format')),c.req.query('workspace')==='upstream')),200));
+ app.openapi(createRoute({method:'get',path:'/directory',request:{headers,query:directoryQuery},responses:response(schoolDirectoryPageSchema)}),
+  async c=>c.json(schoolDirectoryPageSchema.parse(await schoolDirectoryPage(pool,c.get('actor'),c.req.valid('query'))),200));
  const experimentPath='/courses/{courseId}/experiments' as const;
  app.openapi(createRoute({method:'get',path:experimentPath,
   request:{headers,params:courseParams,query:pageQuery},responses:response(experimentsSchema)}),async c=>{

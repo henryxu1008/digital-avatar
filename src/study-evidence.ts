@@ -1,3 +1,4 @@
+import {studioAttempt,studioAnswered} from './student-quiz-ai.ts';
 import {serviceActivity} from './commerce-index.ts';
 import type {Store,User} from './identity.ts';
 import {withChatEvidence} from './chat-references.ts';
@@ -49,15 +50,15 @@ export function studyEvidence(s:Store,viewer:User,studentId:string,cid:number,gr
  for(const item of artifacts){const p=item.studyProgress,o=item.studio!;const quizzes=o.quiz||[];if(o.kind==='自测题')for(const q of quizzes)points.push({point:materialLocation(c,q.source)?.chapter||q.source,material:q.source,kind:'章节'});if(!p)continue;const time=p.updatedAt||'';
   if(o.kind==='自测题')for(const {run,counts} of studioRuns(p))quizzes.forEach((q,i)=>{
    const point=o.focus||materialLocation(c,q.source)?.chapter||q.source;
-   const selected=q.options.indexOf(run.answers[i]),correct=q.options.indexOf(q.answer);
-   if(selected<0||correct<0)return;
+   const result=studioAttempt(q,run.answers[i]);
+   if(!result)return;
    const stats=counts?.get(i);
    attempts.push({id:item.id+':'+run.id+':'+i,studentId:actor.id,courseId:cid,questionId:'studio:'+item.id+':'+i,
-    version:1,point,material:q.source,question:q.question,options:q.options,selected,correct,
+    version:1,point,material:q.source,question:q.question,options:q.options,...result,
     explanation:'原文答案：'+q.answer+' · '+q.label,createdAt:run.createdAt,...(stats?{__quizStats:stats}:{})});
   });
   const cards=o.kind==='记忆闪卡'?artifactCardCount(item):0;
-  const done=o.kind==='自测题'&&quizzes.length>0&&quizzes.every((q,i)=>q.options.includes(p.answers[i]))||
+  const done=o.kind==='自测题'&&quizzes.length>0&&quizzes.every((q,i)=>studioAnswered(q,p.answers[i]))||
    cards>0&&new Set(p.mastered.filter(i=>Number.isInteger(i)&&i>=0&&i<cards)).size===cards;
   if(done){completed++;if(time)events.push({time,kind:'资源完成'})}
  }

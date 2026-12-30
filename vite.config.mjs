@@ -49,7 +49,10 @@ export default {
   ...(process.env.MEMORY_DB?{define:{'import.meta.env.VITE_MEMORY_SERVICE':JSON.stringify('true')}}:{}),
   plugins: [uiLanguagePlugin(),grsaiDev,managedSkillsDev,historyBase,buildProfile()],
   resolve: {dedupe:['react','react-dom']},
-  server: {proxy:executionProxy,...(process.argv.some(arg=>arg.replaceAll('\\','/').endsWith('/voice-demo.mjs'))?{hmr:false}:{})},
+  server: {
+    // Preserve Vite's default exclusions and keep retired HTML and modules off the dev server.
+    fs: {deny: ['.env','.env.*','*.{crt,pem}','**/.git/**','**/archive/pre-upstream-pages/**']},
+    proxy:executionProxy,...(process.argv.some(arg=>arg.replaceAll('\\','/').endsWith('/voice-demo.mjs'))?{hmr:false}:{})},
   preview: {proxy:executionProxy},
   worker: {format:'es'},
   ...(process.env.VITE_CACHE_DIR?{cacheDir:process.env.VITE_CACHE_DIR}:{}),

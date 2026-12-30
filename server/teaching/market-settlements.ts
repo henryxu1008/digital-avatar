@@ -55,10 +55,11 @@ async function previews(c:PoolClient,iss:string,owner?:string,id?:string,version
  });
 }
 
+export const settlementStatus=`CASE WHEN p.attempt IS NOT NULL THEN 'paid' WHEN d.approved THEN 'approved'
+  WHEN d.approved IS FALSE THEN 'rejected' ELSE 'pending' END`;
 const statements=`SELECT b.product_id AS id,b.version,b.owner_id AS "ownerId",b.id AS batch,b.proposer,
  d.reviewer,b.digest,b.units::float8 AS units,b.line_count AS count,p.attempt,b.created_at AS "createdAt",
- CASE WHEN p.attempt IS NOT NULL THEN 'paid' WHEN d.approved THEN 'approved'
-  WHEN d.approved IS FALSE THEN 'rejected' ELSE 'pending' END AS status
+ ${settlementStatus} AS status
  FROM teaching.market_settlements b LEFT JOIN teaching.market_settlement_decisions d ON d.iss=b.iss AND d.batch=b.id
  LEFT JOIN teaching.market_settlement_payments p ON p.iss=b.iss AND p.batch=b.id WHERE b.iss=$1`;
 export async function settlementSummary(c:PoolClient,a:Actor,enabled:boolean){

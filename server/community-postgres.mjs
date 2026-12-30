@@ -1,3 +1,4 @@
+import {liveSource,ownedSources,validateSource} from './community-sources.mjs';
 import {syncMode} from './teaching/school-sessions.ts';
 import {randomUUID,createHash} from 'node:crypto';
 import {sharedPool} from './shared-state.mjs';
@@ -65,6 +66,12 @@ export function postgresCommunity(env){
   return run(actor,async(c,a)=>{
    if(b.action==='snapshot'){
     const data=snapshotInput(a,b),key=trustedKey(a.sub,data);
+    if(await validateSource(c,a,data)&&key){
+     await lock(c,['source',key]);
+     const added=await c.query(`INSERT INTO teaching.trusted_learning_sources(iss,id,enabled,revision)
+       VALUES($1,$2,true,1) ON CONFLICT DO NOTHING`,[iss,key]);
+     if(added.rowCount)await learningEvent(c,a.sub,'核验本人学习来源',key);
+    }
     if(!await allowed(c,key))throw fail(403,'学习来源未通过服务端验证或已撤销。');
     const hash=createHash('sha256').update(JSON.stringify(data)).digest('hex');
     const entry={id:randomUUID(),ownerId:a.sub,...data,createdAt:(await now(c)).toISOString()};
@@ -92,7 +99,7 @@ export function postgresCommunity(env){
  async function entries(c,key){
   const {rows}=await c.query(`SELECT p.data,p.revision,s.source_key,
      s.data->>'sourceId'=p.data->>'sourceId' AND s.data->>'content'=p.data->>'content'
-     AND ${liveAuthor('$4')} AS verified,
+     AND ${liveAuthor('$4')} AND ${liveSource} AS verified,
      (s.source_key IS NULL OR coalesce(t.enabled,NOT $3)) AS trusted
    FROM teaching.community_publications p JOIN teaching.learning_snapshots s
     ON s.iss=p.iss AND s.owner=p.owner AND s.id=p.snapshot_id
@@ -109,8 +116,9 @@ export function postgresCommunity(env){
    const rows=await entries(c);
    return rows.flatMap(({data:w,verified,trusted})=>{
     const sourceRevoked=!verified||!trusted,publicationBlocked=sourceRevoked||!acceptable(allow,w);
+    if(w.status==='已删除'||w.status==='草稿'&&!(view==='workspace'&&w.ownerId===a.sub))return [];
     if(view==='review')return [{...w,sourceRevoked,publicationBlocked}];
-    if(view==='workspace'&&w.ownerId===a.sub)return [{...w,publicationBlocked}];
+    if(view==='workspace'&&w.ownerId===a.sub)return [{...w,sourceRevoked,publicationBlocked}];
     return !publicationBlocked&&w.status==='已公开'?[publicRow(w)]:[];
    });
   });
@@ -137,9 +145,20 @@ export function postgresCommunity(env){
    await lock(c,['work',b.id]);
    const instant=await now(c),time=instant.toISOString();
    const event=action=>c.query('INSERT INTO teaching.community_events(iss,work,actor,action,time) VALUES($1,$2,$3,$4,$5)',[iss,b.id,a.sub,action,time]);
-   if(['review','submit','withdraw'].includes(b.action)){
+   if(['review','submit','withdraw','draft','delete-draft'].includes(b.action)){
     const [row]=await entries(c,b.id);
-    const snap=b.action==='submit'?await snapshot(c,b.snapshotId,a.sub):undefined;
+    if(b.action==='delete-draft'){
+     if(!member(a)||!row||row.data.ownerId!==a.sub||row.data.status!=='草稿'||row.revision!==b.expectedRevision)
+      throw fail(409,'草稿状态已变化，请刷新。');
+     // Retain a tombstone so that an offline retry cannot recreate it.
+     await c.query(`UPDATE teaching.community_publications SET revision=revision+1,
+       data=jsonb_build_object('id',id,'ownerId',owner,'snapshotId',snapshot_id,'status','已删除')
+       WHERE iss=$1 AND id=$2`,[iss,b.id]);
+     await event('删除个人草稿');
+     return {deleted:true};
+    }
+    const snap=['draft','submit'].includes(b.action)?await snapshot(c,b.snapshotId,a.sub):undefined;
+    if(snap)await validateSource(c,a,snap);
     const verified=row?.verified&&await allowed(c,row.source_key);
     const allow=await safety(c);
     const {work,action}=publicationChange(a,b,row?.data,time,snap,w=>acceptable(allow,w),()=>verified);
@@ -184,6 +203,7 @@ export function postgresCommunity(env){
  const base={initialize(){},close(){}};
  return {learning:{...base,execute:learn,registry,snapshot:(k,owner)=>run(null,c=>snapshot(c,k,owner)),
   view:(actor,kind)=>run(actor,(c,a)=>{
+   if(kind==='sources')return ownedSources(c,a).then(sources=>({sources}));
    if(kind==='favorites')return favorites(c,a);
    if(['roster','mine','class','peer'].includes(kind))throw fail(410,'作品互评功能已下线。');
    throw fail(400,'查询类型无效。');

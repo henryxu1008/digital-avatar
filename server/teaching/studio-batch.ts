@@ -28,11 +28,13 @@ const source=z.strictObject({
 });
 const batch=z.strictObject({
  id:z.uuid(),courseId:courseNumber,modelId:number,revision:number,kind:z.enum(['自测题','记忆闪卡','思维导图','课件PPT']),
+ quizType:z.enum(['单选题','多选题','判断题']).optional(),
  count:number.max(20),goal:z.string().max(300),avoidQuestion:z.string().max(500),
  sources:z.array(source).min(1).max(12),
  // The shared v2 validator checks the complete nested schema and its correspondence to sources.
  document:z.custom<StudioDocument>(value=>!!value&&typeof value==='object'&&!Array.isArray(value)).optional()
-}).refine(p=>p.sources.every((s,i)=>s.id==='D'+(i+1)))
+}).refine(p=>p.quizType===undefined||p.kind==='自测题')
+ .refine(p=>p.sources.every((s,i)=>s.id==='D'+(i+1)))
  .refine(p=>isDocumentPlan(p)?!documentPlanIssue(p):p.document===undefined);
 const scopeFields={action:z.literal('course-ai-studio-batch'),ownerId:z.string(),courseId:courseNumber};
 const command=z.strictObject({

@@ -62,11 +62,9 @@ export async function teachingTestServer(t,{browser=true,port:browserPort=4918,e
  const serverOrigin='http://127.0.0.1:'+port;
  if(browser&&!built){
   const {createServer}=await import('vite');
-  // The demo and the campus app share index.html but load separate module
-  // trees. A fresh campus server must not race a scan of the Studio bundle.
-  const entry='src/remote-teaching/App.tsx';
+  const entry='src/bootstrap.tsx';
   vite=await createServer({cacheDir:'node_modules/.vite-remote-teaching-'+port,logLevel:'error',
-   optimizeDeps:{entries:['!index.html',entry]},
+   optimizeDeps:{entries:['index.html']},
    server:{host:'127.0.0.1',port:browserPort,strictPort:false,hmr:false,proxy:{'/api/teaching':serverOrigin}}});
   await vite.listen();
   // A free port probe does not reserve the port through database startup.

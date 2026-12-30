@@ -1,3 +1,4 @@
+import {assignmentCourseKey} from './assignment-items';
 import {useMemo,useState} from 'react';
 import type {Store,User} from './identity';
 import {visibleCourseChats} from './identity';
@@ -74,17 +75,19 @@ function StudentStudyAnalysis({store,user,initialCourse,onIntervention,initialSt
  // Keep only the selection, so a changed roster or revoked receipt also
  // revokes the open dialog. Never classify a student's report by its text.
  const currentClass=classRows.find(r=>r.classId===selectedClass);
- const groups=new Set(data.courses.filter(c=>currentClass?.courseIds.includes(c.id)).map(c=>c.courseGroupId));
+ const groups=new Set(data.courses.filter(c=>currentClass?.courseIds.includes(c.id)).map(assignmentCourseKey));
  const selectedClassAnalysis=currentClass&&{className:currentClass.name,report:data.courses
-  .filter(c=>groups.has(c.courseGroupId)).flatMap(c=>visibleCourseChats(store,user,c.id,{includeStudyInsight:true}))
+  .filter(c=>groups.has(assignmentCourseKey(c))).flatMap(c=>visibleCourseChats(store,user,c.id,{includeStudyInsight:true}))
   .filter(chat=>{
    if(chat.mode!=='学情分析')return false;
    const target=chat.studyInsightTarget;
    if(!target)return currentClass.courseIds.includes(chat.courseId)&&(chat.studyInsightKind==='summary'||chat.studyInsightKind===undefined);
    if(target.type!=='class')return false;
    if(target.classIds){
-    const group=data.courses.find(c=>c.id===chat.courseId)?.courseGroupId;
-    return target.classIds.includes(currentClass.classId)&&target.classIds.every(id=>data.courses.some(c=>c.classId===id&&c.courseGroupId===group));
+    const source=data.courses.find(c=>c.id===chat.courseId);
+    if(!source)return false;
+    const group=assignmentCourseKey(source);
+    return target.classIds.includes(currentClass.classId)&&target.classIds.every(id=>data.courses.some(c=>c.classId===id&&assignmentCourseKey(c)===group));
    }
    return target.classNames?.includes(currentClass.name)&&target.classNames.every(name=>
     data.classes.filter(c=>c.name===name).length===1);

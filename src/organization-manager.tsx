@@ -1,3 +1,5 @@
+import {useSchoolDirectory} from './school-directory';
+import type {SchoolDirectoryPage} from '../shared/teaching-api';
 import {useEffect,useMemo,useRef,useState} from 'react';
 import type {Dispatch,ReactNode,SetStateAction} from 'react';
 import type {Store,User,Org} from './identity';
@@ -32,7 +34,8 @@ export function OrganizationManager({store,user,setStore,notify,onRecords,initia
   tree.forEach(r=>{if(r.parentId)parents.add(r.parentId)});
   return {users,classes,parents};
  },[store,tree]);
- const full=isFull(user);
+ const school=!!store.school,full=!school&&isFull(user);
+ const directory=useSchoolDirectory(store,user,'组织管理');
  const toggle=(id:string)=>setExpanded(old=>{const next=new Set(old);if(next.has(id))next.delete(id);else next.add(id);return next});
  const resetLimit=()=>setLimit(50);
  const selected=dialog&&'id' in dialog?store.orgs.find(o=>o.id===dialog.id):undefined;
@@ -41,7 +44,7 @@ export function OrganizationManager({store,user,setStore,notify,onRecords,initia
   const row=document.querySelector<HTMLElement>('[data-organization-id="'+CSS.escape(revealId)+'"]');
   if(row){row.scrollIntoView({block:'nearest'});setRevealId('')}
  },[revealId,store,limit,expanded]);
- const commit=(next:Store,message:string)=>{if(next===store){notify('操作未完成，请检查组织关联和权限');return false}
+ const commit=(next:Store,message:string)=>{if(school||next===store){notify('操作未完成，请检查组织关联和权限');return false}
   if(dialog?.type==='create'||dialog?.type==='edit'){
    const changed=dialog.type==='create'?next.orgs.find(o=>!store.orgs.some(old=>old.id===o.id)):next.orgs.find(o=>o.id===dialog.id);
    if(changed){
@@ -51,12 +54,12 @@ export function OrganizationManager({store,user,setStore,notify,onRecords,initia
    }
   }
   setStore(next);notify(message);setDialog(null);return true};
- return <div className="organization-page"><div className="heading"><div><h1>组织管理</h1><p>维护组织层级及用户、班级所属关系。</p></div>{full&&<button className="primary" onClick={()=>setDialog({type:'create'})}><span aria-hidden="true">＋</span> 新增组织</button>}</div>
+ return <div className="organization-page"><div className="heading"><div><h1>组织管理</h1><p>{school?'校方仅提供学校节点和名册统计。':'维护组织层级及用户、班级所属关系。'}</p></div>{full&&<button className="primary" onClick={()=>setDialog({type:'create'})}><span aria-hidden="true">＋</span> 新增组织</button>}</div>
  <section className="organization-manager">
- <div className="organization-panel-heading"><div><h2>组织架构</h2><p>按层级查看组织及其直属用户、班级。</p></div></div>
+ <div className="organization-panel-heading"><div><h2>组织架构</h2><p>{school?directory.message||'当前学校名册。':'按层级查看组织及其直属用户、班级。'}</p></div></div>
  <div className="identity-filters"><input aria-label="搜索组织" placeholder="搜索组织名称、编号或路径" value={query} onChange={e=>{setQuery(e.target.value);resetLimit()}}/><label>状态<select aria-label="组织状态" value={filter} onChange={e=>{setFilter(e.target.value);resetLimit()}}>{['全部','启用','停用'].map(x=><option key={x}>{x}</option>)}</select></label>{(query||filter!=='全部')&&<button onClick={()=>{setQuery('');setFilter('全部');resetLimit()}}>清除筛选</button>}</div>
  <div className="organization-toolbar"><span>{translate(searching?'匹配组织数':'组织总数')} <b>{searching?matchCount:store.orgs.length}</b><small> · {translate('用户数和班级数均为直属统计')}</small></span>
- {!searching&&<div><button onClick={()=>{setExpanded(new Set(tree.map(r=>r.org.id)));resetLimit()}}>{translate('展开全部')}</button><button onClick={()=>{setExpanded(new Set());resetLimit()}}>{translate('收起全部')}</button></div>}</div>
+ {!school&&!searching&&<div><button onClick={()=>{setExpanded(new Set(tree.map(r=>r.org.id)));resetLimit()}}>{translate('展开全部')}</button><button onClick={()=>{setExpanded(new Set());resetLimit()}}>{translate('收起全部')}</button></div>}</div>
  <p className="organization-scroll-hint">{translate('左右滑动查看完整表格')}</p>
  <div className="organization-table-scroll" ref={tableRef} tabIndex={0} aria-label={translate('组织架构表，可横向滚动')}>
  <table><thead><tr><th scope="col">{translate('组织名称 / 层级')}</th><th scope="col">{translate('组织编号')}</th><th scope="col">{translate('直属用户')}</th><th scope="col">{translate('直属班级')}</th><th scope="col">{translate('状态')}</th><th scope="col">{translate('操作')}</th></tr></thead>
@@ -64,15 +67,15 @@ export function OrganizationManager({store,user,setStore,notify,onRecords,initia
  <td><div className="organization-tree-name" style={{paddingInlineStart:Math.min(depth,8)*20}}>
  {counts.parents.has(o.id)&&!searching?<button className="organization-toggle" aria-label={translate(expanded.has(o.id)?'收起组织':'展开组织')+' '+o.name} aria-expanded={expanded.has(o.id)} onClick={()=>toggle(o.id)}>{expanded.has(o.id)?'▾':'▸'}</button>:<span className="organization-tree-spacer" aria-hidden="true">{depth?'·':'◇'}</span>}
  <OrganizationIcon root={depth===0} branch={counts.parents.has(o.id)}/><div><strong className="organization-name" title={path}>{o.name}</strong><small>{depth===0?translate('根组织'):translate('组织层级')+' '+(depth+1)}{searching&&!isMatch?' · '+translate('上级路径'):''}</small></div></div></td>
- <td>{o.id}</td><td>{counts.users.get(o.id)||0}</td><td>{counts.classes.get(o.id)||0}</td><td><span className={'organization-status '+(organizationStatus(o)==='停用'?'inactive':'')}>{organizationStatus(o)}</span></td>
- <td><div className="actions"><button onClick={()=>setDialog({type:'detail',id:o.id})}>详情</button>{full&&<><button onClick={()=>setDialog({type:'edit',id:o.id})}>编辑</button><button disabled={!!organizationReferenceIssue(store,o.id)} title={organizationReferenceIssue(store,o.id)} onClick={()=>setDialog({type:'delete',id:o.id})}>删除</button></>}</div></td>
+ <td>{o.id}</td><td>{school?directory.data?.total??'—':counts.users.get(o.id)||0}</td><td>{school?directory.data?.counts.classes??'—':counts.classes.get(o.id)||0}</td><td><span className={'organization-status '+(organizationStatus(o)==='停用'?'inactive':'')}>{organizationStatus(o)}</span></td>
+ <td><div className="actions"><button disabled={school&&!directory.data} onClick={()=>setDialog({type:'detail',id:o.id})}>详情</button>{full&&<><button onClick={()=>setDialog({type:'edit',id:o.id})}>编辑</button><button disabled={!!organizationReferenceIssue(store,o.id)} title={organizationReferenceIssue(store,o.id)} onClick={()=>setDialog({type:'delete',id:o.id})}>删除</button></>}</div></td>
  </tr>)}</tbody></table></div>
  {!rows.length&&<p className="empty">没有匹配的组织。</p>}
  {rows.length>limit&&<div className="organization-more"><button onClick={()=>setLimit(n=>n+50)}>显示更多（剩余 {rows.length-limit}）</button></div>}
  </section>
- {(dialog?.type==='create'||dialog?.type==='edit'&&selected)&&<OrganizationEditor key={selected?.id||'new'} store={store} initial={dialog.type==='edit'?selected:undefined} onClose={()=>setDialog(null)} onSave={o=>commit(saveOrganization(store,user,o),'组织已保存')}/>}
- {dialog?.type==='detail'&&selected&&<OrganizationDetail key={selected.id} store={store} user={user} org={selected} onRecords={page=>openRecords(page,selected.id)} onChild={id=>setDialog({type:"detail",id})} onClose={()=>setDialog(null)} onEdit={()=>setDialog({type:'edit',id:selected.id})} onDelete={()=>setDialog({type:'delete',id:selected.id})} onStatus={status=>commit(setOrganizationStatus(store,user,selected.id,status),'组织已'+status)}/>}
- {dialog?.type==='delete'&&selected&&<DeleteOrganization org={selected} issue={organizationReferenceIssue(store,selected.id)} onClose={()=>setDialog(null)} onConfirm={()=>commit(removeOrganization(store,user,selected.id),'组织已删除')}/>}
+ {full&&(dialog?.type==='create'||dialog?.type==='edit'&&selected)&&<OrganizationEditor key={selected?.id||'new'} store={store} initial={dialog.type==='edit'?selected:undefined} onClose={()=>setDialog(null)} onSave={o=>commit(saveOrganization(store,user,o),'组织已保存')}/>}
+ {dialog?.type==='detail'&&selected&&(!school||directory.data)&&<OrganizationDetail schoolCounts={directory.data?.counts} key={selected.id} store={store} user={user} org={selected} onRecords={page=>openRecords(page,selected.id)} onChild={id=>setDialog({type:"detail",id})} onClose={()=>setDialog(null)} onEdit={()=>setDialog({type:'edit',id:selected.id})} onDelete={()=>setDialog({type:'delete',id:selected.id})} onStatus={status=>commit(setOrganizationStatus(store,user,selected.id,status),'组织已'+status)}/>}
+ {full&&dialog?.type==='delete'&&selected&&<DeleteOrganization org={selected} issue={organizationReferenceIssue(store,selected.id)} onClose={()=>setDialog(null)} onConfirm={()=>commit(removeOrganization(store,user,selected.id),'组织已删除')}/>}
  </div>;
 }
 export function OrganizationEditor({store,initial,onClose,onSave,managed}:{managed?:import('./directory-manager-fields').ManagedFields;store:Store;initial?:Org;onClose:()=>void;onSave:(o:Org)=>boolean}){
@@ -92,22 +95,22 @@ export function OrganizationEditor({store,initial,onClose,onSave,managed}:{manag
  {managed?.feedback}{error&&<p role="alert">{error}</p>}<div className="modal-actions"><button type="button" onClick={close}>取消</button><button className="primary" disabled={managed?.busy||!dirty||!draft.name.trim()}>保存</button></div></form>
  </div></div>;
 }
-function OrganizationDetail({store,user,org,onClose,onEdit,onDelete,onStatus,onRecords,onChild}:{store:Store;user:User;org:Org;onRecords:(page:"用户管理"|"课程与班级")=>void;onChild:(id:string)=>void;onClose:()=>void;onEdit:()=>void;onDelete:()=>void;onStatus:(s:'启用'|'停用')=>boolean}){
- const ref=useDialogKeyboard(true,onClose),full=isFull(user),status=organizationStatus(org),issue=organizationReferenceIssue(store,org.id),disableIssue=organizationReferenceIssue(store,org.id,true);
+function OrganizationDetail({store,user,org,onClose,onEdit,onDelete,onStatus,onRecords,onChild,schoolCounts}:{schoolCounts?:SchoolDirectoryPage['counts'];store:Store;user:User;org:Org;onRecords:(page:"用户管理"|"课程与班级")=>void;onChild:(id:string)=>void;onClose:()=>void;onEdit:()=>void;onDelete:()=>void;onStatus:(s:'启用'|'停用')=>boolean}){
+ const ref=useDialogKeyboard(true,onClose),full=!store.school&&isFull(user),status=organizationStatus(org),issue=organizationReferenceIssue(store,org.id),disableIssue=organizationReferenceIssue(store,org.id,true);
  const parentId=organizationParent(store,org),parentBlocked=!!parentId&&!store.orgs.some(o=>o.id===parentId&&organizationStatus(o)==='启用');
  const children=store.orgs.filter(o=>organizationParent(store,o)===org.id),users=store.users.filter(u=>u.orgId===org.id),classes=store.classes.filter(c=>c.orgId===org.id);
  return <div className="overlay" onMouseDown={e=>{if(e.target===e.currentTarget)onClose()}}><div className="modal organization-detail" ref={ref} role="dialog" aria-modal="true" aria-label="组织详情">
  <div className="modal-head"><h2>组织详情</h2><button onClick={onClose} aria-label="关闭">×</button></div>
  <h3>{org.name}</h3><p className="muted">{org.id} · {status}</p><p>组织路径 · {orgPath(store,org.id)}</p>
- <OrganizationRelatedList title="下级组织" empty="暂无下级组织。" items={children.map(o=><p key={o.id}><button type="button" className="organization-link" onClick={()=>onChild(o.id)}>{o.name}</button> · {organizationStatus(o)}</p>)}/>
- <OrganizationRelatedList title="直属用户" empty="暂无直属用户。" items={users.map(u=><p key={u.id}>{u.name} · {u.role} · {u.status}</p>)}/>
- <OrganizationRelatedList title="直属班级" empty="暂无直属班级。" items={classes.map(c=><p key={c.id}>{c.name} · {classTeacherIds(c).length?'已分配 '+classTeacherIds(c).length+' 位教师':'未分配教师'} · {c.studentIds.length} 名学生</p>)}/>
- {full&&<><div className="organization-record-links"><button onClick={()=>onRecords("用户管理")}>查看直属用户</button><button onClick={()=>onRecords("课程与班级")}>查看直属班级</button></div>{status==='停用'&&parentBlocked&&<p className="muted">请先启用上级组织。</p>}{issue&&<p className="muted">{issue}</p>}<div className="modal-actions"><button onClick={onEdit}>编辑</button><button disabled={org.id==='O00'||status==='启用'&&!!disableIssue||status==='停用'&&parentBlocked} title={status==='启用'?disableIssue:parentBlocked?'请先启用上级组织。':undefined} onClick={()=>{const next=status==='启用'?'停用':'启用';if(window.confirm('确定'+next+'该组织？'))onStatus(next)}}>{status==='启用'?'停用':'启用'}</button><button disabled={!!issue} title={issue} onClick={onDelete}>删除</button></div></>}
+ {!store.school&&<OrganizationRelatedList title="下级组织" empty="暂无下级组织。" items={children.map(o=><p key={o.id}><button type="button" className="organization-link" onClick={()=>onChild(o.id)}>{o.name}</button> · {organizationStatus(o)}</p>)}/>}
+ <OrganizationRelatedList title="直属用户" count={schoolCounts&&schoolCounts.admins+schoolCounts.teachers+schoolCounts.students} empty={schoolCounts?'在用户管理中查看完整名册。':'暂无直属用户。'} items={store.school?[]:users.map(u=><p key={u.id}>{u.name} · {u.role} · {u.status}</p>)}/>
+ <OrganizationRelatedList title="直属班级" count={schoolCounts?.classes} empty={schoolCounts?'校方提供班级数量。':'暂无直属班级。'} items={store.school?[]:classes.map(c=><p key={c.id}>{c.name} · {classTeacherIds(c).length?'已分配 '+classTeacherIds(c).length+' 位教师':'未分配教师'} · {c.studentIds.length} 名学生</p>)}/>
+ {(full||schoolCounts)&&<><div className="organization-record-links"><button onClick={()=>onRecords("用户管理")}>查看直属用户</button>{full&&<button onClick={()=>onRecords("课程与班级")}>查看直属班级</button>}</div></>}{full&&<>{status==='停用'&&parentBlocked&&<p className="muted">请先启用上级组织。</p>}{issue&&<p className="muted">{issue}</p>}<div className="modal-actions"><button onClick={onEdit}>编辑</button><button disabled={org.id==='O00'||status==='启用'&&!!disableIssue||status==='停用'&&parentBlocked} title={status==='启用'?disableIssue:parentBlocked?'请先启用上级组织。':undefined} onClick={()=>{const next=status==='启用'?'停用':'启用';if(window.confirm('确定'+next+'该组织？'))onStatus(next)}}>{status==='启用'?'停用':'启用'}</button><button disabled={!!issue} title={issue} onClick={onDelete}>删除</button></div></>}
  </div></div>;
 }
-function OrganizationRelatedList({title,empty,items}:{title:string;empty:string;items:ReactNode[]}){
+function OrganizationRelatedList({title,empty,items,count}:{count?:number;title:string;empty:string;items:ReactNode[]}){
  const [limit,setLimit]=useState(20);
- return <div><h3>{title}（{items.length}）</h3>{items.length?items.slice(0,limit):<p className="muted">{empty}</p>}
+ return <div><h3>{title}（{count??items.length}）</h3>{items.length?items.slice(0,limit):<p className="muted">{empty}</p>}
  {items.length>limit&&<button type="button" className="organization-list-more" onClick={()=>setLimit(n=>n+20)}>显示更多（剩余 {items.length-limit}）</button>}</div>;
 }
 function DeleteOrganization({org,issue,onClose,onConfirm}:{org:Org;issue?:string;onClose:()=>void;onConfirm:()=>boolean}){
