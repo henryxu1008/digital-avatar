@@ -4,6 +4,7 @@ import test from 'node:test';
 import {migrate,teachingDatabaseReady,verifyTeachingRelease} from '../server/teaching/db.ts';
 import {databaseCheckpoint,verifyCheckpoint} from '../server/teaching/recovery.ts';
 import * as ledger from '../server/teaching/studio-cost.ts';
+import {prepareSettlement} from '../server/teaching/ai-settlements.ts';
 import {studioReport} from '../server/teaching/studio-report.ts';
 import {installTeachingRelease,teachingDatabase} from './teaching-postgres.mjs';
 import {seedTeaching,teachingSnapshot} from './teaching-fixture.ts';
@@ -109,7 +110,8 @@ test('upgrade preserves old Studio receipts and checks the live document ledger 
    await meter.observe({outcome:'received',input:42,output:14,cached:0});
   }
   await meter.verdict(true,[]);
-  await ledger.confirmStudioCalls(pool,scope,meter.id);
+  await prepareSettlement(pool,{...meter.billing,units:0});
+  await ledger.confirmStudioCalls(pool,scope,meter.id,0);
  };
  await record('自测题','a',['generation']);
  await verifyTeachingRelease(pool,old);

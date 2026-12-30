@@ -1,4 +1,4 @@
-import {publishedId} from '../../shared/published-id.ts';
+import {publishedFormats,publishedId,publishedKind,type DocumentKind} from '../../shared/published-id.ts';
 import {publicationSchema} from '../../shared/graph-review.ts';
 import {buildPatch,type LessonPatch} from '../../shared/studio-patch.mjs';
 import equal from 'fast-deep-equal';
@@ -11,10 +11,7 @@ import type {publishedSample} from '../studio-publication.ts';
 import {request} from './client.ts';
 
 type Sample=ReturnType<typeof publishedSample>;
-export type DocumentKind='思维导图'|'课件PPT'|'教学讲解';
-// A lesson is stored as a single deck receipt. Its personal ID and restore
-// checks must distinguish that receipt from the ordinary deck of this volume.
-const planKind=(kind:DocumentKind)=>kind==='教学讲解'?'课件PPT':kind;
+export type {DocumentKind};
 const remote={sameOrigin:true};
 export const planId=(me:Me,source:CourseGraph,sample:Sample,kind:DocumentKind)=>
  publishedId(me.school,me.userId,me.role,source.courseId,source.model.revision,
@@ -23,10 +20,11 @@ export const planId=(me:Me,source:CourseGraph,sample:Sample,kind:DocumentKind)=>
 export function publicationPlan(me:Me,source:CourseGraph,sample:Sample,kind:DocumentKind,model:CourseAIConfig,prior?:StudioRecord,goal=''):StudioPlan{
  const reuse=kind==='课件PPT'&&prior?.plan.kind==='思维导图'&&prior.state==='completed'&&
   prior.plan.id===planId(me,source,sample,'思维导图')?prior.artifact?.output:undefined;
- const plan:StudioPlan={id:planId(me,source,sample,kind),courseId:source.courseId,kind:planKind(kind),count:1,goal:reuse?prior!.plan.goal:goal.trim(),avoidQuestion:'',
+ const format=publishedFormats[kind];
+ const plan:StudioPlan={id:planId(me,source,sample,kind),courseId:source.courseId,kind:format.kind,count:1,goal:reuse?prior!.plan.goal:goal.trim(),avoidQuestion:'',
   modelId:model.modelId,revision:model.revision,sources:sample.sources,
   document:{version:2,mode:'课后复习',difficulty:'综合',coverage:sample.coverage,
-   ...(kind==='教学讲解'?{teaching:1}:{}),
+   ...(format.teaching===undefined?{}:{teaching:format.teaching}),
    ...(reuse?.outline?{outline:reuse.outline,...(reuse.semantic?{semantic:reuse.semantic}:{})}:{})}};
  const issue=documentPlanIssue(plan);
  if(issue)throw Error(issue);
@@ -70,7 +68,7 @@ export async function publishedRecord(me:Me,source:CourseGraph,sample:Sample,kin
  const call=<T>(body:object)=>courseAIGateway<T>('course-ai-studio-batch',{...scope,...body},signal,remote);
  const read=async()=>{
   const record=await checkStudioRecord(await call<StudioRecord>({op:'restore'}),id,source.courseId);
-  if(record.plan.kind!==planKind(kind)||(record.plan.document?.teaching===1)!==(kind==='教学讲解')||
+  if(publishedKind(record.plan.kind,record.plan.document?.teaching)!==kind||
     !equal(record.plan.document?.coverage,sample.coverage)||!equal(record.plan.sources,sample.sources))
    throw Error('云端生成记录与原任务不匹配。');
   return record;

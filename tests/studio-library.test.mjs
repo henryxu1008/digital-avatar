@@ -266,6 +266,29 @@ test('Concurrent retries cannot repurchase a validated item after losing both it
  await assertTwoCharges(f,model,2,1);
 });
 
+test('an original Redis receipt cannot override a later proof mismatch during Studio recovery',async t=>{
+ const {f,model,task}=await libraryFixture(t);
+ // Interrupt SQL confirmation after the wallet has committed the debit.
+ // Keep the receipt on Redis and record a conflicting reconciliation result.
+ await f.pool.query(`ALTER TABLE teaching.studio_provider_calls
+  ADD CONSTRAINT interrupt_confirmation CHECK (step<>2 OR NOT receipt_confirmed)`);
+ model.release(0);model.release(1);
+ const failed=await f.run(task);
+ assert.equal(failed.state,'failed');
+ assert.equal(failed.steps.length,1);
+ await f.pool.query('ALTER TABLE teaching.studio_provider_calls DROP CONSTRAINT interrupt_confirmation');
+ const changed=await f.pool.query(`UPDATE teaching.ai_settlements SET state='mismatch'
+  WHERE iss=$1 AND step=2 AND state='pending'`,[f.issuer]);
+ assert.equal(changed.rowCount,1);
+ assert.equal(await f.redis(['EXISTS','course-ai:receipt:S001:'+task.id+'-step-2']),1);
+ const next=await f.run(task,'S001',failed.attempt);
+ assert.equal(next.state,'failed');
+ assert.match(next.error,/核对积分用量/);
+ assert.deepEqual(next.steps,failed.steps);
+ assert.equal((await f.pool.query("SELECT state FROM teaching.ai_settlements WHERE step=2")).rows[0].state,'mismatch');
+ await assertTwoCharges(f,model,2,1);
+});
+
 test('Upgrading two servers imports a retained pre-library BullMQ job once without regenerating it',async t=>{
  const {f,model,task,queue}=await libraryFixture(t);
  model.release(0);model.release(1);

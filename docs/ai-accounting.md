@@ -132,10 +132,10 @@ npm run ai:report -- --days 7 --exceptions
 | --- | --- |
 | `rows` | 按渠道、供应商、模型看 `attempts` 和 `failed_attempts`。`estimated_usd` 只合计可估价请求，已包含 `failed_usd`。`reserved_usd` 单列尚无估价的预留。全组无估价时金额为 `null`，实际费用以供应商账单为准。 |
 | `confirmed_points` | 同一 `invocation_id` 的已确认积分只归到窗口内首个非复核请求。每 10,000 个 `confirmed_units` 等于 1 积分。未确认金额不能计入已扣积分。 |
-| `health24h` | 固定回看 24 小时。`active` 为在途，`stale` 为无有效租约且未收到响应，`unknown` 为排除在途后缺少有效用量，`unpriced` 为已知用量但费率不明。`blocked` 为已登记的额度拒绝次数，顶层同名字段覆盖所选天数。 |
+| `health24h` | 固定回看 24 小时。未收到响应或 Studio 已收到响应但尚未记录校验结果的调用，租约有效时计入 `active`，否则计入 `stale`。`unknown` 为排除在途后缺少有效用量，`unpriced` 为已知用量但费率不明。`blocked` 为已登记的额度拒绝次数，顶层同名字段覆盖所选天数。 |
 | `denials` | 按规则范围和原因汇总拒绝。每次只记一个命中原因，区分次数、并发、金额上限和费用未知。 |
 
-出现异常时加 `--exceptions` 按调用组查看时间、状态和失败次数。
+出现异常时加 `--exceptions` 按调用组查看时间、状态和失败次数。队列积压、续写和回执冲突按 [Studio 运维手册](studio-pilot-operations.md)核对。
 
 - 核对**供应商费用**时，注意 `unknown_usage` 包含仍在途的请求。先查 `health24h.unknown` 和 `stale`，再核对供应商记录。即使修复成功，先前失败的尝试仍可能产生费用。
 - 核对**积分**时，先查原回执和钱包流水。`unconfirmed` 包含待核实的 `pending`、凭证不符的 `mismatch`，以及无结算行且通过校验但未确认回执的 Studio 生成项。免费渠道缺少结算行不会单独触发告警。`declined` 表示结算被拒绝。凭证缺失或不符时保留现场，禁止盲目重发、再次扣款或退款。

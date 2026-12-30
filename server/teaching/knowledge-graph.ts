@@ -69,8 +69,11 @@ export function getCourseGraph(pool:Pool,actor:Actor,courseId:number,revision?:n
    SELECT id,version,point,material FROM teaching.questions
    WHERE course_id=$1 AND enabled AND practice ORDER BY id`,[courseId]);
   const questions=rows.map(({id,version,point,material})=>({id,version,point,...(material?{material}:{})}));
-  const annotations=await graphAnnotations(client,actor,course,model,revision===undefined);
-  return {courseId,model:projectReviewModel(model,annotations.studio?.review),questions,materials:course.materials,...annotations,
+  const {blocked,...annotations}=await graphAnnotations(client,actor,course,model,revision===undefined);
+  // Retain the revision for a replacement proposal without disclosing the
+  // invalid graph or treating its entities as ordinary, unreviewed edits.
+  const visible=blocked?{revision:selected,entities:[],relations:[]}:projectReviewModel(model,annotations.studio?.review);
+  return {courseId,model:visible,questions,materials:course.materials,...annotations,
    canEdit:actor.role==='教师端'&&course.phase!=='已结束'&&revision===undefined};
  });
 }

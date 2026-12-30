@@ -12,14 +12,14 @@ import {stringify} from 'yaml';
 import getPort from 'get-port';
 import {exposition,checks} from '../deploy/pilot-watch.mjs';
 import {pilotReleaseTag} from '../server/deployment-config.mjs';
-import {alertReceipts,verifyAlertDrill,observerStaleSeconds} from '../deploy/pilot-alert-drill.mjs';
+import {alertReceipts,verifyAlertDrill,observerStaleSeconds,scenarios} from '../deploy/pilot-alert-drill.mjs';
 
 const [prometheus,alertmanager]=process.argv.slice(2);
 assert.ok(process.argv.length===4&&isAbsolute(prometheus)&&isAbsolute(alertmanager));
 const host='127.0.0.1',receiver='loopback',instance='simulation';
 const site={schoolId:'synthetic',environment:'simulation',binding:'0'.repeat(64),
  target:'isolated',configVersion:'loopback-1',release:'a'.repeat(40)};
-const alerts={source:'TEST-source',database:'TEST-database',observer:'TEST-observer',recovery:'TEST-recovery'};
+const alerts=Object.fromEntries([...scenarios,'recovery'].map(key=>[key,'TEST-'+key]));
 const cases={},children=[],receipts=[];
 // A shortened but real simulated directory lifetime. Keep the deployed
 // observer stale rule and wait for both timeouts on the actual clock.
@@ -100,7 +100,7 @@ try{
  run(alertmanager,['--config.file=am.yml','--storage.path=am','--web.listen-address='+am,'--cluster.listen-address=']);
  run(prometheus,['--config.file=prom.yml','--storage.tsdb.path=prom','--web.listen-address='+prom]);
  await waitFor('first scrape',()=>healthy);
- for(const key of ['source','database','observer']){
+ for(const key of scenarios){
   const faultAt=now();
   lastSampleAt=key==='observer'?new Date(Math.floor(Date.parse(faultAt)/1000)*1000).toISOString():faultAt;
   fault=key;

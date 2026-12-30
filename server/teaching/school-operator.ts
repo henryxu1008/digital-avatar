@@ -1,10 +1,11 @@
 import type {Pool,PoolClient} from 'pg';
 import {boundPilot} from '../pilot-isolation.mjs';
-import {exitAccess} from './exit-access.ts';
+import {exitAccess,studioWorkAccess} from './exit-access.ts';
 
 const binding={'pilot.binding':['school_id','issuer','origin','project_id']};
 export const monitorAccess={
  ...binding,
+ ...studioWorkAccess,
  'teaching.schools':['iss','revision'],
  'teaching.school_sync_policy':['iss','verified_at','instance_started','relation_oid','database_oid','max_age_seconds'],
  'teaching.school_feed':['iss','last_attempt_at','running','last_success_at','last_revision','failures','last_failure_at','error_code','last_alert_at','alert_state'],

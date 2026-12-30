@@ -4,12 +4,13 @@ import {stamp,scope,readReport,reportBytes,sha256,fresh} from './pilot-evidence.
 import {archiveDigest,recoveryLabel} from './pilot-recovery-evidence.mjs';
 import {pilotReleaseTag} from '../server/deployment-config.mjs';
 
-const scenarios=['source','database','observer'];
+const indicators=['source','database','budget','ledger','studio'];
+export const scenarios=Object.freeze([...indicators,'observer']);
 const time=z.iso.datetime();
-const tickets=z.strictObject(Object.fromEntries([...scenarios,'recovery'].map(k=>[k,recoveryLabel])));
+export const tickets=z.strictObject(Object.fromEntries([...scenarios,'recovery'].map(k=>[k,recoveryLabel])));
 const receipt=z.strictObject({
  status:z.enum(['firing','resolved']),fingerprint:z.string().regex(/^[a-f0-9]{16}$/),
- alertname:z.enum(['SchoolCheckFailed','SchoolObserverMissing']),check:z.enum(['database','source']).nullable(),
+ alertname:z.enum(['SchoolCheckFailed','SchoolObserverMissing']),check:z.enum(indicators).nullable(),
  receiver:recoveryLabel,instance:recoveryLabel,schoolId:scope.shape.schoolId,releaseTag:archiveDigest,
  startsAt:time,endsAt:time.nullable(),receivedAt:time,digest:archiveDigest
 });
@@ -27,7 +28,7 @@ const pair=z.strictObject({faultAt:time,restoredAt:time,firing:receipt,resolved:
 const timed=pair.extend({lastSampleAt:time});
 const drill=stamp.extend({
  alerts:tickets,...monitorPolicy.shape,maxDirectoryAgeSeconds:seconds,
- cases:z.strictObject({source:timed,database:pair,observer:timed})
+ cases:z.strictObject(Object.fromEntries(scenarios.map(key=>[key,['source','observer'].includes(key)?timed:pair])))
 });
 
 function requireProof(condition){
@@ -56,7 +57,8 @@ export function verifyAlertDrill(report,field,now=Date.now()){
  requireProof(fresh(site.checkedAt,now,86400)&&end<=Date.parse(site.checkedAt));
  for(const key of Object.keys(scope.shape))requireProof(r[key]===site[key]);
  for(const key of Object.keys(r.alerts))requireProof(r.alerts[key]===site.alerts[key]);
- const seen=new Set();
+ const seen=new Set(),windows=[],messages=new Set();
+ requireProof(new Set(Object.values(r.alerts)).size===scenarios.length+1);
  for(const key of scenarios){
   const {faultAt,lastSampleAt,restoredAt,firing:f,resolved:s}=r.cases[key];
   const fault=Date.parse(faultAt),restore=Date.parse(restoredAt),first=Date.parse(f.receivedAt),last=Date.parse(s.receivedAt);
@@ -75,7 +77,13 @@ export function verifyAlertDrill(report,field,now=Date.now()){
   requireProof(f.status==='firing'&&f.endsAt===null&&s.status==='resolved'&&s.endsAt!==null&&
    f.fingerprint===s.fingerprint&&!seen.has(f.fingerprint)&&s.startsAt===f.startsAt&&f.digest!==s.digest);
   seen.add(f.fingerprint);
+  // A single incident can produce several alerts. Only independently
+  // triggered and recovered exercises qualify for the school handover.
+  requireProof(windows.every(window=>last<=window.start||fault>=window.end));
+  windows.push({start:fault,end:last});
   for(const event of [f,s]){
+   requireProof(!messages.has(event.digest));
+   messages.add(event.digest);
    requireProof(event.receiver===r.receiver&&event.instance===r.instance&&event.schoolId===r.schoolId&&
     event.releaseTag===pilotReleaseTag(site));
    requireProof(key==='observer'?event.alertname==='SchoolObserverMissing'&&event.check===null:

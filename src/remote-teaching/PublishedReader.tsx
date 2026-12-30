@@ -6,6 +6,7 @@ import {coursePartSize} from '../../shared/studio-course.mjs';
 import {courseAIAvailable,CourseGatewayError,type CourseAIConfig} from '../course-ai-gateway';
 import {StudioCourseView} from '../studio-course-view';
 import {downloadStudioFile} from '../studio-download';
+import {schoolSession} from '../school-session';
 import {translate} from '../i18n';
 import {currentPublication,previewChanges,watchPublication,type DocumentKind,type PatchPreview} from './published-record';
 import type {PublishedProps} from './PublishedStudio';
@@ -29,7 +30,8 @@ export default function PublishedReader({source,me}:PublishedProps){
    if(controller.signal.aborted)return;
    const list=result.managed&&result.studioBatch&&result.studioLibrary&&result.studioOutlineBatch?
     result.configs.filter(m=>m.enabled&&m.revision>0&&m.modelId>0&&validModelPointRates(m)):[];
-   setModels(list);setModel(list[0]?.modelId??0);
+   setModels(list);
+   setModel(selected=>list.some(m=>m.modelId===selected)?selected:list[0]?.modelId??0);
   }).catch(()=>{if(!controller.signal.aborted)setModels([])});
   return ()=>controller.abort();
  },[]);
@@ -134,8 +136,10 @@ function Reader({source,me,part,sample,models,modelId,setModel,setPart}:ReaderPr
   return ()=>{active.current=false;access.current?.abort();controller.current?.abort();controller.current=null};
  },[kind]);
  const beforeDownload=async()=>{
-  const signal=access.current?.signal;
-  if(!signal||signal.aborted)return false;
+  const local=access.current?.signal;
+  if(!local)return false;
+  const signal=schoolSession?.guardRead(local)??local;
+  if(signal.aborted)return false;
   try{
    await currentPublication(me,source,signal);
    return !signal.aborted;

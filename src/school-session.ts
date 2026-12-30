@@ -4,6 +4,8 @@ export class SchoolSession{
  private tag='';
  private expiresAt=0;
  private lifetime=new AbortController();
+ private reads=new AbortController();
+ private suspended=false;
  private origin:string;
  private send:typeof fetch;
  onRejected?:()=>void;
@@ -13,7 +15,23 @@ export class SchoolSession{
  }
  get active(){return !!this.tag&&!this.lifetime.signal.aborted}
  get expires(){return this.expiresAt}
- private retire(){if(this.tag)this.lifetime.abort()}
+ // Hiding a view does not stop a delayed authorization response from
+ // starting a local download. Retire just the protected reads while the
+ // campus session and teaching identity are checked. Keep writes bound to
+ // their original session until that session is actually retired.
+ guardRead(signal:AbortSignal){
+  return AbortSignal.any([signal,this.lifetime.signal,this.reads.signal]);
+ }
+ invalidateReads(){this.reads.abort()}
+ confirmReads(){if(this.active&&this.reads.signal.aborted)this.reads=new AbortController()}
+ // A temporary outage cancels work already in flight. Keep the binding, so
+ // only a fresh check of the same session can start a new request lifetime.
+ suspend(){
+  if(!this.active)return;
+  this.suspended=true;
+  this.lifetime.abort();
+ }
+ private retire(){this.suspended=false;if(this.tag)this.lifetime.abort()}
  private reject(){
   if(!this.active)return;
   this.retire();
@@ -30,6 +48,7 @@ export class SchoolSession{
    !Number.isSafeInteger(data.expiresAt))throw Error('校园身份响应无效');
   if(data.expiresAt*1000<=Date.now()){this.retire();return 'anonymous'}
   if(this.tag&&this.tag!==data.sessionTag){this.retire();return 'changed'}
+  if(this.suspended){this.suspended=false;this.lifetime=new AbortController()}
   if(this.lifetime.signal.aborted)return 'anonymous';
   this.tag=data.sessionTag;
   this.expiresAt=data.expiresAt*1000;
@@ -49,6 +68,16 @@ export class SchoolSession{
   signal.throwIfAborted();
   if(response.status===401)this.reject();
   return response;
+ }
+ async changes(signal:AbortSignal){
+  const response=await this.request('/api/school/changes',{
+   headers:{Accept:'application/json'},signal:AbortSignal.any([signal,AbortSignal.timeout(20000)])
+  });
+  if(response.status===204)return 'heartbeat';
+  if(response.status!==200)return 'unavailable';
+  const data=await response.json();
+  signal.throwIfAborted();
+  return data?.changed===true?'changed':'unavailable';
  }
  async logout(all:boolean){
   if(!this.tag)throw Error('请重新登录');

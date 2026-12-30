@@ -1,12 +1,14 @@
 import {readPersistedStore,editPersistedStore} from './persisted-store.mjs';
 import assert from 'node:assert/strict';
-import {spawn} from 'node:child_process';
+import getPort from 'get-port';
+import {createServer} from 'vite';
 import {chromium} from 'playwright';
-const origin='http://127.0.0.1:4187';
-const server=spawn(process.execPath,['node_modules/vite/bin/vite.js','--host','127.0.0.1','--port','4187','--strictPort'],{stdio:'ignore'});
+const host='127.0.0.1',port=await getPort({host}),origin='http://'+host+':'+port;
+const server=await createServer({cacheDir:'node_modules/.vite-course-teaching-plans',logLevel:'error',
+ server:{host,port,strictPort:true,hmr:false,watch:null}});
 let browser;
 try{
- for(let i=0;i<80;i++){try{if((await fetch(origin)).ok)break}catch{}await new Promise(r=>setTimeout(r,250))}
+ await server.listen();
  browser=await chromium.launch();const page=await browser.newPage({viewport:{width:1440,height:900}}),errors=[];
  page.on('pageerror',e=>errors.push(e.message));page.setDefaultTimeout(15000);
  const button=name=>page.getByRole('button',{name,exact:true});
@@ -89,4 +91,4 @@ try{
  await page.getByLabel('计划开课日期（选填）').fill('2026-09-01');await button('保存课程信息').click();
  await page.getByText('2026-09-01',{exact:true}).waitFor();
  assert.deepEqual(errors,[]);console.log('Course teaching plan browser flow passed');
-}finally{await browser?.close();server.kill()}
+}finally{await browser?.close();await server.close()}

@@ -29,7 +29,7 @@
 | budget | 只在学校绑定范围内读写教学额度表，不能删除。隔离保管，不能交给 Web 或模型值班人员。直接 SQL 仍能改限额，另行核查 DBA 访问记录 |
 | web | OIDC 会话、教学业务和计量写入，学校和课程行锁只允许指定列 |
 | directory、policy | [名单同步](school-feed.md)与[同步策略](school-directory.md)各自操作。调度登录可直接写教学关系，须限制在受信调度主机 |
-| monitor、exit | 各自只读巡检和退出核验所需的列，不可读取会话令牌或完整审计内容 |
+| monitor、exit | 各自只读巡检和退出核验所需的列。升级时重新生成学校额度、Studio 任务和结算列授权，核验账号不可读取课件正文、会话令牌或完整审计内容 |
 | emergency、audit | [应急停用](school-emergency.md)受控函数执行者与审计只读账号分离 |
 | archive、verify | [审计外存](audit-export.md)的教学库源端导出及复核。归档集群写入与只读复核另行授权 |
 | approval、duty、worker | [模型运维](school-model-ops.md)审批、具名申请及受信后台处理。按原有机制审批操作及期限 |

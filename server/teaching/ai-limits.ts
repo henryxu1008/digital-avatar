@@ -27,10 +27,11 @@ async function lockLimits(client:PoolClient,iss:string){
  await client.query("SELECT pg_advisory_xact_lock(hashtextextended('teaching.ai_limits:' || $1,0))",[iss]);
 }
 
-// A zero monetary ceiling alone still permits zero-reserve dispatches.
+// The school pilot issues an explicit three-part stop. One zero can
+// prevent dispatch today but cannot attest to the approved budget policy.
 export async function schoolDispatchStopped(db:Pool|PoolClient,iss:string):Promise<boolean>{
  const {rowCount}=await db.query(`SELECT 1 FROM teaching.ai_limits WHERE iss=$1
-  AND scope='school' AND subject='*' AND (daily_calls=0 OR concurrency=0)`,[iss]);
+  AND scope='school' AND subject='*' AND daily_calls=0 AND daily_nano_usd=0 AND concurrency=0`,[iss]);
  return rowCount===1;
 }
 

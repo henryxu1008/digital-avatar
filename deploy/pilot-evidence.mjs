@@ -12,6 +12,19 @@ export const scope=z.strictObject({
  release:releaseId,configVersion:recoveryLabel,target:recoveryLabel,environment:z.enum(['simulation','target'])
 });
 export const stamp=scope.extend({checkedAt:z.iso.datetime()});
+// Device numbers are local to a drill. Keep original observations at the
+// school, never browser/session IDs in the admission or exit reports.
+export const deviceProofs=z.array(z.strictObject({
+ device:z.int().positive(),evidence:archiveDigest,signal:z.literal('notification'),
+ hiddenAt:z.iso.datetime(),deniedAt:z.iso.datetime()
+})).min(2);
+export function verifiedDevices(proofs,count,recorded,end,denials){
+ return proofs?.length===count&&new Set(proofs.map(p=>p.device)).size===count&&
+  new Set(proofs.map(p=>p.evidence)).size===count&&proofs.every((p,i)=>{
+   const hidden=Date.parse(p.hiddenAt),denied=Date.parse(p.deniedAt);
+   return recorded<=hidden&&hidden<=denied&&denied<=end&&(!denials||denials[i]===p.deniedAt);
+  });
+}
 export function context(env){
  return scope.parse(pilotRelease(env)?.scope);
 }

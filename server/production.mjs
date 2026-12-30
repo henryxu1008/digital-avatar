@@ -306,6 +306,7 @@ export function createProductionServer({env=process.env,dist=root,redis,gateway:
  if(!providedGateway)server.once('close',()=>gateway.close().catch(()=>console.error('Skill gateway shutdown failed')));
  const timer=setInterval(()=>{ops.collect().catch(()=>{});recoverTeaching()},60000);
  server.teachingClosed=new Promise(resolve=>server.once('close',()=>{
+  school?.close();
   resolve(teaching?.then(service=>service.close()).catch(()=>console.error('Teaching shutdown failed')));
  }));
  timer.unref();server.once('close',()=>clearInterval(timer));

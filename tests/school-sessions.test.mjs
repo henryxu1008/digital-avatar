@@ -48,6 +48,10 @@ test('upgrade keeps ordinary accounts unbound, locks each subject to one school 
  await assert.rejects(replaceRoster(pool,duplicate),status(400));
  const [first,second]=(await replaceRoster(pool,school(2))).values();
  assert.equal(await schoolSessionsReady(pool,iss),true);
+ await pool.query('ALTER TABLE teaching.school_sessions DISABLE TRIGGER session_change');
+ assert.equal(await schoolSessionsReady(pool,iss),false);
+ await pool.query('ALTER TABLE teaching.school_sessions ENABLE TRIGGER session_change');
+ assert.equal(await schoolSessionsReady(pool,iss),true);
  assert.equal(await schoolSessionsReady(pool,other),false);
  for(const ttl of [0,-1,1.5,86401])await assert.rejects(login('Student',ttl),status(400));
  for(const subject of ['S001','STUDENT',' Student','Reviewer'])await assert.rejects(login(subject),status(403));

@@ -86,6 +86,8 @@ async function school(t){
  await setLimit(pool,roster.iss,{scope:'school',subject:'*',dailyNanoUSD:0});
  await assert.rejects(evidence(),/dispatch policy/);
  await setLimit(pool,roster.iss,{scope:'school',subject:'*',dailyCalls:0});
+ await assert.rejects(evidence(),/dispatch policy/);
+ await setLimit(pool,roster.iss,{scope:'school',subject:'*',dailyCalls:0,dailyNanoUSD:0,concurrency:0});
  await pilotStores(env,{pool:appPool,redis});
  const controlled=await evidence();
  assert.equal(controlled.release,env.PILOT_RELEASE);
@@ -95,7 +97,7 @@ async function school(t){
  await setLimit(pool,roster.iss,{scope:'school',subject:'*',dailyCalls:10});
  for(const ready of [true,false])
   await assert.rejects(pilotStores(env,{pool:appPool,redis,ready}),/dispatch policy/);
- await setLimit(pool,roster.iss,{scope:'school',subject:'*',dailyCalls:0});
+ await setLimit(pool,roster.iss,{scope:'school',subject:'*',dailyCalls:0,dailyNanoUSD:0,concurrency:0});
  assert.equal(controlled.login,'campus_runtime');
  assert.ok(!JSON.stringify(controlled).includes(env.SCHOOL_OIDC_CLIENT_SECRET));
  await pool.query('GRANT UPDATE(linked) ON teaching.courses TO campus_runtime');

@@ -143,11 +143,16 @@ try{
    try{
     const {values,tokens}=parseArgs({args:process.argv.slice(3),tokens:true,options:{
      days:{type:'string'},exceptions:{type:'boolean'},budgets:{type:'boolean'},
+     'open-work':{type:'boolean'},after:{type:'string'},
      statement:{type:'string'},project:{type:'string'},'utc-day':{type:'string'},
      'openai-api':{type:'boolean'},'openai-export':{type:'string'}
     }});
     if(tokens.length!==Object.keys(values).length)throw Error('Duplicate option');
-    if(values['openai-api']||values['openai-export']!==undefined){
+    if(values['open-work']||values.after!==undefined){
+     if(!values['open-work']||Object.keys(values).some(k=>!['open-work','after'].includes(k)))throw Error('Invalid open work options');
+     const {aiOpenWork}=await import('./studio-report.ts');
+     console.log(JSON.stringify(await aiOpenWork(pool,issuer,values.after),null,2));
+    }else if(values['openai-api']||values['openai-export']!==undefined){
      if(!values.project||!values['utc-day']||Object.keys(values).length!==3||
         !(values['openai-api']||values['openai-export']))throw Error('Incomplete provider scope');
      const {reconcileOpenAI}=await import('./openai-report.ts');
@@ -172,7 +177,7 @@ try{
       days:Number(values.days??7),exceptions:values.exceptions
      }),null,2));
     }
-   }catch{throw Error('AI report failed. Check database configuration and use [--days 1..365] [--exceptions], --budgets or (--statement <file> | --openai-export <dir> | --openai-api) --project <id> --utc-day YYYY-MM-DD.')}
+   }catch{throw Error('AI report failed. Check database configuration and use [--days 1..365] [--exceptions], --open-work [--after <uuid>], --budgets or (--statement <file> | --openai-export <dir> | --openai-api) --project <id> --utc-day YYYY-MM-DD.')}
   }
  }else if(command==='signout'){
   const issuer=process.env.SKILL_SESSION_ISSUER;
