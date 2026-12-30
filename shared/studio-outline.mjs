@@ -1,4 +1,5 @@
 import {z} from 'zod';
+import {plain} from './studio-passages.mjs';
 import {courseWindowIssue,courseGuidance,courseLessonIssue} from './studio-course.mjs';
 import {studioEvidenceConflict} from './studio-evidence.mjs';
 import {semanticSchema,groundedPairs} from './studio-semantic.mjs';
@@ -43,7 +44,19 @@ const slides=z.array(slide).min(4).max(18);
 const mapSchema=z.strictObject({outline:outlineSchema,nodes});
 const deckSchema=z.strictObject({outline:outlineSchema,slides});
 const reusedMap=mapSchema.omit({outline:true}),reusedDeck=deckSchema.omit({outline:true});
+const patch=z.strictObject({
+ candidates:semanticSchema.optional(),
+ revision:z.number().int().min(2),previous:z.uuid(),digest:z.string().regex(/^[a-f0-9]{64}$/),
+ root:line(60),themes:z.array(line(60)).min(1).max(3),
+ slots:z.array(z.strictObject({
+  from:z.number().int().min(1).max(12),theme:z.number().int().min(1).max(3),
+  keep:z.strictObject({heading:line(60),evidence:topic.shape.evidence,page:z.strictObject({
+   type:z.enum(['concept','example','practice']),bullets:slide.shape.bullets,focus:z.string().max(48)
+  }).optional()}).optional()
+ })).min(2).max(12)
+});
 const request=z.strictObject({
+ patch:patch.optional(),
  semantic:semanticSchema.optional(),
  course:z.unknown().optional(),
  outlineVersion:z.literal(2),kind:z.enum(['思维导图','课件PPT']),
@@ -76,6 +89,23 @@ export function outlineInputIssue(input){
   if(issue)return issue;
  }
  if(!hasOutlineEvidence(input.sources))return '原文过短，无法提供有效引文';
+ if(input.patch){
+  const {slots,themes}=input.patch;
+  if(input.course?.version!==2||input.sources.length!==slots.length||slots.length!==input.course.ids.length||
+     input.outline&&input.kind!=='课件PPT'||new Set(slots.map(s=>s.from)).size!==slots.length||
+     new Set(slots.map(s=>s.theme)).size!==themes.length||
+     !slots.some(s=>s.keep)||!slots.some(s=>!s.keep)||
+     slots.some(({from,theme,keep},i)=>from>slots.length||theme>themes.length||
+      keep&&(!!keep.page!==(input.kind==='课件PPT')||!input.sources[i].text.includes(keep.evidence))))
+   return '局部修订与本册教材不匹配';
+  const {candidates}=input.patch;
+  if(candidates){
+   const saved=new Set(input.course.ids.filter((_,i)=>slots[i].keep));
+   if(input.outline||candidates.some(p=>!saved.has(p.from)||!saved.has(p.to))||
+      groundedPairs(input.course,chapterSources(input.sources),candidates).length!==candidates.length)
+    return '知识图谱与原文不匹配';
+  }
+ }
  if(input.semantic&&(!input.outline||input.course?.version!==2||
   groundedPairs(input.course,chapterSources(input.sources),input.semantic).length!==input.semantic.length))
   return '知识图谱与原文不匹配';
@@ -97,6 +127,7 @@ const coverage=z.strictObject({
  })).min(1)
 });
 const documentMeta=z.strictObject({
+ patch:patch.optional(),
  semantic:semanticSchema.optional(),
  version:z.literal(2),mode:request.shape.mode,difficulty:request.shape.difficulty,
  outline:outlineSchema.optional(),coverage
@@ -106,7 +137,7 @@ export function documentPlanIssue(plan){
   return '整份课件或导图必须使用一次生成的完整计划';
  const {document:d,kind,goal,sources}=plan;
  const issue=outlineInputIssue({question:'生成'+kind,kind,goal,sources,outlineVersion:2,
-  mode:d.mode,difficulty:d.difficulty,outline:d.outline,course:d.coverage.course,semantic:d.semantic});
+  mode:d.mode,difficulty:d.difficulty,outline:d.outline,course:d.coverage.course,semantic:d.semantic,patch:d.patch});
  if(issue)return issue;
  const {files,sectionCount,sentChunks,totalChunks}=d.coverage;
  const invalid='资料覆盖记录与提交片段不匹配';
@@ -211,12 +242,12 @@ export function readOutlineResult(input,raw){
  let data;
  try{data=JSON.parse(raw.trim().replace(/^\x60{3}(?:json)?\s*/i,'').replace(/\s*\x60{3}$/,''))}
  catch{return {issue:'知识大纲或资源 JSON 不完整'}}
- const allowGraph=input.course?.version===2&&!input.outline;
+ const allowGraph=input.course?.version===2&&!input.outline&&!input.patch;
  const result=(allowGraph?schema.extend({semantic:semanticSchema.optional()}):schema).safeParse(data);
  if(!result.success)return {issue:map?'大纲或导图节点格式、数量或长度不合要求':'大纲或课件页面格式、数量或要点长度不合要求'};
  const parsed=result.data;
  const outline=input.outline??parsed.outline;
- const semantic=input.semantic??parsed.semantic;
+ const semantic=input.semantic??input.patch?.candidates??parsed.semantic;
  if(semantic&&(input.course?.version!==2||groundedPairs(input.course,chapterSources(input.sources),semantic).length!==semantic.length))
   return {issue:'知识图谱与原文不匹配'};
  if(input.outline&&!outlineSchema.safeParse(outline).success)return {issue:'复用的大纲格式无效'};
@@ -227,6 +258,22 @@ export function readOutlineResult(input,raw){
   if(order)return {issue:order};
  }
  const items=map?parsed.nodes:parsed.slides;
+ if(input.patch){
+  const parents=new Set(outline.map(t=>t.parent));
+  const leaves=outline.filter(t=>!parents.has(t.id));
+  if(leaves.length!==input.sources.length||new Set(leaves.map(t=>t.source)).size!==leaves.length)
+   return {issue:'局部修订遗漏章节'};
+  for(const [i,{keep}] of input.patch.slots.entries()){
+   if(!keep)continue;
+   const lesson=leaves.find(t=>t.source===input.sources[i].id);
+   const rows=items.filter(r=>r.topic===lesson?.id&&(map||!['objective','summary'].includes(r.type)));
+   const row=rows[0];
+   if(!lesson||lesson.heading!==keep.heading||lesson.evidence!==keep.evidence||lesson.text!==plain(keep.evidence)||
+      rows.length!==1||row.heading!==keep.heading||(map?row.text!==lesson.text:
+       row.type!==keep.page?.type||JSON.stringify(row.bullets)!==JSON.stringify(keep.page?.bullets)))
+    return {issue:'局部修订改写了保留的章节'};
+  }
+ }
  if(duplicates(items.map(row=>row.heading)))return {issue:'生成内容有重复标题'};
  if(map&&items.length!==outline.length)return {issue:'导图节点数量与大纲不一致'};
  const index=new Map(outline.map((t,i)=>[t.id,i]));

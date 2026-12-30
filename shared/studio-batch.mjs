@@ -48,6 +48,7 @@ export function studioMaterials(plan){
 function documentInput(plan){
  const {kind,goal,document:{mode,difficulty,outline,coverage}}=plan;
  return {question:'生成'+kind,kind,outlineVersion:2,mode,goal,difficulty,sources:ordered(plan.sources),
+  ...(plan.document.patch?{patch:orderedPatch(plan.document.patch)}:{}),
   ...(coverage.course?{course:orderedCourse(coverage.course)}:{}),
   ...(plan.document.semantic?{semantic:orderedPairs(plan.document.semantic)}:{}),
   ...(outline?{outline:outline.map(({id,parent,heading,text,source,evidence})=>({id,parent,heading,text,source,evidence}))}:{})};
@@ -122,3 +123,13 @@ export function studioDigestInput(b){
 }
 
 export {tokenUsageUnits as courseUsageUnits} from './token-points.mjs';
+// PostgreSQL JSONB can reorder every object. A repaired plan must round-trip
+// with the exact same digest and a pre-repair plan must not change at all.
+function orderedPatch({revision,previous,digest,root,themes,slots,candidates}){
+ return {revision,previous,digest,root,themes,...(candidates?{candidates:orderedPairs(candidates)}:{}),
+  slots:slots.map(({from,theme,keep})=>({
+  from,theme,...(keep?{keep:{heading:keep.heading,evidence:keep.evidence,...(keep.page?{page:{
+   type:keep.page.type,bullets:keep.page.bullets,focus:keep.page.focus
+  }}:{})}}:{})
+ }))};
+}

@@ -30,7 +30,7 @@ export async function reviewFixture(t,{fetcher,credential,course,sources,documen
  t.after(async()=>{
   try{await stopServers()}finally{await cache?.stop()}
  });
- const {env,pool,courseId,authorization}=await teachingTestServer(t,{browser:false});
+ const {env,pool,courseId,authorization,request:teachingRequest}=await teachingTestServer(t,{browser:false});
  const roster=teachingSnapshot(2),target=roster.courses[0];
  Object.assign(target,{name:course,materials:sources.map(s=>s.material),questions:[],faqs:[],
   resources:sources.map((s,i)=>({id:'s'+i,version:1,enabled:true,title:s.material,content:s.text}))});
@@ -65,7 +65,7 @@ export async function reviewFixture(t,{fetcher,credential,course,sources,documen
   const origin='http://127.0.0.1:'+server.address().port;
   return (task,{op='read',user='S001',attempt,headers,fields,signal}={})=>{
    // A fresh device starts with only its authenticated account and course.
-   const identity=op==='list'?{}:op==='restore'?{id:task.id}:
+   const identity=op==='list'||op==='previous'?{}:op==='restore'?{id:task.id}:
     {id:task.id,digest:createHash('sha256').update(studioPlanInput(task)).digest('hex')};
    return fetch(origin+'/api/skill-gateway',{method:'POST',signal,
     headers:{authorization:authorization(user),'Content-Type':'application/json',...headers},
@@ -93,7 +93,7 @@ export async function reviewFixture(t,{fetcher,credential,course,sources,documen
   return view;
  }
  const issuer=env.SKILL_SESSION_ISSUER;
- return {plan,run,request,post,peer,stopServers,redis,pool,courseId,issuer,drop:()=>{loseReply=true},
+ return {plan,run,request,post,peer,stopServers,redis,pool,courseId,issuer,teachingRequest,drop:()=>{loseReply=true},
   report:async(byBatch=false)=>(await studioReport(pool,issuer,{byBatch})).rows,
   details:async key=>(await studioCalls(pool,issuer,key)).rows};
 }

@@ -1,0 +1,43 @@
+.kg-remote .rgr {
+ display:flex;flex-direction:column;flex:1;min-height:0;overflow-wrap:anywhere;color:#242a46;
+ background:white;font-size:14px;line-height:1.55
+}
+.rgr .rgr-body {display:grid;grid-template-columns:minmax(240px,30%) 1fr;flex:1;overflow:auto;overscroll-behavior:contain}
+.rgr :is(.rgr-tools,.rgr-files,.rgr-compare) {padding:20px;display:grid;align-content:start;gap:14px}
+.rgr .rgr-tools {background:#f6f7fc;border-right:1px solid var(--kg-border)}
+.rgr :is(p,h3,h4,blockquote) {margin:0}
+.rgr h3 {font-size:18px}
+.rgr h4 {font-size:16px}
+.rgr small {display:block;color:#586580;font-size:12px}
+.rgr :is(.rgr-line,.rgr-foot,.rgr-author) {display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.rgr .rgr-author>:is(strong,p,small) {width:100%}
+.rgr .rgr-author p,.rgr .rgr-list p {white-space:pre-wrap}
+.rgr :is(label,textarea) {display:block;width:100%}
+.rgr textarea {margin-top:6px;font-size:14px;resize:vertical}
+.rgr .rgr-files label {display:grid;grid-template-columns:1fr minmax(180px,58%);align-items:center;gap:10px;border-top:1px solid var(--kg-border);padding-top:12px}
+.rgr input[type=file] {font-size:13px;width:100%}
+.rgr .rgr-count {color:#514598;font-weight:600;background:#f0effe;padding:10px 12px;border-radius:8px}
+.rgr .rgr-list {background:#fff;border:1px solid var(--kg-border);border-radius:10px}
+.rgr .rgr-list summary {padding:10px 12px;color:#5344ab;cursor:pointer;font-weight:600}
+.rgr .rgr-list>div {padding:10px 12px;border-top:1px solid var(--kg-border)}
+.rgr .rgr-list .rgr-list {margin-top:6px;border:0;background:#f8f9fc}
+.rgr .rgr-quote {margin-top:5px}
+.rgr .rgr-quote strong {font-weight:500;color:#47546f}
+.rgr .rgr-quote blockquote {margin-top:6px;white-space:pre-wrap;border-left:3px solid #bdb4f3;padding-left:10px}
+.rgr .rgr-line {justify-content:space-between}
+.rgr button {font-size:13px}
+.rgr button:disabled {opacity:.55;cursor:default}
+.rgr .rgr-foot {justify-content:flex-end;border-top:1px solid var(--kg-border);padding:14px 20px}
+.rgr .rgr-foot button:first-child {margin-right:auto}
+.rgr .rgr-foot button.primary {color:#fff;background:#594cc7;border-color:#594cc7;font-weight:600}
+.rgr [role=alert] {color:#a42c3d}
+@media(max-width:760px){
+ .rgr .rgr-body {display:block}
+ .rgr :is(.rgr-tools,.rgr-files,.rgr-compare,.rgr-foot) {padding:12px;gap:9px}
+ .rgr .rgr-files label {grid-template-columns:1fr}
+ .rgr .rgr-foot {gap:4px}
+ .rgr button {padding:8px;font-size:12px}
+}
+.rgr .rgr-proof code{display:block;overflow-wrap:anywhere;white-space:normal;font-size:12px}
+.rgr .rgr-proof small,.rgr .rgr-proof b{display:block}
+.rgr .rgr-proof [role=alert]{color:#883f14}

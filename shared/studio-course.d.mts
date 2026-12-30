@@ -1,5 +1,6 @@
 import type {StudioSource} from './studio-batch.mjs';
 export const coursePartSize:12;
+export function chapterQuestion(kind:'course'|'theme',members:{heading:string}[],evidence:string,group?:number):{text:string;compares:boolean};
 export type SemanticTerm={name:string;aliases:string[];mentions:{chapter:number;term:string;evidence:string}[]};
 export type SemanticPair={from:number;to:number;kind:'same'|'infer'|'related';left:string;right:string;term:string;other:string;reason:string;uses?:string};
 export type CourseIndex={

@@ -123,8 +123,10 @@ export function matchesReceipt(receipt:Receipt,attempt:Attempt,context:Context){
   (!context.alertStudent||command.body.studentId!==context.alertStudent))return false;
  const [target]=receipt.targets;
  if(command.kind==='graph'||command.kind==='restoreGraph'){
+  const action=command.kind==='graph'?command.body.studio?.action:undefined;
+  const next=command.body.expectedRevision+(!action||action==='approve'?1:0);
   return receipt.targets.length===1&&command.courseId===courseId&&target.courseId===courseId&&
-   target.revision===command.body.expectedRevision+1&&!target.learningId&&!target.workId&&!target.assignmentId&&!target.version;
+   target.revision===next&&!target.learningId&&!target.workId&&!target.assignmentId&&!target.version;
  }
  if(isExperiment(command)&&!experimentContext(command,context))return false;
  if('courseId' in command){
@@ -178,7 +180,13 @@ export async function verifyScope(me:Me,attempt:Attempt,context:Context){
  if(command.kind==='graph'||command.kind==='restoreGraph'){
   if(me.role==='教师端'&&context.courseId===command.courseId){
    const data=await request(graphPath(command.courseId),courseGraphSchema,me);
-   if(data.courseId===command.courseId&&data.canEdit)return;
+   if(data.courseId===command.courseId&&data.canEdit){
+    const review=command.kind==='graph'?command.body.studio:undefined;
+    if(review&&(data.model.revision!==command.body.expectedRevision||
+      (review.action==='propose'?!!data.pending||!data.materialsDigest||data.materialsDigest!==review.materialsDigest:
+       data.pending?.id!==review.id)))return 'stale' as const;
+    return;
+   }
   }
  }else if(isExperiment(command)){
   if(experimentContext(command,context)&&await experimentScope(me,command))return;

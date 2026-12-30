@@ -1,5 +1,5 @@
-import {sha256} from '@noble/hashes/sha2.js';
-import {bytesToHex} from '@noble/hashes/utils.js';
+import {textId} from '../shared/text-id.ts';
+export {textId};
 import type {LearningArtifact} from './learning-artifacts.ts';
 import type {StudioTask} from './studio-tasks.ts';
 
@@ -12,7 +12,6 @@ export type IndexedRow={id:string;__learningRef?:Reference};
 export function reference(row:unknown){
  return (row as IndexedRow|undefined)?.__learningRef;
 }
-export const textId=(text:string)=>bytesToHex(sha256(new TextEncoder().encode(text)));
 export function matchesArtifactText(item:LearningArtifact,text:string,trim=false){
  const ref=reference(item);
  if(!ref||item.content)return trim?item.content.trim()===text.trim():item.content===text;

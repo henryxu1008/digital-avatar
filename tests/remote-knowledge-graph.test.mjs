@@ -65,8 +65,10 @@ test('course knowledge graphs across HTTP clients, concurrent PostgreSQL transac
  await t.test('only this section can see published practice references and only teachers may edit',async()=>{
   const initial={courseId,canEdit:false,model:empty,materials:course.materials,questions:[published]};
   assert.deepEqual(await get(student),initial);
-  assert.deepEqual(await get(teacher),{...initial,canEdit:true});
-  assert.deepEqual(await get(colleague),{...initial,canEdit:true});
+  const editable=await get(teacher);
+  assert.match(editable.materialsDigest,/^[a-f0-9]{64}$/);
+  assert.deepEqual(editable,{...initial,canEdit:true,materialsDigest:editable.materialsDigest});
+  assert.deepEqual(await get(colleague),editable);
   assert.deepEqual(await get(teacher,versions+'?page=1&pageSize=20'),{courseId,page:1,pageSize:20,total:0,items:[]});
   await expect(404,other,base);
   await expect(404,colleague,elsewhere);

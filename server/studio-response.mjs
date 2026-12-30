@@ -115,7 +115,7 @@ export function studioDocumentResponse(env,modelId,input){
  const deck=input.kind==='课件PPT',pinned=!!input.outline;
  if(!deck&&pinned)return;
  const chapters=studioChapterResponse(input,sentences,responseFormatFor);
- if(chapters)return chapters;
+ if(chapters||input.patch)return chapters;
  const citations=new Map(),checks=new Map(),choices=new Map();
  function describe(ref,source,text){
   citations.set(ref,{source,evidence:text});

@@ -1,10 +1,9 @@
 import {z} from 'zod';
 import {plain,lines,options} from '../shared/studio-passages.mjs';
 import {arrangeCourse,courseContext,courseInstructions,selectCourseChoices} from './studio-course.mjs';
-import {courseBridge} from '../shared/studio-course.mjs';
+import {chapterQuestion,courseBridge} from '../shared/studio-course.mjs';
 import {instruction as relations,semanticPlan} from './studio-semantic.mjs';
 import {chapterSources} from '../shared/studio-outline.mjs';
-import {studioEvidenceConflict} from '../shared/studio-evidence.mjs';
 
 // A maximum of 12 chapter slots leaves room for a course and three themes in
 // the existing 16-topic contract. Theme pages are navigation, never evidence
@@ -76,12 +75,8 @@ function buildTree(data,chapters,keys,course){
   let parent=parents.get(key);
   if(!parent){
    const group=groups[order.keys.indexOf(key)];
-   const first=group[0].heading,last=group.at(-1).heading;
-   const text=group.length===1?'怎样用本节原文说明“'+first+'”？':
-    '“'+first+'”与“'+last+'”分别说明什么？两者有什么联系？';
+   const {text}=chapterQuestion('theme',group,group[0].evidence,parents.size);
    parent=add(root.id,{heading:data.themes[key].heading,text},group[0]);
-   if(studioEvidenceConflict(parent.text,parent.evidence))
-    parent.text='本课第'+['一','二','三'][parents.size]+'组章节围绕哪个主题展开？';
    parents.set(key,parent);
   }
   const text=plain(row.evidence);
@@ -89,11 +84,7 @@ function buildTree(data,chapters,keys,course){
   const t=add(parent.id,{heading:row.heading,text},row);
   questions.set(t.id,row);
  }
- const first=sequence[0].heading,last=sequence.at(-1).heading;
- root.text='“'+first+'”和“'+last+'”分别属于哪个模块？';
- if(studioEvidenceConflict(root.text,root.evidence))
-  root.text='按本课讲解顺序，开篇和收尾的章节分别属于哪个模块？';
- root.text=courseBridge(course,sequence,root.evidence)?.text??root.text;
+ root.text=courseBridge(course,sequence,root.evidence)?.text??chapterQuestion('course',sequence,root.evidence).text;
  return {outline,questions};
 }
 
@@ -115,7 +106,11 @@ function chapterSlides({root,groups},answers,course){
   const recap=cues[0],practice=cues.length>1?cues.at(-1):undefined;
   if(recap)review.push(recap);
   for(const member of members){
-   const {type}=answers.get(member.id);
+   const {type,page}=answers.get(member.id);
+   if(page){
+    rows.push({topic:member.id,heading:member.heading,type:page.type,bullets:page.bullets});
+    continue;
+   }
    const exercise=member.id===practice?.topic;
    rows.push({topic:member.id,heading:member.heading,type:exercise?'practice':type,
     bullets:exercise?[practice.question,'答案：'+practice.answer]:lines(member.text)});
@@ -132,8 +127,70 @@ function chapterSlides({root,groups},answers,course){
   ...rows,{...summary,type:'summary',heading:quiz?'填空答案与核对':'回顾知识模块',bullets:recap.map(r=>r.answer)}];
 }
 
+// Only changed lessons enter the provider's schema and prompt. Rebuild
+// navigation and exercises locally; a saved page keeps its own exact text.
+function revisionResponse(input,chapters,sentences,format){
+ const {patch,outline:pinned,course,mode,difficulty,goal}=input;
+ const deck=input.kind==='课件PPT',keys=letters.slice(0,patch.themes.length);
+ const slots=patch.slots,asks=[],fields={};
+ const tree=pinned&&hierarchy(pinned,chapters);
+ if(pinned&&!tree)return;
+ const prompts=deck?{focus,type:z.enum(['concept','example'])}:{};
+ for(const [i,c] of chapters.entries()){
+  const {keep}=slots[i];
+  c.ordinal=course.ids[i];
+  const source=c.sources[0].id;
+  if(pinned){
+   c.topic=tree.groups.flatMap(g=>g.members).find(t=>t.source===source);
+   if(!c.topic||c.topic.text!==plain(c.topic.evidence)||!lines(c.topic.text))return;
+  }
+  if(keep){
+   c.choices=[{ref:c.id,source,evidence:keep.evidence}];
+   continue;
+  }
+  if(pinned){
+   const {heading,text,evidence}=c.topic;
+   asks.push({id:c.id,heading,text,evidence});
+   fields[c.id]=z.strictObject(prompts);
+  }else{
+   c.choices=options(c,sentences);
+   if(!c.choices.length)return;
+   selectCourseChoices(c,course,sentences);
+   asks.push({id:c.id,section:c.section,excerpts:Object.fromEntries(c.choices.map(x=>[x.ref,x.evidence]))});
+   fields[c.id]=z.strictObject({ref:z.enum(c.choices.map(x=>x.ref)),heading:title,...prompts});
+  }
+ }
+ const schema=z.strictObject({lessons:z.strictObject(fields)});
+ const system=common+'只修订 lessons 里的章节。'+(pinned?'沿用给出的标题和原文。':
+  '每章选一个完整表达具体结论、方法或条件的原句 ref，标题 heading 仅概括所选原句。不要选只有接口名、图号或前言的句子，标题不要补入原句没有的公式或限定条件。')+
+  (deck?teaching:'');
+ return {system,input:JSON.stringify({mode,difficulty,goal,lessons:asks}),
+  responseFormat:format(deck?'studio_revision_deck':'studio_revision_map',schema,'ref'),normalize(raw){
+   let value;
+   try{value=schema.safeParse(JSON.parse(raw))}catch{return}
+   if(!value.success)return;
+   const answers=new Map();
+   const data={root:{heading:patch.root},themes:Object.fromEntries(keys.map((k,i)=>[k,{heading:patch.themes[i]}])),chapters:{}};
+   for(const [i,c] of chapters.entries()){
+    const {theme,keep}=slots[i];
+    const row=keep?{heading:keep.heading,ref:c.id,page:keep.page,focus:keep.page?.focus||''}:value.data.lessons[c.id];
+    data.chapters[c.id]={...row,theme:keys[theme-1]};
+    if(pinned)answers.set(c.topic.id,row);
+   }
+   const result=pinned?{outline:pinned,questions:answers}:buildTree(data,chapters,keys,course);
+   if(!result)return;
+   const {outline,questions}=result;
+   const grouped=tree||hierarchy(outline,chapters);
+   if(!grouped)return;
+   if(!deck)return JSON.stringify({outline,nodes:outline.map(({id:topic,heading,text})=>({topic,heading,text}))});
+   const slides=chapterSlides(grouped,questions,course);
+   return JSON.stringify({...(pinned?{}:{outline}),slides});
+  }};
+}
+
 export function studioChapterResponse(input,sentences,format){
  const chapters=chapterSources(input.sources);
+ if(input.patch)return revisionResponse(input,chapters,sentences,format);
  if(chapters.length<4&&!input.course)return;
  const pinned=input.outline,deck=input.kind==='课件PPT';
  const keys=letters.slice(0,chapters.length>=7?3:chapters.length>=4?2:1);

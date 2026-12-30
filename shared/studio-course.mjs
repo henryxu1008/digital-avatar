@@ -5,6 +5,18 @@ export const coursePartSize=12;
 const part=id=>Math.ceil(id/coursePartSize);
 const location=id=>'第'+part(id)+'册第'+((id-1)%coursePartSize+1)+'项';
 
+// Keep the archived wording stable. Only a question explicitly naming both
+// lessons can establish a pair of citations when rendering an old deck.
+export function chapterQuestion(kind,members,evidence,group=0){
+ const first=members[0].heading,last=members.at(-1).heading;
+ const text=kind==='course'?'“'+first+'”和“'+last+'”分别属于哪个模块？':
+  members.length===1?'怎样用本节原文说明“'+first+'”？':
+  '“'+first+'”与“'+last+'”分别说明什么？两者有什么联系？';
+ if(!studioEvidenceConflict(text,evidence))return {text,compares:members.length>1};
+ return {text:kind==='course'?'按本课讲解顺序，开篇和收尾的章节分别属于哪个模块？':
+  '本课第'+['一','二','三'][group]+'组章节围绕哪个主题展开？',compares:false};
+}
+
 // A transition identifies where to read, never an unverified fact from a
 // hidden chapter. Neither adjacent position nor a shared term implies need.
 export function courseBridge(course,members,evidence){

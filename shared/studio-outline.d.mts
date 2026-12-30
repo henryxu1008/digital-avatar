@@ -7,6 +7,7 @@ export type OutlineTopic={id:string;parent:string|null;heading:string;text:strin
 export type OutlineNode={topic:string;heading:string;text:string};
 export type OutlineSlide={topic:string;type:'objective'|'concept'|'example'|'practice'|'summary';heading:string;bullets:string[];bulletTopics?:string[]};
 export type OutlineInput={
+ patch?:import('./studio-patch.mjs').LessonPatch;
  semantic?:import('./studio-course.mjs').SemanticPair[];
  outlineVersion:2;kind:OutlineKind;question:string;mode:string;goal:string;difficulty:'基础'|'进阶'|'综合';
  sources:StudioSource[];outline?:OutlineTopic[];course?:import('./studio-course.mjs').CourseWindow

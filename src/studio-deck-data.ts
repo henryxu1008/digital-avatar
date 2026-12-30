@@ -1,4 +1,5 @@
 import type {StudioOutput} from './studio-tasks.ts';
+import {slideLessonTopics} from './studio-outline.ts';
 
 // Old/public decks have only cards. Never infer measurements or a hierarchy
 // from their rendered text, or mix an edited card with a stale v2 projection.
@@ -92,7 +93,25 @@ export function slideBranch(output:StudioOutput,index:number):{heading:string;pa
   covered.add(row.slide.topic);
  }
  if(covered.size!==outline.length)return [];
- const active=byId.get(current.slide.topic)!;
+ const topics=slideLessonTopics(output,index);
+ if(topics.length>1){
+  // A section question names its two children. A cross-section opener can
+  // show their actual modules under the course root. Never connect a leaf
+  // to a grandparent or crop away one of the referenced topics.
+  const selected=new Set(topics);
+  let rows=outline.filter(t=>selected.has(t.id));
+  if(rows.length!==selected.size)return [];
+  while(rows.some(t=>t.parent!==rows[0].parent)){
+   if(rows.some(t=>!t.parent))return [];
+   const parents=new Set(rows.map(t=>t.parent));
+   rows=outline.filter(t=>parents.has(t.id));
+  }
+  const root=rows[0].parent&&byId.get(rows[0].parent);
+  if(!root||rows.length>3||!fits(root.heading,32)||rows.some(t=>!fits(t.heading,32)))return [];
+  return [root,...rows].map((t,i)=>({heading:t.heading,parent:i?0:null,active:i!==0}));
+ }
+ if(Array.isArray(current.slide.bulletTopics)&&new Set(current.slide.bulletTopics).size>1)return [];
+ const active=byId.get(topics[0]??current.slide.topic)!;
  if(!fits(active.heading,32))return [];
  const children=(id:string)=>outline.filter(t=>t.parent===id&&fits(t.heading,32));
  const direct=children(active.id);

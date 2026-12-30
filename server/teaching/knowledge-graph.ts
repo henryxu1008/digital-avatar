@@ -4,6 +4,7 @@ import {parseModel,type KnowledgeModel,type KnowledgeRelation} from '../../share
 import type {Receipt} from '../../shared/teaching-api.ts';
 import {fail,type Actor} from './context.ts';
 import {authorizeCourse,snapshot,type CourseRow} from './db.ts';
+import {graphAnnotations,prepareGraphWrite,saveGraphPublication} from './graph-review.ts';
 
 type QuestionVersion={id:string;version:number};
 type StoredEntity={
@@ -20,7 +21,7 @@ export async function authorizedGraphCourse(client:PoolClient,actor:Actor,course
  return authorizeCourse(client,actor,courseId,false);
 }
 
-async function latestRevision(client:PoolClient,courseId:number){
+export async function latestRevision(client:PoolClient,courseId:number){
  const {rows}=await client.query<{revision:number}>(`
   SELECT coalesce(max(revision),0) AS revision FROM teaching.graph_versions WHERE course_id=$1`,[courseId]);
  return rows[0].revision;
@@ -67,7 +68,8 @@ export function getCourseGraph(pool:Pool,actor:Actor,courseId:number,revision?:n
    SELECT id,version,point,material FROM teaching.questions
    WHERE course_id=$1 AND enabled AND practice ORDER BY id`,[courseId]);
   const questions=rows.map(({id,version,point,material})=>({id,version,point,...(material?{material}:{})}));
-  return {courseId,model,questions,materials:course.materials,
+  const annotations=await graphAnnotations(client,actor,course,model,revision===undefined);
+  return {courseId,model,questions,materials:course.materials,...annotations,
    canEdit:actor.role==='教师端'&&course.phase!=='已结束'&&revision===undefined};
  });
 }
@@ -116,10 +118,14 @@ export async function recordGraph(client:PoolClient,actor:Actor,course:CourseRow
  if(current!==expectedRevision)fail(409,'知识图谱已更新，请重新打开后编辑。');
  const revision=current+1;
  const source=command.kind==='restoreGraph'?await loadGraph(client,courseId,command.body.revision):{
-  model:{revision,entities:command.body.entities,relations:command.body.relations},
+  model:{revision:current,entities:command.body.entities,relations:command.body.relations},
   questionVersions:command.body.questionVersions??[]
  };
- const {entities,relations,bindings}=validateGraph(source.model,source.questionVersions);
+ if(command.kind==='graph'&&command.body.studio?.action==='propose')validateGraph(source.model,source.questionVersions);
+ const prepared=await prepareGraphWrite(client,actor,course,command,source,
+  async()=>(await loadGraph(client,courseId,current)).model);
+ if(!prepared)return [{courseId,revision:current}];
+ const {entities,relations,bindings}=validateGraph(prepared.model,prepared.questionVersions);
  const inserted=await client.query(`
   INSERT INTO teaching.graph_versions
    (course_id,revision,iss,teacher_id,author,entity_count,relation_count,restored_from)
@@ -147,5 +153,6 @@ export async function recordGraph(client:PoolClient,actor:Actor,course:CourseRow
     AND q.enabled AND q.practice AND q.point=e.quiz_point`,[courseId,revision,JSON.stringify(bindings)]);
   if(saved.rowCount!==bindings.length)fail(409,'自测题已变更、停用或知识点不匹配，请重新选择。');
  }
+ if(prepared.publication)await saveGraphPublication(client,courseId,revision,prepared.publication);
  return [{courseId,revision}];
 }
