@@ -163,18 +163,19 @@ export function completeExternalMarketTurn(s:Store,p:MarketPrincipal,platform:Di
  return consumeServiceTurn(s,p,current,buyer,input,sessionId,attachment,undefined,'课堂答疑',undefined,undefined,result);
 }
 
-export function serviceTurnEstimate(s:Store,entry:MarketEntry,buyerId:string,input:string,documentHit?:DocumentHit,mode:LearningMode='课堂答疑',evidence?:AttachmentEvidence,modelId?:number,sessionId?:string,useModelRates=false){
+export function serviceTurnEstimate(s:Store,entry:MarketEntry,buyerId:string,input:string,documentHit?:DocumentHit,mode:LearningMode='课堂答疑',evidence?:AttachmentEvidence,modelId?:number,sessionId?:string,useModelRates=false,knowledgeQuery?:string){
  const product=entry.products[0],policy=product?.policy,ownerId=entry.ownerId||'platform';
  if(!product||!policy)return;
+ const lookupText=knowledgeQuery?.trim()||input;
  const rates=useModelRates?modelPointRates(s,modelId):effectivePointRates(s,policy,modelId);if(!rates)return;
  const buyer=activeUser(s,buyerId);
- const courseQA=policy.courseId!==undefined&&buyer?resolvePublishedCourseQA(s,buyer,policy.courseId,input):undefined;
+ const courseQA=policy.courseId!==undefined&&buyer?resolvePublishedCourseQA(s,buyer,policy.courseId,lookupText):undefined;
  const course=policy.courseId!==undefined&&buyer&&courseIds(s,buyer).includes(policy.courseId)?s.courses.find(c=>c.id===policy.courseId):undefined;
  const doc=course&&documentHit&&course.materials.includes(documentHit.material)&&course.materialAssets?.[documentHit.material]?.id===documentHit.assetId&&documentHit.excerpt.trim()&&documentHit.excerpt.length<=800?documentHit:undefined;
  const outline=doc?course?.materialOutline?.[doc.material]:undefined;
  const attached=course&&evidence&&evidence.excerpt.trim()&&evidence.excerpt.length<=800?evidence:undefined;
  const official=s.platformAgents?.find(a=>a.id===product.skillId);
- const knowledge=!attached&&!courseQA&&!doc?(entry.ownerId?productKnowledgeMatches(s,entry.ownerId,product,input)[0]:officialKnowledgeMatch(s,official?.knowledgeIds||[],input)[0]):undefined;
+ const knowledge=!attached&&!courseQA&&!doc?(entry.ownerId?productKnowledgeMatches(s,entry.ownerId,product,lookupText)[0]:officialKnowledgeMatch(s,official?.knowledgeIds||[],lookupText)[0]):undefined;
  const source:CourseCitation|undefined=attached?{kind:'会话附件',label:attached.name+' · '+attached.section,version:''}:courseQA?{kind:'问答库',label:courseQA.qaRef.question,version:String(courseQA.qaRef.version),qaId:courseQA.qaRef.id}:doc?{kind:'课程资料',label:[outline?.book,outline?.chapter,doc.label].filter(Boolean).join(' · ')||doc.material,version:doc.assetId,material:doc.material,section:doc.label}:knowledge?{kind:'知识库',label:knowledge.label,version:knowledge.version}:undefined;
  const guidance=course?courseAssistantGuidance(s,course.id,product,mode):defaultSceneGuidance[mode];
  const baseAnswer=attached?'【会话附件原文 · 本地匹配】'+attached.excerpt:courseQA?'【课程问答库】'+courseQA.answer:doc?'【课程资料原文 · 本地匹配】'+doc.excerpt:knowledge?'【知识库原文 · 本地匹配】'+knowledge.text:course?'【本地演示 · '+mode+'】'+guidance+' 正式模型服务尚未接入。':'【本地演示】已收到你的问题。正式模型服务尚未接入。';

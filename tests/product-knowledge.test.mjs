@@ -81,6 +81,18 @@ test('approved product uses only granted text in model prompt and metered visito
  assert.ok(next.serviceUsage[0].points>0);
 });
 
+test('group-expanded prompts keep the original question for product knowledge lookup',()=>{
+ let {s,owner,admin,grant,product}=setup();
+ s=saveTrainingProduct(s,owner,{...product,knowledgeGrants:[grant]});
+ const id=productsFor(s,owner)[0].id;s=changeTrainingProduct(s,owner,id,'submit');s=reviewTrainingProduct(s,admin,owner.id,id,true,'通过');
+ const entry=marketEntries(s,[]).find(e=>e.key==='service:'+owner.id+':'+id),question='解释税收原则的公平和效率含义',input='你是小组讨论智能体。讨论记录：成员：税制有什么作用？\n\n当前提问：@知识分身 '+question;
+ const messages=grsaiMarketMessages(s,entry,'visitor:V001',input,'课堂答疑',undefined,undefined,undefined,undefined,question);
+ assert.match(messages[0].content,/本轮命中知识库是本服务的回答依据/);
+ assert.match(messages[0].content,/税收原则包括公平原则和效率原则/);
+ const quote=serviceTurnEstimate(s,entry,'visitor:V001',input,undefined,'课堂答疑',undefined,undefined,undefined,false,question);
+ assert.equal(quote.source.kind,'知识库');assert.match(quote.knowledgeExcerpt,/公平原则/);
+});
+
 test('course-derived entries cannot be granted to public or unrelated course products',()=>{
  let {s,owner,base,entry,grant,product}=setup();
  s={...s,personal:{...s.personal,[owner.id]:{...s.personal[owner.id],knowledgeBases:knowledgeFor(s,owner).map(b=>b.id===base.id?{...b,entries:b.entries.map(e=>e.id===entry.id?{...e,courseId:1,courseName:'课程'}:e)}:b)}}};

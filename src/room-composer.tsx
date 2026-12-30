@@ -43,6 +43,7 @@ export function RoomComposer({store,user,platform,setStore,roomId,drafts,preferr
  const mentionPeople=mentionTargets.filter(p=>mentionQuery===''||p.name.toLocaleLowerCase().includes((mentionQuery||'').toLocaleLowerCase())).slice(0,10);
  const mentionedAgents=[...new Map(mentionTargets.filter(p=>p.kind!=='member'&&text.includes('@'+p.name)).map(p=>[p.id,p])).values()];
  const mentionedAgent=mentionedAgents[0],sendKey=mentionedAgent?.serviceKey||'',entry=entries.find(e=>e.key===sendKey);
+ const agentQuestion=mentionedAgent?text.trim().replace('@'+mentionedAgent.name,'').trim():text.trim();
  function discussionPrompt(question:string){
   if(!mentionedAgent)return question;
   const recentMessages=(room?.messages||[]).slice(-30);
@@ -68,7 +69,7 @@ export function RoomComposer({store,user,platform,setStore,roomId,drafts,preferr
  const modelPricing=usesModelRates(entry?.products[0]?.policy);
  const policy=entry?.products[0]?.policy,baseRates=policy?effectivePointRates(store,policy,model?.id):undefined;
  const rates=policy&&baseRates?retailPointRates(policy,baseRates):undefined;
- const quote=entry&&text.trim()?serviceTurnEstimate(store,entry,user.id,serviceInput,undefined,'课堂答疑',undefined,realMode?model?.id:undefined,undefined,modelPricing):undefined;
+ const quote=entry&&text.trim()?serviceTurnEstimate(store,entry,user.id,serviceInput,undefined,'课堂答疑',undefined,realMode?model?.id:undefined,undefined,modelPricing,agentQuestion):undefined;
  const available=Math.min(store.personal[user.id]?.points||0,spendablePoints(store.personal[user.id]?.ledger||[]));
  function insertMention(person:{id:string;name:string}){
   const area=textareaRef.current,cursor=area?.selectionStart??text.length,before=text.slice(0,cursor),at=before.lastIndexOf('@');if(at<0)return;
@@ -101,7 +102,8 @@ export function RoomComposer({store,user,platform,setStore,roomId,drafts,preferr
    setReplyingName(mentionedAgent.name);
    let external;
    if(sendKey&&realMode&&entry&&model&&connection){
-    const messages=grsaiMarketMessages(store,entry,user.id,serviceInput,'课堂答疑',undefined,undefined,undefined,model.id);
+    const knowledgeQuery=message.replace('@'+mentionedAgent.name,'').trim();
+    const messages=grsaiMarketMessages(store,entry,user.id,serviceInput,'课堂答疑',undefined,undefined,undefined,model.id,knowledgeQuery||agentQuestion);
     const result=publishedService?await requestPublishedMarketChat(model,publishedService,{accountId:user.id},messages,controller.signal,store):remoteModel?await serverChat(user.id,model,messages.find(m=>m.role==='system')?.content||'',messages.filter(m=>m.role!=='system').map(m=>`${m.role==='assistant'?'助手':'用户'}：${m.content}`).join('\n\n'),controller.signal):await requestModelConnection(connection,model.name,apiKey,messages,controller.signal,true);
     external={...result,provider:model.provider,pricingModelId:model.id,...(modelPricing?{pointRates:modelPointRates(store,model.id)}:{})};
     const latest=latestStore.current,updated=marketEntries(latest,platform).find(e=>e.key===sendKey),allowed=updated&&grsaiMarketModels(latest,{userId:user.id},updated,'课堂答疑',{text:serviceInput,hasImage:false},preferredModelId)[0];
