@@ -1,7 +1,7 @@
 .product-knowledge-picker{border:1px solid #e1dff2;background:#faf9ff;border-radius:13px;padding:15px;margin:14px 0;min-width:0}
 .product-knowledge-heading{display:flex;justify-content:space-between;align-items:flex-start;gap:10px}
 .product-knowledge-heading h3{margin:0;color:#30344c;font-size:16px}
-.product-knowledge-heading p,.product-knowledge-picker>.muted{font-size:12px;line-height:1.6;color:#626b82}
+.product-knowledge-heading p,.product-knowledge-picker>.muted{font-size:12px;line-height:1.6;color:var(--ui-body)}
 .product-knowledge-heading span{white-space:nowrap;border-radius:20px;background:#eae6ff;color:#5446b6;font-size:12px;padding:4px 8px}
 .product-knowledge-libraries{margin:10px 0;padding:10px 12px;background:#fff;border:1px solid #e2e2ef;border-radius:9px}
 .product-knowledge-libraries h4{font-size:13px;margin:0 0 4px;color:#4a4f68}

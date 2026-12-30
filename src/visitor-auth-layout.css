@@ -1,5 +1,5 @@
 .visitor-auth-layout{display:grid;grid-template-columns:1fr 1fr;max-width:1440px;margin:20px auto;min-height:min(690px,calc(100vh - 145px));border:1px solid #e3def5;border-radius:24px;overflow:hidden;background:#fff;box-shadow:0 12px 40px #30216d12}
-.visitor-auth-intro{position:relative;overflow:hidden;display:flex;flex-direction:column;justify-content:space-between;padding:clamp(28px,4vw,64px);background:radial-gradient(ellipse at 75% 65%,#8564ed 0,transparent 48%),linear-gradient(135deg,#30206d,#5433b6 65%,#684be4);color:white}
+.visitor-auth-intro{position:relative;overflow:hidden;display:flex;flex-direction:column;justify-content:space-between;padding:clamp(28px,4vw,64px);background:radial-gradient(ellipse at 75% 65%,#8564ed 0,transparent 48%),linear-gradient(135deg,#30206d,#5433b6 65%,var(--ui-primary));color:white}
 .visitor-auth-intro-copy,.visitor-orbit-scene{position:relative;z-index:1}
 .visitor-auth-eyebrow{display:inline-block;background:#ffffff20;border:1px solid #ffffff40;border-radius:20px;padding:6px 13px;font-size:14px}
 .visitor-auth-intro h1{font-size:clamp(28px,3vw,46px);line-height:1.25;color:white;margin:22px 0 12px}
@@ -15,10 +15,10 @@
 .visitor-orbit-ring.ring-two{width:65%;height:43%;transform:rotate(19deg)}
 .visitor-auth-form-side{display:grid;place-items:center;padding:clamp(24px,4vw,64px);min-width:0}
 .visitor-auth-form-side .visitor-auth-panel{width:min(440px,100%);border:0;background:transparent;box-shadow:none;padding:0;margin:0!important}
-.visitor-auth-panel h1{font-size:28px;color:#222841;margin:0 0 8px}
-.visitor-login-tabs{display:flex;gap:4px;background:#f4f0ff;border-radius:10px;padding:4px;margin:22px 0 14px}
+.visitor-auth-panel h1{font-size:28px;color:var(--ui-ink);margin:0 0 8px}
+.visitor-login-tabs{display:flex;gap:4px;background:var(--ui-primary-soft);border-radius:10px;padding:4px;margin:22px 0 14px}
 .visitor-login-tabs button{flex:1;border:0;background:transparent;color:#625987}
-.visitor-login-tabs button.active{background:white;color:#5840d0;box-shadow:0 2px 8px #30216d16;font-weight:600}
+.visitor-login-tabs button.active{background:white;color:var(--ui-primary-hover);box-shadow:0 2px 8px #30216d16;font-weight:600}
 .visitor-auth-panel form{gap:14px}
 .visitor-auth-panel .field{margin:0}
 @media(max-width:760px){.visitor-auth-layout{grid-template-columns:1fr;margin:0;border-radius:16px;min-height:0}.visitor-auth-intro{padding:22px;min-height:150px}.visitor-auth-intro h1{font-size:25px;margin:10px 0 4px}.visitor-auth-intro p{font-size:14px;max-width:75%}.visitor-orbit-scene{position:absolute;right:0;bottom:0;width:110px;height:125px}.visitor-orbit-cube{scale:.42}.visitor-orbit-ring{display:none}.visitor-auth-form-side{padding:24px 18px}}

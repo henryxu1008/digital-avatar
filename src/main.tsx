@@ -180,6 +180,7 @@ import './workspace-layout.css';
 import './page-intro.css';
 import './visitor-finance.css';
 import './dialog-close.css';
+import './design-system.css';
 const presetPlatformAgents:DiscoverAgent[]=[
 {id:'finance',name:'金融知识研习助手',category:'专业学习',intro:'辅助理解金融学基础概念，梳理课程重点及案例。',tags:['金融','案例分析'],glyph:'金',tone:'teal'},
 {id:'prompt',name:'提示词工程导师',category:'工程实训',intro:'帮助设计、测试及优化提示词，学习结构化输出方法。',tags:['提示词','智能体'],glyph:'研',tone:'violet'},
@@ -854,6 +855,7 @@ function Workspace({store,user,setStore,onLogout}:{store:Store;user:User;setStor
  {role==='管理端'&&canManageAdminPage(store,user,page)&&openPages.includes(page)&&<OpenConsole key={user.id} page={page} go={go} store={store} user={user} setStore={setStore}/>}
  {role==='管理端'&&pageGroup?.title==='系统运维'&&page!=='测试数据重置'&&canManageAdminPage(store,user,page)&&<Operations key={user.id+page} store={store} user={user} page={page} setStore={setStore} go={go} notify={setToast}/>}
  {role==='管理端'&&canManageAdminPage(store,user,page)&&page==='申诉管理'&&<>{header(page,'处理师生反馈与申诉。')}<FeedbackPanel store={store} user={user} setStore={setStore} notify={setToast}/></>}
+ {role==='管理端'&&canManageAdminPage(store,user,page)&&page==='人工受理台'&&<>{header('工单中心','受理师生提交的在线咨询与报修，更新处理进度并回复申请人。')}<ServicePanel store={store} user={user} setStore={setStore} notify={setToast}/></>}
 
  {role==='管理端'&&canManageAdminPage(store,user,page)&&page==='版本公告'&&<>{header(page,'按角色配置、发布或停用公告。')}<AnnouncementsPanel store={store} user={user} setStore={setStore} notify={setToast} leaveGuard={brandLeaveGuard}/></>}
  {((role==='学生端'&&['实验项目','我的实验'].includes(page))||(role==='教师端'&&['实验项目库','实验安排','实验成果'].includes(page))||(role==='管理端'&&['官方实验项目','实训统计'].includes(page)))&&<>{header(page,role==='学生端'?'查看教师安排的实验，完成实验任务并提交成果。':role==='教师端'?'维护项目、安排课程实验与验收学生成果。':'维护官方实验项目并查看实训业务记录。')}<ExperimentPanel leaveGuardRef={experimentLeaveGuard} initialStatus={experimentTarget?.status} key={page+'-'+(experimentTarget?.courseId||'')+'-'+(experimentTarget?.templateId||'')+'-'+(experimentTarget?.runId||'')} store={store} user={user} page={page} initialCourse={experimentTarget?.courseId} initialTemplate={experimentTarget?.templateId} initialRun={experimentTarget?.runId} setStore={setStore} notify={setToast} onOperate={(assignment,runId)=>{const c=data.courses.find(c=>c.id===assignment.courseId);if((assignment.courseId!==undefined&&!c)||!myExperimentRuns.some(r=>r.id===runId&&r.assignmentId===assignment.id)){setToast('实验或课程授权已失效');return}const target=({'E01':'AI学习工作台','E05':'AI学习工作台','E03':'知识库','E12':'我的分身','E17':'沙盒工作区'} as Record<string,string>)[assignment.templateId];if(!target||!go(target))return;if(target==='AI学习工作台'&&c){setCourseId(c.id);setSources(c.materials);setQuestion('');setMode('课堂答疑');if(assignment.templateId==='E05')setWorkbenchPane('source')}setExperimentReturn({courseId:c?.id,runId,page:target,title:assignment.title})}} onArrange={(templateId,courseId)=>{navigate('实验安排');setExperimentTarget({templateId,courseId})}} onWallet={()=>navigate('实验积分')} onMine={courseId=>{navigate('我的实验');setExperimentTarget({courseId})}}/></>}

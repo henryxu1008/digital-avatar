@@ -7,12 +7,12 @@
 .student-source-card.is-selected{border-color:#d6cdf8;background:#f8f6ff}
 .student-source-card:hover{border-color:#b9a9ee}
 .student-source-select{display:flex;align-items:center;gap:8px;min-width:0;min-height:28px;cursor:pointer}
-.student-source-select input,.student-source-chapter-label input{flex:none;width:15px;height:15px;margin:0;accent-color:#6246c7}
+.student-source-select input,.student-source-chapter-label input{flex:none;width:15px;height:15px;margin:0;accent-color:var(--ui-primary)}
 .student-source-file-icon{display:grid;place-items:center;flex:none;width:30px;height:34px;border-radius:8px;background:#eeebfc;color:#6349c4}
 .student-source-text{display:flex;flex-direction:column;gap:3px;min-width:0}
-.student-source-text strong{font-size:14px;line-height:1.4;color:#292641;overflow-wrap:anywhere}
-.student-source-text small{font-size:12px;line-height:1.4;color:#626b82;overflow-wrap:anywhere}
-.student-source-filename{grid-column:1/-1;display:flex;align-items:flex-start;gap:6px;min-width:0;color:#626b82;font-size:12px;line-height:1.55}
+.student-source-text strong{font-size:14px;line-height:1.4;color:var(--ui-ink);overflow-wrap:anywhere}
+.student-source-text small{font-size:12px;line-height:1.4;color:var(--ui-body);overflow-wrap:anywhere}
+.student-source-filename{grid-column:1/-1;display:flex;align-items:flex-start;gap:6px;min-width:0;color:var(--ui-body);font-size:12px;line-height:1.55}
 .student-source-filename svg{flex:none;margin-top:2px;color:#77719a}
 .student-source-filename span{min-width:0;overflow-wrap:anywhere}
 .student-source-preview{display:flex;align-items:center;justify-content:center;gap:4px;flex:none;padding:6px!important;border:1px solid #dfdef0!important;border-radius:8px!important;background:#fff!important;color:#5943aa!important;font-size:12px!important}
@@ -29,7 +29,7 @@
 .student-source-note-preview>header{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:18px 22px;border-bottom:1px solid #e8e5f1}
 .student-source-note-preview>header>div{min-width:0}
 .student-source-note-preview>header small{color:#7567ad;font-size:12px;font-weight:650}
-.student-source-note-preview>header h2{margin:4px 0 0;color:#292641;font-size:20px;line-height:1.4;overflow-wrap:anywhere}
+.student-source-note-preview>header h2{margin:4px 0 0;color:var(--ui-ink);font-size:20px;line-height:1.4;overflow-wrap:anywhere}
 .student-source-note-preview>header button{flex:none;width:36px;height:36px;border:1px solid #e3e0ed;border-radius:9px;background:#fff;color:#625b77;font-size:20px;cursor:pointer}
 .student-source-note-preview-content{min-height:0;overflow:auto;padding:20px 24px;color:#30334a;font-size:15px;line-height:1.8}
 .student-source-note-preview-content .response-markdown{width:100%;margin:0}

@@ -1,8 +1,8 @@
 /* My Learning dashboard: reference-inspired visual treatment, scoped to student page only.
    No grade/quiz/review data or workflow behavior is modified. */
 .student-learning-analysis{
- --study-purple:#684be4;--study-purple-soft:#f4f0ff;--study-ink:#222841;
- --study-muted:#707892;--study-line:#e8e9f4;
+ --study-purple:var(--ui-primary);--study-purple-soft:var(--ui-primary-soft);--study-ink:var(--ui-ink);
+ --study-muted:#707892;--study-line:var(--ui-border);
  color:var(--study-ink);font-size:15px;line-height:1.55;
 }
 .student-learning-analysis .study-metrics{
@@ -48,7 +48,7 @@
  min-height:38px;border-radius:9px;padding:8px 14px;font-size:14px;font-weight:550;
  white-space:nowrap;line-height:1.4;border-color:#ddd9fa;color:#6049d9;
 }
-.student-learning-analysis .study-compact button:hover{background:#f4f0ff;border-color:#a99af4}
+.student-learning-analysis .study-compact button:hover{background:var(--ui-primary-soft);border-color:#a99af4}
 .student-learning-analysis .study-knowledge-row{
  min-width:0;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;
  column-gap:15px;row-gap:8px;padding:15px 0;border-bottom:1px solid #edeef5;
@@ -85,7 +85,7 @@
  font-size:16px;font-weight:700;color:#654dd5;background:#ede8ff;
 }
 .student-learning-analysis .study-path-row button{background:var(--study-purple);border-color:var(--study-purple);color:#fff}
-.student-learning-analysis .study-path-row button:hover{background:#5840d0;color:#fff}
+.student-learning-analysis .study-path-row button:hover{background:var(--ui-primary-hover);color:#fff}
 .student-learning-analysis .study-chart{
  height:225px;padding-top:13px;margin-top:14px;
 }
@@ -115,7 +115,7 @@
 .student-learning-analysis .study-wrong-row .study-clamp{margin-top:3px}
 .student-learning-analysis .study-row-actions{display:flex;align-items:center;gap:9px;flex:none}
 .student-learning-analysis .study-row-actions button:last-child{background:var(--study-purple);color:#fff;border-color:var(--study-purple)}
-.student-learning-analysis .study-row-actions button:last-child:hover{background:#5840d0}
+.student-learning-analysis .study-row-actions button:last-child:hover{background:var(--ui-primary-hover)}
 .student-learning-analysis .study-pagination{display:flex;align-items:center;justify-content:space-between;gap:14px;margin-top:14px}
 .student-learning-analysis .study-pagination>div{display:flex;gap:9px}
 .student-learning-analysis .study-pagination small{font-size:13px;color:#79819a}

@@ -4,7 +4,7 @@
 .user-batch-dialog>.modal-head>div{min-width:0}
 .user-batch-eyebrow{display:block;color:#6454c8;font-size:12px;font-weight:700;letter-spacing:.02em;margin-bottom:4px}
 .user-batch-dialog>.modal-head h2{margin:0;color:#282640;font-size:21px}
-.user-batch-dialog>.modal-head p{margin:6px 0 0;color:#68728a;font-size:13px;line-height:1.5}
+.user-batch-dialog>.modal-head p{margin:6px 0 0;color:var(--ui-body);font-size:13px;line-height:1.5}
 .user-batch-controls{display:grid;grid-template-columns:minmax(150px,.8fr) minmax(190px,1fr);align-items:end;gap:12px;margin:18px 0 8px}
 .user-batch-controls>.field{margin:0;min-width:0}
 .user-batch-controls>.field>span{display:block;margin-bottom:6px}
@@ -15,17 +15,17 @@
 .user-batch-file{position:relative;overflow:hidden;border:1px solid #dedfed;border-radius:8px;padding:0 13px;color:#5144b8;cursor:pointer;font-size:13px}
 .user-batch-file:hover,.user-batch-actions>button:hover{background:#f8f7ff;border-color:#a99cff}
 .user-batch-file input{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer}
-.user-batch-format-hint{margin:0 0 14px;color:#68728a;font-size:12px;line-height:1.5}
+.user-batch-format-hint{margin:0 0 14px;color:var(--ui-body);font-size:12px;line-height:1.5}
 .user-batch-guide{display:grid;grid-template-columns:minmax(0,1fr) minmax(250px,auto);align-items:center;gap:7px 14px;margin:12px 0;padding:12px 14px;border:1px solid #e6e4f3;border-radius:10px;background:linear-gradient(120deg,#faf9ff,#fff)}
 .user-batch-guide>div{display:grid;gap:4px;min-width:0}
 .user-batch-guide>div>b{font-size:13px;color:#373353}
-.user-batch-guide>div>span,.user-batch-guide>small{font-size:12px;line-height:1.5;color:#68728a}
+.user-batch-guide>div>span,.user-batch-guide>small{font-size:12px;line-height:1.5;color:var(--ui-body)}
 .user-batch-guide strong{color:#5144b8;font-weight:600}
 .user-batch-guide i{padding:0 3px;color:#aaa8bb;font-style:normal}
 .user-batch-guide code{grid-column:2;grid-row:1/3;padding:8px 10px;border:1px solid #e8e7f1;border-radius:7px;background:#fff;color:#48445f;font-size:11px;white-space:nowrap}
 .user-batch-classes{border:1px solid #e3e5ef;border-radius:12px;margin:0 0 16px;padding:12px 14px 14px;min-width:0}
 .user-batch-classes legend{padding:0 5px;font-weight:650;color:#373353;font-size:14px}
-.user-batch-classes>p{margin:0 0 10px;color:#68728a;font-size:12px}
+.user-batch-classes>p{margin:0 0 10px;color:var(--ui-body);font-size:12px}
 .user-batch-classes>div{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:8px;max-height:150px;overflow:auto}
 .user-batch-classes label{display:flex;align-items:center;gap:9px;border:1px solid #e5e6ef;border-radius:9px;padding:9px 10px;cursor:pointer;min-width:0}
 .user-batch-classes label:has(input:checked){border-color:#9b8df8;background:#f7f5ff}
@@ -38,15 +38,15 @@
 .user-batch-summary{display:flex;align-items:center;gap:10px;padding:9px 11px;border:1px solid #e7e7f0;border-radius:9px;background:#fafaff;color:#616b83;font-size:12px}
 .user-batch-summary span{min-width:0;flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .user-batch-summary b{color:#413a73}
-.user-batch-summary small{color:#68728a}
+.user-batch-summary small{color:var(--ui-body)}
 .user-batch-preview{max-height:220px;overflow:auto;margin-top:8px;border:1px solid #e5e6ef;border-radius:9px}
 .user-batch-preview table{width:100%;border-collapse:collapse;font-size:12px;text-align:left}
 .user-batch-preview th,.user-batch-preview td{padding:8px 10px;border-bottom:1px solid #eeeef4;vertical-align:top}
 .user-batch-preview th{position:sticky;top:0;background:#f7f7fb;color:#555e76;font-weight:650}
 .user-batch-preview tbody tr:last-child td{border-bottom:0}
 .user-batch-preview .is-valid{color:#23704a}.user-batch-preview .is-invalid{color:#b33b48}
-.user-batch-preview>small{display:block;padding:6px 10px;color:#68728a}
-.user-batch-note{margin:12px 0 0;padding:10px 12px;border-radius:8px;background:#f6f5fb;color:#68728a;font-size:12px;line-height:1.55}
+.user-batch-preview>small{display:block;padding:6px 10px;color:var(--ui-body)}
+.user-batch-note{margin:12px 0 0;padding:10px 12px;border-radius:8px;background:#f6f5fb;color:var(--ui-body);font-size:12px;line-height:1.55}
 .user-batch-error{margin:9px 0 0;color:#b33b48;font-size:13px}
 .user-batch-dialog>.modal-actions{position:sticky;bottom:-24px;background:#fff;padding:13px 0 0;margin-top:16px;border-top:1px solid #e7e8f0}
 @media(max-width:700px){

@@ -1,5 +1,5 @@
 .cockpit-pagination{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:12px;flex-wrap:wrap}
-.cockpit-notice-meta,.cockpit-withdraw{display:flex;align-items:center;flex-wrap:wrap;gap:12px;margin-top:8px;font-size:12px;color:#626b80}
+.cockpit-notice-meta,.cockpit-withdraw{display:flex;align-items:center;flex-wrap:wrap;gap:12px;margin-top:8px;font-size:12px;color:var(--ui-body)}
 /* Shared dashboard and conversation styles apply to both roles. */
 .chat-empty-mark{width:62px;height:62px;display:grid;place-items:center;border-radius:20px;background:#f1effc;color:#6856bc;border:1px solid #e4dff7}
 .chat-empty-mark svg{width:36px;height:36px}
@@ -7,7 +7,7 @@
 .chat-empty-action:hover{background:#ece8ff}
 .cockpit-notice-all{font-size:12px;color:#594bb3}
 .cockpit-notice-menu{position:relative}
-.cockpit-notice-menu summary{list-style:none;cursor:pointer;color:#626b80;border-radius:6px;padding:0 7px;font-size:19px;line-height:24px}
+.cockpit-notice-menu summary{list-style:none;cursor:pointer;color:var(--ui-body);border-radius:6px;padding:0 7px;font-size:19px;line-height:24px}
 .cockpit-notice-menu summary::-webkit-details-marker{display:none}
 .cockpit-notice-menu[open] summary,.cockpit-notice-menu summary:hover{background:#f1effb;color:#594bb3}
 .cockpit-notice-menu button{position:absolute;right:0;top:100%;z-index:5;white-space:nowrap;background:#fff;border:1px solid #e2e4ed;border-radius:8px;box-shadow:0 4px 12px #25283f16;padding:7px 12px;color:#a74747}

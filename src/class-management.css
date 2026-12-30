@@ -1,33 +1,33 @@
-.class-management{color:#222841;min-width:0}
+.class-management{color:var(--ui-ink);min-width:0}
 .class-management .class-toolbar{display:flex;align-items:flex-end;gap:14px;flex-wrap:wrap;background:#fff;border:1px solid #e6e7f2;border-radius:16px;padding:18px 20px;margin:24px 0 26px;box-shadow:0 4px 18px rgba(41,59,92,.03)}
 .class-org-levels{display:flex;gap:12px;flex-wrap:wrap;min-width:0}
 .class-org-level,.class-search-field{display:flex;flex-direction:column;gap:7px;min-width:0}
 .class-org-level>span,.class-search-field>span{font-size:14px;font-weight:600;color:#4e5670}
-.class-management .class-org-level select,.class-management .class-search-field input{height:42px;border:1px solid #d9ddeb;border-radius:9px;background:#fff;color:#222841;font-size:15px;padding:0 12px;max-width:250px;min-width:160px}
+.class-management .class-org-level select,.class-management .class-search-field input{height:42px;border:1px solid #d9ddeb;border-radius:9px;background:#fff;color:var(--ui-ink);font-size:15px;padding:0 12px;max-width:250px;min-width:160px}
 .class-management .class-search-field input{width:240px;max-width:100%}
 .class-management .class-include{display:flex;align-items:center;gap:6px;min-height:42px;font-size:14px;color:#4e5670;white-space:nowrap}
-.class-include input{accent-color:#684be4}
-.class-management .class-reset{min-height:42px;color:#5840d0;border:0;background:transparent;padding:0 8px}
+.class-include input{accent-color:var(--ui-primary)}
+.class-management .class-reset{min-height:42px;color:var(--ui-primary-hover);border:0;background:transparent;padding:0 8px}
 .class-results{display:flex;justify-content:space-between;align-items:baseline;gap:12px;margin:0 0 16px;font-size:19px;font-weight:700}
-.class-results small{font-size:14px;font-weight:400;color:#626b83}
+.class-results small{font-size:14px;font-weight:400;color:var(--ui-body)}
 .class-card-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,330px),1fr));gap:20px;align-items:stretch}
 .class-management .class-card{display:flex;flex-direction:column;min-width:0;background:#fff;border:1px solid #e4e5f1;border-radius:17px;padding:22px 24px;box-shadow:0 4px 18px rgba(41,59,92,.035)}
 .class-card-top{display:flex;align-items:center;gap:12px;padding-bottom:16px;border-bottom:1px solid #e9eaf1}
-.class-card-icon{display:grid;place-items:center;flex:none;width:44px;height:44px;border-radius:13px;background:#f1edff;color:#684be4}
+.class-card-icon{display:grid;place-items:center;flex:none;width:44px;height:44px;border-radius:13px;background:#f1edff;color:var(--ui-primary)}
 .class-management svg{width:20px;height:20px;flex:none}
 .class-card-icon svg{width:25px;height:25px}
 .class-card-title{flex:1;min-width:0}
-.class-card-title h3{font-size:19px;line-height:1.45;font-weight:700;color:#222841;margin:0;overflow-wrap:anywhere}
+.class-card-title h3{font-size:19px;line-height:1.45;font-weight:700;color:var(--ui-ink);margin:0;overflow-wrap:anywhere}
 .class-card-id{color:#697287;font-size:12px;letter-spacing:.03em;flex:none}
 .class-card-tools{display:flex;gap:2px;flex:none}
-.class-management .class-card-tools button{display:grid;place-items:center;width:30px;height:32px;padding:0;border:0;background:transparent;border-radius:7px;color:#626b83;box-shadow:none}
-.class-management .class-card-tools button:hover:not(:disabled){background:#f1edff;color:#5840d0}
+.class-management .class-card-tools button{display:grid;place-items:center;width:30px;height:32px;padding:0;border:0;background:transparent;border-radius:7px;color:var(--ui-body);box-shadow:none}
+.class-management .class-card-tools button:hover:not(:disabled){background:#f1edff;color:var(--ui-primary-hover)}
 .class-management .class-card-tools button:disabled{opacity:.4;cursor:not-allowed}
 .class-card-meta{display:grid;grid-template-columns:76px minmax(0,1fr);gap:12px 10px;margin:17px 0 20px;font-size:14px;line-height:1.5}
 .class-card-meta dt{color:#697287}
 .class-card-meta dd{margin:0;min-width:0;color:#303950;overflow-wrap:anywhere}
 .class-organization-path{display:flex;flex-direction:column;align-items:stretch;gap:4px;min-width:0;line-height:1.5;font-weight:400}
-.class-organization-part{display:block;min-width:0;overflow-wrap:anywhere;color:#626b80;font-size:14px}
+.class-organization-part{display:block;min-width:0;overflow-wrap:anywhere;color:var(--ui-body);font-size:14px}
 .class-organization-part:last-child{font-weight:650;color:#303950}
 .class-card-meta .class-unassigned{color:#9a6027}
 .class-card .class-history-note{font-size:13px;line-height:1.5;color:#855322;background:#fff7ed;padding:8px 10px;border-radius:8px;margin:0 0 12px}
@@ -35,22 +35,22 @@
 .class-card-stats>div{display:flex;align-items:baseline;gap:9px;min-width:0}
 .class-card-stats>div+div{border-inline-start:1px solid #e9eaf1;padding-inline-start:16px}
 .class-card-stats strong{font-size:19px;line-height:1.2;color:#343a58;font-weight:700;font-variant-numeric:tabular-nums}
-.class-card-stats span{font-size:13px;color:#626b83}
+.class-card-stats span{font-size:13px;color:var(--ui-body)}
 .class-card-actions{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-top:18px}
 .class-management .class-card-actions button{font-size:14px;font-weight:600;min-height:40px;border-radius:9px;padding:8px 14px}
-.class-management .class-card-actions .primary{background:#684be4;border-color:#684be4;color:#fff}
-.class-management .class-card-actions .primary:hover{background:#5840d0;border-color:#5840d0}
+.class-management .class-card-actions .primary{background:var(--ui-primary);border-color:var(--ui-primary);color:#fff}
+.class-management .class-card-actions .primary:hover{background:var(--ui-primary-hover);border-color:var(--ui-primary-hover)}
 .class-management .class-card-actions{justify-content:flex-start}
 .class-card-more{position:relative;margin-inline-start:auto}
-.class-card-more summary{display:grid;place-items:center;width:38px;height:40px;border:1px solid #e0e2ed;border-radius:9px;color:#626b83;cursor:pointer;list-style:none;font-size:20px;line-height:1}
+.class-card-more summary{display:grid;place-items:center;width:38px;height:40px;border:1px solid #e0e2ed;border-radius:9px;color:var(--ui-body);cursor:pointer;list-style:none;font-size:20px;line-height:1}
 .class-card-more summary::-webkit-details-marker{display:none}
-.class-card-more summary:hover,.class-card-more[open] summary{background:#f3f1ff;color:#5840d0}
-.class-card-more summary:focus-visible{outline:2px solid #684be4;outline-offset:2px}
+.class-card-more summary:hover,.class-card-more[open] summary{background:#f3f1ff;color:var(--ui-primary-hover)}
+.class-card-more summary:focus-visible{outline:2px solid var(--ui-primary);outline-offset:2px}
 .class-card-more>div{position:absolute;inset-inline-end:0;bottom:calc(100% + 6px);z-index:5;min-width:150px;max-width:220px;padding:6px;background:#fff;border:1px solid #e3e4ef;border-radius:10px;box-shadow:0 6px 22px #25234320}
 .class-management .class-card-more>div button{width:100%;text-align:start;border:0;min-height:32px;padding:6px 10px}
 .class-card-more>div small{display:block;padding:2px 10px 6px;font-size:12px;line-height:1.4;color:#697287}
 .class-management .class-card-actions button:disabled{opacity:.5;cursor:not-allowed}
-.class-management button:focus-visible,.class-management select:focus-visible,.class-management input:focus-visible{outline:2px solid #684be4;outline-offset:2px}
+.class-management button:focus-visible,.class-management select:focus-visible,.class-management input:focus-visible{outline:2px solid var(--ui-primary);outline-offset:2px}
 .class-teacher-picker{min-width:0;margin:14px 0}
 .class-teacher-label{display:block;font-size:14px;font-weight:600;color:#454c65;margin-bottom:6px}
 .class-teacher-trigger{display:flex;justify-content:space-between;align-items:center;width:100%;text-align:start}
@@ -63,7 +63,7 @@
 .class-teacher-options{display:grid;gap:3px;max-height:180px;overflow:auto;margin-top:8px}
 .class-teacher-options label{display:flex;align-items:center;gap:9px;padding:8px;border-radius:7px;cursor:pointer;font-size:14px;color:#303950}
 .class-teacher-options label:hover,.class-teacher-options label:has(input:checked){background:#f4f1ff}
-.class-teacher-options input{width:16px;height:16px;margin:0;accent-color:#684be4}
+.class-teacher-options input{width:16px;height:16px;margin:0;accent-color:var(--ui-primary)}
 .class-teacher-options small{color:#697287;font-size:12px;margin-inline-start:4px}
 .class-management .class-detail-modal{width:min(720px,100%)!important;max-width:720px;max-height:88dvh;padding:0;border-radius:20px;color:#252b43;overflow:auto}
 .class-detail-header{display:flex;align-items:flex-start;gap:14px;padding:24px 26px 20px;background:linear-gradient(115deg,#f2efff,#faf9ff);border-bottom:1px solid #e9e5fa}
@@ -92,7 +92,7 @@
 .class-course-assignment-list fieldset{min-width:0;border:1px solid #dedcef;border-radius:10px;background:#faf9ff;padding:10px 12px}
 .class-course-assignment-list legend{font-weight:600;font-size:14px;padding:0 5px}
 .class-course-assignment-list label{display:flex;align-items:center;gap:8px;font-size:13px;padding:5px 0;cursor:pointer}
-.class-course-assignment-list input{accent-color:#684be4}
+.class-course-assignment-list input{accent-color:var(--ui-primary)}
 .class-course-assignment-filters{display:flex;gap:8px;margin:12px 0 7px}
 .class-course-assignment-filters input{flex:1;min-width:0}
 .class-course-assignment-filters button{white-space:nowrap}
@@ -145,7 +145,7 @@
 .class-assignment-context-stats{display:flex;gap:22px;margin:20px 0;padding:15px 0;border-block:1px solid #e3e0ef}
 .class-assignment-context-stats div{display:flex;flex-direction:column;gap:3px}
 .class-assignment-context-stats strong{font-size:22px;color:#393553}
-.class-assignment-context-stats span,.class-assignment-context p{font-size:12px;color:#626b82;line-height:1.65}
+.class-assignment-context-stats span,.class-assignment-context p{font-size:12px;color:var(--ui-body);line-height:1.65}
 .class-assignment-main{min-width:0;padding:22px 24px}
 .class-assignment-heading h3{margin:0;font-size:17px}
 .class-assignment-heading span{font-size:13px;color:#687187}

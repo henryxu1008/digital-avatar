@@ -9,7 +9,9 @@ const messages:Record<string,Record<Language,string>>={
  routingBackups:{zh:'候选备用：{names}',en:'Backup candidates: {names}'},
  routingDefaultWarning:{zh:'更改默认模型可能影响 {count} 门在部分场景使用默认模型的课程。确定保存？',en:'Changing the default model may affect {count} courses that use it in some scenarios. Save?'},
  routingSensitiveWarning:{zh:'有 {count} 门敏感课程尚未在所有场景使用本地模型。相关调用将被拒绝。',en:'{count} sensitive courses lack local models in some scenarios. Related calls will be rejected.'},
- routingCandidateCount:{zh:'符合条件 {count} 个模型。',en:'{count} eligible models.'}
+ routingCandidateCount:{zh:'符合条件 {count} 个模型',en:'{count} eligible models'},
+ routingBackupCount:{zh:'另有 {count} 个备用模型',en:'{count} backup models'},
+ routingBackupIndex:{zh:'备用 {index}',en:'Backup {index}'}
 };
 
 export function formatLocalized(language:Language,key:string,values:Record<string,string|number>){

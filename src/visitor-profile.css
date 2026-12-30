@@ -1,4 +1,4 @@
-.visitor-profile-panel{border:1px solid #e1e3ef;border-radius:14px;background:#fff;padding:20px;margin:0 0 22px}
+.visitor-profile-panel{border:1px solid var(--ui-border);border-radius:14px;background:#fff;padding:20px;margin:0 0 22px}
 .visitor-profile-panel-head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px}
 .visitor-profile-panel-head h2{font-size:20px;margin:0 0 4px;color:#292d45}
 .visitor-profile-panel-head p{font-size:14px;color:#667085;margin:0}
@@ -51,7 +51,7 @@
 .visitor-account-summary .visitor-balance strong{font-size:clamp(29px,3vw,38px);line-height:1.2;letter-spacing:-.03em;color:#fff}
 .visitor-account-summary .visitor-balance small{color:#e4dcff;font-size:12px}
 .visitor-account-ledger{
- margin-top:20px;padding:22px 24px;background:#fff;border:1px solid #e1e3ef;
+ margin-top:20px;padding:22px 24px;background:#fff;border:1px solid var(--ui-border);
  border-radius:18px;box-shadow:0 3px 12px #25204a08
 }
 .visitor-account-ledger h2{font-size:20px;color:#292d45;margin:0 0 16px}

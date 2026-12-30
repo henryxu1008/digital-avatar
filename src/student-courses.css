@@ -21,7 +21,7 @@
 .course-card-counts button:hover{background:#f5f1fc}
 .course-card-counts button strong{font-size:20px;color:#6651c6;font-variant-numeric:tabular-nums}
 .course-card-counts button span{font-size:11px;line-height:1.45;color:#77728b;text-align:center}
-.course-detail-clean .course-detail-banner{background:linear-gradient(115deg,#f4f0ff,#faf9fe);border:1px solid #e7e1f6;border-radius:15px}
+.course-detail-clean .course-detail-banner{background:linear-gradient(115deg,var(--ui-primary-soft),#faf9fe);border:1px solid #e7e1f6;border-radius:15px}
 .course-detail-icon{display:grid;place-items:center;flex:none;width:64px;height:64px;border-radius:15px;background:#eee8fb;color:#6651c6}
 .course-detail-clean .course-description{margin:8px 0 0;overflow-wrap:anywhere}
 .course-detail-shortcuts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin-bottom:16px}
@@ -53,7 +53,7 @@
 .document-toolbar{display:flex;align-items:center;justify-content:center;gap:10px;padding:8px;border-top:1px solid #ece9f3;border-bottom:1px solid #ece9f3;flex-wrap:wrap;font-size:13px}
 .document-toolbar button{min-width:34px;padding:5px 10px}.document-toolbar span{font-variant-numeric:tabular-nums}.document-toolbar-divider{height:24px;border-left:1px solid #ded9ea}
 .document-preview-body{background:#eeedf2;flex:1;min-height:0;min-width:0;overflow:auto;text-align:center;padding:16px;overscroll-behavior:contain}
-.document-pptx-stage{position:relative;margin:0 auto;background:#fff;box-shadow:0 2px 14px #30264b14;overflow:hidden}.document-pptx-slide{position:absolute;left:0;top:0;transform-origin:top left}.document-pptx-loading{margin:auto;color:#626b83}
+.document-pptx-stage{position:relative;margin:0 auto;background:#fff;box-shadow:0 2px 14px #30264b14;overflow:hidden}.document-pptx-slide{position:absolute;left:0;top:0;transform-origin:top left}.document-pptx-loading{margin:auto;color:var(--ui-body)}
 .document-pdf-page{display:block;margin:0 auto;background:#fff;box-shadow:0 2px 16px #30264b20;max-width:none}
 .document-sheet{background:white;text-align:left;max-width:900px;min-height:280px;margin:auto;padding:24px;box-shadow:0 2px 14px #30264b14;color:#302b48;line-height:1.8;box-sizing:border-box}
 .document-extracted-text{white-space:pre-wrap;overflow-wrap:anywhere}.document-table-scroll{overflow:auto;max-width:100%}.document-table-scroll table{min-width:100%;width:max-content;border-collapse:collapse}.document-table-scroll th,.document-table-scroll td{border:1px solid #dedbe6;padding:6px 10px;text-align:left;white-space:pre-wrap;max-width:320px}

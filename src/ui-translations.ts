@@ -2309,4 +2309,23 @@ CSV 名单预览|CSV roster preview
 账号类型|Account type
 选填：|Optional:
 （本地测试码，120 秒有效）。当前不会发送短信或生成个人激活链接；正式开放注册需接入短信或校园统一认证。|This local test code is valid for 120 seconds. No SMS or personal activation link is sent. Production registration requires SMS or campus SSO.
+· 待处理优先|· Pending first
+公开作品预览|Public work preview
+关闭反馈详情|Close feedback details
+反馈类型|Feedback type
+受理状态汇总|Request status summary
+处理|Handle
+处理中|In progress
+处理答复|Response
+已答复|Responded
+待处理|Pending
+提交人|Submitted by
+搜索标题、内容或提交人|Search title, content or submitter
+没有找到匹配记录|No matching records found
+由|by
+试试更换类型、状态或搜索词。|Try another type, status or search term.
+个）| selected)
+关联班级（可多选，已选|Linked classes (select multiple, selected
+关联课程与班级：|Linked course and classes:
+该课程当前没有可选班级。|There are no selectable classes for this course.
 `;

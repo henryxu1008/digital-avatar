@@ -1,0 +1,178 @@
+/* Shared visual foundation: keep controls and common surfaces consistent across modules. */
+:root {
+  --ui-ink: #222841;
+  --ui-body: #626b83;
+  --ui-muted: #626b83;
+  --ui-border: #e8e9f4;
+  --ui-border-strong: #d3d6e5;
+  --ui-primary: #684be4;
+  --ui-primary-hover: #5840d0;
+  --ui-primary-soft: #f4f0ff;
+  --ui-page-bg: #f8f9fd;
+  --ui-surface: #fff;
+  --ui-surface-subtle: #f8f9fd;
+  --ui-radius-control: 9px;
+  --ui-radius-card: 18px;
+  --ui-shadow-card: 0 4px 18px rgba(41, 59, 92, .03);
+  --ui-control-height: 40px;
+  --primary: var(--ui-primary);
+  --border: var(--ui-border);
+  color: var(--ui-ink);
+  color-scheme: light;
+}
+
+body {
+  color: var(--ui-body);
+  background: var(--ui-page-bg);
+  line-height: 1.55;
+  text-rendering: optimizeLegibility;
+}
+
+/* Normalize the closed state of every native form control. */
+button,
+input:not([type="checkbox"]):not([type="radio"]),
+textarea,
+select {
+  font-family: inherit;
+  color: var(--ui-ink);
+}
+
+button {
+  border-color: var(--ui-border);
+  border-radius: var(--ui-radius-control);
+  line-height: 1.4;
+  transition: color 140ms ease, background-color 140ms ease, border-color 140ms ease, box-shadow 140ms ease;
+}
+
+button:hover:not(:disabled) {
+  border-color: #c9c5f2;
+}
+
+button.primary {
+  color: #fff;
+  background: var(--ui-primary);
+  border-color: var(--ui-primary);
+}
+
+button.primary:hover:not(:disabled) {
+  color: #fff;
+  background: var(--ui-primary-hover);
+  border-color: var(--ui-primary-hover);
+}
+
+button:disabled {
+  cursor: not-allowed;
+}
+
+input:not([type="checkbox"]):not([type="radio"]),
+textarea,
+select {
+  border-color: var(--ui-border);
+  border-radius: var(--ui-radius-control);
+  background-color: var(--ui-surface);
+}
+
+input:not([type="checkbox"]):not([type="radio"]),
+select {
+  min-height: var(--ui-control-height);
+}
+
+input::placeholder,
+textarea::placeholder {
+  color: #747e95;
+  opacity: 1;
+}
+
+input:hover:not(:disabled),
+textarea:hover:not(:disabled),
+select:hover:not(:disabled) {
+  border-color: var(--ui-border-strong);
+}
+
+input:focus-visible,
+textarea:focus-visible,
+select:focus-visible,
+button:focus-visible {
+  outline: 3px solid #d8d5ff;
+  outline-offset: 1px;
+  border-color: #8b83e8;
+}
+
+/* Use a single chevron and accent color instead of each browser's default select skin. */
+select {
+  appearance: none;
+  -webkit-appearance: none;
+  padding: 9px 38px 9px 13px;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 16 16'%3E%3Cpath d='m4 6 4 4 4-4' fill='none' stroke='%23684be4' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 12px center;
+  background-size: 16px;
+  cursor: pointer;
+}
+
+select option {
+  color: var(--ui-ink);
+  background: #fff;
+  padding: 8px 10px;
+}
+
+select option:checked {
+  color: #443da4;
+  background: #f4f0ff linear-gradient(0deg, #f4f0ff, #f4f0ff);
+}
+
+/* Shared filter rows: matching control height, typography, and spacing. */
+.official-filters select,
+.service-admin .official-filters select,
+.service-admin .service-admin-panel .course-filters select {
+  box-sizing: border-box;
+  width: 160px;
+  min-width: 160px;
+  min-height: var(--ui-control-height);
+  padding: 10px 38px 10px 14px;
+  border: 1px solid var(--ui-border);
+  border-radius: 10px;
+  color: var(--ui-ink);
+  font-size: 14px;
+}
+
+.official-filters input,
+.service-admin .official-filters input,
+.service-admin .service-admin-panel .course-filters input {
+  min-height: var(--ui-control-height);
+  border-radius: 10px;
+  font-size: 14px;
+}
+
+.official-filters small,
+.service-admin .official-filters small,
+.service-admin .service-admin-panel .course-filters small {
+  color: var(--ui-muted);
+  font-size: 13px;
+}
+
+/* Bring the most reused surfaces onto the same soft card language. */
+article,
+section,
+.modal {
+  border-color: var(--ui-border);
+}
+
+article,
+section {
+  border-radius: var(--ui-radius-card);
+  box-shadow: var(--ui-shadow-card);
+}
+
+.modal {
+  border-radius: var(--ui-radius-card);
+}
+
+@media (max-width: 600px) {
+  .official-filters select,
+  .service-admin .official-filters select,
+  .service-admin .service-admin-panel .course-filters select {
+    width: 100%;
+    min-width: 0;
+  }
+}

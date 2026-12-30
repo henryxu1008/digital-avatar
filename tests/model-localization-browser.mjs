@@ -46,12 +46,15 @@ try{
  await panel.getByRole('checkbox',{name:'Enable the model access allowlist'}).check();
  const securityLabels=await panel.locator('h3, .routing-user-filters label, button, .routing-user-summary').allTextContents();
  assert.doesNotMatch(securityLabels.join(' '),/[\u3400-\u9fff]/);
- await page.getByRole('button',{name:'Check model selection'}).click();
+ await page.getByRole('button',{name:'Routing and response test'}).click();
  const dialog=page.getByRole('dialog');
- await dialog.getByText('Advanced settings',{exact:true}).click();
+ await dialog.getByText('Advanced scenario settings (account / course / scenario)',{exact:true}).click();
  // User and course option values remain in their original language.
- const labels=await dialog.locator('h2, p, label, button, summary, small, .routing-preview-source').allTextContents();
+ const labels=await dialog.locator('h2, p, button, summary, small, .routing-preview-source').allTextContents();
  assert.doesNotMatch(labels.join(' '),/[\u3400-\u9fff]/);
+ assert.equal(await dialog.getByLabel('Test question').count(),1);
+ assert.equal(await dialog.getByLabel('Test identity').count(),1);
+ assert.equal(await dialog.getByLabel('Test course').count(),1);
  await dialog.getByRole('button',{name:'Close'}).click();
  await page.getByRole('button',{name:'中文',exact:true}).click();
  await page.getByRole('heading',{name:'模型分配'}).waitFor();

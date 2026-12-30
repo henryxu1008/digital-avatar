@@ -41,7 +41,7 @@
 }
 
 /* Organization hierarchy */
-.organization-page{--org-line:#e2e5ef;--org-ink:#272b44;--org-muted:#65718a;--org-accent:#5142bd;--org-soft:#efedff;display:flex;flex-direction:column;gap:20px;color:var(--org-ink);min-width:0}
+.organization-page{--org-line:#e2e5ef;--org-ink:#272b44;--org-muted:var(--ui-body);--org-accent:#5142bd;--org-soft:#efedff;display:flex;flex-direction:column;gap:20px;color:var(--org-ink);min-width:0}
 .organization-page>.heading{margin:0;gap:12px}
 .organization-page>.heading h1{font-size:26px;color:var(--org-ink);margin:0 0 5px;letter-spacing:.01em}
 .organization-page>.heading p{color:var(--org-muted);font-size:14px}
@@ -67,7 +67,7 @@
 .organization-page .organization-table-scroll th:first-child{width:37%}
 .organization-page .organization-table-scroll th:last-child{min-width:160px}
 .organization-page .organization-tree-name{gap:8px}
-.organization-node-icon{display:grid;place-items:center;width:34px;height:34px;flex:none;border-radius:9px;background:#f0f2f8;color:#65718a}
+.organization-node-icon{display:grid;place-items:center;width:34px;height:34px;flex:none;border-radius:9px;background:#f0f2f8;color:var(--ui-body)}
 .organization-node-icon svg{width:19px;height:19px}
 .organization-node-icon.root{background:#eae7ff;color:#5142bd}
 .organization-node-icon.branch{background:#eef0ff;color:#5361ae}

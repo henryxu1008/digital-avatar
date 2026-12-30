@@ -45,6 +45,12 @@ function memory(){
     const [wallet,hold,id]=args,h=JSON.parse(data.get(hold)||'null');
     if(h&&h.id===id){data.set(wallet,String(Number(data.get(wallet)||0)+h.units));data.delete(hold)}return 1;
    }
+   if(script.includes('-- skill-extend-hold')){
+    const [wallet,hold,id,extra]=args,h=JSON.parse(data.get(hold)||'null');
+    if(!h||h.id!==id)return 0;
+    const balance=Number(data.get(wallet)||0);if(balance<extra)return -1;
+    data.set(wallet,String(balance-extra));h.units+=extra;data.set(hold,JSON.stringify(h));return 1;
+   }
    if(script.includes('-- skill-free-record')){
     const [receipt,all,personal,result,entry]=args;
     if(data.has(receipt))return data.get(receipt);
@@ -455,4 +461,49 @@ test('course quiz requires authorized course, validates questions and settles on
  invalid=true;
  assert.equal((await handle(signed([1],{...body,id:'quiz-request-12345679'}))).status,502);
  assert.equal(data.get('wallet:units:S001'),balance);
+});
+
+test('multi-select quiz automatically rechecks invalid answer indices before settling',async()=>{
+ const {db,data}=memory();let calls=0;
+ const source={id:'D1',material:'教材.pdf',section:'第1页',text:'公共物品具有非竞争性和非排他性。'};
+ const handle=createSkillGateway({env,redis:db,fetcher:async()=>{
+  calls++;
+  const question={question:'公共物品的典型特征是什么？',options:['非竞争性','非排他性','私人排他性','稀缺性'],
+   ...(calls===1?{correctAnswers:[8]}:{correctAnswers:[0,1]}),explanation:'依据课程原文。',source:'D1',evidence:source.text};
+  return Response.json({choices:[{message:{content:JSON.stringify({questions:[question]})}}],usage:{prompt_tokens:1000,completion_tokens:500}});
+ }});
+ const saved=await handle(request('管理端','A001',{action:'course-ai-configure',modelId:9,revision:0,enabled:true,config,apiKey:'platform-secret'},['models:manage']));
+ assert.equal(saved.status,200);
+ data.set('wallet:units:S001','2000000');
+ const body={action:'course-ai-quiz',modelId:9,revision:1,courseId:1,id:'quiz-multi-repair-123456',
+  input:JSON.stringify({question:'生成一道多选题',type:'多选题',count:1,sources:[source]})};
+ const result=await handle({method:'POST',headers:{authorization:'Bearer '+token('学生端','S001',[],[1])},body});
+ assert.equal(result.status,200);
+ assert.equal(calls,2);
+ assert.deepEqual(JSON.parse(result.body.text).questions[0].correctAnswers,[0,1]);
+ assert.ok(Number(data.get('wallet:units:S001'))<2000000);
+ assert.equal([...data.keys()].some(key=>key.includes(':hold:')),false);
+});
+
+test('course quiz automatically repairs evidence that does not quote the selected source',async()=>{
+ const {db,data}=memory();let calls=0;
+ const source={id:'D1',material:'教材.pdf',section:'第1页',text:'背景数据'.repeat(150)+'公共物品具有非竞争性和非排他性。'};
+ const handle=createSkillGateway({env,redis:db,fetcher:async()=>{
+  calls++;
+  const question={question:'公共物品有哪些典型特征？',options:['非竞争性','非排他性','仅供个人使用','收费使用'],correct:0,
+   explanation:'依据课程原文。',source:'D9',evidence:calls===1?'公共物品通常具有两项性质。':source.text.slice(-18)};
+  return Response.json({choices:[{message:{content:JSON.stringify({questions:[question]})}}],usage:{prompt_tokens:1000,completion_tokens:500}});
+ }});
+ const saved=await handle(request('管理端','A001',{action:'course-ai-configure',modelId:9,revision:0,enabled:true,config,apiKey:'platform-secret'},['models:manage']));
+ assert.equal(saved.status,200);
+ data.set('wallet:units:S001','2000000');
+ const body={action:'course-ai-quiz',modelId:9,revision:1,courseId:1,id:'quiz-evidence-repair-1234',
+  input:JSON.stringify({question:'生成一道单选题',type:'单选题',count:1,sources:[source]})};
+ const result=await handle({method:'POST',headers:{authorization:'Bearer '+token('学生端','S001',[],[1])},body});
+ assert.equal(result.status,200);
+ assert.equal(calls,1);
+ const repaired=JSON.parse(result.body.text).questions[0];
+ assert.equal(repaired.source,'D1');
+ assert.ok(source.text.includes(repaired.evidence));
+ assert.ok(Number(data.get('wallet:units:S001'))<2000000);
 });
