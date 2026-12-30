@@ -1,5 +1,5 @@
 export type MaterialKind='pdf'|'docx'|'pptx'|'xlsx';
-export type MaterialAsset={id:string;kind:MaterialKind;originalName:string;size:number;publishedAt:string;demo?:true};
+export type MaterialAsset={school?:import('./remote-teaching/resource-transfers.ts').SchoolOriginal;id:string;kind:MaterialKind;originalName:string;size:number;publishedAt:string;demo?:true};
 export type DocumentSection={label:string;text:string;rows?:string[][]};
 export type DocumentHit={material:string;assetId:string;label:string;excerpt:string};
 export const fileKind=(name:string):MaterialKind|undefined=>{

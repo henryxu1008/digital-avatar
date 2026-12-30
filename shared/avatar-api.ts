@@ -3,9 +3,13 @@ import {count,id} from './graph-schemas.ts';
 import {avatarFieldsSchema,avatarSourceSchema} from './avatar-fields.ts';
 export {avatarDraftFieldsSchema,avatarFieldsSchema,avatarSourceSchema,type AvatarFields,type AvatarSource} from './avatar-fields.ts';
 
+// readProfilePhoto limits its encoded output, including the data URI prefix,
+// to 300,000 characters. Only a P2 file ID crosses the private avatar API.
+export const portraitMaxBytes=224982;
+export const portraitMime=(name:string)=>/^portrait\.(webp|jpeg|png)$/.test(name)?'image/'+name.slice(9):undefined;
 export const avatarPath='/avatars';
 export const avatarSchema=avatarFieldsSchema.extend({
- avatarId:z.uuid(),revision:id,archived:z.boolean(),primary:z.boolean(),updatedAt:z.iso.datetime({offset:true}),
+ imageFileId:z.uuid().optional(),avatarId:z.uuid(),revision:id,archived:z.boolean(),primary:z.boolean(),updatedAt:z.iso.datetime({offset:true}),
 }).openapi('PrivateAvatar');
 export const avatarListSchema=z.strictObject({
  items:z.array(avatarSchema),page:id,pageSize:id,total:count,
@@ -18,10 +22,10 @@ export const avatarReceiptSchema=z.strictObject({
 }).openapi('AvatarReceipt');
 
 export const createAvatarSchema=avatarFieldsSchema.extend({
- expectedRevision:z.literal(0),source:avatarSourceSchema.optional(),
+ expectedRevision:z.literal(0),imageFileId:z.uuid().optional(),source:avatarSourceSchema.optional(),
 }).openapi('CreatePrivateAvatar');
 const expectedRevision=id.max(2147483646);
-export const saveAvatarSchema=avatarFieldsSchema.extend({expectedRevision}).openapi('SavePrivateAvatar');
+export const saveAvatarSchema=avatarFieldsSchema.extend({expectedRevision,imageFileId:z.uuid().nullable().optional()}).openapi('SavePrivateAvatar');
 export const avatarStateSchema=z.strictObject({expectedRevision}).openapi('ChangeAvatarState');
 export const avatarCommandSchema=z.discriminatedUnion('kind',[
  z.strictObject({kind:z.literal('create'),body:createAvatarSchema}),

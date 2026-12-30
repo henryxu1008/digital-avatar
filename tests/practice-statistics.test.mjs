@@ -33,3 +33,15 @@ test('counts uploaded and linked evidence once per run, including older submissi
  assert.deepEqual(rows.map((extra,i)=>countPractice(a,[run(String(i),'a',1,'s'+i,'已验收',extra)]).attachments),[1,1,1,1,0]);
  assert.equal(countPractice(a,rows.map((extra,i)=>run(String(i),'a',1,'s'+i,'已验收',extra))).attachments,4);
 });
+
+test('学校实训只有在名册明确学年后才跨学期合计，同组其他学年保持独立',()=>{
+ const sections=['秋','春'].map((semester,i)=>({...course(i+1,'group'),academicYear:undefined,semester}));
+ const tasks=[assignment('a',1),assignment('b',2)];
+ const runs=[run('1','a',1,'s','已验收'),run('2','b',2,'s','已验收')];
+ const groups=rows=>buildPracticeGroups(rows,[],tasks,runs,true);
+ assert.deepEqual(groups(sections).map(g=>g.counts.twice),[0,0]);
+ const linked=sections.map(c=>({...c,academicYear:'2026–2027'}));
+ assert.equal(groups(linked)[0].counts.twice,1);
+ linked[1].academicYear='2027–2028';
+ assert.equal(groups(linked).length,2);
+});

@@ -186,10 +186,35 @@ test(useModel?'P6 local inference and replay':'P5 real market delivery, P3 conve
   try{return await checkDelivery(t,{form,api,teacher,manager,student,write,invoke,live,redis:raw,pool,env})}
   finally{await worker?.close()}
  }
+ const categories=async()=> (await api(manager,{action:'state',workspace:true,actorId:manager.sub})).categories;
+ const category=(expectedRevision,change)=>write(manager,{action:'ops-categories',expectedRevision,change});
+ const add=category(0,{kind:'add',name:'学习辅导',enabled:true,parent:'经济学与管理学'});
+ await t.test('catalog changes reauthorize stale and lost acknowledgements before accepting a named product category',async()=>{
+  assert.equal((await categories()).revision,0);
+  await api(teacher,{...add,actorId:teacher.sub},403);
+  const same=await Promise.all([api(manager,add),api(manager,add)]);
+  assert.deepEqual(same[0],same[1]);
+  assert.equal((await categories()).rows.at(-1).parent,'经济学与管理学');
+  await api(manager,category(0,{kind:'remove',name:'学习辅导'}),409);
+  await api({...manager,permissions:['credits:manage']},add,403);
+  await api(manager,category(1,{kind:'parent',name:'经济学与管理学',parent:'学习辅导'}),409);
+  await api(teacher,{...form,category:'不存在',requestId:randomUUID()},409);
+ });
+ form.category='学习辅导';
  const submitted=await Promise.all([api(teacher,form),api(teacher,form)]);
  assert.deepEqual(submitted[0],submitted[1]);
  const {id,version}=submitted[0],ref={id,version};
  const approve=write(manager,{action:'approve',...ref,expectedRevision:1});
+ await t.test('historical product references protect names and disabled ancestors block both submission and approval',async()=>{
+  assert.equal(submitted[0].item.category,'学习辅导');
+  assert.deepEqual((await categories()).references,[{name:'学习辅导',count:1}]);
+  await api(manager,category(1,{kind:'rename',name:'学习辅导',value:'其他名称'}),409);
+  await api(manager,category(1,{kind:'remove',name:'学习辅导'}),409);
+  await api(manager,category(1,{kind:'toggle',name:'经济学与管理学',enabled:false}));
+  await api(teacher,{...form,requestId:randomUUID()},409);
+  await api(manager,approve,409);
+  await api(manager,category(2,{kind:'toggle',name:'经济学与管理学',enabled:true}));
+ });
  await t.test('two editors, review separation, offline target and a restarted publisher',async()=>{
   assert.equal((await state()).items.length,0);
   await api(teacher,{...approve,actorId:teacher.sub},403);
@@ -206,10 +231,26 @@ test(useModel?'P6 local inference and replay':'P5 real market delivery, P3 conve
   await restart();
   const published=await until(()=>state(),v=>v.items.length===1);
   assert.equal(published.items[0].version,1);
+  assert.equal(published.items[0].category,'学习辅导');
+  assert.deepEqual(await api(manager,add),{id:'market-categories',revision:1});
+  const visible=(await api(undefined,{action:'state',workspace:true})).categories;
+  assert.equal(visible.revision,3);
+  assert.equal(visible.references,undefined);
   assert.equal(published.items[0].avatarId,undefined);
   assert.equal((await api(manager,approve)).item.state,'live');
   await api(null,{},410,'/api/service-sharing');
   await api(student,{action:'market-ai-chat'},410,'/api/skill-gateway');
+ });
+ await t.test('media generation is never accepted or billed as a text service',async()=>{
+  const balance=await raw(['GET','wallet:units:S001']);
+  for(const prompt of ['请生成一张图片：微积分图示','请朗读：入门','制作一个视频：课堂介绍']){
+   const command=invoke(ref,prompt);
+   await api(student,command,422);
+   await api(student,command,422);
+  }
+  assert.equal((await state(student)).calls.length,0);
+  assert.equal(prompts.length,0);
+  assert.equal(await raw(['GET','wallet:units:S001']),balance);
  });
  let first;
  await t.test('cross-device retry, in-flight Web shutdown and SSE continuation, one dispatch, charge and accrual',async()=>{
@@ -247,6 +288,32 @@ test(useModel?'P6 local inference and replay':'P5 real market delivery, P3 conve
   assert.deepEqual((await state(manager)).earnings,[earning]);
   assert.equal(await raw(['GET','wallet:units:S001']),'4960000');
   assert.equal(await raw(['GET','wallet:units:T001']),null);
+ });
+ let archivedReceipt;
+ await t.test('market room preferences survive a lost reply and serialize across devices without changing billing or message versions',async()=>{
+  const {conversationId}=first;
+  const workspace=async()=> (await api(student,{action:'state',workspace:true})).calls[0];
+  const {revision,total,preferenceRevision}=await workspace();
+  assert.deepEqual([total,preferenceRevision],[2,1]);
+  const history={action:'room-history',actorId:student.sub,...ref,conversationId,revision,start:0,size:1};
+  assert.equal((await api(student,history)).messages[0].text,'微积分 如何复习？');
+  assert.equal((await api(student,{...history,start:1})).messages[0].id,first.taskId);
+  await api(student,{...history,revision:revision+1},409);
+  await api(teacher,{...history,actorId:teacher.sub},404);
+  assert.deepEqual((await api(student,{action:'room-search',actorId:student.sub,term:'如何复习'})).rooms,[conversationId]);
+  archivedReceipt=write(student,{action:'room-preference',...ref,conversationId,preferenceRevision,title:'跨设备复习',archived:true});
+  const [one,another]=await Promise.all([api(student,archivedReceipt),api(student,archivedReceipt)]);
+  assert.deepEqual(one,another);
+  await api(student,{...archivedReceipt,requestId:randomUUID(),title:'过期标题'},409);
+  const archived=await workspace();
+  assert.ok(archived.archivedAt);
+  assert.equal(archived.title,'跨设备复习');
+  assert.equal(archived.revision,revision);
+  await api(student,{...invoke(ref),conversationId,expectedRevision:revision},404);
+  await api(student,write(student,{action:'room-preference',...ref,conversationId,preferenceRevision:2,archived:false}));
+  await api(student,archivedReceipt);
+  assert.equal((await workspace()).archivedAt,null);
+  assert.equal(await raw(['GET','wallet:units:S001']),'4960000');
  });
  await t.test('concurrent follow-ups and a lost Redis acknowledgement use the original P3 and P4 proof',async()=>{
   const task=await done(first.taskId);
@@ -292,6 +359,8 @@ test(useModel?'P6 local inference and replay':'P5 real market delivery, P3 conve
    await api(student,{action:'task',taskId:first.taskId},404);
    await api(student,invoke(ref),404);
    assert.deepEqual((await state(student)).calls,[]);
+   await api(student,archivedReceipt,404);
+   assert.deepEqual((await api(student,{action:'room-search',actorId:student.sub,term:'如何复习'})).rooms,[]);
   }finally{release.resolve();inference=undefined;offline=false}
   await until(()=>status(last.taskId),x=>x.status==='revoked');
   assert.equal(prompts.length,4);
@@ -337,6 +406,28 @@ test(useModel?'P6 local inference and replay':'P5 real market delivery, P3 conve
   await executeAvatar(pool,teacher,randomUUID(),{kind:'save',avatarId,body:{...draft,name:'新分身',expectedRevision:1}});
   await api(student,invoke({id,version:2}),404);
   assert.deepEqual((await state()).items,[]);
+ });
+ await t.test('official text listing uses the same paid conversation and credits no personal seller on replay',async()=>{
+  const publish=write(manager,{action:'official-save',operation:'publish',expectedRevision:0,draft:{
+   agent:{name:'官方课堂',intro:'复习指导',prompt:'先核对学习目标',knowledge:'',skillIds:[],knowledgeIds:[],modelId:17,welcome:'',
+    personality:{identity:'助教',values:'独立思考',style:'清晰',boundaries:'尊重隐私',version:'1'}},
+   modelRevision:1,category:'学习辅导',pricingMode:'product',inputRate:'2',outputRate:'4'}});
+  const listed=await api(manager,publish);
+  assert.deepEqual(await api(manager,publish),listed);
+  const key={id:listed.id,version:listed.revision};
+  const cmd=invoke(key),before=prompts.length;
+  const [a,b]=await Promise.all([api(student,cmd),api(student,cmd)]);
+  assert.equal(a.taskId,b.taskId);
+  const answer=await done(a.taskId);
+  assert.equal(answer.points,4);
+  assert.equal(prompts.length,before+1);
+  assert.match(prompts.at(-1),/先核对学习目标/);
+  const {rows}=await pool.query('SELECT owner_id,charged_units::int,author_units::int,platform_units::int FROM teaching.market_accruals WHERE task_id=$1',[a.taskId]);
+  assert.deepEqual(rows,[{owner_id:'platform',charged_units:40000,author_units:0,platform_units:40000}]);
+  assert.equal((await api(student,cmd)).taskId,a.taskId);
+  await api(manager,write(manager,{action:'official-save',operation:'withdraw',id:key.id,expectedRevision:1}));
+  await api(student,cmd,404);
+  assert.deepEqual((await reconcileWallet({pool,env,redis:raw})).issues,[]);
  });
  await t.test('P6 two-person settlement survives revocation, duplicate claims, a lost wallet response and restart',async()=>{
   const missing=write(manager,{action:'settlement-propose',id,version:1,digest:'0'.repeat(64)});

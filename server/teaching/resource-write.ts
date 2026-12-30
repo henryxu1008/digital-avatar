@@ -10,6 +10,7 @@ import type {PublicationPolicy} from './library-graph.ts';
 import {avatarMounts,identity,missingResource,resolvePins,visible} from './resource-read.ts';
 import {openResourceFile,requireResourceFile,resourceFileInfo} from './resource-uploads.ts';
 import {parseResource,splitText,type ParsedResource} from './resource-parser.ts';
+import {requireMcpPins} from './school-tool-catalog.ts';
 import {indexResourceFragments} from './resource-search.ts';
 
 const stale=()=>fail(409,'当前版本已变化，请保留草稿并核对最新版本。');
@@ -38,6 +39,8 @@ export function resourceReceipt(pool:Pool,actor:Actor,requestId:string){
 function rules(actor:Actor,input:ResourceInput){
  const {kind,library,published,indexed,links,fileId,runId,text}=input;
  const manager=knowledgeAdmin(actor);
+ if(input.privateMeta&&(manager||kind!==input.privateMeta.kind||input.privateMeta.kind==='skill'&&input.privateMeta.roles||
+   input.privateMeta.kind==='knowledge'&&input.privateMeta.officialEntry))fail(400,'资源来源与当前权限不匹配。');
  if(manager&&!['knowledge','skill','officialAvatar'].includes(kind)||
     !manager&&(kind==='officialAvatar'||published))fail(403,'当前身份不能发布此资源。');
  if(!!library!==(manager||kind==='knowledge'))fail(400,'请指定与资源匹配的知识库。');
@@ -62,12 +65,31 @@ async function inputFile(client:PoolClient,actor:Actor,input:ResourceInput,prior
 }
 
 async function validateSource(client:PoolClient,actor:Actor,input:ResourceInput,policy?:PublicationPolicy){
+ const meta=input.privateMeta;
+ if(meta&&meta.kind!=='skill'){
+  if(meta.material&&!meta.courseId)fail(400,'请先选择课程。');
+  if(meta.courseId){
+   const course=await authorizeCourse(client,actor,meta.courseId,false);
+   if(meta.material&&!course.materials.includes(meta.material))stale();
+  }
+  if(meta.kind==='note'&&meta.files?.length){
+   const ids=new Set<string>();
+   let size=0;
+   for(const f of meta.files){
+    const file=await requireResourceFile(client,actor,f.fileId);
+    size+=file.size;
+    if(ids.has(f.fileId)||size>20*1024*1024||file.purpose!=='workspace'||file.size!==f.size||
+      file.name!==f.name||file.sha256!==f.sha256||f.purpose!==file.purpose)fail(400,'笔记附件与原件不一致。');
+    ids.add(f.fileId);
+   }
+  }
+ }
  if(input.library){
   const {rows:[lib]}=await client.query<{revision:number;public:boolean}>(`
    SELECT l.revision,v.enabled AND v.visibility='public' AS public
    FROM teaching.libraries l JOIN teaching.library_versions v
     ON (l.iss,l.id,l.revision)=(v.iss,v.library_id,v.revision)
-   WHERE l.iss=$1 AND l.id=$4 AND ((l.scope='personal' AND l.owner_id=$2 AND l.owner_role=$3)
+   WHERE l.iss=$1 AND l.id=$4 AND ((l.scope='personal' AND v.enabled AND l.owner_id=$2 AND l.owner_role=$3)
     OR (l.scope='official' AND $3='管理端')) FOR SHARE OF l`,[...identity(actor),input.library.libraryId]);
   if(!lib)return missingResource();
   if(lib.revision!==input.library.revision)stale();
@@ -131,9 +153,9 @@ async function prepare(pool:Pool,actor:Actor,input:ResourceInput,file?:FileInfo)
 }
 
 function fields(item:Resource):ResourceInput{
- const {resourceId,revision,kind,title,text,fileId,library,links,runId}=item;
+ const {resourceId,revision,kind,title,text,fileId,library,links,runId,privateMeta}=item;
  // Restoring never silently re-grants publication or private note indexing.
- return {resourceId,expectedRevision:revision,kind,title,text,fileId,library,links,runId,indexed:false,published:false};
+ return {resourceId,expectedRevision:revision,kind,title,text,fileId,library,links,runId,privateMeta,indexed:false,published:false};
 }
 async function previous(client:PoolClient,actor:Actor,command:Exclude<ResourceCommand,{kind:'mount'}>,lock:boolean){
  const id=command.kind==='resource'?command.body.resourceId:command.resourceId;
@@ -149,7 +171,7 @@ async function previous(client:PoolClient,actor:Actor,command:Exclude<ResourceCo
   if(head.revision!==command.body.expectedRevision)stale();
  }
  const [current]=await visible(client,actor,undefined,{ids:[id],detail:true,archived:command.kind==='resourceRestore'});
- if(!current?.canEdit)return missingResource();
+ if(!current?.canEdit||knowledgeAdmin(actor)&&current.privateMeta?.kind==='knowledge')return missingResource();
  if(current.revision!==command.body.expectedRevision)stale();
  if(command.kind==='resource'&&current.kind!==command.body.kind)fail(400,'不能更改资源类型。');
  return current;
@@ -159,7 +181,7 @@ async function store(client:PoolClient,actor:Actor,result:ResourceReceipt,input:
  const {resourceId,revision}=result;
  if(revision===1){
   await client.query(`INSERT INTO teaching.asset_heads(iss,owner_id,owner_role,id,kind,revision)
-   VALUES($1,$2,$3,$4,$5,1)`,[...identity(actor),resourceId,input.kind]);
+   VALUES($1,$2,$3,$4,$5,1)`,[actor.iss,actor.sub,actor.role,resourceId,input.kind]);
  }else{
   const changed=await client.query(`UPDATE teaching.asset_heads SET revision=$3
    WHERE iss=$1 AND id=$2 AND revision=$3-1`,[actor.iss,resourceId,revision]);
@@ -168,14 +190,17 @@ async function store(client:PoolClient,actor:Actor,result:ResourceReceipt,input:
  }
  const indexed=input.indexed&&parsed.status==='ready'&&parsed.fragments.length>0;
  await client.query(`INSERT INTO teaching.asset_versions(iss,resource_id,revision,author_id,title,body,file_id,
-   library_id,library_revision,run_id,links,published,indexed,indexed_at,archived,status,parser,fragment_count,skill_policy)
-  VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,CASE WHEN $13 THEN now() END,$14,$15,$16,$17,$18)`,
+   library_id,library_revision,run_id,links,published,indexed,indexed_at,archived,status,parser,fragment_count,skill_policy${input.privateMeta?',private_meta':''})
+  VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,CASE WHEN $13 THEN now() END,$14,$15,$16,$17,$18${input.privateMeta?',$19':''})`,
   [actor.iss,resourceId,revision,actor.sub,input.title,input.text,input.fileId,input.library?.libraryId,
    input.library?.revision,input.runId,JSON.stringify(input.links),input.published,indexed,archive,
-   parsed.status,parsed.parser,parsed.fragments.length,parsed.skillPolicy]);
- if(parsed.fragments.length)await client.query(`INSERT INTO teaching.asset_fragments(iss,resource_id,revision,ordinal,fragment)
+   parsed.status,parsed.parser,parsed.fragments.length,parsed.skillPolicy,...(input.privateMeta?[JSON.stringify(input.privateMeta)]:[])]);
+ if(parsed.fragments.length)await insertFragments(client,actor.iss,resourceId,revision,parsed.fragments);
+}
+async function insertFragments(client:PoolClient,iss:string,resourceId:string,revision:number,fragments:ParsedResource['fragments']){
+ await client.query(`INSERT INTO teaching.asset_fragments(iss,resource_id,revision,ordinal,fragment)
   SELECT $1,$2,$3,i,f FROM jsonb_array_elements($4::jsonb) WITH ORDINALITY x(f,i)`,
-  [actor.iss,resourceId,revision,JSON.stringify(parsed.fragments)]);
+  [iss,resourceId,revision,JSON.stringify(fragments)]);
 }
 
 export async function executeResource(pool:Pool,actor:Actor,requestId:string,command:ResourceCommand,
@@ -219,9 +244,11 @@ export async function executeResource(pool:Pool,actor:Actor,requestId:string,com
    // The avatar row lock protects the persona revision. A concurrent insert
    // into its separate mount history can still postdate the SELECT snapshot.
    // Arbitrate on the unique next revision and roll back the losing receipt.
-   const inserted=await client.query(`INSERT INTO teaching.avatar_mounts(iss,avatar_id,revision,avatar_revision,links)
-    VALUES($1,$2,$3,$4,$5) ON CONFLICT (iss,avatar_id,revision) DO NOTHING`,
-    [actor.iss,resourceId,revision,avatarRevision,JSON.stringify(links)]);
+   const mcp=command.body.mcp??current.mcp;
+   if(mcp?.length)await requireMcpPins(client,actor,mcp);
+   const inserted=await client.query(`INSERT INTO teaching.avatar_mounts(iss,avatar_id,revision,avatar_revision,links${mcp?',mcp':''})
+    VALUES($1,$2,$3,$4,$5${mcp?',$6':''}) ON CONFLICT (iss,avatar_id,revision) DO NOTHING`,
+    [actor.iss,resourceId,revision,avatarRevision,JSON.stringify(links),...(mcp?[JSON.stringify(mcp)]:[])]);
    if(!inserted.rowCount)stale();
    return result;
   }
@@ -247,4 +274,60 @@ export async function executeResource(pool:Pool,actor:Actor,requestId:string,com
   await store(client,actor,result,input,parsed!,false);
   return result;
  });
+}
+
+export async function storeStudioPackage(c:PoolClient,actor:Actor,requestId:string,input:ResourceInput,
+ archive:boolean,policy:PublicationPolicy|undefined,expected:{slug:string;files:{path:string;content:string;encoding:string}[]}){
+ if(!actor.permissions?.includes('skills:manage')||actor.role!=='管理端'||!input.fileId||!input.resourceId||
+  input.privateMeta?.kind!=='skill'||!input.privateMeta.roles?.length)fail(403,'缺少技能管理授权。');
+ const file=await resourceFileInfo(c,actor.iss,input.fileId);
+ const pkg=await parseSkill(c,actor,file);
+ const canonical=(v:typeof expected)=>({slug:v.slug,files:[...v.files].sort((a,b)=>a.path.localeCompare(b.path))});
+ if(file.purpose!=='skill'||digest(canonical(pkg))!==digest(canonical(expected)))fail(400,'技能原件与当前发布内容不匹配。');
+ const check=input.published&&await policy?.(c);
+ if(check&&(!check.fingerprint||[input.title,input.text,file.name,...pkg.files.filter(f=>f.encoding==='utf8').map(f=>f.content)]
+  .some(value=>check(value))))fail(403,'技能未通过学校发布规则。');
+ await store(c,actor,{requestId,revision:input.expectedRevision+1,resourceId:input.resourceId},input,
+  {parser:'skill-package-v1',status:'ready',fragments:[],skillPolicy:check?check.fingerprint:undefined},archive);
+}
+
+// Project only the approved text into the existing P2 search and mounting
+// pipeline. The administrative source file is never part of this projection.
+export async function indexOfficialEntries(c:PoolClient,a:Actor,receipt:{requestId:string;libraryId:string;revision:number},
+ draft:import('../../shared/library-api.ts').SaveLibrary){
+ if(!knowledgeAdmin(a)||draft.scope!=='official'||!draft.catalog)fail(403,'缺少知识库管理授权。');
+ const {libraryId,revision,requestId}=receipt;
+ type Row={id:string;revision:number;source:string;count:number;library_revision:number};
+ const {rows}=await c.query<Row>(`SELECT h.id,h.revision,v.private_meta->>'officialEntry' AS source,
+  v.fragment_count AS count,v.library_revision FROM teaching.asset_heads h JOIN teaching.asset_versions v
+  ON (v.iss,v.resource_id,v.revision)=(h.iss,h.id,h.revision)
+  WHERE v.iss=$1 AND v.library_id=$2 AND h.kind='knowledge' AND h.owner_role='管理端'
+   AND v.private_meta->>'kind'='knowledge' AND NOT v.archived ORDER BY h.id FOR UPDATE OF h`,[a.iss,libraryId]);
+ const active=new Map(rows.map(r=>[r.source,r]));
+ for(const entry of draft.entries){
+  if(!entry.enabled)continue;
+  const prior=active.get(entry.id);active.delete(entry.id);
+  const resourceId=prior?.id??randomUUID(),expectedRevision=prior?.revision??0;
+  const fragments:ParsedResource['fragments']=[];
+  const {appendText}=await import('./resource-parser-text.ts');
+  try{appendText(fragments,'正文',entry.content)}
+  catch{fail(413,'官方知识资料超过分段上限。')}
+  if(draft.reindex&&prior){
+   if(prior.count!==fragments.length||prior.library_revision!==revision)stale();
+   await c.query('DELETE FROM teaching.asset_fragments WHERE iss=$1 AND resource_id=$2',[a.iss,resourceId]);
+   await insertFragments(c,a.iss,resourceId,prior.revision,fragments);
+   continue;
+  }
+  await store(c,a,{requestId,resourceId,revision:expectedRevision+1},{
+   kind:'knowledge',expectedRevision,title:entry.title.slice(0,120).replace(/[\ud800-\udbff]$/,''),text:entry.content,
+   published:draft.enabled&&draft.visibility==='public',indexed:true,library:{libraryId,revision},links:[],
+   privateMeta:{kind:'knowledge',source:'手工文本',officialEntry:entry.id,enabled:true},
+  },{status:'ready',parser:'plain-v1',fragments},false);
+ }
+ for(const {id,revision:previous} of active.values()){
+  await store(c,a,{requestId,resourceId:id,revision:previous+1},{
+   kind:'knowledge',expectedRevision:previous,title:draft.name,text:'',published:false,indexed:false,links:[],
+   library:{libraryId,revision},
+  },{status:'ready',parser:'plain-v1',fragments:[]},true);
+ }
 }

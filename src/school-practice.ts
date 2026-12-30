@@ -28,9 +28,9 @@ function authorize(me:Me,courseId:number){
  if(me.role!=='学生端'||!me.courses.some(c=>c.id===courseId))throw new TeachingError(403,'自测权限已失效。');
 }
 
-export async function readSchoolPractice(me:Me,courseId:number,signal?:AbortSignal){
+export async function readSchoolPractice(me:Me,courseId:number,signal?:AbortSignal,review=false){
  authorize(me,courseId);
- const result=await request(learningPath(courseId,'quiz'),learningSchema,me,signal);
+ const result=await request(learningPath(courseId,'quiz')+(review?'&review=1':''),learningSchema,me,signal);
  if(result.courseId!==courseId)throw stale();
  const questions:QuizQuestion[]=[],attempts:QuizAttempt[]=[];
  for(const item of result.quizzes){
@@ -39,6 +39,10 @@ export async function readSchoolPractice(me:Me,courseId:number,signal?:AbortSign
    schoolPractice:{revision:item.revision,structured:'type' in item,blankCount:content.blankCount},
    selfTestEnabled:true,assignmentEnabled:false,correct:-1,explanation:''});
   if(item.latest)attempts.push(attempt(me,courseId,item.id,item.revision,content,item.latest,item.point,item.material));
+  if(review&&item.lastWrong){
+   if(!item.latest||item.lastWrong.revision>=item.revision)throw stale();
+   attempts.push(attempt(me,courseId,item.id,item.lastWrong.revision,content,item.lastWrong,item.point,item.material));
+  }
  }
  attempts.sort((a,b)=>Date.parse(b.createdAt)-Date.parse(a.createdAt));
  return {questions,attempts};

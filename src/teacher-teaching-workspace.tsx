@@ -5,6 +5,10 @@ import {KnowledgeGraphButton} from './knowledge-graph-button';
 import {ModelTestResponse} from './model-test-response';
 import {teachingQuestionLimit,teachingQuestionTooLong} from '../shared/teaching-limits.mjs';
 import {courseDisplayLabel} from './course-display';
+import {commitTeachingTurn,isTeachingTurnCommitted} from './teaching-intelligence';
+import {creditsChanged} from './account-credits-client';
+import {publishReviewedQA,saveSchoolQARequest,qaDraftId,verifyQAQueue} from './school-qa-requests';
+import {errorMessage as qaErrorMessage} from './remote-teaching/client';
 import {CourseQARequestPanel} from './course-qa-request-ui';
 import {teacherCourseQARequests} from './course-qa-requests';
 import {handleCourseQARequests} from './course-qa-requests';
@@ -484,7 +488,8 @@ export function TeacherTeachingWorkspace({commitGraph,leaveGuard,store,user,cour
    return;
   }
   if(!q||!verifyStudyInsight(q,turnMode,insightDraft,insightNeedsRefresh))return;
-  const retry=await checkPrevious(true);
+  const schoolReview=store.school&&qaRequest;
+  const retry=schoolReview?null:await checkPrevious(true);
   if(retry===false||!mounted.current)return;
   if(retry&&(retry.mode!==turnMode||retry.prompt!==q)){setFeedback('上次教学请求尚未确认，请先核对记录。');return}
   const turnRoute=resolveModelRoute(store,user,teachingScenes[turnMode],course.id,true);
@@ -511,17 +516,17 @@ export function TeacherTeachingWorkspace({commitGraph,leaveGuard,store,user,cour
    const messages=teachingMessages(turnMode,q,hits,turnMode==='学情分析'||turnMode==='批阅'?[]:visibleCourseChats(store,user,course.id).filter(h=>h.sources.every(s=>selectedNames.has(s))),publishedQA?{question:publishedQA.qaRef.question,answer:publishedQA.answer}:undefined,draftContext,coverageScope,turnMode==='学情分析'||turnMode==='批阅'?undefined:continuationContextRef.current,studyInsightData);
    const estimate=teachingQuote(messages,rates),wallet=store.personal[user.id];
    const available=wallet?Math.min(wallet.points,spendablePoints(wallet.ledger)):0;
-   if(available<estimate){setFeedback('可用积分不足，预计需 '+estimate.toFixed(4)+' 积分。');return}
+   if(!schoolReview&&available<estimate){setFeedback('可用积分不足，预计需 '+estimate.toFixed(4)+' 积分。');return}
    const coveragePurpose=isStudentGuide?'将按章节整理课程资料片段，用于生成学生自学讲解。':isContinuation?'将把原课程资料和上一条 AI 回复一并交给模型继续处理。':'本次将检查';
    const coverageNotice=coverageScope?`${coveragePurpose} ${coverageScope.fileCount} 份可读取资料、${coverageScope.sectionCount} 个章节，发送 ${coverageScope.sentChunks}/${coverageScope.totalChunks} 个文本片段。${coverageScope.exhaustive?'本次已覆盖提取出的全部文本。':'资料较长，本次为均匀抽样，生成内容只能覆盖本次已提取的部分。'}${loaded.unavailable.length?`另有 ${loaded.unavailable.length} 份资料无法读取，未纳入本次生成。`:''}`:'';
    const confirmation=coverageNotice|| (studyInsightData?'将当前教学范围内的统计数据发送至教学模型，请核对分析范围。':insightDraft?'将匿名课程汇总数据发送至当前教学模型进行分析，不包含学生姓名、个人记录或对话。':turnMode==='学情分析'&&!isReviewTurn?'将手工输入的问题发送至教学模型，请先移除个人信息。':'生成教学内容？所选原文将发送至平台模型服务。');
-    if((retry||!qaRequest)&&!window.confirm((retry?'上次请求暂无回执，将使用原编号重试。':'')+confirmation+' 预估 '+estimate.toFixed(4)+' 积分，实际按返回用量结算。继续吗？'))return;
+    if((schoolReview||retry||!qaRequest)&&!window.confirm((retry?'上次请求暂无回执，将使用原编号重试。':'')+confirmation+' 预估 '+estimate.toFixed(4)+' 积分，实际按返回用量结算。继续吗？'))return;
     // Recheck the same draft immediately before external handoff as well as
     // before model selection. A changed roster/permissions/date needs review.
     if(!verifyStudyInsight(q,turnMode,insightDraft,insightNeedsRefresh))return;
     setQuestionPromptPickerOpen(false);if(!qaRequest)replaceQuestion('');setCitation(undefined);setProgress(null);setPendingTurn({question:qaRequest?.question||q,mode:isReviewTurn?'AI 复习':turnMode});setBackgroundGenerating(true);setFeedback('');
    const current=latestStore.current,linkedWork=turnMode==='批阅'?(homeworkWorkId!==undefined&&scopedState(current,user).works.some(w=>w.id===homeworkWorkId&&w.courseId===course.id&&w.status==='待批阅')?homeworkWorkId:reviewWorkId!==undefined&&q===reviewContextQuestion&&scopedState(current,user).works.some(w=>w.id===reviewWorkId&&w.courseId===course.id&&w.status==='待批阅')?reviewWorkId:undefined):undefined;
-   const request:TeachingRequest={id:retry?.id??crypto.randomUUID(),userId:user.id,courseId:course.id,mode:turnMode,
+   const request:TeachingRequest={id:schoolReview?await qaDraftId(schoolReview.requestIds):retry?.id??crypto.randomUUID(),userId:user.id,courseId:course.id,mode:turnMode,
     question:qaRequest?.question||q,prompt:q,hits,modelId:selectedModel.id,modelFingerprint:JSON.stringify(selectedModel),qaRequest,
     prepDraft:draftContext,coverageScope,studyInsightData,homeworkWorkId:linkedWork,studyInsightTarget:studyInsightContext?.target,
     studyInsightKind:turnMode==='学情分析'&&!isReviewTurn?(insightDraft?'summary':'manual'):undefined};
@@ -531,6 +536,21 @@ export function TeacherTeachingWorkspace({commitGraph,leaveGuard,store,user,cour
     if(!mounted.current||operation.current!==token||latestStore.current!==store)throw Error('课程或数据已变化，本次未发送。请重新核对。');
    });
    if(operation.current!==token)return;
+   if(store.school&&schoolReview){
+    creditsChanged();
+    await verifyQAQueue(store.school,course.id,schoolReview.requestIds,schoolReview.question,controller.signal);
+    const current=latestStore.current;
+    if(!mounted.current||current.school!==store.school||operation.current!==token)return;
+    if(!isTeachingTurnCommitted(current,user,request)){
+     const next=commitTeachingTurn(current,user,{...request,result},{remoteAccountCredits:true});
+     if(next===current)throw Error('课程、原件或模型已变更，请核对用量及原请求。');
+     latestStore.current=next;
+     setStore(next);
+    }
+    setHistoryLimit(20);
+    setFeedback('已生成答疑草稿，请核对后再启用。');
+    return latestStore.current.personal[user.id].courseChats?.find(m=>m.teachingRequestId===request.id)?.teachingResult;
+   }
    const answer=await recovery.finish(request,result);
    if(turnMode==='备课'&&draftContext===prepDraftContextRef.current)prepDraftContextRef.current=undefined;
    if(continuationContextRef.current){continuationContextRef.current=undefined;setContinuationTime(null)}
@@ -541,14 +561,22 @@ export function TeacherTeachingWorkspace({commitGraph,leaveGuard,store,user,cour
   finally{if(operation.current===token){keepTurnRunning.current=false;activeOperation.current=false;if(mounted.current){recovery.refresh();setBusy(false);setBackgroundGenerating(false);setPendingTurn(null);setProgress(null)}abortRef.current=null}}
  }
  function aiDraftStudentQuestion(studentQuestion:string,requestIds:string[]){
-  setMode('答疑');setAIReviewMode(false);
+  setToolsOpen(false);setMode('答疑');setAIReviewMode(false);
   const prompt='请根据本轮已选课程资料，为学生问题起草一条可复用的课程标准答案。先用课程资料回答；如果资料没有覆盖到回答所必需的定义或解释，请自动用可靠的通用知识补充，不要停下来要求教师再次点击。把资料明确支持的内容与“补充说明（通用知识，非课程资料）”分开写，不得把补充内容说成教材原文；对不确定或有争议的内容说明需要教师核对。语言准确、简洁、适合学生阅读，必要时用分点说明。只输出答案正文，不要重复问题，不要寒暄。学生问题：'+studentQuestion;
   void send(prompt,'答疑',{question:studentQuestion,requestIds});
  }
- function publishReviewedQuestion(m:{time:number;qaRequest?:{question:string;requestIds:string[]};teachingResult?:TeachingResult;a:string}){
+ async function publishReviewedQuestion(m:{time:number;qaRequest?:{question:string;requestIds:string[]};teachingResult?:TeachingResult;a:string}){
   if(!m.qaRequest)return;
   const answer=(qaReviewAnswers[m.time]??m.teachingResult?.answer??m.a).trim(),questionText=m.qaRequest.question.trim();
   if(!questionText||!answer){setFeedback('请补全标准答案后再启用。');return}
+  if(store.school){
+   try{
+    await publishReviewedQA(store,course.id,m.qaRequest.requestIds,questionText,answer);
+    setFeedback('审核通过：标准答案已启用，关联学生疑问已处理。');
+    notify('标准答案已启用，关联学生疑问已处理。');
+   }catch(e){setFeedback(qaErrorMessage(e))}
+   return;
+  }
   const scope=canManageSharedCourseQA(store,user,course.id)?'course':'class',normalized=normalizeCourseQAQuestion(questionText);
   const existing=teacherCourseQA(store,user,course.id).find(row=>(row.scope==='course'?'course':'class')===scope&&normalizeCourseQAQuestion(row.question)===normalized);
   let next=saveCourseQA(store,user,course.id,{id:existing?.id,scope,question:questionText,answer,tags:existing?.tags||[],enabled:true});
@@ -558,8 +586,15 @@ export function TeacherTeachingWorkspace({commitGraph,leaveGuard,store,user,cour
   for(const [linkedCourseId,ids] of idsByCourse)next=handleCourseQARequests(next,user,linkedCourseId,ids);
   const previous=latestStore.current;persistEditorStore(next,previous);latestStore.current=next;setStore(next);setFeedback('审核通过：标准答案已启用，关联学生疑问已处理。');notify('标准答案已启用，关联学生疑问已处理。');
  }
- function markReviewedQuestionHandled(m:{qaRequest?:{requestIds:string[]}}){
+ async function markReviewedQuestionHandled(m:{qaRequest?:{requestIds:string[]}}){
   if(!m.qaRequest)return;
+  if(store.school){
+   try{
+    await saveSchoolQARequest(store.school,course.id,{action:'handle',ids:m.qaRequest.requestIds});
+    notify('已标记为处理，不会发布课程标准答案。');
+   }catch(e){setFeedback(qaErrorMessage(e))}
+   return;
+  }
   const idsByCourse=new Map<number,string[]>();
   for(const id of m.qaRequest.requestIds){const row=(store.courseQARequests||[]).find(item=>item.id===id&&!item.handledAt);if(row)idsByCourse.set(row.courseId,[...(idsByCourse.get(row.courseId)||[]),id])}
   let next=store;for(const [linkedCourseId,ids] of idsByCourse)next=handleCourseQARequests(next,user,linkedCourseId,ids);
@@ -876,7 +911,7 @@ export function TeacherTeachingWorkspace({commitGraph,leaveGuard,store,user,cour
         {!studyInsightOnly(m)&&m.teachingResult?.lesson&&m.teachingResult.lesson!==m.a&&(savedDraft?.chatTime===m.time&&savedDraft.contentKind==='lesson'&&draft?<section className="teach-outline-editing"><div className="teach-review-inline-edit-hint">正在编辑原学生学习资料 · 可直接在下方正文修改</div><div ref={teachingLessonEditorRef} className="teach-review-inline-editor teach-reply-inline-editor" contentEditable suppressContentEditableWarning role="textbox" aria-label="可直接编辑的学生学习资料" aria-multiline="true" dangerouslySetInnerHTML={{__html:markdownToEditableHtml(draft.content)}} onBlur={e=>changeDraft({...draft,content:editableHtmlToMarkdown(e.currentTarget)})}/></section>:<details className="teach-outline-details" open={m.mode===scene['备课']&&(isStudentLearningGuide(m.q)||m.q.includes('设计学生预习指令')||teachingIntent('备课',m.q)==='material-revision'||isCoverageReviewOnly(m.q))}><summary>{m.mode===scene['备课']&&isCoverageReviewOnly(m.q)?'自动补齐后的学生学习资料 · 学生预览':m.mode===scene['备课']&&(isStudentLearningGuide(m.q)||m.q.includes('设计学生预习指令'))?'学生学习资料 · 学生预览':m.mode===scene['备课']&&teachingIntent('备课',m.q)==='material-revision'?'修订后的完整资料':'查看教案草稿'}</summary><ModelTestResponse text={m.teachingResult.lesson} organize/></details>)}
         {m.mode===scene['备课']&&m.teachingResult?.review&&<section className="teach-prep-review"><header><div><b>备课核查</b><small>{m.teachingResult.coverageComplete===false?'已自动补齐资料有依据的部分；未能由资料核实的内容已标在本报告中。':'仅教师查看；核查发现可补齐的缺口时会在本轮自动生成学生学习资料。'}</small></div></header>{savedDraft?.chatTime===m.time&&draft&&savedDraft.contentKind==='review'?<><div className="teach-review-inline-edit-hint">正在编辑原核查报告 · 可直接修改下方内容</div><div ref={teachingReviewEditorRef} className="teach-review-inline-editor teach-reply-inline-editor" contentEditable suppressContentEditableWarning role="textbox" aria-label="可直接编辑的备课核查报告" aria-multiline="true" dangerouslySetInnerHTML={{__html:markdownToEditableHtml(draft.content)}} onBlur={e=>changeDraft({...draft,content:editableHtmlToMarkdown(e.currentTarget)})}/></>:<ModelTestResponse text={m.teachingResult.review} organize/>}</section>}
         {!studyInsightOnly(m)&&m.mode!==scene['备课']&&!!m.teachingResult?.quizzes.length&&<div className="teach-generated-list"><div className="teach-generated-head"><b>生成题目 · {m.teachingResult.quizzes.length} 道</b><button type="button" onClick={()=>openQuizReview(m.time)}>审核题目</button></div>{m.teachingResult.quizzes.map((q:TeachingQuiz,i:number)=><div className="teach-generated-item" key={i}><span><small>{q.type}</small>{i+1}. {q.question}</span><small>{savedQuizTexts.has(normalizedQuizQuestion(q.question))?'已加入题库':'待整理'}</small></div>)}</div>}
-        {m.qaRequest&&<section className="teach-qa-review-inline"><header><div><b>学生疑问 · 审核后处理</b><small>核对上方标准答案和课程资料来源，确认后再向学生提供。</small></div></header><div className="teach-qa-student-question"><span>学生疑问</span><p>{m.qaRequest.question}</p></div>{m.qaRequest.requestIds.some(id=>store.courseQARequests?.some(row=>row.id===id&&!row.handledAt))?<div className="teach-qa-review-actions"><button type="button" onClick={()=>markReviewedQuestionHandled(m)}>只标记已处理</button><button type="button" className="primary" onClick={()=>publishReviewedQuestion(m)}>审核通过并启用答案</button></div>:<small className="teach-qa-review-done">此疑问已处理</small>}</section>}
+        {m.qaRequest&&<section className="teach-qa-review-inline"><header><div><b>学生疑问 · 审核后处理</b><small>核对上方标准答案和课程资料来源，确认后再向学生提供。</small></div></header><div className="teach-qa-student-question"><span>学生疑问</span><p>{m.qaRequest.question}</p></div>{m.qaRequest.requestIds.some(id=>store.courseQARequests?.some(row=>row.id===id&&!row.handledAt))?<div className="teach-qa-review-actions"><button type="button" onClick={()=>markReviewedQuestionHandled(m)}>只标记已处理</button><button type="button" className="primary" onClick={()=>publishReviewedQuestion(m)}>审核通过并启用答案</button></div>:<small className="teach-qa-review-done">{store.school?'疑问已处理、已撤回或不可见':'此疑问已处理'}</small>}</section>}
        <div className="teach-answer-actions">
         {m.teachingResult&&<>
          {m.teachingResult.citations.map((h,i)=><button key={i} onClick={()=>setPreview({name:h.material,label:h.label})}>来源 {i+1} · {h.label}</button>)}

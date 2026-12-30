@@ -102,8 +102,8 @@ test('a read-only primary or account cannot accept grades; no elevated permissio
   await pool.query(`GRANT INSERT ON teaching.conversations,teaching.conversation_members,teaching.conversation_messages,
     teaching.conversation_tasks,teaching.conversation_events,teaching.conversation_receipts,teaching.studio_templates,
     teaching.studio_editions,teaching.studio_citations,teaching.studio_reviews,teaching.studio_receipts TO grade_reader;
-   GRANT UPDATE(revision,updated_at) ON teaching.conversations TO grade_reader;
-   GRANT UPDATE(removed_at) ON teaching.conversation_members TO grade_reader;
+   GRANT UPDATE(revision,updated_at,title) ON teaching.conversations TO grade_reader;
+   GRANT UPDATE(removed_at,preference_revision) ON teaching.conversation_members TO grade_reader;
    GRANT UPDATE(lease,lease_until,dispatched_at,request_digest,status,points,references_used,delivery_pending) ON teaching.conversation_tasks TO grade_reader`);
   assert.equal(await limited.ready(issuer,false),false);
   await pool.query(`GRANT INSERT ON teaching.wallet_heads,teaching.wallet_intents,teaching.wallet_confirmations,

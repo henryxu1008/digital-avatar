@@ -46,3 +46,51 @@ export function useMarketCatalog(store:Store,userId?:string,_setStore?:Dispatch<
  return useMemo(()=>marketEnabled&&current&&current.userId===userId?
   projectMarket(store,current.state,!userId,current.balance):store,[store,current,userId]);
 }
+
+type MarketChange={title?:string;archived?:boolean};
+export async function readMarketMessages(view:import('./market-workspace-data.ts').Workspace,room:string,start:number,size:number,signal:AbortSignal){
+ const row=view.state.calls.find(r=>r.conversationId===room),actor=view.state.actor;
+ if(!row||!actor)throw Error();
+ const page=await marketRequest({action:'room-history',actorId:actor.sub,id:row.id,version:row.version,
+  conversationId:room,revision:row.revision,start,size},marketAPI(view.visitor),signal);
+ if(!Array.isArray(page.messages)||page.messages.length!==size)throw Error();
+ return page.messages;
+}
+
+export async function searchMarketMessages(view:import('./market-workspace-data.ts').Workspace,owner:string,term:string,signal:AbortSignal){
+ const actor=view.state.actor;
+ if(!actor||owner!==(view.visitor?'visitor:'+actor.sub:actor.sub))throw Error();
+ const page=await marketRequest({action:'room-search',actorId:actor.sub,term},marketAPI(view.visitor),signal);
+ if(!Array.isArray(page.rooms))throw Error();
+ return new Set<string>(page.rooms);
+}
+
+export async function saveMarketPreference(store:Store,principal:import('./market-conversations.ts').MarketPrincipal,room:string,change:MarketChange){
+ const {marketWorkspace,workspacePrincipal}=await import('./market-workspace-data.ts');
+ const view=marketWorkspace(store),actor=view&&workspacePrincipal(view,principal);
+ const row=view?.state.calls.find(r=>r.conversationId===room);
+ if(!view||!actor||!row?.preferenceRevision)throw Error();
+ const {fingerprintOf,reserveOperation}=await import('./operation-receipt.ts');
+ const body={action:'room-preference',actorId:actor.sub,id:row.id,version:row.version,
+  conversationId:room,preferenceRevision:row.preferenceRevision,...change};
+ const pending=await reserveOperation('market-room:'+await fingerprintOf([actor.role,body]));
+ try{
+  const ack=await marketRequest({...body,requestId:pending.id},marketAPI(view.visitor));
+  if(ack.requestId!==pending.id||ack.conversationId!==room||ack.preferenceRevision!==row.preferenceRevision+1)throw Error();
+  await pending.confirm();
+ }finally{refreshMarket()}
+}
+
+// Keep the existing history status and editor. A failed rename leaves the text
+// editable. Retry re-reads the server to resolve a lost acknowledgement.
+export function useMarketRoomEdit(store:Store,principal:import('./market-conversations.ts').MarketPrincipal,
+ local:(id:string,change:MarketChange)=>void){
+ const [failed,setFailed]=useState(false);
+ async function update(id:string,change:MarketChange){
+  if(!marketEnabled){local(id,change);return true}
+  setFailed(false);
+  try{await saveMarketPreference(store,principal,id,change);return true}
+  catch{setFailed(true);return false}
+ }
+ return {update,failed,retry:()=>{setFailed(false);refreshMarket()}};
+}

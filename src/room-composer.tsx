@@ -1,3 +1,4 @@
+import {sendSchoolTurn} from './school-conversations';
 import {useServiceRetrieval} from './service-retrieval';
 import {providerKey,serverChat,serverModel} from './provider-catalog';
 import {useProviderAccess} from './provider-access';
@@ -65,7 +66,8 @@ export function RoomComposer({store,user,platform,setStore,roomId,drafts,preferr
   const context=lineBudget>=16?history.map(line=>line.length>lineBudget?`${line.slice(0,lineBudget-1)}…`:line).join('\n'):budget>=17?history.slice(-Math.floor((budget+1)/17)).map(line=>line.slice(0,15)+'…').join('\n'):'';
   return `${start}${context?`讨论记录：\n${context}\n`:''}${end}`;
  }
- const serviceInput=discussionPrompt(text.trim());
+ const agentQuestion=mentionedAgent?text.replace('@'+mentionedAgent.name,'').trim():text.trim();
+ const serviceInput=discussionPrompt(agentQuestion);
  const model=entry?grsaiMarketModels(store,{userId:user.id},entry,'课堂答疑',{text:serviceInput,hasImage:false},preferredModelId)[0]:undefined;
  const publishedService=entry?.key.startsWith('service:platform:')&&entry.products[0]?{id:entry.products[0].id,version:entry.products[0].updatedAt}:entry?personalMarketPublication(store,entry)?.service:undefined;
  const connection=model&&modelConnection(model),realMode=!!entry&&(preferredModelId!==undefined||usesModelRates(entry.products[0]?.policy)||store.models.some(m=>m.enabled&&configuredModel(m)));
@@ -74,7 +76,7 @@ export function RoomComposer({store,user,platform,setStore,roomId,drafts,preferr
  const modelPricing=usesModelRates(entry?.products[0]?.policy);
  const policy=entry?.products[0]?.policy,baseRates=policy?effectivePointRates(store,policy,model?.id):undefined;
  const rates=policy&&baseRates?retailPointRates(policy,baseRates):undefined;
- const references=useServiceRetrieval(store,entry,user.id,serviceInput);
+ const references=useServiceRetrieval(store,entry,user.id,agentQuestion,undefined,serviceInput);
  const quote=entry&&text.trim()&&!references.loading&&!references.error?serviceTurnEstimate(store,entry,user.id,serviceInput,undefined,'课堂答疑',undefined,realMode?model?.id:undefined,undefined,modelPricing,references.data):undefined;
  const available=Math.min(store.personal[user.id]?.points||0,spendablePoints(store.personal[user.id]?.ledger||[]));
  function insertMention(person:{id:string;name:string}){
@@ -85,12 +87,19 @@ export function RoomComposer({store,user,platform,setStore,roomId,drafts,preferr
  function onTextChange(value:string,cursor:number){setText(value);const before=value.slice(0,cursor),match=before.match(/@([^\s@]*)$/);setMentionQuery(match?match[1]:null)}
  async function send(){
   if(sendingRef.current||listening||references.loading||references.error)return;if(attachmentError){setError(attachmentError);return}const message=text.trim()||(pendingFile?"附件："+pendingFile.name:"");if(!message)return;
+  if(mentionedAgent&&!agentQuestion){setError('请填写问题。');return}
   if(mentionedAgents.length>1){setError('一条群消息只能@一个智能体，请拆分提问，避免重复调用和扣费。');return}
   if(contentBlocked(store,message,'对话输入')){setError('消息未通过内容安全规则，请调整后重试。');return}
   const mentions=[...(room?.people||[]).filter(p=>p.id!==user.id&&message.includes('@'+p.name)).map(p=>p.id),...(room?.agentViews||[]).filter(a=>message.includes('@'+a.name)).map(a=>a.id)];
   sendingRef.current=true;setSending(true);let attachment;const controller=new AbortController();abortRef.current=controller;
   let postedMessageId='',posted=false;
   try{
+   if(store.school){
+    const snapshot=store.schoolRooms?.find(r=>r.conversationId===roomId&&r.isGroup);
+    if(!snapshot||pendingFile||mentionedAgent)throw Error('请核对小组权限，群聊不能使用私人挂载和附件。');
+    await sendSchoolTurn(store.school,message,controller.signal,{room:snapshot,plain:true});
+    setText('');setMentionQuery(null);setError('');return;
+   }
    if(pendingFile)attachment=await storeChatAttachment(pendingFile,runtimeValues(latestStore.current.runtimeConfig).attachmentLimitMB);
    if(controller.signal.aborted){if(attachment)await removeChatAttachment(attachment.id);return}
    const before=latestStore.current,postedStore=sendRoomMessage(before,user,platform,roomId,message,mentions,attachment);

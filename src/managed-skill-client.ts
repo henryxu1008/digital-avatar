@@ -1,3 +1,4 @@
+import {schoolFetch,schoolSession} from './school-session.ts';
 import {gatewayClientTimeoutMs} from '../shared/gateway-limits.mjs';
 import {gatewayBody} from '../shared/request-limits.mjs';
 export type ManagedSkillPolicy={enabled:boolean;roles:('教师端'|'学生端')[];instructions:string;examples:string[]};
@@ -18,7 +19,7 @@ async function call<T>(body?:unknown,signal?:AbortSignal):Promise<T>{
  const timeout=AbortSignal.timeout(action==='generate'?gatewayClientTimeoutMs:action==='test'?105000:15000);
  const requestSignal=signal?AbortSignal.any([signal,timeout]):timeout;
  let response:Response;
- try{response=await fetch(endpoint,{method:body?'POST':'GET',credentials:'include',cache:'no-store',
+ try{response=await schoolFetch(schoolSession?'/api/skill-gateway':endpoint,{method:body?'POST':'GET',credentials:'include',cache:'no-store',
   headers:body?{'Content-Type':'application/json'}:undefined,body:payload,signal:requestSignal})}
  catch(e){if(signal?.aborted)throw e;if(timeout.aborted)throw Error('平台服务响应超时，请查询本次结果或稍后重试。');throw Error('无法连接平台技能服务，请联系管理员。')}
  let data;try{data=await response.json()}catch{

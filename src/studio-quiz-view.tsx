@@ -1,15 +1,19 @@
 import {responseParts as selectedAnswers} from '../shared/question-types.ts';
 import {studioAnswered as isAnswered,studioCorrect as isCorrect} from './student-quiz-ai';
 import {useState} from 'react';
+import type {StudyResult} from './studio-study';
 import type {ReactNode} from 'react';
 import type {LearningArtifact} from './learning-artifacts';
 type Question=NonNullable<NonNullable<LearningArtifact['studio']>['quiz']>[number];
 const tidyEvidence=(text:string)=>text.replace(/([\u3400-\u9fff])\s+([\u3400-\u9fff])/g,'$1$2');
 const readableExplanation=(text:string)=>/选项\s*0/.test(text)?text.replace(/选项\s*([0-3])/g,(_,index:string)=>String.fromCharCode(65+Number(index))+'项'):text;
 
-export function StudioQuizView({questions,progress,onSubmit,source,initialIndex,startRetry=false,onExit,preview=false}:{questions:Question[];progress:Record<number,string>;initialIndex?:number;startRetry?:boolean;onSubmit:(a:Record<number,string>)=>void;source:(q:Question)=>ReactNode;onExit?:()=>void;preview?:boolean}){
+export function StudioQuizView({questions,progress,revision=0,onSubmit,source,initialIndex,startRetry=false,onExit,preview=false}:{questions:Question[];progress:Record<number,string>;initialIndex?:number;startRetry?:boolean;revision?:number;onSubmit:(a:Record<number,string>,revision:number)=>Promise<StudyResult>;source:(q:Question)=>ReactNode;onExit?:()=>void;preview?:boolean}){
  const [answers,setAnswers]=useState<Record<number,string>>(startRetry?{}:progress),[index,setIndex]=useState(Math.max(0,Math.min(initialIndex??0,questions.length-1))),[retry,setRetry]=useState(startRetry),[previewSubmitted,setPreviewSubmitted]=useState(false);
- const submitted=preview?previewSubmitted:!retry&&Object.keys(progress).length>0,active=preview?answers:submitted?progress:answers;
+ // Pin the revision when the first option is chosen. A focus refresh
+ // while answering must not silently rebase a draft onto another device.
+ const [base,setBase]=useState<number>(),[saving,setSaving]=useState(false);
+ const submitted=preview?previewSubmitted:!retry&&base===undefined&&Object.keys(progress).length>0,active=preview?answers:submitted?progress:answers;
  const focused=startRetry&&initialIndex!==undefined&&initialIndex>=0&&initialIndex<questions.length;
  const visible=focused?[initialIndex!]:questions.map((_,i)=>i);
  const answered=visible.filter(i=>isAnswered(questions[i],active[i])).length;
@@ -29,7 +33,7 @@ export function StudioQuizView({questions,progress,onSubmit,source,initialIndex,
    <div className="quiz-options" role={(q.type||'单选题')==='多选题'?'group':'radiogroup'} aria-label={'第 '+(index+1)+' 题'}>{q.options.map((v,i)=>{
     const multi=(q.type||'单选题')==='多选题',chosen=multi?selectedAnswers(active[index]||''):active[index]?[active[index]]:[],selected=chosen.includes(v),correctOption=submitted&&(multi?(q.correctAnswers||[]).includes(v):v===q.answer);
     return <label key={v} className={(selected?'selected ':'')+(correctOption?'correct ':'')+(submitted&&selected&&!correctOption?'incorrect':'')}>
-     <input type={multi?'checkbox':'radio'} name={'studio-quiz-'+index} checked={selected} disabled={submitted} onChange={()=>setAnswers(a=>{const next=multi?(selected?chosen.filter(value=>value!==v):[...chosen,v]):[v];return {...a,[index]:multi?JSON.stringify(next):v}})}/>
+     <input type={multi?'checkbox':'radio'} name={'studio-quiz-'+index} checked={selected} disabled={submitted||saving} onChange={()=>{setBase(v=>v??revision);setAnswers(a=>{const next=multi?(selected?chosen.filter(value=>value!==v):[...chosen,v]):[v];return {...a,[index]:multi?JSON.stringify(next):v}})}}/>
      <span className="quiz-option-letter">{String.fromCharCode(65+i)}</span><span>{v}</span>
     </label>;
    })}</div>
@@ -45,8 +49,14 @@ export function StudioQuizView({questions,progress,onSubmit,source,initialIndex,
    {!submitted&&<div className="quiz-source">{source(q)}</div>}
   </section>
   <div className="quiz-footer">{!focused&&<div><button type="button" disabled={index===0} onClick={()=>setIndex(i=>i-1)}>上一题</button><button type="button" disabled={index===questions.length-1} onClick={()=>setIndex(i=>i+1)}>下一题</button></div>}
-   <div className="quiz-footer-actions">{submitted?<button type="button" onClick={()=>{setAnswers({});setRetry(true);setPreviewSubmitted(false);setIndex(focused?initialIndex!:0)}}>重新练习</button>:
-    <button type="button" className="primary" disabled={answered!==visible.length} onClick={()=>{const result=focused?{[initialIndex!]:answers[initialIndex!]}:answers;if(preview){setPreviewSubmitted(true)}else{onSubmit(result);setRetry(false)}}}>{preview?'查看预览结果':'提交自测'}</button>}{onExit&&<button type="button" onClick={onExit}>结束自测</button>}</div>
+   <div className="quiz-footer-actions">{submitted?<button type="button" onClick={()=>{setAnswers({});setBase(undefined);setRetry(true);setPreviewSubmitted(false);setIndex(focused?initialIndex!:0)}}>重新练习</button>:
+    <button type="button" className="primary" disabled={saving||answered!==visible.length} onClick={async()=>{
+     const result=focused?{[initialIndex!]:answers[initialIndex!]}:answers;
+     if(preview){setPreviewSubmitted(true);return}
+     setSaving(true);
+     try{if(await onSubmit(result,base??revision)!=='failed'){setRetry(false);setBase(undefined)}}
+     finally{setSaving(false)}
+    }}>{preview?'查看预览结果':'提交自测'}</button>}{onExit&&<button type="button" onClick={onExit}>结束自测</button>}</div>
   </div>
  </div>;
 }

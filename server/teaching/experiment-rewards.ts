@@ -23,11 +23,27 @@ export async function queueRewards(client:PoolClient,a:Acceptance){
   INSERT INTO teaching.experiment_rewards (id,iss,course_id,assignment_id,run_id,recipient_id,payer_id,points)
   VALUES ($1,$2,$3,$4,$5,$6,$7,$8)`,
   ['exp-reward:'+runId,iss,courseId,assignmentId,runId,studentId,official?null:teacherId,rewardPoints]);
- if(official&&teacherRewardPoints)await client.query(`
-  INSERT INTO teaching.experiment_rewards (id,iss,course_id,assignment_id,recipient_id,points)
-  SELECT $1,$2,$3,$4,$5,$6 WHERE NOT EXISTS (
-   SELECT 1 FROM teaching.experiment_runs WHERE assignment_id=$4 AND status<>'已验收')`,
-  ['exp-teacher-reward:'+assignmentId,iss,courseId,assignmentId,teacherId,teacherRewardPoints]);
+ if(official&&teacherRewardPoints){
+  // Lock the settlement identity before reading the other classrooms. The
+  // statement after the wait sees earlier committed finalizations.
+  const {rows:[root]}=await client.query(`
+   SELECT b.id,b.course_id FROM teaching.experiment_assignments a
+   JOIN teaching.experiment_assignments b ON b.id=coalesce(a.batch_root,a.id)
+   WHERE a.id=$1 FOR NO KEY UPDATE OF b`,[assignmentId]);
+  const {rows:classes}=await client.query(`SELECT course_id FROM teaching.experiment_assignments
+   WHERE batch_root=$1 OR id=$1`,[root.id]);
+  for(const row of classes){
+   if(row.course_id===courseId)continue;
+   const current=await authorizedCourses(client,{iss,sub:teacherId,role:'教师端',courseIds:[row.course_id]},row.course_id);
+   if(!current.length)fail(409,'实验安排教师已变更，请先核对奖励归属。');
+  }
+  await client.query(`
+   INSERT INTO teaching.experiment_rewards (id,iss,course_id,assignment_id,recipient_id,points)
+   SELECT $1,$2,$3,$4,$5,$6 WHERE NOT EXISTS (
+    SELECT 1 FROM teaching.experiment_runs r JOIN teaching.experiment_assignments a ON a.id=r.assignment_id
+    WHERE (a.batch_root=$4 OR a.id=$4) AND r.status<>'已验收')`,
+   ['exp-teacher-reward:'+root.id,iss,root.course_id,root.id,teacherId,teacherRewardPoints]);
+ }
 }
 
 export async function rewardsFor(client:PoolClient,actor:Actor,courseId:number,runId:string):Promise<ExperimentReward[]>{
@@ -42,7 +58,7 @@ export async function rewardsFor(client:PoolClient,actor:Actor,courseId:number,r
 }
 
 type Redis=(command:(string|number)[])=>Promise<unknown>;
-type Delivery={id:string;course_id:number;recipient_id:string;payer_id:string|null;units:number};
+type Delivery={id:string;course_id:number|null;recipient_id:string;payer_id:string|null;units:number};
 
 import {rewardScript as settle} from '../wallet-scripts.mjs';
 
@@ -51,7 +67,7 @@ export function experimentRewards(pool:Pool,issuer:string,redis:Redis,context?:R
  async function deliver(row:Delivery):Promise<DeliveryFailure|'insufficient'|'processed'|undefined>{
   const {id,course_id:courseId,recipient_id:recipient,payer_id:payer,units}=row;
   const keys=[prefix+id,'wallet:units:'+recipient,'account:ledger:'+recipient];
-  const entry={id,courseId,time:new Date().toISOString()};
+  const entry={id,...(courseId===null?{}:{courseId}),time:new Date().toISOString()};
   const args=[JSON.stringify([courseId,recipient,payer,units]),units,
    JSON.stringify({...entry,accountId:recipient,units,kind:payer?'transfer-in':'grant'})];
   if(payer){

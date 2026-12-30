@@ -1,3 +1,4 @@
+import {enabledCategories,type CategoryChange} from '../shared/service-categories.ts';
 import type {Store,User} from './identity.ts';
 import type {TrainingProduct,TrainingProductInput,TrainingProductStatus} from './training-commerce.ts';
 import {marketWorkspace,type WorkspaceState} from './market-workspace-data.ts';
@@ -14,7 +15,7 @@ export function asProduct(p:MarketProduct):TrainingProduct{
  return {id:p.id,name:p.name,description:p.description,price:p.inputRate,consultationEnabled:false,
   // Display only. Do not cast an opaque server id to a local avatar number.
   avatarId:0,skillId:'',status:status[p.state],updatedAt:p.updatedAt??'',reviewNote:p.reason,
-  policy:{category:audienceLabel[p.audience],courseId:p.courseId,pricingMode:'product',
+  policy:{category:p.category??'',courseId:p.courseId,pricingMode:'product',
    inputRate:p.inputRate,outputRate:p.outputRate,freeCourseIds:[]}};
 }
 export function reviewItems(store:Store){
@@ -29,7 +30,7 @@ export function publicationKey(p:MarketProduct){
 }
 export const avatarKey=(a:MarketAvatar)=>[a.avatarId,a.avatarRevision,a.mountRevision].join('/');
 export const modelKey=(m:MarketModel)=>[m.modelId,m.revision].join('/');
-export type OfferDraft=TrainingProductInput&{avatarKey?:string;modelKey?:string;original?:string};
+export type OfferDraft=TrainingProductInput&{publication?:'public';avatarKey?:string;modelKey?:string;original?:string};
 export function offerDraft(p:MarketProduct):OfferDraft{
  return {...asProduct(p),original:publicationKey(p),
   avatarKey:[p.avatarId,p.avatarRevision,p.mountRevision].join('/'),modelKey:[p.modelId,p.modelRevision].join('/')};
@@ -37,6 +38,7 @@ export function offerDraft(p:MarketProduct):OfferDraft{
 export function offerIssue(state:WorkspaceState|undefined,d:OfferDraft){
  if(!state||state.paused)return '当前不能提交审核，请重新核对授权。';
  if(d.id&&!state.mine?.some(p=>publicationKey(p)===d.original))return '服务已变化，请关闭后重新打开。';
+ if(state.categories&&!enabledCategories(state.categories.rows).includes(d.policy?.category||''))return '请重新选择已启用的业务分类。';
  if(!d.name.trim()||!d.description.trim())return '请填写服务名称与说明。';
  if(!state.avatars?.some(a=>avatarKey(a)===d.avatarKey))return '请重新选择已授权的分身与挂载版本。';
  if(!state.models?.some(m=>modelKey(m)===d.modelKey))return '请重新选择可用模型。';
@@ -47,12 +49,30 @@ function submitBody(state:WorkspaceState,p:MarketProduct|undefined,d:OfferDraft)
  if(issue)throw Error(issue);
  const avatar=state.avatars!.find(a=>avatarKey(a)===d.avatarKey)!;
  const model=state.models!.find(m=>modelKey(m)===d.modelKey)!;
- const {inputRate,outputRate,courseId}=d.policy!;
- if(p&&p.courseId!==courseId||!p&&courseId===undefined)throw Error('提交范围与原服务不符。');
+ const {inputRate,outputRate,courseId,category}=d.policy!;
+ if(p&&p.courseId!==courseId||!p&&courseId===undefined&&d.publication!=='public')throw Error('提交范围与原服务不符。');
  return {action:'submit',expectedRevision:p?.revision??0,id:p?.id,
-  name:d.name.trim(),description:d.description.trim(),courseId,audience:p?.audience??'course',allowOpen:p?.allowOpen??false,
+  name:d.name.trim(),description:d.description.trim(),...(category?{category}:{}),courseId,audience:p?.audience??(courseId===undefined?'public':'course'),allowOpen:p?.allowOpen??false,
   avatarId:avatar.avatarId,avatarRevision:avatar.avatarRevision,mountRevision:avatar.mountRevision,
   modelId:model.modelId,modelRevision:model.revision,inputRate,outputRate};
+}
+
+export async function publishCategory(store:Store,actorId:string,expectedRevision:number|undefined,change:CategoryChange){
+ const state=marketWorkspace(store)?.state;
+ if(!state?.categories||state.actor?.sub!==actorId||state.actor?.role!=='管理端'||!state.actor.permissions.includes('products:manage'))
+  throw Error('当前分类管理授权已失效。');
+ if(state.categories.revision!==expectedRevision)throw Error('分类已更新，请重新核对。');
+ const body={action:'ops-categories',actorId,expectedRevision,change};
+ const scope=JSON.stringify(['market-category',store.school?.school,actorId,expectedRevision]);
+ const intent=await reservePurchase(scope,body);
+ try{
+  const result=await marketRequest({...body,requestId:intent.id});
+  if(result.id!=='market-categories'||result.revision!==expectedRevision+1)throw Error('请重新核对分类保存结果。');
+  await intent.complete();
+ }catch(e){
+  if(e instanceof MarketError&&[400,401,403,404,409,410].includes(e.status))await intent.complete();
+  throw e;
+ }finally{refreshMarket()}
 }
 
 export async function publishOffer(store:Store,actorId:string,p:MarketProduct|undefined,
@@ -66,7 +86,7 @@ export async function publishOffer(store:Store,actorId:string,p:MarketProduct|un
  const command=action==='submit'?submitBody(state,p,draft??offerDraft(p!)):
   {action,id:p!.id,version:p!.version,expectedRevision:p!.revision,reason:reason?.trim()||undefined};
  const body={...command,actorId};
- const scope=JSON.stringify(['market-product-v1',actor.role,actorId,p?publicationKey(p):['course',draft?.policy?.courseId]]);
+ const scope=JSON.stringify(['market-product-v1',actor.role,actorId,p?publicationKey(p):draft?.publication?['public',draft.avatarKey]:['course',draft?.policy?.courseId]]);
  const intent=await reservePurchase(scope,body);
  try{
   const result=await marketRequest({...body,requestId:intent.id});

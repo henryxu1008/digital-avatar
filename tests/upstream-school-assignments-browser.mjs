@@ -1,6 +1,8 @@
 import test from 'node:test';
+import {createHash} from 'node:crypto';
 import assert from 'node:assert/strict';
 import {existsSync} from 'node:fs';
+import {zipSync,strToU8} from 'fflate';
 import {chromium} from 'playwright';
 import {createServer} from 'vite';
 import {teachingTestServer} from './teaching-test-server.mjs';
@@ -17,7 +19,7 @@ test('original assignment pages deliver a bank question to the other class and r
  const browser=await chromium.launch({channel:process.env.DIGITAL_AVATAR_BROWSER_CHANNEL||
   (!existsSync(chromium.executablePath())&&process.platform==='win32'?'msedge':undefined)});
  const errors=[],writes=[],devices=[];
- let drop=true,dropQuiz=true;
+ let drop=true,dropQuiz=true,dropEdition=true,dropQuestion=true;
  const recovered=new Set();
  async function classroom(sub,action='作业与测验'){
   const role=sub==='T001'?'教师端':'学生端';
@@ -42,14 +44,18 @@ test('original assignment pages deliver a bank question to the other class and r
    if(headers['x-school-session']!=='assignment-test'||headers.authorization)errors.push('session '+path);
    if(path==='/api/school/changes')return route.fulfill({status:204});
    if(!path.startsWith('/api/teaching/'))return route.fulfill({status:503,json:{}});
-   const forwarded=Object.fromEntries(Object.entries(headers).filter(([k])=>['content-type','x-teaching-format','x-teaching-actor','idempotency-key'].includes(k)));
-   const response=await fetch(backend.origin+path+url.search,{method:r.method(),body:r.postData()??undefined,redirect:'error',
+   const forwarded=Object.fromEntries(Object.entries(headers).filter(([k])=>['content-type','x-teaching-format','x-teaching-actor','idempotency-key','x-part-sha256'].includes(k)));
+   const response=await fetch(backend.origin+path+url.search,{method:r.method(),body:r.postDataBuffer()??undefined,redirect:'error',
     headers:{...forwarded,origin:backend.env.PLATFORM_ORIGIN,authorization:backend.authorization(sub)}});
+   if(response.ok&&response.headers.get('content-type')?.includes('application/octet-stream'))
+    return route.fulfill({status:200,body:Buffer.from(await response.arrayBuffer())});
    const body=await response.json();
    if(!response.ok)errors.push([path,response.status,body.error]);
-   if(path.includes('/receipts/')&&response.ok)recovered.add(body.requestId);
+   if((path.includes('/receipts/')||path.includes('/edition-receipts/'))&&response.ok)recovered.add(body.requestId);
    if(r.method()==='POST'){
-    writes.push({sub,path,body:r.postDataJSON(),key:headers['idempotency-key'],receipt:body});
+    writes.push({sub,path,body:headers['x-part-sha256']?null:r.postDataJSON(),key:headers['idempotency-key'],receipt:body});
+    if(dropQuestion&&path.endsWith('/qa-requests')&&response.ok){dropQuestion=false;return route.abort()}
+    if(dropEdition&&path.endsWith('/editions')&&response.ok){dropEdition=false;return route.abort()}
     if(dropQuiz&&path.endsWith('/quiz-attempts')&&response.ok){dropQuiz=false;return route.abort()}
     if(drop&&path.endsWith('/assignment-batches')&&response.ok){drop=false;return route.abort()}
    }
@@ -119,7 +125,9 @@ test('original assignment pages deliver a bank question to the other class and r
   assert.deepEqual(writes[4].body,{questionId:'p1',version:1,expectedRevision:0,selected:1});
   assert.ok(recovered.has(writes[4].key));
   const other=await exam();
+  assert.doesNotMatch(await other.locator('body').innerText(),/重练入口默认处理/);
   const review=await pick(other,'选择错题复习（1道）');
+  assert.equal(writes.length,5,'preparing a review prompt is not a new attempt');
   assert.match(review,/题号 p1（第 1 版）/);
   assert.match(review,/我的作答：欠拟合/);
   await button(other,'开始教师开放自测（1题）').click();
@@ -134,6 +142,158 @@ test('original assignment pages deliver a bank question to the other class and r
   assert.equal(await first.locator('.quiz-history li').count(),2);
   assert.equal(writes.length,6);
   assert.equal((await backend.request('S001','/courses/'+backend.courseId+'/quiz-history')).data.total,0);
+  const bank=await classroom('T001','AI出题');
+  const imported=bank.getByRole('row').filter({hasText:'判断模型泛化能力应优先使用哪类数据？'});
+  await imported.waitFor();assert.ok(await button(imported,'编辑').isDisabled());
+  await button(bank,'＋ 新增题目').click();
+  const form=bank.getByRole('dialog',{name:'配置题库题目'});
+  await form.locator('select').first().selectOption({label:'判断题'});
+  await form.getByLabel('知识点',{exact:true}).fill('课后复习');
+  await form.getByLabel('题干',{exact:true}).fill('本题已由教师确认');
+  await form.getByLabel('答案解析',{exact:true}).fill('由教师逐题确认');
+  await form.getByLabel('开放学生自测').check();
+  await form.getByLabel('启用题目（总开关）').check();
+  await button(form,'保存到题库').click();
+  await bank.getByRole('row').filter({hasText:'本题已由教师确认'}).waitFor();
+  assert.ok(recovered.has(writes[6].key));
+  assert.equal(writes[6].body.targets.length,2);
+  const tablet=await classroom('T001','AI出题');
+  const newRow=tablet.getByRole('row').filter({hasText:'本题已由教师确认'});
+  await button(newRow,'停用').click();
+  await button(newRow,'启用').waitFor();
+  await reload(bank);
+  await button(bank.getByRole('row').filter({hasText:'本题已由教师确认'}),'启用').waitFor();
+  const qa=await classroom('T001','问答库');
+  await button(qa,'＋ 新增问答').click();
+  const entry=qa.getByRole('dialog',{name:'课程问答配置'});
+  await entry.locator('input[data-dialog-initial-focus]').fill('教师确认过哪些题？');
+  await entry.locator('textarea').fill('判断题');
+  await button(entry,'保存问答').click();
+  await qa.getByRole('row').filter({hasText:'教师确认过哪些题'}).waitFor();
+  const open=(page,role,name)=>page.goto(origin+'/#/'+encodeURIComponent(role)+'/'+encodeURIComponent(name));
+  await open(qa,'教师端','教材与资料');
+  await button(qa,'＋ 上传资料').click();
+  const docx=Buffer.from(zipSync({'word/document.xml':strToU8('<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p><w:r><w:t>讲义内容</w:t></w:r></w:p></w:body></w:document>')}));
+  await qa.getByLabel('课程资料文件').setInputFiles({name:'讲义.docx',mimeType:'application/vnd.openxmlformats-officedocument.wordprocessingml.document',buffer:docx});
+  await button(qa,'保存并发布').click();
+  await qa.getByRole('row').filter({hasText:'讲义.docx'}).waitFor();
+  const published=writes.at(-1).body;
+  assert.equal(published.content.text.trim(),'讲义内容');
+  const download='/courses/'+published.targets[0].courseId+'/editions/'+published.id+'/1/'+published.content.fileId;
+  assert.deepEqual((await backend.request('S001',download,{binary:true})).data,docx);
+  assert.equal((await backend.request('S003',download,{binary:true})).status,404);
+  const revise=async(expected,withdraw=[])=>{
+   const targets=(await backend.request('T001','/me?workspace=upstream')).data.courses.map(({id,rosterVersion,bankVersion})=>({courseId:id,rosterVersion,bankVersion}));
+   const response=await backend.request('T001','/courses/'+backend.courseId+'/editions',{body:{...published,targets,expected,withdraw}});
+   assert.equal(response.status,200,JSON.stringify(response.data));
+  };
+  await revise(1);
+  const copy='/courses/'+backend.otherCourseId+'/editions/'+published.id+'/2/'+published.content.fileId;
+  assert.deepEqual((await backend.request('S003',copy,{binary:true})).data,docx);
+  await revise(2,[backend.otherCourseId]);
+  assert.equal((await backend.request('S003',copy,{binary:true})).status,404);
+  await open(qa,'教师端','课程管理');
+  await button(qa,'班级教学计划').first().click();
+  const plan=qa.getByRole('dialog',{name:'班级教学计划'});
+  await plan.getByLabel('计划开课').first().fill('2026-10-01');
+  await button(plan,'保存教学计划').click();
+  await plan.waitFor({state:'hidden'});
+  await button(qa,'班级教学计划').first().click();
+  assert.equal(await plan.getByLabel('计划开课').first().inputValue(),'2026-10-01');
+  await button(plan,'取消').click();
+  const office=await classroom('T001','课程管理');
+  await button(office,'班级教学计划').first().click();
+  const remotePlan=office.getByRole('dialog',{name:'班级教学计划'});
+  assert.equal(await remotePlan.getByLabel('计划开课').first().inputValue(),'2026-10-01');
+  await button(remotePlan,'取消').click();
+  await open(qa,'教师端','教学干预');
+  await button(qa,'＋ 发起干预').click();
+  await qa.getByLabel('学习建议',{exact:true}).fill('复习本周讲义');
+  await button(qa,'发布').click();
+  await qa.getByText('复习本周讲义',{exact:true}).first().waitFor();
+  await open(first,'学生端','我的学情');
+  await first.getByText('我的学情',{exact:true}).first().waitFor();
+  const advisee=await classroom('S001','我的学情');
+  await button(advisee,'去处理').first().click();
+  const detail=advisee.getByRole('dialog',{name:'教师定向学习建议'});
+  await detail.locator('textarea').fill('本周学习反馈');
+  await button(detail,'提交反馈').click();
+  await advisee.getByText('学习反馈已提交',{exact:true}).first().waitFor();
+  const status=(await backend.request('S001','/courses/'+backend.courseId+'/interventions')).data;
+  assert.equal(status.items[0].feedback,'本周学习反馈');
+  assert.equal(status.effect.received,1);
+  assert.equal(status.effect.learned,0);
+  await open(qa,'教师端','学情分析');
+  await qa.locator('.tsa-class-metrics').waitFor();
+  await open(qa,'教师端','会话工作区');
+  await button(qa,'小组讨论').click();
+  const dialog=qa.getByRole('dialog',{name:'创建小组讨论'});
+  await dialog.locator('input[data-dialog-initial-focus]').fill('教师分组联测');
+  await dialog.getByRole('checkbox',{name:/学生甲/}).check();
+  await button(dialog,'创建讨论').click();
+  await dialog.waitFor({state:'hidden'});
+  const group=(await backend.request('T001','/conversations')).data.items.find(g=>g.title==='教师分组联测');
+  assert.ok(group?.isGroup);
+  const groupPath='/conversations/'+group.conversationId;
+  assert.equal((await backend.request('S001',groupPath+'/messages',{body:{expectedRevision:1,text:'分组讨论消息'}})).status,200);
+  await open(office,'教师端','分组管理');
+  const groupCard=office.locator('.session-link-card').filter({hasText:'教师分组联测'});
+  await groupCard.getByText('分组讨论消息',{exact:true}).waitFor();
+  await button(groupCard,'进入会话').click();
+  await button(office,'查看成员').click();
+  await button(office,'编辑小组').click();
+  const manage=office.getByRole('dialog',{name:'管理小组讨论'});
+  await manage.getByRole('checkbox',{name:/学生乙/}).check();
+  await manage.getByRole('checkbox',{name:/学生甲/}).uncheck();
+  await button(manage,'保存修改').click();
+  await manage.waitFor({state:'hidden'});
+  assert.equal((await backend.request('S001',groupPath)).status,404);
+  assert.equal((await backend.request('S002',groupPath)).data.messages[0].text,'分组讨论消息');
+  await button(office,'查看成员').click();
+  const memberDialog=office.getByRole('dialog',{name:'小组成员'});
+  await memberDialog.getByText('学生乙',{exact:true}).waitFor();
+  await memberDialog.locator('.teaching-member').filter({hasText:'学生乙'}).getByRole('button',{name:'设置分工'}).click();
+  await memberDialog.getByLabel('角色分工').fill('整理资料');
+  await button(memberDialog,'保存').click();
+  await memberDialog.waitFor({state:'hidden'});
+  assert.equal((await backend.request('S002',groupPath)).data.room.assignments.S002,'整理资料');
+  await button(office,'查看成员').click();
+  await memberDialog.getByText('整理资料',{exact:true}).waitFor();
+  await button(memberDialog,'解散小组').click();
+  await button(memberDialog,'确认解散').click();
+  await memberDialog.waitFor({state:'hidden'});
+  assert.equal((await backend.request('S002',groupPath)).status,404);
+  const answer=await backend.request('S001','/courses/'+backend.courseId+'/questions',{body:{
+   questionId:crypto.randomUUID(),question:'什么是泛化能力？',publishedOnly:true}});
+  assert.equal(answer.status,200);
+  const learner=await classroom('S001','AI学习工作台');
+  const submitQuestion=async page=>{
+   await button(page,'提交疑问给教师').click();
+   const question=page.getByRole('dialog',{name:'提交课程疑问'});
+   await question.locator('textarea').fill('提交经本人修改的课堂问题');
+   await button(question,'确认提交').click();
+   await button(page,'撤回').waitFor();
+  };
+  await submitQuestion(learner);
+  const attempts=writes.filter(w=>w.path.endsWith('/qa-requests'));
+  assert.equal(attempts.length,2);
+  assert.equal(attempts[0].key,attempts[1].key);
+  assert.equal(attempts[0].body.question,'提交经本人修改的课堂问题');
+  assert.doesNotMatch(JSON.stringify(attempts),/泛化能力|模型对新数据/);
+  const secondDevice=await classroom('S001','AI学习工作台');
+  await button(secondDevice,'撤回').click();
+  await submitQuestion(secondDevice);
+  await open(office,'教师端','AI学习工作台');
+  const queue=office.locator('.teach-request-panel');
+  const tools=button(office,'教学工具');
+  await queue.getByText('提交经本人修改的课堂问题',{exact:true}).waitFor({state:'attached'});
+  if(await tools.isVisible())await tools.click();
+  await queue.getByText('提交经本人修改的课堂问题',{exact:true}).waitFor();
+  await button(queue,'标记已处理').click();
+  await queue.getByText('暂无待处理疑问',{exact:true}).waitFor();
+  await learner.reload();
+  await learner.getByText('教师已处理',{exact:true}).waitFor();
+  await teacherDraftRecovery(backend,office,qa,open);
   assert.deepEqual(errors,[]);
  }catch(error){
   for(const p of devices)t.diagnostic((await p.locator('body').innerText()).slice(-800));
@@ -145,3 +305,62 @@ test('original assignment pages deliver a bank question to the other class and r
   finally{await browser.close()}
  }
 });
+
+async function teacherDraftRecovery(backend,office,qa,open){
+  const turn=crypto.randomUUID();
+  const courseApi='/courses/'+backend.courseId;
+  assert.equal((await backend.request('S001',courseApi+'/questions',{body:{
+   questionId:turn,question:'什么是泛化能力？',publishedOnly:true}})).status,200);
+  const draftQuestion='讲义内容是什么？';
+  assert.equal((await backend.request('S001',courseApi+'/qa-requests',{body:{
+   action:'submit',turnId:turn,question:draftQuestion}})).status,200);
+  // The gateway fixtures below simulate a lost response after settlement.
+  // Opening this request on another device must reuse the paid receipt.
+  const model={id:17,provider:'OpenAI',name:'test-model',enabled:true,connection:{kind:'cloud-compatible',endpoint:'https://example.com/v1'},pointRates:{inputRate:'1',outputRate:'2'}};
+  let generations=0,receipt;
+  const gateway=async route=>{
+   const b=route.request().postDataJSON();
+   if(b.action==='platform-workspace-settings')return route.fulfill({json:{revision:1,models:[model],routing:{scenes:{},
+    localEndpoints:{},sensitiveCourseIds:[],allowedUserIds:[],restrictUsers:false,courseModels:{[backend.courseId]:model.id}}}});
+   if(b.action==='course-ai-status')return route.fulfill({json:{config:{modelId:model.id,model:model.name,revision:1,enabled:true,...model.pointRates}}});
+   if(b.action==='course-ai-teaching-receipt'){
+    if(receipt){assert.equal(b.digest,receipt.digest);assert.equal(b.id,receipt.id)}
+    return route.fulfill({json:receipt?{state:'complete',result:receipt}:{state:'unknown'}});
+   }
+   if(b.action==='course-ai-teaching'){
+    generations++;
+    const payload=JSON.parse(b.input);
+    assert.match(payload.question,/讲义内容是什么/);
+    assert.equal(payload.sources[0].material,'讲义.docx');
+    assert.equal(payload.recentContext,undefined);
+    const digest=createHash('sha256').update(JSON.stringify([b.action,b.modelId,b.revision,b.courseId,b.input])).digest('hex');
+    receipt={id:b.id,digest,model:model.name,inputTokens:100,outputTokens:50,points:0.2,
+     text:JSON.stringify({answer:'仅展示审核后的讲义答案',sources:[1]})};
+    return route.abort();
+   }
+   return route.fallback();
+  };
+  const startDraft=async device=>{
+   await device.route('**/api/skill-gateway',gateway);
+   await open(device,'教师端','AI学习工作台');
+   await device.reload();
+   const source=device.locator('.teach-source-row').filter({hasText:'讲义.docx'}).getByRole('checkbox');
+   await source.check();
+   const q=device.locator('.teach-request-panel');
+   await q.getByText(draftQuestion,{exact:true}).waitFor({state:'attached'});
+   const visible=button(device,'教学工具');
+   if(await visible.isVisible())await visible.click();
+   await button(q,'在会话中拟答').click();
+  };
+  await Promise.all([
+   office.waitForRequest(r=>r.url().endsWith('/api/skill-gateway')&&r.postDataJSON()?.action==='course-ai-teaching',{timeout:45000}),
+   startDraft(office),
+  ]);
+  await startDraft(qa);
+  await button(qa,'审核通过并启用答案').click();
+  await qa.getByText(/标准答案已启用/).first().waitFor();
+  assert.equal(generations,1);
+  assert.equal((await backend.request('S001',courseApi+'/questions',{body:{
+   questionId:crypto.randomUUID(),question:draftQuestion,publishedOnly:true}})).status,200);
+  assert.equal((await backend.request('S001',courseApi+'/learning?section=questions')).data.questions[0].answer,'仅展示审核后的讲义答案');
+}

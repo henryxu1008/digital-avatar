@@ -18,7 +18,7 @@ export function PracticeStatistics({store,user,courses,classes,assignments,runs,
  const partial=directoryState(store)?.partial||activityPartial(store,'experimentRuns');
  const request=useRead(useMemo(()=>partial?(signal:AbortSignal)=>readPracticePage(store,user,{view,year,groupKey,query,status,page,classPage},signal):undefined,[partial,store,user.id,view,year,groupKey,query,status,page,classPage]));
  const data=request.data;
- const groups=useMemo(()=>partial?[]:buildPracticeGroups(courses,classes,assignments,runs),[partial,courses,classes,assignments,runs]);
+ const groups=useMemo(()=>partial?[]:buildPracticeGroups(courses,classes,assignments,runs,!!store.school),[partial,courses,classes,assignments,runs,store.school]);
  const years=data?.years??[...new Set(groups.filter(g=>g.key!=='__independent').map(g=>g.year))].sort((a,b)=>b.localeCompare(a));
  const yearGroups=groups.filter(g=>!year||g.key!=='__independent'&&(g.year||'__unknown')===year);
  const selected=yearGroups.find(g=>g.key===groupKey);

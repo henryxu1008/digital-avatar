@@ -10,8 +10,8 @@ export function AvatarOverviewCard({avatar,primary,store,user,onTest,onConfig,on
  const skills=skillsFor(store,user).filter(k=>k.enabled&&k.avatarIds.includes(avatar.id));
  const bases=mountedKnowledge(store,user,avatar.id),services=avatarServices(store,user,avatar.id);
  const count=(status:string)=>productReference(store,'avatar-status',user.id,avatar.id,status)??services.filter(p=>p.status===status).length;
- const published=productReference(store,'avatar-status',user.id,avatar.id,'已发布')??services.filter(p=>p.status==='已发布'&&!trainingPublishIssue(store,user,p,true)).length;
- const paused=services.filter(p=>p.status==='已发布'&&!!trainingPublishIssue(store,user,p,true)).length;
+ const published=avatar.school?count('已发布'):productReference(store,'avatar-status',user.id,avatar.id,'已发布')??services.filter(p=>p.status==='已发布'&&!trainingPublishIssue(store,user,p,true)).length;
+ const paused=avatar.school?0:services.filter(p=>p.status==='已发布'&&!!trainingPublishIssue(store,user,p,true)).length;
  const pending=count('待审核'),returned=count('审核未通过'),drafts=count('草稿');
  const hasServices=!!(services.length||published||pending||returned||drafts||count('已下架'));
  const blocked=avatarBlocked(store,user.id,avatar.id);

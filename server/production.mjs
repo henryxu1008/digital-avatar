@@ -123,7 +123,7 @@ export function createProductionServer({env=process.env,dist=root,redis,gateway:
  const grants=journal&&createWalletAutomation({env,redis,teachingPool});
  const accountCredits=createAccountCredits({env,redis,teachingPool,automation:grants});
  const automation=createCreditAutomationService({env});
- let payments;const paymentService=()=>payments??=createPaymentService({env,redis}).catch(error=>{payments=undefined;throw error});
+ let payments;const paymentService=()=>payments??=createPaymentService({env,redis,visitorActor:market?.visitorActor}).catch(error=>{payments=undefined;throw error});
  const shareLimits=new Map();
  const server=http.createServer(async(req,res)=>{
   try{
@@ -147,7 +147,7 @@ export function createProductionServer({env=process.env,dist=root,redis,gateway:
    }
    if(req.method==='GET'&&url.pathname==='/api/community-publications'&&
     (url.searchParams.get('view')==='public'||url.searchParams.has('comments')))return await dispatch(req,res,url);
-   if(market&&['/api/market/public','/api/market/visitor'].includes(url.pathname))return await dispatch(req,res,url);
+   if(market&&['/api/market/public','/api/market/visitor','/api/market/payments'].includes(url.pathname))return await dispatch(req,res,url);
    if(school&&url.pathname.startsWith('/api/')){
     // Independent machine endpoints keep their own credential contracts.
     // In particular never forward a login cookie to the execution server.
@@ -200,9 +200,9 @@ export function createProductionServer({env=process.env,dist=root,redis,gateway:
     const parsed=req.method==='POST'?await jsonBody(req,url.pathname):undefined;
     return json(res,200,await accountCredits(req,parsed));
    }
-   if(url.pathname.startsWith('/api/payments')){
+   if(url.pathname.startsWith('/api/payments')||market&&url.pathname==='/api/market/payments'){
     const service=await paymentService();if(!service)return json(res,503,{error:'支付服务尚未配置'});
-    const raw=await body(req,url.pathname),result=await service.handle({method:req.method,path:url.pathname,headers:req.headers,raw:raw.toString('utf8')});
+    const raw=await body(req,url.pathname),result=await service.handle({method:req.method,path:url.pathname,headers:req.headers,request:req,raw:raw.toString('utf8')});
     if(result.text!==undefined){res.writeHead(result.status,{'Content-Type':result.type+'; charset=utf-8','Cache-Control':'no-store'});return res.end(result.text)}
     return json(res,result.status,result.data);
    }
@@ -250,11 +250,11 @@ export function createProductionServer({env=process.env,dist=root,redis,gateway:
    if(url.pathname==='/api/voice-management'){
     if(!['GET','POST'].includes(req.method))return json(res,405,{error:'请求方式无效'});
     const actor=voiceConfig.authorize(req);
-    if(req.method==='GET')return json(res,200,{config:voiceConfig.publicConfig(voiceConfig.read()),history:voiceConfig.history(),privateCount:voiceConfig.privateCount()});
+    if(req.method==='GET')return json(res,200,{config:voiceConfig.publicConfig(await voiceConfig.read()),history:await voiceConfig.history(),privateCount:await voiceConfig.privateCount()});
     const b=await jsonBody(req,url.pathname);
     if(b?.action==='save'){
      await voices.validateModel(actor,b);
-     return json(res,200,{config:voiceConfig.save(actor,b),history:voiceConfig.history()});
+     return json(res,200,{config:await voiceConfig.save(actor,b),history:await voiceConfig.history()});
     }
     if(b?.action==='test')return json(res,200,await voices.testPreset(b.id,actor));
     if(b?.action==='test-draft')return json(res,200,await voices.testDraft(actor,b));
@@ -304,7 +304,8 @@ export function createProductionServer({env=process.env,dist=root,redis,gateway:
    let content=await readFile(file);
    if((school||market)&&file===resolve(base,'index.html')){
     const meta=(school?'<meta name="school-login" content="oidc">':'')+
-     (market?'<meta name="service-market" content="enabled">':'');
+     (market?'<meta name="service-market" content="enabled">':'')+
+     (market&&env.PAYMENT_STORE==='postgres'?'<meta name="market-payments" content="enabled">':'');
     content=Buffer.from(content.toString('utf8').replace('<head>','<head>'+meta));
     res.setHeader('Referrer-Policy','no-referrer');
    }
@@ -340,7 +341,7 @@ export function createProductionServer({env=process.env,dist=root,redis,gateway:
   // or the wallet pool while the other recovery still owns its connection.
   await Promise.allSettled([
    grants?.recover().catch(error=>walletLog.failure('wallet',error)),
-   env.PAYMENT_DB&&paymentService().then(async service=>{
+   (env.PAYMENT_DB||env.PAYMENT_STORE==='postgres')&&paymentService().then(async service=>{
     if(service)paymentLog.success(await service.recover());
    }).catch(error=>paymentLog.failure('orders',error))
   ]);

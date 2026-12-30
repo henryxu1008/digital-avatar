@@ -47,7 +47,9 @@ export function schoolProjection(me?:Me):Store{
   store.classes.push({id:classId,name:course.className,orgId:'school',teacherId:teacher?actor.id:'',teacherIds,
    studentIds:students.map(s=>s.id)});
   store.courses.push({id:course.id,name:course.name,courseGroupId:course.groupId||undefined,classId,
-   teacher:teacher?actor.name:'',teacherIds,semester:course.term,teachingStatus:course.phase,
+   teacher:teacher?actor.name:'',teacherIds,semester:course.term,academicYear:course.academicYear,teachingStatus:course.phase,
+   ...(course.plan?{teachingStartDate:course.plan.start,teachingEndDate:course.plan.end,
+    teachingReminderMuted:course.plan.muted,teachingReminderSnoozed:course.plan.snoozed}:{}),
    welcome:'',thinking:false,search:false,materials:teacher?course.materials??[]:[]});
  }
  return store;
@@ -70,6 +72,11 @@ export async function loadWorkspace(signal:AbortSignal,prior?:Me){
 
 // An event is only a hint. Re-read authorization and replace the complete
 // projection on a scope change. Never let an older result restore revoked data.
+// Course content changes invalidate a pending save, but should not unmount
+// another teacher's editor. Role, roster and authorization changes still do.
+function scope(me:Me){
+ return JSON.stringify({...me,courses:me.courses.map(({questions,materials,bankVersion,hasCourseFiles,plan,...rest})=>rest)});
+}
 export function watchWorkspace(initial:Me,apply:(next:Store,reset:boolean)=>void){
  let current=initial,stopped=false,reading:AbortController|undefined,poll:AbortController|undefined;
  let timer:number|undefined;
@@ -85,7 +92,7 @@ export function watchWorkspace(initial:Me,apply:(next:Store,reset:boolean)=>void
    const next=await loadWorkspace(controller.signal,current);
    if(stopped||controller.signal.aborted)return;
    if(!next.school){retire();return}
-   const changed=JSON.stringify(current)!==JSON.stringify(next.school);
+   const changed=scope(current)!==scope(next.school);
    current=next.school;
    schoolSession?.confirmReads();
    apply(next,changed);

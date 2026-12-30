@@ -38,7 +38,13 @@ function StudentStudyAnalysis({store,user,initialCourse,onIntervention,initialSt
   const courses=data.courses.filter(c=>courseId==='全部'||String(c.id)===courseId);
   return courses.flatMap(c=>[...teacherCourseActivity(store,user,c.id,store.works,now).values()]
   .map(({id,name,works,latest,reviews,questions,last,hasRecord})=>{
-   const quiz=teacherQuizSummary(latest);
+   const current=store.schoolStudy?.reports[c.id]?.students.find(s=>s.studentId===id);
+   const quiz=current?{answered:current.quizAnswered,correct:current.quizCorrect,points:[]}:teacherQuizSummary(latest);
+   if(current){
+    questions=current.questions;
+    last=current.lastActivityAt?Date.parse(current.lastActivityAt):null;
+    hasRecord=!!last||!!current.submitted;
+   }
    const pending=reviews.filter(r=>r.status==='待复习'||r.status==='复习中').length;
    const passed=reviews.filter(r=>r.status==='已通过自测').length;
    const confirmed=reviews.filter(r=>r.status==='已完成复习').length;

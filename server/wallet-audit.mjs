@@ -179,12 +179,14 @@ export async function auditWallet(redis,{issuer,now=Date.now(),pageSize=500,open
     proof(JSON.stringify([code+':users',accountId]),true,[src]);
     collect(operations,code,{...src,units:deltaUnits});
    }else if(['grant','transfer-in','transfer-out'].includes(kind)){
-    const reward=!actor&&/^exp-(teacher-)?reward:/.test(id);
+    const selfReward=!actor&&kind==='grant'&&courseId===undefined&&
+     /^exp-self-reward:[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/.test(id);
+    const reward=selfReward||!actor&&/^exp-(teacher-)?reward:/.test(id);
     if(!actor&&!reward)return flag('missing-actor',src);
     if(row.note!==undefined&&typeof row.note!=='string')return flag('invalid-account-entry',src);
     if(id.startsWith('auto:'))once(['automatic',id],src);
     const marker=reward?'teaching:reward:'+sha(issuer||'')+':'+id:'account:grant:'+actor+':'+id;
-    collect(operations,marker,{...src,actor,courseId,kind,units:deltaUnits,note:row.note||'',version:row.rosterVersion});
+    collect(operations,marker,{...src,actor,courseId,selfReward,kind,units:deltaUnits,note:row.note||'',version:row.rosterVersion});
    }else return flag('unknown-kind',src);
   }else if(source==='payment'){
    const reversal=kind==='refund',units=Math.round(row.amount*10000);
@@ -256,7 +258,7 @@ export async function auditWallet(redis,{issuer,now=Date.now(),pageSize=500,open
   if(!recipients.length||debits.length!==(transfer?1:0)||rows.some(r=>r.actor!==actor||r.courseId!==courseId||
     r.version!==version||r.note!==note)||credits.some(r=>r.kind!==(transfer?'transfer-in':'grant')||r.units!==units)||
     transfer&&(debits[0]?.units!==-units*recipients.length||recipients.includes(debits[0]?.accountId)||!reward&&debits[0]?.accountId!==actor)||
-    reward&&(!courseId||!issuer||recipients.length!==1)||!reward&&courseId!==undefined&&(!transfer||!issuer||!integer(version)||version<1)){
+    reward&&(!courseId&&!first.selfReward||!issuer||recipients.length!==1)||!reward&&courseId!==undefined&&(!transfer||!issuer||!integer(version)||version<1)){
    for(const row of rows)flag('operation-mismatch',row);
   }
   const fingerprint=reward?JSON.stringify([courseId,recipients[0],debits[0]?.accountId??null,units]):

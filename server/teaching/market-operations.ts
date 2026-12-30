@@ -1,3 +1,4 @@
+import {validateConsultation} from '../../shared/consultation-input.ts';
 import {randomUUID} from 'node:crypto';
 import type {Pool,PoolClient} from 'pg';
 import {z} from 'zod';
@@ -5,6 +6,7 @@ import {createCommerceLab,placeLabOrder,confirmLabOrder,finishLabOrder,reconcile
 import {fail,TeachingError,type Actor} from './context.ts';
 import {inTransaction,rosterCourseIds} from './db.ts';
 import {digest} from './digest.ts';
+import {business,businessQuery} from './market-business.ts';
 import {marketActor} from './market-actor.ts';
 import type {Principal} from './market-policy.ts';
 
@@ -35,23 +37,32 @@ const id=z.uuid(),version=z.number().int().positive().max(2147483647);
 const text=z.string().trim().min(1).max(2000).refine(s=>!s.includes('\0'));
 const product={productId:z.string().min(1).max(160).refine(s=>!s.includes('\0')),version};
 const offset=z.number().int().min(0).max(1000000).default(0);
+const inquiry=z.strictObject({name:z.string().trim().max(40),contactType:z.enum(['微信','手机号','电子邮箱']),
+ contact:z.string().trim().min(1).max(160),consent:z.literal(true),source:z.enum(['智能服务卡片','分享链接'])});
+const form=z.strictObject({type:z.enum(['反馈','申诉','在线咨询','预约报修']),
+ subject:z.string().trim().min(1).max(100).refine(s=>!s.includes('\0')),courseId:version.optional(),
+ review:z.strictObject(product).optional(),workId:z.string().min(1).max(160).refine(s=>!s.includes('\0')).optional()});
 const open={action:z.literal('ops-open'),requestId:id};
 const update=z.strictObject({
  action:z.literal('ops-update'),requestId:id,id,expectedRevision:version,
  decision:z.enum(['publish','reject','follow','close','reply','withdraw','confirm']),
- note:text.optional(),taskId:id.optional()
+ note:text.optional(),taskId:id.optional(),resolved:z.boolean().optional(),completed:z.literal(true).optional()
 });
 const schema=z.union([
+ businessQuery,z.strictObject({action:z.literal('ops-visit'),visitId:id,...product,source:z.enum(['分享链接','资源广场'])}),
  z.strictObject({action:z.literal('ops-list'),offset,...product}),
  z.strictObject({action:z.literal('ops-list'),offset}),
  z.strictObject({action:z.literal('ops-history'),id,offset}),
+ z.strictObject({action:z.literal('ops-origins'),productId:product.productId.optional()}),
+ z.strictObject({action:z.literal('ops-receipt'),lookup:id}),
  z.strictObject({action:z.literal('ops-visitors'),offset}),
  z.strictObject({action:z.literal('ops-health'),offset}),
  z.strictObject({action:z.literal('ops-ack'),requestId:id,sampledAt:z.iso.datetime(),note:text}),
  z.strictObject({action:z.literal('ops-access'),requestId:id,visitorId:z.string().regex(/^visitor-[0-9a-f-]{36}$/),
   expectedRevision:version,permissions:z.array(z.enum(['browse','lead','invoke'])).max(3),note:text}),
- z.strictObject({...open,kind:z.enum(['appeal','ticket','announcement']),body:text}),
- z.strictObject({...open,kind:z.literal('lead'),...product,body:text}),
+ z.strictObject({...open,kind:z.enum(['appeal','ticket']),body:text,form:form.optional()}),
+ z.strictObject({...open,kind:z.literal('announcement'),body:text}),
+ z.strictObject({...open,kind:z.literal('lead'),...product,body:text,inquiry:inquiry.optional()}),
  z.strictObject({...open,kind:z.literal('work'),...product,taskId:id,body:text}),
  z.strictObject({...open,kind:z.literal('review'),...product,taskId:id,stars:z.number().int().min(1).max(5),body:text}),
  z.strictObject({...open,kind:z.literal('training'),...product,priceUnits:z.number().int().min(1).max(1000000)}),
@@ -62,6 +73,7 @@ type Mutation=Extract<Input,{requestId:string}>;
 type Row={
  id:string;kind:Extract<Input,{action:'ops-open'}>['kind'];owner_id:string;owner_role:string;
  product_id:string|null;version:number|null;status:string;revision:number;body:string;
+ created_at:Date;form:(z.infer<typeof form>&{resolved?:boolean})|null;last_note?:string;product_name?:string;
  task_id:string|null;stars:number|null;assignee:string|null;updated_at:Date;lab:CommerceLab|null;
 };
 const limit=30;
@@ -106,11 +118,15 @@ function actions(a:Principal,r:Row,manages:boolean){
  if(['open','following'].includes(r.status)){
   if(manages)result.push('follow','close');
   if(mine)result.push('reply');
+  if(mine&&r.kind==='ticket'&&r.form?.resolved)result.push('close');
  }
  return result;
 }
 function privateItem(a:Principal,r:Row,manages:boolean){
  return {id:r.id,kind:r.kind,body:r.body,status:r.status,revision:r.revision,stars:r.stars,updatedAt:r.updated_at,
+  ...(['ticket','appeal'].includes(r.kind)?{form:r.form??{type:r.kind==='ticket'?'在线咨询':'申诉',subject:r.body.slice(0,100)},
+   createdAt:r.created_at,ownerId:r.owner_id,lastNote:r.last_note}:{}),
+  ...(r.kind==='lead'?{createdAt:r.created_at,productName:r.product_name,inquiry:r.form??undefined}:{}),
   productId:r.product_id,version:r.version,mine:owns(a,r),assigned:!!r.assignee,
   lab:r.lab,taskId:r.kind==='training'?r.task_id:undefined,actions:actions(a,r,manages)};
 }
@@ -128,7 +144,10 @@ async function list(c:PoolClient,a:Principal,input:Extract<Input,{action:'ops-li
  const operator=operates(a);
  // Never project a third-party ticket, pending review, contact or moderator
  // note into the public feed. Recheck author access after moderation as well.
- const {rows}=await c.query<Row>(`SELECT r.* FROM teaching.market_cases r
+ const {rows}=await c.query<Row>(`SELECT r.*,
+   (SELECT note FROM teaching.market_events e WHERE e.iss=r.iss AND e.target_id=r.id::text AND note<>'' ORDER BY revision DESC LIMIT 1) AS last_note,
+   (SELECT name FROM teaching.market_versions v WHERE v.iss=r.iss AND v.product_id=r.product_id AND v.version=r.version) AS product_name
+   FROM teaching.market_cases r
   LEFT JOIN teaching.market_products p ON p.iss=r.iss AND p.id=r.product_id AND p.version=r.version
   WHERE r.iss=$1 AND (
    ($5::text IS NOT NULL AND r.product_id=$5 AND r.version=$6) OR
@@ -238,15 +257,47 @@ async function create(c:PoolClient,a:Principal,input:Extract<Mutation,{action:'o
   if(product!.ownerId===a.sub)fail(403,'不能为自己的商品发布消费评价或买家作品。');
   await proof(c,a,input.productId,input.version,input.taskId,kind,input.body);
  }
+ const inquiryData='inquiry' in input?input.inquiry:undefined;
+ if(inquiryData&&input.kind==='lead'){
+  const error=validateConsultation({...inquiryData,need:input.body,requestId:input.requestId});
+  if(error)fail(400,error);
+  if(product?.ownerId===a.sub)fail(403,'不能提交自己的服务。');
+  if(inquiryData.name)await svc.checkText(inquiryData.name,c);
+ }
+ const metadata='form' in input?input.form:undefined;
+ let origin={};
+ if(metadata){
+  if(!['教师端','学生端'].includes(a.role)||(kind==='appeal')!==['反馈','申诉'].includes(metadata.type))fail(403,'此项申请不可用。');
+  if(metadata.courseId&&(kind!=='ticket'||!(await rosterCourseIds(c,a as Actor)).includes(metadata.courseId)))return missing();
+  if(metadata.review||metadata.workId){
+   if(metadata.type!=='申诉'||metadata.review&&metadata.workId)fail(400,'请核对申诉来源。');
+   if(metadata.review){
+    const {productId,version}=metadata.review;
+    const {rows:[decision]}=await c.query(`SELECT v.name,d.reason,d.revision
+     FROM teaching.market_decisions d JOIN teaching.market_versions v USING(iss,product_id,version)
+     JOIN teaching.market_products p ON p.iss=d.iss AND p.id=d.product_id
+     WHERE d.iss=$1 AND d.product_id=$2 AND d.version=$3 AND p.owner_id=$4 AND p.owner_role=$5 AND d.action='reject'`,
+     [a.iss,productId,version,a.sub,a.role]);
+    if(!decision)return missing();
+    origin={decision};
+   }else{
+    const {rows:[work]}=await c.query(`SELECT revision,snapshot_id AS "snapshotId" FROM teaching.community_publications
+     WHERE iss=$1 AND id=$2 AND owner=$3 FOR SHARE`,[a.iss,metadata.workId,a.sub]);
+    if(!work)return missing();
+    origin={work};
+   }
+  }
+  await svc.checkText(metadata.subject,c);
+ }
  const id=randomUUID();
  const body=kind==='training'?product!.name:input.body;
  await svc.checkText(body,c);
  const lab=kind==='training'?placeLabOrder(createCommerceLab(),id,input.priceUnits):null;
  const status=kind==='training'?'quoted':kind==='ticket'||kind==='lead'||kind==='appeal'?'open':'pending';
  const added=await c.query(`INSERT INTO teaching.market_cases
-  (iss,id,kind,owner_id,owner_role,product_id,version,task_id,stars,body,status,lab)
-  VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12) ON CONFLICT(iss,kind,task_id) DO NOTHING`,
-  [a.iss,id,kind,a.sub,a.role,product?.id??null,product?.version??null,task,kind==='review'?input.stars:null,body,status,lab]);
+  (iss,id,kind,owner_id,owner_role,product_id,version,task_id,stars,body,status,lab,form)
+  VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13) ON CONFLICT DO NOTHING`,
+  [a.iss,id,kind,a.sub,a.role,product?.id??null,product?.version??null,task,kind==='review'?input.stars:null,body,status,lab,metadata?{...metadata,...origin}:inquiryData??null]);
  if(!added.rowCount)fail(409,'该服务记录已提交过同类内容。');
  return event(id,1,status);
 }
@@ -274,6 +325,9 @@ async function change(c:PoolClient,a:Principal,input:z.infer<typeof update>,svc:
  const {r,manages}=await caseAccess(c,a,input.id,svc,true);
  if(input.expectedRevision!==r.revision)return stale();
  const {decision,note}=input;
+ if(input.completed&&(r.kind!=='lead'||decision!=='close'||r.status!=='following'))return stale();
+ if(input.resolved!==undefined&&(!r.form||r.kind!=='ticket'||decision!=='follow'||r.status!=='following'))return stale();
+ if(r.kind==='ticket'&&r.form&&((decision==='close'&&(!owns(a,r)||!r.form.resolved))||(decision==='reply'&&r.status!=='following')||(decision==='follow'&&r.form.resolved)))return stale();
  if(!actions(a,r,manages).includes(decision))fail(403,'当前状态或角色不允许此操作。');
  if(['reject','follow','close','reply'].includes(decision)&&!note)fail(400,'请填写处理说明。');
  if((decision==='confirm')!==!!input.taskId)fail(400,'确认实训订单时请选择服务调用记录。');
@@ -291,11 +345,12 @@ async function change(c:PoolClient,a:Principal,input:z.infer<typeof update>,svc:
   lab=confirmLabOrder(lab!,r.id);
   if(!reconcileLab(lab)||lab.orders[0].status!=='执行中')fail(409,'实训订单无法确认。');
  }
- const assignee=['follow','close'].includes(decision)?a.sub:r.assignee;
+ const assignee=manages&&['follow','close'].includes(decision)?a.sub:r.assignee;
+ const nextForm=input.completed&&r.form?{...r.form,completed:true}:r.kind==='ticket'&&r.form?{...r.form,resolved:decision==='close'||!!input.resolved}:r.form;
  await c.query(`UPDATE teaching.market_cases SET revision=revision+1,status=$3,assignee=$4,updated_at=clock_timestamp(),
-  task_id=$5,lab=$6 WHERE iss=$1 AND id=$2`,[a.iss,r.id,state,assignee,input.taskId??r.task_id,lab])
+  task_id=$5,lab=$6,form=$7 WHERE iss=$1 AND id=$2`,[a.iss,r.id,state,assignee,input.taskId??r.task_id,lab,nextForm])
   .catch(error=>{if(error.code==='23505')fail(409,'该服务记录已关联实训订单。');throw error});
- return event(r.id,r.revision+1,state);
+ return event(r.id,r.revision+1,input.completed?'completed':input.resolved?'resolved':state);
 }
 
 const alerts='(blocked+uncertain+delivery+overdue)>0';
@@ -338,8 +393,33 @@ export async function marketOperations(pool:Pool,actor:Principal,body:unknown,sv
   if((input.action==='ops-health'||input.action==='ops-ack')&&!monitors(a))fail(403,'缺少运维查看权限。');
   if(input.action==='ops-ack'&&!operates(a))fail(403,'确认告警还需要运营处置权限。');
   switch(input.action){
+   case 'ops-business':return business(c,a,input);
+   case 'ops-visit':{
+    const product=await svc.visible(c,a,input.productId,input.version);
+    if(product.ownerId!==a.sub)await c.query(`INSERT INTO teaching.market_visits(iss,visit_id,product_id,version,source)
+     VALUES($1,$2,$3,$4,$5) ON CONFLICT DO NOTHING`,[a.iss,input.visitId,product.id,product.version,input.source]);
+    return {recorded:product.ownerId!==a.sub};
+   }
    case 'ops-list':return list(c,a,input,svc);
    case 'ops-history':return history(c,a,input,svc);
+   case 'ops-receipt':{
+    await c.query('SELECT pg_advisory_xact_lock(hashtextextended($1,0))',[JSON.stringify(['ops',a.iss,a.role,a.sub,input.lookup])]);
+    const {rows:[previous]}=await c.query(`SELECT target_id AS "targetId",revision,state FROM teaching.market_events
+     WHERE iss=$1 AND actor=$2 AND role=$3 AND request_id=$4`,[a.iss,a.sub,a.role,input.lookup]);
+    if(!previous||!id.safeParse(previous.targetId).success)return {receipt:null};
+    await caseAccess(c,a,previous.targetId,svc);
+    return {receipt:previous};
+   }
+   case 'ops-origins':{
+    if(!['教师端','学生端'].includes(a.role))return missing();
+    if(!input.productId)return {works:(await c.query(`SELECT id,coalesce(data->>'title',id) AS title
+     FROM teaching.community_publications WHERE iss=$1 AND owner=$2 ORDER BY seq DESC`,[a.iss,a.sub])).rows};
+    return {reviews:(await c.query(`SELECT d.version,d.reason,v.name,v.description,d.created_at AS "updatedAt",v.spec->>'inputRate' AS price
+     FROM teaching.market_decisions d JOIN teaching.market_versions v USING(iss,product_id,version)
+     JOIN teaching.market_products p ON p.iss=d.iss AND p.id=d.product_id
+     WHERE d.iss=$1 AND d.product_id=$2 AND p.owner_id=$3 AND p.owner_role=$4 AND d.action='reject'
+      AND (d.version<p.version OR p.state<>'rejected') ORDER BY d.version DESC`,[a.iss,input.productId,a.sub,a.role])).rows};
+   }
    case 'ops-visitors':{
     const {rows}=await c.query(`SELECT v.id,v.permissions,v.revision,v.updated_at AS "updatedAt",
      (SELECT note FROM teaching.market_events e WHERE e.iss=v.iss AND e.target_id=v.id AND e.revision=v.revision) AS reason

@@ -1,7 +1,16 @@
 import {getCourseGraph,graphVersions} from './knowledge-graph.ts';
 import {capabilities,listAvatars,getAvatar,getAvatarReceipt,executeAvatar} from './avatars.ts';
-import {registerResourceFiles} from './resource-files.ts';
+import {readQARequests,saveQARequest} from './course-qa-requests.ts';
+import {qaRequestBody,qaRequestPage} from '../../shared/teaching-editions.ts';
+import {recordReview,readReviews} from './review-progress.ts';
+import {editionBody,editionPage,editionReceipt,reviews as reviewProgressSchema,reviewed,reviewStep} from '../../shared/teaching-editions.ts';
+import {readEditions,writeEdition,findEdition,editionFile} from './teaching-editions.ts';
+import {registerResourceFiles,downloadResourceFile} from './resource-files.ts';
 import {registerResources} from './resource-routes.ts';
+import {toolsPath,toolInput,toolAck,toolsData} from '../../shared/school-tools.ts';
+import {readTools,writeTool} from './school-tools.ts';
+import {readSelf,writeSelf} from './self-experiments.ts';
+import {selfPath,selfSnapshot,selfInput,selfReceipt} from '../../shared/self-experiment-api.ts';
 import {registerStudioArchive} from './studio-archive.ts';
 import {registerConversations} from './conversation-routes.ts';
 import type {Conversations} from './conversation-tasks.ts';
@@ -10,7 +19,7 @@ import {
  avatarPath,avatarSchema,avatarListSchema,avatarReceiptSchema,capabilitiesSchema,
  createAvatarSchema,saveAvatarSchema,avatarStateSchema,
 } from '../../shared/avatar-api.ts';
-import {executeLibrary,getLibraryGraph,getLibraryReceipt,libraryVersions,listLibraries,type PublicationPolicy} from './library-graph.ts';
+import {officialOriginal,executeLibrary,getLibraryGraph,getLibraryReceipt,libraryVersions,listLibraries,type PublicationPolicy} from './library-graph.ts';
 import {
  libraryGraphSchema,libraryListSchema,libraryPath,libraryReceiptSchema,libraryScope,libraryVersionsSchema,libraryTag,
  restoreLibrarySchema,saveLibrarySchema,
@@ -21,9 +30,9 @@ import {bodyLimit} from 'hono/body-limit';
 import {requestBytes,teachingLimits,teachingBase as prefix} from '../../shared/request-limits.mjs';
 import {HTTPException} from 'hono/http-exception';
 import type {Pool} from 'pg';
-import {TeachingError,experimentAdmin,knowledgeAdmin,creditAdmin,marketAdmin,workspaceAdmin,directoryReader,fail} from './context.ts';
+import {TeachingError,experimentAdmin,knowledgeAdmin,creditAdmin,marketAdmin,workspaceAdmin,directoryReader,coursesReader,fail} from './context.ts';
 import type {Actor} from './context.ts';
-import {schoolDirectoryPage} from './directory-read.ts';
+import {schoolDirectoryPage,directoryClasses} from './directory-read.ts';
 import {me,listWorks,getWork,study} from './read.ts';
 import {listReviewRequests,registerReviewRequest} from './assignment-requests.ts';
 import {reviewRequestInput,reviewRequestSchema,reviewRequestsSchema} from '../../shared/assignment-requests.ts';
@@ -39,7 +48,7 @@ import {
 import {execute,getReceipt} from './commands.ts';
 import {
  batchSchema,submitSchema,gradeSchema,publishSchema,deadlineSchema,
- meSchema,schoolDirectoryPageSchema,schoolPermissionSchema,listSchema,workSchema,studySchema,studySummarySchema,studyResponseSchema,receiptSchema,
+ meSchema,schoolDirectoryPageSchema,directoryClassesSchema,schoolPermissionSchema,listSchema,workSchema,studySchema,studySummarySchema,studyResponseSchema,receiptSchema,
  learningSchema,quizHistorySchema,askSchema,replySchema,quizSchema,progressSchema,
  interventionsSchema,interventionSchema,interveneSchema,receiveSchema,learnSchema,retestSchema,feedbackSchema,
 } from '../../shared/teaching-api.ts';
@@ -96,8 +105,12 @@ export function createTeachingApp(pool:Pool,authenticate:Auth,publicOrigin:strin
   }
   const actor=authenticate(c.req.raw);
   const profile=c.req.method==='GET'&&c.req.path===prefix+'/me'&&c.req.query('workspace')==='upstream'&&workspaceAdmin(actor);
-  const directory=c.req.method==='GET'&&c.req.path===prefix+'/directory'&&directoryReader(actor);
-  if(!directory&&!profile&&!['教师端','学生端'].includes(actor.role)&&!experimentAdmin(actor)&&!knowledgeAdmin(actor)&&!creditAdmin(actor)&&!marketAdmin(actor)||!Array.isArray(actor.courseIds)||
+  const directory=c.req.method==='GET'&&(c.req.path===prefix+'/directory'&&directoryReader(actor)||
+   c.req.path===prefix+'/directory/classes'&&coursesReader(actor));
+  const toolManager=actor.role==='管理端'&&(
+   (actor.permissions?.includes('skills:manage')||actor.permissions?.includes('mcp:manage'))&&c.req.path===prefix+toolsPath||
+   actor.permissions?.includes('skills:manage')&&/^\/resource-files(?:\/|$)/.test(c.req.path.slice(prefix.length)));
+  if(!toolManager&&!directory&&!profile&&!['教师端','学生端'].includes(actor.role)&&!experimentAdmin(actor)&&!knowledgeAdmin(actor)&&!creditAdmin(actor)&&!marketAdmin(actor)||!Array.isArray(actor.courseIds)||
     !actor.courseIds.every(n=>Number.isSafeInteger(n)&&n>=1&&n<=2147483647))
    fail(403,'缺少教学授权。');
   if(actor.role==='管理端'){
@@ -105,8 +118,8 @@ export function createTeachingApp(pool:Pool,authenticate:Auth,publicOrigin:strin
    // Credits management grants no library or experiment access.
    const library=knowledgeAdmin(actor)&&(path===libraryPath||path.startsWith(libraryPath+'/')||
     /^\/(?:resources|resource-files)(?:\/|$)/.test(path));
-   const experiments=experimentAdmin(actor)&&/^\/(?:receipts\/[^/]+|courses\/\d+\/experiments(?:\/.*)?)$/.test(path);
-   if(path!=='/me'&&path!=='/capabilities'&&path!=='/openapi.json'&&!library&&!experiments&&!directory)fail(403,'没有此项教学操作的授权。');
+   const experiments=experimentAdmin(actor)&&(path===selfPath||/^\/(?:receipts\/[^/]+|courses\/\d+\/experiments(?:\/.*)?)$/.test(path));
+   if(path!=='/me'&&path!=='/capabilities'&&path!=='/openapi.json'&&!library&&!experiments&&!directory&&!toolManager)fail(403,'没有此项教学操作的授权。');
   }
   if(c.req.path!==prefix+'/me'&&c.req.header('x-teaching-actor')!==encodeURIComponent(JSON.stringify([actor.iss,actor.sub,actor.role])))
    fail(403,'登录身份已变化，请重新打开教学页面。');
@@ -132,10 +145,65 @@ export function createTeachingApp(pool:Pool,authenticate:Auth,publicOrigin:strin
  registerStudioArchive(app,pool,publicationCheck);
  registerConversations(app,pool,publicationCheck,conversations);
  registerResourceReview(app,pool);
+ app.openapi(createRoute({method:'get',path:toolsPath,request:{headers,query:z.strictObject({section:z.enum(['mcp','skill'])})},
+  responses:response(toolsData)}),async c=>c.json(await readTools(pool,c.get('actor'),c.req.valid('query').section),200));
+ app.openapi(createRoute({method:'post',path:toolsPath,request:{headers:write,body:payload(toolInput)},responses:response(toolAck)}),
+  async c=>c.json(await writeTool(pool,c.get('actor'),c.req.valid('header')['idempotency-key'],c.req.valid('json'),publicationCheck),200));
+ app.openapi(createRoute({method:'get',path:selfPath,request:{headers},responses:response(selfSnapshot)}),
+  async c=>c.json(await readSelf(pool,c.get('actor')),200));
+ app.openapi(createRoute({method:'post',path:selfPath,request:{headers:write,body:payload(selfInput)},responses:response(selfReceipt)}),
+  async c=>{
+   const input=c.req.valid('json');
+   const receipt=await writeSelf(pool,c.get('actor'),c.req.valid('header')['idempotency-key'],input);
+   if(input.kind==='review'&&input.passed)recoverRewards?.();
+   return c.json(receipt,200);
+  });
  app.openapi(createRoute({method:'get',path:'/me',request:{headers:formatHeader,query:formatQuery.extend({workspace:z.literal('upstream').optional()})},responses:response(meSchema)}),
-  async c=>c.json(meSchema.parse(await me(pool,c.get('actor'),structured(c.req.query('format'),c.req.header('x-teaching-format')),c.req.query('workspace')==='upstream')),200));
+  async c=>{
+   const workspace=c.req.query('workspace')==='upstream';
+   const data=await me(pool,c.get('actor'),structured(c.req.query('format'),c.req.header('x-teaching-format')),workspace);
+   if(workspace&&data.role!=='管理端'&&data.courses.length){
+    const {rows}=await pool.query<{course_id:number}>("SELECT DISTINCT course_id FROM teaching.course_editions WHERE course_id=ANY($1::int[]) AND kind='material'",[data.courses.map(s=>s.id)]);
+    const published=new Set(rows.map(row=>row.course_id));
+    for(const s of data.courses)if(published.has(s.id))s.hasCourseFiles=true;
+   }
+   return c.json(meSchema.parse(data),200);
+  });
  app.openapi(createRoute({method:'get',path:'/directory',request:{headers,query:directoryQuery},responses:response(schoolDirectoryPageSchema)}),
   async c=>c.json(schoolDirectoryPageSchema.parse(await schoolDirectoryPage(pool,c.get('actor'),c.req.valid('query'))),200));
+ app.openapi(createRoute({method:'get',path:'/directory/classes',request:{headers,
+  query:z.strictObject({after:z.string().max(128).optional(),revision:integer.optional()})},responses:response(directoryClassesSchema)}),
+  async c=>c.json(directoryClassesSchema.parse(await directoryClasses(pool,c.get('actor'),c.req.valid('query'))),200));
+ const qaPath='/courses/{courseId}/qa-requests' as const;
+ app.openapi(createRoute({method:'get',path:qaPath,request:{headers,params:courseParams,query:z.object({after:z.uuid().optional()})},
+  responses:response(qaRequestPage)}),async c=>c.json(qaRequestPage.parse(await readQARequests(pool,c.get('actor'),
+   c.req.valid('param').courseId,c.req.valid('query').after)),200));
+ app.openapi(createRoute({method:'post',path:qaPath,request:{headers:write,params:courseParams,body:payload(qaRequestBody)},
+  responses:response(editionReceipt)}),async c=>c.json(await saveQARequest(pool,c.get('actor'),c.req.valid('param').courseId,
+   c.req.valid('header')['idempotency-key'],c.req.valid('json')),200));
+ const progressPath='/courses/{courseId}/review-progress' as const;
+ app.openapi(createRoute({method:'get',path:progressPath,request:{headers,params:courseParams},responses:response(reviewProgressSchema)}),
+  async c=>c.json(reviewProgressSchema.parse(await readReviews(pool,c.get('actor'),c.req.valid('param').courseId)),200));
+ app.openapi(createRoute({method:'post',path:progressPath,request:{headers:write,params:courseParams,body:payload(reviewStep)},responses:response(reviewed)}),
+  async c=>c.json(reviewed.parse(await recordReview(pool,c.get('actor'),c.req.valid('param').courseId,c.req.valid('header')['idempotency-key'],c.req.valid('json'))),200));
+ const editionsPath='/courses/{courseId}/editions' as const;
+ app.openapi(createRoute({method:'get',path:editionsPath,request:{headers,params:courseParams,
+  query:z.object({kind:z.enum(['quiz','faq','material']),after:z.string().max(128).optional(),catalog:z.literal('1').optional()})},
+  responses:response(editionPage)}),async c=>{
+  const {kind,after,catalog}=c.req.valid('query');
+  return c.json(editionPage.parse(await readEditions(pool,c.get('actor'),c.req.valid('param').courseId,kind,after,catalog==='1')),200);
+ });
+ app.openapi(createRoute({method:'post',path:editionsPath,request:{headers:write,params:courseParams,body:payload(editionBody)},
+  responses:response(editionReceipt)}),async c=>c.json(await writeEdition(pool,c.get('actor'),c.req.valid('param').courseId,
+    c.req.valid('header')['idempotency-key'],c.req.valid('json')),200));
+ app.openapi(createRoute({method:'get',path:'/edition-receipts/{requestId}',request:{headers,params:z.object({requestId:z.uuid()})},
+  responses:response(editionReceipt)}),async c=>c.json(await findEdition(pool,c.get('actor'),c.req.valid('param').requestId),200));
+ app.get('/courses/:courseId/editions/:id/:version/:fileId',async c=>{
+  const actor=c.get('actor'),{courseId,id,version,fileId}=c.req.param();
+  if(!integer.safeParse(courseId).success||!integer.safeParse(version).success||!z.uuid().safeParse(fileId).success)
+   fail(404,'资料已失效。');
+  return downloadResourceFile(c,pool,actor,fileId,()=>editionFile(pool,actor,+courseId,id,+version,fileId));
+ });
  const experimentPath='/courses/{courseId}/experiments' as const;
  app.openapi(createRoute({method:'get',path:experimentPath,
   request:{headers,params:courseParams,query:pageQuery},responses:response(experimentsSchema)}),async c=>{
@@ -248,12 +316,12 @@ export function createTeachingApp(pool:Pool,authenticate:Auth,publicOrigin:strin
    {kind:'feedback',courseId:c.req.valid('param').courseId,body:c.req.valid('json')})),200));
  app.openapi(createRoute({method:'get',path:'/courses/{courseId}/learning',
   request:{headers:paperHeaders,params:courseParams,query:pageQuery.extend({
-   format,questionId:z.uuid().optional(),section:z.enum(['questions','quiz','resources']).optional(),
+   format,review:z.literal('1').optional(),questionId:z.uuid().optional(),section:z.enum(['questions','quiz','resources']).optional(),
   })},
   responses:response(learningSchema)}),async c=>{
-  const {page,pageSize,questionId,section}=c.req.valid('query');
+  const {page,pageSize,questionId,section,review}=c.req.valid('query');
   return c.json(learningSchema.parse(await learning(pool,c.get('actor'),c.req.valid('param').courseId,page,pageSize,questionId,section,
-   structured(c.req.query('format'),c.req.header('x-teaching-format')))),200);
+   structured(c.req.query('format'),c.req.header('x-teaching-format')),review==='1')),200);
  });
  app.openapi(createRoute({method:'get',path:'/courses/{courseId}/quiz-history',
   request:{headers:paperHeaders,params:courseParams,query:pageQuery.extend({format})},responses:response(quizHistorySchema)}),async c=>{
@@ -324,6 +392,13 @@ export function createTeachingApp(pool:Pool,authenticate:Auth,publicOrigin:strin
    {kind:'restoreGraph',courseId:c.req.valid('param').courseId,body:c.req.valid('json')})),200));
  const libraryParams=z.object({libraryId:z.uuid()});
  const library=`${libraryPath}/{libraryId}` as const;
+ app.openapi(createRoute({method:'get',path:`${library}/originals/{revision}/{fileId}`,
+  request:{headers,params:libraryParams.extend({revision:integer,fileId:z.uuid()})},
+  responses:{200:{description:'Official original',content:{'application/octet-stream':{schema:{type:'string',format:'binary'}}}},
+   400:problem,403:problem,404:problem}}),async c=>{
+  const actor=c.get('actor'),{libraryId,revision,fileId}=c.req.valid('param');
+  return downloadResourceFile(c,pool,actor,fileId,()=>officialOriginal(pool,actor,libraryId,+revision,fileId));
+ });
  app.openapi(createRoute({method:'get',path:libraryPath,
   request:{headers,query:pageQuery.extend({scope:libraryScope})},responses:response(libraryListSchema)}),async c=>{
   const {scope,page,pageSize}=c.req.valid('query');

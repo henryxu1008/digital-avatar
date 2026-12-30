@@ -24,7 +24,7 @@ export function VisitorConversationEmpty({unavailable,hasHistory,onBrowse}:{unav
   </div>
  </div>;
 }
-export function VisitorSessionList({store,sessions,entries,query,onQuery,selectedId,onSelect,onUpdate,onNew,canNew,feedback}:{store:Store;feedback?:ReactNode;sessions:MarketConversation[];entries:MarketEntry[];query:string;onQuery:(q:string)=>void;selectedId?:string;onSelect:(c:MarketConversation)=>void;onUpdate:(id:string,change:{title?:string;archived?:boolean})=>void;onNew?:()=>void;canNew:boolean}){
+export function VisitorSessionList({store,sessions,entries,query,onQuery,selectedId,onSelect,onUpdate,onNew,canNew,feedback,failure}:{store:Store;failure?:()=>void;feedback?:ReactNode;sessions:MarketConversation[];entries:MarketEntry[];query:string;onQuery:(q:string)=>void;selectedId?:string;onSelect:(c:MarketConversation)=>void;onUpdate:(id:string,change:{title?:string;archived?:boolean})=>Promise<boolean>|void;onNew?:()=>void;canNew:boolean}){
  const [archived,setArchived]=useState(false),[editing,setEditing]=useState(''),[title,setTitle]=useState(''),[menu,setMenu]=useState('');
  const root=useRef<HTMLElement>(null),bodyId=useId();
  const [expanded,setExpanded]=useState(()=>!window.matchMedia('(max-width:760px)').matches);
@@ -52,7 +52,7 @@ export function VisitorSessionList({store,sessions,entries,query,onQuery,selecte
    <button type="button" aria-pressed={archived} onClick={()=>{setArchived(true);setEditing('');setMenu('')}}><Archive size={15} aria-hidden="true"/>已归档</button>
   </div>
   {(['今天','昨天','更早'] as const).map(group=>{const items=directory.items.filter(r=>dayGroup(r.c.updatedAt)===group);return items.length>0&&<section key={group} className="market-session-group"><h3>{group}</h3>{items.map(({c,name,summary,image})=><div className="market-session-item" key={c.id}>
-   {editing===c.id?<form className="market-session-edit" onKeyDown={e=>{if(e.key==='Escape'){e.preventDefault();setEditing('')}}} onSubmit={e=>{e.preventDefault();if(title.trim()){onUpdate(c.id,{title});setEditing('')}}}><input aria-label="会话名称" autoFocus maxLength={60} value={title} onChange={e=>setTitle(e.target.value)}/><button disabled={!title.trim()}>保存</button><button type="button" onClick={()=>setEditing('')}>取消</button></form>:<>
+   {editing===c.id?<form className="market-session-edit" onKeyDown={e=>{if(e.key==='Escape'){e.preventDefault();setEditing('')}}} onSubmit={async e=>{e.preventDefault();if(title.trim()&&await onUpdate(c.id,{title})!==false)setEditing(active=>active===c.id?'':active)}}><input aria-label="会话名称" autoFocus maxLength={60} value={title} onChange={e=>setTitle(e.target.value)}/><button disabled={!title.trim()}>保存</button><button type="button" onClick={()=>setEditing('')}>取消</button></form>:<>
    <button type="button" aria-current={selectedId===c.id?'true':undefined} className={selectedId===c.id?'selected':''} onClick={()=>{setMenu('');setExpanded(false);onSelect(c)}}>
     <span className={'market-session-icon '+(image?'has-avatar':'')} aria-hidden="true">{image?<img src={image} alt=""/>:<MessageSquare size={15}/>}</span><span className="market-session-copy"><b>{name}</b><small>{summary}</small>
     <time dateTime={c.updatedAt}>{group==='更早'?new Date(c.updatedAt).toLocaleDateString('zh-CN',{month:'numeric',day:'numeric'}):new Date(c.updatedAt).toLocaleTimeString('zh-CN',{hour:'2-digit',minute:'2-digit',hour12:false})}</time></span>
@@ -63,7 +63,7 @@ export function VisitorSessionList({store,sessions,entries,query,onQuery,selecte
     <button type="button" onClick={()=>{if(archived||window.confirm('归档此会话？历史记录和计费记录将保留。')){onUpdate(c.id,{archived:!archived});setMenu('')}}}>{archived?'恢复会话':'归档'}</button>
    </div>}</>}
   </div>)}</section>})}
-  {directory.status}<HistoryReadStatus {...matches}/>
+  {directory.status}<HistoryReadStatus {...(failure?{failed:true,retry:failure,loading:false}:matches)}/>
   {!matches.loading&&!rows.length&&<div className="market-list-empty"><MessageSquare size={20} aria-hidden="true"/><p>{query?'没有匹配的会话':archived?'暂无归档会话':'暂无会话记录'}</p><small>{query?'试试其他关键词。':archived?'归档的会话会显示在这里。':'开始对话后，记录会自动保存。'}</small></div>}
   </div>
   {feedback&&<div className="market-sidebar-feedback">{feedback}</div>}

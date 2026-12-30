@@ -26,7 +26,9 @@ export class TeachingError extends Error{
 
 export async function request<T>(path:string,schema:{parse:(data:unknown)=>T},me?:Me,
  signal?:AbortSignal,write?:{id:string;command:Command|LibraryCommand|AvatarCommand|ResourceCommand|ResourceReviewCommand|StudioArchiveCommand|
-  {kind:'conversation';body:ConversationCommandBody}|{kind:'reviewRequest';body:ReviewRequestInput}},current?:{tag:string;data:T},timeoutMs=20000):Promise<T>{
+  {kind:'schoolTool';body:import('../../shared/school-tools.ts').ToolInput}|{kind:'selfExperiment';body:import('../../shared/self-experiment-api.ts').SelfInput}|
+  {kind:'qaRequest';body:import('../../shared/teaching-editions.ts').QARequestBody}|
+  {kind:'reviewProgress';body:import('../../shared/teaching-editions.ts').ReviewStep}|{kind:'edition';body:import('../../shared/teaching-editions.ts').EditionBody}|{kind:'conversation';body:ConversationCommandBody}|{kind:'reviewRequest';body:ReviewRequestInput}},current?:{tag:string;data:T},timeoutMs=20000):Promise<T>{
  const headers:Record<string,string>={Accept:'application/json'};
  if(!write)headers['X-Teaching-Format']='2';
  if(me)headers['X-Teaching-Actor']=actorKey(me);
@@ -135,6 +137,11 @@ export function matchesReceipt(receipt:Receipt,attempt:Attempt,context:Context){
    target.revision===next&&!target.learningId&&!target.workId&&!target.assignmentId&&!target.version;
  }
  if(isExperiment(command)&&!experimentContext(command,context))return false;
+ if(command.kind==='expAssign'&&command.body.additional){
+  const expected=[{courseId,assignmentId:command.body.assignmentId},...command.body.additional];
+  return expected.length===receipt.targets.length&&receipt.targets.every((t,i)=>
+   t.courseId===expected[i].courseId&&t.learningId===expected[i].assignmentId&&t.revision===1&&!t.workId&&!t.assignmentId);
+ }
  if('courseId' in command){
   const {body}=command;
   return receipt.targets.length===1&&target.courseId===courseId&&command.courseId===courseId&&

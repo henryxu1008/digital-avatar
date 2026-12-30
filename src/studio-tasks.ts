@@ -30,7 +30,7 @@ export type StudioRun={
  library?:boolean;restored?:{role:User['role'];saved:number;localSources:string[]};
  queued?:boolean;failedAttempt?:number;resumeRequested?:boolean;
 };
-export type StudioTask={batchVersion?:1;run?:StudioRun;id:string;batchId:string;courseId:number;courseName:string;kind:StudioKind;mode:string;materials:string[];versions:Record<string,string>;template:'本地原文学习模板'|'课程资料与模型';templateVersion:1|2;freshOutline?:boolean;courseVersion?:1|2;outlineScope?:string;outlinePart?:number;outlinePreviewDigest?:string;
+export type StudioTask={schoolIntent?:string;batchVersion?:1;run?:StudioRun;id:string;batchId:string;courseId:number;courseName:string;kind:StudioKind;mode:string;materials:string[];versions:Record<string,string>;template:'本地原文学习模板'|'课程资料与模型';templateVersion:1|2;freshOutline?:boolean;courseVersion?:1|2;outlineScope?:string;outlinePart?:number;outlinePreviewDigest?:string;
  useCourseReview?:true;
  pendingOutline?:{scope:string;semantic?:StudioOutput['semantic'];sourceDigest:string;outline?:OutlineTopic[];courseIndex?:OutlineCoverage['courseIndex']};goal:string;difficulty:'基础'|'进阶'|'综合';createdAt:string;status:'待生成'|'生成中'|'已完成'|'失败';error?:string;artifactId?:string;attempts:number;startedAt?:string;finishedAt?:string;chatTurnIds?:number[];quizCount?:QuizCount;quizType?:StudentQuizType;cardCount?:number;avoidQuestion?:string;partialQuiz?:StudioOutput['quiz'];partialCards?:StudioOutput['cards']};
 type Source={name:string;assetId:string;sections:DocumentSection[]};
@@ -63,9 +63,13 @@ export function studioScope(s:Store,u:User){
  return {courses,tasks,allowsArtifact};
 }
 export function studioTasksFor(s:Store,u:User){return studioScope(s,u).tasks}
-export function createStudioTasks(s:Store,u:User,input:{courseId:number;kinds:StudioKind[];materials:string[];mode:string;goal:string;difficulty:StudioTask['difficulty'];batchId:string;freshOutline?:boolean;courseVersion?:1|2;outlinePart?:number;outlinePreviewDigest?:string;quizCount?:QuizCount;quizType?:StudentQuizType;cardCount?:number;avoidQuestion?:string}):Store{
+export function schoolStudioKind(kind:StudioKind){
+ return kind==='自测题'||kind==='记忆闪卡'||isOutlineKind(kind);
+}
+export function createStudioTasks(s:Store,u:User,input:{courseId:number;kinds:StudioKind[];materials:string[];mode:string;goal:string;difficulty:StudioTask['difficulty'];batchId:string;schoolIntent?:string;freshOutline?:boolean;courseVersion?:1|2;outlinePart?:number;outlinePreviewDigest?:string;quizCount?:QuizCount;quizType?:StudentQuizType;cardCount?:number;avoidQuestion?:string}):Store{
  const a=owner(s,u),c=s.courses.find(c=>c.id===input.courseId),p=a&&s.personal[a.id];if(!a||!p||!c||!courseIds(s,a).includes(c.id)||!input.batchId||!modes.includes(input.mode)||!['基础','进阶','综合'].includes(input.difficulty)||input.goal.length>300||(input.quizCount!==undefined&&!validQuizCount(input.quizCount))||(input.cardCount!==undefined&&(!Number.isSafeInteger(input.cardCount)||input.cardCount<1||input.cardCount>20)))return s;
  const kinds=[...new Set(input.kinds)],materials=[...new Set(input.materials)];if(!kinds.length||kinds.some(k=>!studioKinds.includes(k))||!materials.length||materials.some(m=>!c.materials.includes(m)||!c.materialAssets?.[m]))return s;
+ if(s.school&&(s.school.userId!==u.id||!input.schoolIntent||kinds.length!==1||!schoolStudioKind(kinds[0])))return s;
  const existing=p.studioTasks||[];if(existing.some(t=>t.batchId===input.batchId))return s;
  const outlinePart=input.outlinePart===undefined?0:input.outlinePart;
  if(!Number.isSafeInteger(outlinePart)||outlinePart<0)return s;
@@ -74,7 +78,7 @@ export function createStudioTasks(s:Store,u:User,input:{courseId:number;kinds:St
  const versions=Object.fromEntries(materials.map(m=>[m,c.materialAssets![m].id]));
  // Only link actual authorized turns whose selected sources belong to this generation scope.
  const chatTurnIds=visibleCourseChats(s,a,c.id).filter(m=>m.sources.every(name=>materials.includes(name))).map(m=>m.time);
- const tasks:StudioTask[]=kinds.map(kind=>({id:randomId(),batchId:input.batchId,courseId:c.id,courseName:c.name,kind,mode:input.mode,materials,versions,goal:input.goal.trim(),difficulty:input.difficulty,template:'课程资料与模型',
+ const tasks:StudioTask[]=kinds.map(kind=>({id:s.school&&input.schoolIntent&&kinds.length===1?input.batchId:randomId(),batchId:input.batchId,...(s.school&&input.schoolIntent?{schoolIntent:input.schoolIntent}:{}),courseId:c.id,courseName:c.name,kind,mode:input.mode,materials,versions,goal:input.goal.trim(),difficulty:input.difficulty,template:'课程资料与模型',
   ...(isOutlineKind(kind)&&!input.batchId.startsWith('demo-artifact-v1-')?
    {templateVersion:2 as const,outlinePart,...(input.courseVersion?{courseVersion:input.courseVersion}:{}),
     ...(input.courseVersion===2&&c.studioReview?{useCourseReview:true as const}:{}),
@@ -137,6 +141,7 @@ export function studioArtifact(t:StudioTask,output:StudioOutput,artifactId:strin
 export function studioArtifactAuthorized(s:Store,u:User,a:LearningArtifact){return !a.taskId||studioScope(s,u).allowsArtifact(a)}
 
 export function updateStudioProgress(s:Store,u:User,id:string,progress:{answers?:Record<number,string>;mastered?:number[];partial?:boolean}):Store{
+ if(s.school)return s; // Campus progress requires the original batch receipt.
  const a=owner(s,u),p=a&&s.personal[a.id],item=p?.learningArtifacts?.find(x=>x.id===id);if(!a||!p||!item?.studio||!studioArtifactAuthorized(s,a,item))return s;
  const submitted=Object.fromEntries(Object.entries(progress.answers||item.studyProgress?.answers||{}).filter(([i,v])=>{const q=item.studio!.quiz?.[Number(i)];return !!q&&studioAnswered(q,v)}));
  const now=new Date().toISOString(),previous=item.studyProgress,history=[...(previous?.quizHistory||[])];

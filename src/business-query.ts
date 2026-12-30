@@ -1,3 +1,4 @@
+import {marketRequest} from './service-market-client.ts';
 import {productKey,productEntry} from './product-index.ts';
 import {directoryState} from './directory-state.ts';
 import type {Cell} from './learning-database.ts';
@@ -57,7 +58,14 @@ async function metrics(ctx:ReadContext,id:string){
  const [visits,usage,leads,users]=await Promise.all([sum('visit'),sum('market'),sum('lead'),customers(ctx,id)]);
  return {visits:visits.count,shared:visits.shared,users:users.total,calls:usage.count,revenue:usage.share/10000,leads:leads.count};
 }
-export function productSummary(store:Store,user:User,period:Period,product:string,page:number,signal:AbortSignal){
+function rangeQuery(user:User,period:Period,product:string,page:number){
+ const time=(value:number)=>Number.isFinite(value)?new Date(value).toISOString():undefined;
+ return {action:'ops-business',actorId:user.id,page,productId:product||undefined,start:time(period.start),end:time(period.end)};
+}
+type Metrics={visits:number;shared:number;users:number;calls:number;revenue:number;leads:number};
+type Summary={rows:(Metrics&{product:{id:string;name:string;status:string}})[];totals:Metrics;options?:{id:string;name:string}[]};
+export function productSummary(store:Store,user:User,period:Period,product:string,page:number,signal:AbortSignal):Promise<Summary>{
+ if(store.school)return marketRequest(rangeQuery(user,period,product,page),undefined,signal);
  const all=selectedProducts(store,user).filter(p=>!product||p.id===product);
  const paged=directoryState(store)?.products?.kind==='business';
  const products=paged?all:all.slice((page-1)*productPageSize,page*productPageSize);
@@ -69,7 +77,8 @@ export function productSummary(store:Store,user:User,period:Period,product:strin
   return {rows,totals};
  });
 }
-export function productDetail(store:Store,user:User,period:Period,product:string,kind:Detail,page:number,signal:AbortSignal){
+export function productDetail(store:Store,user:User,period:Period,product:string,kind:Detail,page:number,signal:AbortSignal):Promise<Audience>{
+ if(store.school)return marketRequest({...rangeQuery(user,period,product,page),detail:kind},undefined,signal);
  const ids=new Set(selectedProducts(store,user).map(p=>p.id));
  if(product&&!ids.has(product))throw new StoreConflict();
  return readOperations(store,user.id,'author',signal,async(table,space,check):Promise<Audience>=>{

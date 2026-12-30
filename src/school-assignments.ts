@@ -7,7 +7,7 @@ import type {Store,Work} from './identity.ts';
 import type {QuizQuestion} from './course-quiz.ts';
 
 type SchoolWork=Work & Pick<WorkSummary,'revision'|'paperVersion'|'assignmentRevision'>;
-type AssignmentCommand=Extract<Command,{kind:'batch'|'grade'|'submit'|'publish'|'quiz'}>;
+type AssignmentCommand=Extract<Command,{kind:'batch'|'grade'|'submit'|'publish'|'quiz'|'ask'}>;
 type Scope={courseId:number;workId?:number;assignmentId?:string};
 const stale=(message='任务已变更，请刷新后核对。')=>new TeachingError(409,message);
 
@@ -78,7 +78,7 @@ export function assignmentBatch(me:Me,baseCourseId:number,courseIds:number[],dra
  if(me.role!=='教师端'||!baseCourse||!courseIds.length||new Set(courseIds).size!==courseIds.length)throw stale('请重新确认发布班级。');
  const validate=(courseId:number)=>{
   const course=me.courses.find(c=>c.id===courseId);
-  if(!course||course.phase==='已结束'||course.id!==baseCourse.id&&(!baseCourse.groupId||baseCourse.groupId!==course.groupId))
+  if(!course||course.phase==='已结束'||course.id!==baseCourse.id&&(!baseCourse.groupId||baseCourse.groupId!==course.groupId||baseCourse.term!==course.term))
    throw stale('课程分组或授课范围已变化，请重新选班。');
   for(const [index,q] of questions.entries()){
    const ref=q.sourceQuestion;
@@ -114,7 +114,7 @@ export function assignmentAction(work:Work,kind:'submit'|'grade'|'publish',draft
 
 // Persist only a fingerprint and the request ID. No answer, mark or teacher
 // comment is copied into the pending ledger. IndexedDB serializes tabs.
-export async function commitSchoolAssignment(me:Me,command:AssignmentCommand,scope:Scope,requestId:string=crypto.randomUUID(),
+export async function commitSchoolAssignment(me:Me,command:AssignmentCommand|import('../shared/teaching-api.ts').InterventionCommand|import('../shared/experiment-api.ts').ExperimentCommand,scope:Scope,requestId:string=crypto.randomUUID(),
  storage=teachingDrafts){
  const started=Date.now();
  const bytes=new TextEncoder().encode(JSON.stringify(command));
@@ -148,7 +148,7 @@ export async function commitSchoolAssignment(me:Me,command:AssignmentCommand,sco
   if(!matchesReceipt(receipt,attempt,scope))throw Error('回执与本次作业不匹配。');
   await finish(true);return receipt;
  }catch(error){
-  if(command.kind==='quiz'&&(!(error instanceof TeachingError)||error.status>=500)){
+  if((command.kind==='quiz'||command.kind==='ask'||command.kind==='intervene'||command.kind==='feedback'||command.kind.startsWith('exp'))&&(!(error instanceof TeachingError)||error.status>=500)){
    // A completed attempt advances the revision. Reconcile its original
    // request before refreshing so a lost reply cannot become a new try.
    const receipt=await readReceipt(me,attempt).catch(()=>undefined);

@@ -39,7 +39,13 @@ async function coursesFor(client:PoolClient,actor:Actor,ids:number[]){
 }
 
 async function authorizeCommand(client:PoolClient,actor:Actor,command:Command):Promise<CourseRow[]>{
- if(isExperiment(command))return [await authorizeExperimentCommand(client,actor,command)];
+ if(isExperiment(command)){
+  const primary=await authorizeExperimentCommand(client,actor,command);
+  if(command.kind!=='expAssign'||!command.body.additional)return [primary];
+  const ids=[command.courseId,...command.body.additional.map(t=>t.courseId)];
+  if(new Set(ids).size!==ids.length)fail(400,'实验安排包含重复班级。');
+  return coursesFor(client,actor,ids);
+ }
  if(isIntervention(command))return [await authorizeInterventionCommand(client,actor,command)];
  if(command.kind==='alertDecision')return [await authorizeDecision(client,actor,command.courseId,command.body.studentId)];
  if(command.kind==='graph'||command.kind==='restoreGraph')return [await authorizedGraphCourse(client,actor,command.courseId)];
@@ -73,7 +79,13 @@ async function readReceipt(client:PoolClient,actor:Actor,requestId:string):Promi
  else if(row.intervention_batch_id!==null)await authorizeInterventionBatch(client,actor,row.intervention_batch_id);
  else if(row.intervention_id!==null)await authorizeIntervention(client,actor,row.intervention_id);
  else if(row.experiment_template_id!==null)await authorizeExperimentTemplate(client,actor,row.experiment_template_id);
- else if(row.experiment_assignment_id!==null)await authorizeExperimentAssignment(client,actor,row.experiment_assignment_id);
+ else if(row.experiment_assignment_id!==null){
+  await authorizeExperimentAssignment(client,actor,row.experiment_assignment_id);
+  if(row.course_ids.length>1){
+   await coursesFor(client,actor,row.course_ids);
+   for(const target of row.result.targets.slice(1))await authorizeExperimentAssignment(client,actor,target.learningId!);
+  }
+ }
  else if(row.experiment_run_id!==null)await authorizeExperimentRun(client,actor,row.experiment_run_id);
  else if(row.alert_decision_id!=null)await authorizeDecisionReceipt(client,actor,row.alert_decision_id);
  else await coursesFor(client,actor,row.course_ids);
@@ -91,7 +103,7 @@ async function sharedSources(client:PoolClient,courses:CourseRow[],body:BatchInp
  const refs=body.questions.flatMap(q=>q.sourceQuestion?[q.sourceQuestion]:[]);
  const sources=new Map<string,PaperSource>();
  if(!refs.length)return sources;
- if(courses.some(c=>c.group_id!==courses[0].group_id))fail(400,'题库题目只能用于同一课程组。');
+ if(courses.some(c=>c.group_id!==courses[0].group_id||c.term!==courses[0].term))fail(400,'题库题目只能用于同一学期的同一课程组。');
  // Compare the approved originals, including keys and materials. Independent
  // random presentation orders are not a difference between approved versions.
  const {rows}=await client.query<PaperSource&{course_id:number;source:unknown}>(`
@@ -127,7 +139,7 @@ async function batch(client:PoolClient,actor:Actor,courses:CourseRow[],body:Batc
   if(c.phase==='已结束')fail(409,'已结课的教学班不能布置作业。');
   const target=body.targets[i]??body.sourceCourse;
   if(!target||target.courseId!==c.course_id)fail(409,'教学班已变更，请重新选择。');
-  if(body.sourceCourse&&c.group_id!==courses[0].group_id)fail(409,'课程组已变更，请重新选择。');
+  if(body.sourceCourse&&(c.group_id!==courses[0].group_id||c.term!==courses[0].term))fail(409,'课程组或学期已变更，请重新选择。');
   if(c.roster_version!==target.rosterVersion||c.bank_version!==target.bankVersion)
    fail(409,'名单或题库已更新，请刷新后核对。');
  }
@@ -292,7 +304,7 @@ export async function execute(pool:Pool,actor:Actor,requestId:string,input:Comma
     (command.kind==='intervene'&&!!(command.body.alertVersion||command.body.parentId));
    await lockCourseActivity(client,courses.map(c=>c.course_id),exclusive?'exclusive':'shared');
   }
-  const targets=isExperiment(command)?await recordExperiment(client,actor,courses[0],command):
+  const targets=isExperiment(command)?await recordExperiment(client,actor,courses[0],command,courses):
    command.kind==='alertDecision'?await recordDecision(client,actor,courses[0],command.body):
    isIntervention(command)?await recordIntervention(client,actor,courses[0],command):
    command.kind==='graph'||command.kind==='restoreGraph'?await recordGraph(client,actor,courses[0],command):

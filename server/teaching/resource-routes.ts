@@ -30,7 +30,7 @@ const params=z.object({resourceId:z.uuid()});
 const avatarParams=z.object({avatarId:z.uuid()});
 const pinned=z.object({revision:positive});
 const list=page.extend({archived:z.enum(['true','false']).default('false'),kind:resourceKindSchema.optional(),q:text.trim().max(120).optional()});
-const search=z.object({q:text.trim().min(1).max(240),mode:searchModeSchema.default('hybrid'),limit:positive.max(50).default(10),avatarId:z.uuid().optional()});
+const search=z.object({q:text.trim().min(1).max(240),mode:searchModeSchema.default('hybrid'),limit:positive.max(50).default(10),avatarId:z.uuid().optional(),libraryId:z.uuid().optional()});
 type Env={Variables:{actor:Actor}};
 
 export function registerResources(app:OpenAPIHono<Env,{},typeof teachingBase>,pool:Pool,policy?:PublicationPolicy){
@@ -40,8 +40,8 @@ export function registerResources(app:OpenAPIHono<Env,{},typeof teachingBase>,po
    {archived:archived==='true',kind,q},policy)),200);
  });
  app.openapi(createRoute({method:'get',path:path+'/search',request:{headers,query:search},responses:response(searchResultSchema)}),async c=>{
-  const {q,mode,limit,avatarId}=c.req.valid('query');
-  return c.json(searchResultSchema.parse(await retrieve(pool,c.get('actor'),q,mode,limit,avatarId,policy)),200);
+  const {q,mode,limit,avatarId,libraryId}=c.req.valid('query');
+  return c.json(searchResultSchema.parse(await retrieve(pool,c.get('actor'),q,mode,limit,avatarId,policy,libraryId)),200);
  });
  app.openapi(createRoute({method:'get',path:path+'/receipts/{requestId}',request:{headers,params:z.object({requestId:z.uuid()})},
   responses:receipt}),async c=>c.json(await resourceReceipt(pool,c.get('actor'),c.req.valid('param').requestId),200));

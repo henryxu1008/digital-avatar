@@ -1,4 +1,5 @@
 import {createHash} from 'node:crypto';
+import {preserveEditions} from './teaching-editions.ts';
 import type {Pool,PoolClient} from 'pg';
 import {z} from 'zod';
 import {schoolPermissionSchema} from '../../shared/teaching-api.ts';
@@ -32,10 +33,12 @@ export const directorySchema=z.strictObject({
  accounts:z.array(z.strictObject({
   id:key.regex(/^[-\w.:]+$/),name:text(256),role:z.enum(['教师端','学生端','管理端']),enabled:z.boolean(),
   oidcSubject:oidcSubject.optional(),oidcPermissions:permissions.optional()
- }).refine(a=>a.oidcPermissions===undefined||a.role==='管理端'&&!!a.oidcSubject)),
+ }).refine(a=>a.oidcPermissions===undefined||!!a.oidcSubject&&(a.role==='管理端'?
+   !a.oidcPermissions.includes('memory:use'):a.oidcPermissions.length===1&&a.oidcPermissions[0]==='memory:use'))),
  classes:z.array(z.strictObject({id:key,name:text(256),teacherIds:ids,studentIds:ids})),
  courses:z.array(z.strictObject({
   externalId:key,classId:key,courseCode:key,term:key,groupId:key,name:text(256),linked:z.boolean(),
+  academicYear:text(9).transform(s=>s.replace(/[-—]/g,'–')).refine(s=>/^[0-9]{4}–[0-9]{4}$/.test(s)&&Number(s.slice(5))===Number(s.slice(0,4))+1).optional(),
   phase:z.enum(['未开始','进行中','已结束']),teacherIds:ids
  }))
 });
@@ -203,7 +206,7 @@ export async function writeDirectoryPeople(client:PoolClient,data:SchoolDirector
 
 type Section=SchoolDirectory['courses'][number];
 export async function writeSection(client:PoolClient,iss:string,revision:number,section:Section,
- {users,classes}:ReturnType<typeof directoryRelations>,bankData?:Course){
+ {users,classes}:ReturnType<typeof directoryRelations>,bankData?:Course,yearColumn=true){
  const {questions,materials}=bankData??{questions:[],materials:[]};
  const cls=classes.get(section.classId)!;
  // PostgreSQL returns member sets in ID order. Ignore directory ordering
@@ -217,16 +220,16 @@ export async function writeSection(client:PoolClient,iss:string,revision:number,
  // A section identifier cannot be moved to another class, course or term.
  const changed=await client.query<{course_id:number}>(`
   INSERT INTO teaching.courses AS old
-   (iss,external_id,class_id,course_code,term,group_id,name,linked,phase,materials,roster_version,bank_version,roster_digest,bank_digest)
-  VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$11,$12,$13)
+   (iss,external_id,class_id,course_code,term,group_id,name,linked,phase,materials,roster_version,bank_version,roster_digest,bank_digest${yearColumn?',academic_year':''})
+  VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$11,$12,$13${yearColumn?',$15':''})
   ON CONFLICT (iss,external_id) DO UPDATE SET
-   group_id=excluded.group_id,name=excluded.name,linked=excluded.linked,phase=excluded.phase,materials=CASE WHEN $14 THEN excluded.materials ELSE old.materials END,
+   ${yearColumn?'academic_year=excluded.academic_year,':''}group_id=excluded.group_id,name=excluded.name,linked=excluded.linked,phase=excluded.phase,materials=CASE WHEN $14 THEN excluded.materials ELSE old.materials END,
    roster_version=CASE WHEN old.roster_digest=excluded.roster_digest THEN old.roster_version ELSE excluded.roster_version END,
-   bank_version=CASE WHEN NOT $14 OR old.bank_digest=excluded.bank_digest THEN old.bank_version ELSE excluded.bank_version END,
+   bank_version=CASE WHEN NOT $14 OR old.bank_digest=excluded.bank_digest THEN old.bank_version ELSE greatest(old.bank_version+1,excluded.bank_version) END,
    roster_digest=excluded.roster_digest,bank_digest=CASE WHEN $14 THEN excluded.bank_digest ELSE old.bank_digest END
   WHERE old.class_id=excluded.class_id AND old.course_code=excluded.course_code AND old.term=excluded.term
   RETURNING course_id`,[iss,section.externalId,section.classId,section.courseCode,section.term,section.groupId,
-   section.name,section.linked,section.phase,materials,revision,scope,bank,!!bankData]);
+   section.name,section.linked,section.phase,materials,revision,scope,bank,!!bankData,...(yearColumn?[section.academicYear]:[])]);
  if(!changed.rows.length)fail(409,'教学班编号不能跨班级、课程或学期复用。');
  const courseId=changed.rows[0].course_id;
  await client.query(`INSERT INTO teaching.course_teachers (iss,course_id,teacher_id)
@@ -244,7 +247,7 @@ export async function replaceRoster(pool:Pool,input:unknown):Promise<Map<string,
  const {prior}=converted;
  const {iss,revision,timeZone}=data,checksum=digest(prior.length?{data,prior}:data);
  return inTransaction(pool,async client=>{
-  const zone=await client.query<{versioned:boolean;upgraded:boolean;identities:boolean;sessions:boolean;installed:boolean;audited:boolean;policy:boolean;directory:boolean}>(`
+  const zone=await client.query<{versioned:boolean;upgraded:boolean;identities:boolean;sessions:boolean;installed:boolean;audited:boolean;policy:boolean;directory:boolean;year_column:boolean}>(`
    SELECT to_regclass('teaching.question_versions') IS NOT NULL AS versioned,
    to_regclass('teaching.question_disclosures') IS NOT NULL AS upgraded,
    to_regclass('teaching.school_identities') IS NOT NULL AS identities,
@@ -252,7 +255,8 @@ export async function replaceRoster(pool:Pool,input:unknown):Promise<Map<string,
    EXISTS (SELECT 1 FROM teaching.migrations WHERE version=23) AS installed,
    EXISTS (SELECT 1 FROM teaching.migrations WHERE version=24) AS audited,
    EXISTS (SELECT 1 FROM teaching.migrations WHERE version=25) AS policy,
-   EXISTS (SELECT 1 FROM teaching.migrations WHERE version=28) AS directory
+   EXISTS (SELECT 1 FROM teaching.migrations WHERE version=28) AS directory,
+   EXISTS (SELECT 1 FROM teaching.migrations WHERE version=69) AS year_column
    FROM pg_timezone_names WHERE name=$1`,[timeZone]);
   if(!zone.rows.length)fail(400,'学校时区无效。');
   const {versioned,identities,sessions,installed}=zone.rows[0];
@@ -260,6 +264,8 @@ export async function replaceRoster(pool:Pool,input:unknown):Promise<Map<string,
   // treat a damaged 023 release as a pre-login database, even on replay.
   if(installed!==identities||installed!==sessions||!installed&&data.accounts.some(a=>a.oidcSubject))
    fail(409,'校方登录身份需要完整的数据库迁移 023。');
+  const yearColumn=zone.rows[0].year_column;
+  if(!yearColumn&&data.courses.some(c=>c.academicYear))fail(409,'导入学年需要数据库迁移 069。');
   const writeQuestions=versioned?syncQuestions:syncLegacyQuestions;
   const inserted=await client.query(`
    INSERT INTO teaching.schools (iss,timezone,revision,source_digest) VALUES ($1,$2,$3,$4)
@@ -274,9 +280,11 @@ export async function replaceRoster(pool:Pool,input:unknown):Promise<Map<string,
     'SELECT external_id,course_id FROM teaching.courses WHERE iss=$1 AND external_id=ANY($2::text[])',[iss,externalIds]);
    return new Map(existing.rows.map(c=>[c.external_id,c.course_id]));
   }
-  const previous=zone.rows[0].audited?await readDirectory(client,iss):undefined;
+  const previous=zone.rows[0].audited?await readDirectory(client,iss,false,yearColumn):undefined;
   const upgrade=bankUpgradeIssue(data.courses,prior.length>0,zone.rows[0]);
   if(upgrade)fail(409,upgrade);
+  await preserveEditions(client,data);
+  validate(data);
   const checkSeparation=zone.rows[0].upgraded?await prepareBankSeparation(client,data,prior):undefined;
   await client.query('UPDATE teaching.schools SET timezone=$2,revision=$3,source_digest=$4 WHERE iss=$1',[iss,timeZone,revision,checksum]);
   await writeDirectoryPeople(client,data,installed);
@@ -284,14 +292,14 @@ export async function replaceRoster(pool:Pool,input:unknown):Promise<Map<string,
   const result=new Map<string,number>();
   for(const course of data.courses){
    const {questions,materials,resources,faqs,...section}=course;
-   const courseId=await writeSection(client,iss,revision,section,{users,classes},course);
+   const courseId=await writeSection(client,iss,revision,section,{users,classes},course,yearColumn);
    result.set(course.externalId,courseId);
    await writeQuestions(client,courseId,questions);
    await syncLearning(client,courseId,resources,faqs);
   }
   if(zone.rows[0].directory)await markCurrent(client,data);
   await checkSeparation?.();
-  if(previous)await directoryAudit(client,iss,revision,previous,'roster.manual');
+  if(previous)await directoryAudit(client,iss,revision,previous,'roster.manual',yearColumn);
   // A manual revision is not proof of an up-to-date automated feed.
   if(zone.rows[0].policy){
    const reset=await client.query('UPDATE teaching.school_sync_policy SET verified_at=NULL,last_digest=NULL WHERE iss=$1',[iss]);

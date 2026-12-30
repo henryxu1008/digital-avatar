@@ -54,7 +54,9 @@ export async function searchCourseFiles(store:Store,user:User,courseId:number,ma
    let visited=false;
    const visit=(label:string,text:string)=>{visited=true;matcher.add(material,asset.id,label,text)};
    try{
-    if(asset.demo){
+    // School originals must pass the current edition/permission check.
+    // Their opaque file IDs are never keys in the local demo search index.
+    if(asset.demo||asset.school){
      const {loadCourseSections}=await import('./course-files');
      const sections=await loadCourseSections(asset);
      check();

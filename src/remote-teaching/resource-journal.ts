@@ -1,5 +1,5 @@
 import {z} from 'zod';
-import {useCommandJournal} from './command-journal';
+import {useCommandJournal} from './command-journal.ts';
 import {actorKey,base,request} from './client.ts';
 import type {Me} from '../../shared/teaching-api.ts';
 import {resourceCommandSchema,resourceKindSchema,resourcePath,resourcePinSchema,resourceReceiptSchema,type ResourceCommand,type ResourceInput} from '../../shared/resource-api.ts';

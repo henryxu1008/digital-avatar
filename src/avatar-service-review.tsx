@@ -1,3 +1,6 @@
+import {marketEnabled} from './service-market-route';
+import {marketWorkspace} from './market-workspace-data';
+import {asProduct,publishOffer} from './upstream-publication';
 import {ProductPages,useProductPage} from './product-pages';
 import {useEffect,useRef,useState} from 'react';
 import type {Avatar,Store,User} from './identity';
@@ -15,22 +18,27 @@ import {enabledServiceCategories,validTokenRate,usesModelRates,validMarkupMultip
 import './avatar-service-review.css';
 
 export function avatarServices(store:Store,user:User,id:number){
+ if(marketEnabled){
+  const key=store.personal[user.id]?.avatars?.find(a=>a.id===id)?.school?.avatarId;
+  const catalog=marketWorkspace(store)?.state;
+  return key&&catalog?.actor?.sub===user.id?(catalog.mine??[]).filter(p=>p.audience==='public'&&p.avatarId===key).map(asProduct):[];
+ }
  return productsFor(store,user).filter(p=>p.avatarId===id&&p.policy?.courseId===undefined);
 }
-type ServiceProps={store:Store;user:User;avatar:Avatar;onClose:()=>void;onConfigure:()=>void;commit:(s:Store,label:string)=>boolean};
+type ServiceProps={onSubmit?:(a:Avatar,productId?:string)=>void;store:Store;user:User;avatar:Avatar;onClose:()=>void;onConfigure:()=>void;commit:(s:Store,label:string)=>boolean};
 
 export function AvatarServiceWorkspace(props:ServiceProps){
  const {store,user,avatar,onClose,onConfigure,commit}=props;
  const products=avatarServices(store,user,avatar.id);
  const [query,setQuery]=useState(''),[status,setStatus]=useState('全部'),[page,setPage]=useState(1);
- const {page:meta,pending,failed}=useProductPage(store,{kind:'avatar',avatarId:avatar.id,page,query,status});
+ const {page:meta,pending,failed}=useProductPage(store,marketEnabled?undefined:{kind:'avatar',avatarId:avatar.id,page,query,status});
  const [editor,setEditor]=useState<string|null>(null);
  const [knowledgeProduct,setKnowledgeProduct]=useState<TrainingProduct|null>(null);
  if(failed)return <p role="alert">目录读取失败，请重试。</p>;
- if(editor===null&&!pending&&!products.length&&!query&&status==='全部'&&page===1)
+ if(!marketEnabled&&editor===null&&!pending&&!products.length&&!query&&status==='全部'&&page===1)
   return <AvatarServiceReview {...props}/>;
  if(editor!==null)return <AvatarServiceReview {...props} productId={editor==='new'?undefined:editor} onBack={products.length?()=>setEditor(null):undefined}/>;
- return <><AvatarServiceList {...props} products={products} onEdit={setEditor} onKnowledge={setKnowledgeProduct} page={page} total={meta?.total} onPage={setPage}
+ return <><AvatarServiceList {...props} products={products} onEdit={id=>marketEnabled?props.onSubmit?.(avatar,id==='new'?undefined:id):setEditor(id)} onKnowledge={setKnowledgeProduct} page={page} total={meta?.total} onPage={setPage}
   query={query} setQuery={v=>{setQuery(v);setPage(1)}} status={status} setStatus={v=>{setStatus(v);setPage(1)}}/>{knowledgeProduct&&<PublishedKnowledgeEditor key={knowledgeProduct.id+':'+knowledgeProduct.updatedAt} store={store} user={user} product={knowledgeProduct} commit={commit} onClose={()=>setKnowledgeProduct(null)}/>}</>;
 }
 
@@ -41,6 +49,12 @@ function AvatarServiceList({store,user,avatar,onClose,commit,products,onEdit,onK
  function act(p:TrainingProduct,action:'withdraw'|'unpublish'|'remove'){
   const reason=action==='withdraw'?'撤回后可编辑并重新提交。':action==='unpublish'?'下架后将停止新的服务调用，历史记录保留。':'删除后无法恢复。';
   if(!window.confirm(reason+' 确定继续？'))return;
+  if(marketEnabled){
+   const offer=marketWorkspace(store)?.state.mine?.find(r=>r.id===p.id);
+   if(!offer||action==='remove'){setError('当前状态无法执行此操作，请刷新后重试。');return}
+   void publishOffer(store,user.id,offer,'withdraw').then(()=>setError(''),e=>setError(e instanceof Error?e.message:'服务未更新'));
+   return;
+  }
   const next=changeTrainingProduct(store,user,p.id,action);
   if(next===store){setError(trainingRemovalIssue(store,user,p.id)||'当前状态无法执行此操作，请刷新后重试。');return}
   if(commit(next,action==='withdraw'?'已撤回至草稿':action==='unpublish'?'服务已下架':'服务已删除'))setError('');
@@ -50,14 +64,14 @@ function AvatarServiceList({store,user,avatar,onClose,commit,products,onEdit,onK
   <p className="muted">每项公开服务独立审核。已发布服务可下架，待审核服务可撤回修改。</p>
   {((total??products.length)>4||!!query||status!=='全部')&&<div className="avatar-service-list-filters"><input aria-label="搜索服务" placeholder="搜索服务名称或分类" value={query} onChange={e=>setQuery(e.target.value)}/><select aria-label="筛选服务状态" value={status} onChange={e=>setStatus(e.target.value)}>{['全部','草稿','待审核','审核未通过','已发布','已下架'].map(s=><option key={s}>{s}</option>)}</select></div>}
   <div className="avatar-service-list-items">{shown.map(p=>{
-   const removal=trainingRemovalIssue(store,user,p.id),issue=p.status==='已发布'?trainingPublishIssue(store,user,p,true):undefined;
+   const removal=marketEnabled?'历史服务保留审核记录':trainingRemovalIssue(store,user,p.id),issue=!marketEnabled&&p.status==='已发布'?trainingPublishIssue(store,user,p,true):undefined;
    return <article key={p.id}><div className="avatar-service-list-title"><b>{p.name}</b><span>{issue?'暂停使用':p.status}</span></div>
     <p>{p.description||'暂无服务说明'}</p><small>{p.policy?.category||'未分类'} · {p.policy?pointRateLabel(p.policy):'请更新计费规则'}</small>
-    <small className="avatar-service-list-date">技能 · {skillsFor(store,user).find(k=>k.id===p.skillId)?.name||'未配置'}　更新于 {new Date(p.updatedAt).toLocaleString('zh-CN',{hour12:false})}</small>
+    <small className="avatar-service-list-date">{marketEnabled?'挂载版本 · '+marketWorkspace(store)?.state.mine?.find(r=>r.id===p.id)?.mountRevision:'技能 · '+(skillsFor(store,user).find(k=>k.id===p.skillId)?.name||'未配置')}　更新于 {new Date(p.updatedAt).toLocaleString('zh-CN',{hour12:false})}</small>
     {p.reviewNote&&<p className="muted">处理意见 · {p.reviewNote}</p>}{issue&&<p role="alert">{issue}</p>}
     <div className="actions">
      {['草稿','审核未通过','已下架'].includes(p.status)&&<><button onClick={()=>onEdit(p.id)}>编辑</button>{removal?<small>{removal}</small>:<button onClick={()=>act(p,'remove')}>删除</button>}</>}
-     {p.status==='已发布'&&<button onClick={()=>onKnowledge(p)}>知识授权</button>}
+     {!marketEnabled&&p.status==='已发布'&&<button onClick={()=>onKnowledge(p)}>知识授权</button>}
      {p.status==='待审核'&&<button onClick={()=>act(p,'withdraw')}>撤回审核</button>}
      {p.status==='已发布'&&<button onClick={()=>act(p,'unpublish')}>下架服务</button>}
     </div>

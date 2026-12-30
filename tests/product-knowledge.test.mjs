@@ -104,3 +104,37 @@ test('a teacher can explicitly request public review of a current course documen
  assert.ok(productKnowledgeIssue(revoked,owner,released));
  assert.equal(productPublicReleaseOptions(s,activeUser(s,'S001'),product).length,0);
 });
+
+test('a group turn keeps the same original lookup and citation for quote, validation, generation and settlement',async()=>{
+ const {createRoom,roomsFor,sendRoomMessage}=await import('../src/discussion-rooms.ts');
+ const {sendRoomServiceMessage}=await import('../src/room-service.ts');
+ const {serviceSendIssue}=await import('../src/market-conversations.ts');
+ const {readServiceRetrieval}=await import('../src/service-retrieval.ts');
+ let {s,owner,admin,grant,product}=setup();
+ const buyer=activeUser(s,'S001'),peer=activeUser(s,'S003');
+ s=saveTrainingProduct(s,owner,{...product,knowledgeGrants:[grant]});
+ const id=productsFor(s,owner)[0].id;
+ s=changeTrainingProduct(s,owner,id,'submit');
+ s=reviewTrainingProduct(s,admin,owner.id,id,true,'通过');
+ const entry=marketEntries(s,[]).find(e=>e.key==='service:'+owner.id+':'+id);
+ const room=createRoom(s,buyer,[],{name:'讨论',studentIds:[peer.id],agentIds:[]});
+ const question='税收原则',text='@税收辅导 '+question;
+ const prompt='讨论记录：上次讨论的是高等数学的偏微分方程，不要复述历史。当前问题：'+question;
+ const retrieval=await readServiceRetrieval(s,entry,buyer.id,question,undefined,undefined,prompt);
+ assert.equal(retrieval.groupQuestion,question);
+ assert.equal(retrieval.input,prompt);
+ assert.deepEqual(retrieval.memories,[]);
+ const quote=serviceTurnEstimate(s,entry,buyer.id,prompt,undefined,'课堂答疑',undefined,undefined,undefined,false,retrieval);
+ assert.equal(quote.source.kind,'知识库');
+ assert.equal(serviceSendIssue(s,{userId:buyer.id},[],entry.key,prompt,undefined,'课堂答疑',undefined,undefined,false,retrieval),undefined);
+ const model=grsaiMarketMessages(s,entry,buyer.id,prompt,'课堂答疑',undefined,undefined,undefined,undefined,retrieval);
+ assert.match(model[0].content,/公平原则/);
+ assert.equal(model.at(-1).content,prompt);
+ const sent=sendRoomMessage(room.store,buyer,[],room.id,text);
+ const message=roomsFor(sent,buyer,[]).find(r=>r.id===room.id).messages.at(-1);
+ const commit=state=>sendRoomServiceMessage(state,buyer,[],room.id,text,entry.key,undefined,undefined,[],prompt,message.id,undefined,undefined,retrieval);
+ const saved=commit(sent);
+ assert.deepEqual(roomsFor(saved,buyer,[]).find(r=>r.id===room.id).messages.at(-1).serviceReply.courseSource,quote.source);
+ assert.equal(commit(saved),saved);
+ assert.equal(serviceTurnEstimate(s,entry,buyer.id,prompt+'旧记录',undefined,'课堂答疑',undefined,undefined,undefined,false,retrieval),undefined);
+});

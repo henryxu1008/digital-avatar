@@ -7,6 +7,7 @@ import type {Store,User} from './identity';
 import {canManageAdminPage} from './admin-roles';
 import {useDialogKeyboard} from './use-dialog-keyboard';
 import {translate as t,getLanguage} from './i18n';
+import {schoolFetch} from './school-session';
 import './payments.css';
 import './payment-admin.css';
 
@@ -19,7 +20,9 @@ type PaymentAttempt={key:string;id:string;packageId?:string;customFen?:number;ch
 type Order={paymentReference?:string;external?:{reference:string;reversed_at?:string};finance?:{reference:string;note:string;actor:string;created:string};providerState?:string;refund?:Refund;id:string;owner?:string;channel:Channel;fen:number;points:number;name:string;status:string;created:string;expiresAt?:number;checkout?:{url?:string;qr?:string}};
 export type PaymentLedger={id?:string;orderId:string;amount:number;time:string;channel:string};
 type State={canRecordFinance?:boolean;configVersion?:string;credentialStatus?:Record<string,boolean>;page?:number;pageSize?:number;total?:number;audit?:{actor:string;event:string;time:string}[];credentialEditing?:boolean;ledger?:PaymentLedger[];ready:boolean;config?:Config;configured?:Record<Channel,boolean>;channels?:Record<Channel,boolean>;packages?:Package[];custom?:CustomRecharge;orders:Order[];balance?:number|null;owner?:string};
-export const remotePayments=import.meta.env.VITE_PAYMENT_SERVICE==='true'||(import.meta.env.PROD&&import.meta.env.VITE_STATIC_PREVIEW!=='true');
+export const marketPayments=typeof document!=='undefined'&&!!document.querySelector('meta[name="market-payments"][content="enabled"]');
+const paymentOwner=(id:string)=>marketPayments?id:'visitor:'+id;
+export const remotePayments=marketPayments||import.meta.env.VITE_PAYMENT_SERVICE==='true'||(import.meta.env.PROD&&import.meta.env.VITE_STATIC_PREVIEW!=='true');
 const labels:Record<Channel,string>={alipay:'支付宝',wechat:'微信支付'};
 const configKey='digital-avatar-demo-payment-config',ordersKey='digital-avatar-demo-payment-orders';
 const defaultCustom:CustomRecharge={enabled:true,minFen:100,maxFen:100000,pointsPerYuan:100};
@@ -28,7 +31,8 @@ function read<T>(key:string,fallback:T):T{try{return JSON.parse(localStorage.get
 function write(key:string,value:unknown){localStorage.setItem(key,JSON.stringify(value))}
 class PaymentError extends Error {constructor(message:string,public status:number){super(message)}}
 async function call(op:string,data:object={}):Promise<State&{order?:Order}>{
- const res=await fetch('/api/payments',{method:'POST',credentials:'include',headers:{'Content-Type':'application/json'},body:requestBody('/api/payments',{op,...data},()=>new PaymentError('请求过大，请缩减内容后再提交。',413)),signal:AbortSignal.timeout(20000)});
+ const visitor=marketPayments&&'expectedOwner' in data;
+ const res=await (visitor?fetch:schoolFetch)(visitor?'/api/market/payments':'/api/payments',{method:'POST',credentials:'include',headers:{'Content-Type':'application/json'},body:requestBody('/api/payments',{op,...data},()=>new PaymentError('请求过大，请缩减内容后再提交。',413)),signal:AbortSignal.timeout(20000)});
  const result=await res.json().catch(()=>null);if(!res.ok||!result)throw new PaymentError(result?.error||'支付服务不可用，请联系管理员。',res.status);return result;
 }
 const money=(fen:number)=>(fen/100).toFixed(2)+' 元';
@@ -67,7 +71,7 @@ export function VisitorRecharge({visitorId,setStore,onBalance,onLedger,onBalance
  const [uncertain,setUncertain]=useState(!!request.current);
  useEffect(()=>{alive.current=true;return()=>{alive.current=false}},[]);
  const [refundReason,setRefundReason]=useState(''),[refundOpen,setRefundOpen]=useState(false);
- const owner='visitor:'+visitorId;
+ const owner=paymentOwner(visitorId);
  const visitorCall=(op:string,data:object={})=>call(op,{...data,expectedOwner:owner});
  const rules=state?.custom,customFen=parseFen(amount);
  const validCustom=!!rules?.enabled&&customFen!==null&&customFen>=rules.minFen&&customFen<=rules.maxFen;
@@ -178,8 +182,8 @@ export function PaymentLedgerPanel({visitorId,revision}:{visitorId:string;revisi
  const [pageSize,setPageSize]=useState(20);
  useEffect(()=>{
   let live=true;setBusy(true);setError('');
-  call('ledger',{page,expectedOwner:'visitor:'+visitorId}).then(s=>{
-   if(!live)return;if(s.owner!=='visitor:'+visitorId)throw Error('服务端登录身份与当前访客不一致。');
+  call('ledger',{page,expectedOwner:paymentOwner(visitorId)}).then(s=>{
+   if(!live)return;if(s.owner!==paymentOwner(visitorId))throw Error('服务端登录身份与当前访客不一致。');
    setRows(s.ledger||[]);setTotal(s.total||0);setPageSize(s.pageSize&&s.pageSize>0?s.pageSize:20);if(s.page&&s.page!==page)setPage(s.page);
   }).catch(e=>{if(live){setError(e.message);setRows([])}}).finally(()=>{if(live)setBusy(false)});
   return()=>{live=false};

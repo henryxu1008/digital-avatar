@@ -1,3 +1,4 @@
+import {marketMediaIntent,textOnlyMarketNotice} from '../shared/market-media-intent.ts';
 import {checkTaskCursor} from './task-stream.ts';
 import {waitForAccount} from './course-ai-gateway.ts';
 import type {MarketTask} from './service-market-client.ts';
@@ -8,7 +9,7 @@ import {workspaceKey,workspacePrincipal,type Workspace} from './market-workspace
 import type {MarketPrincipal} from './market-conversations.ts';
 
 type Intent={id:string;digest:string;created:number};
-class PendingPurchase extends Error{
+export class PendingPurchase extends Error{
  readonly requestId:string;
  constructor(id:string){super('上次请求尚未确认，请先核对原请求及服务记录。');this.requestId=id}
 }
@@ -37,6 +38,7 @@ export async function purchase(view:Workspace,principal:MarketPrincipal,key:stri
  const product=view.state.items.find(p=>workspaceKey(p)===key&&p.state==='live');
  if(!actor||view.visitor&&!actor.permissions.includes('invoke'))throw Error('未获得该服务的调用授权。');
  if(!product||view.state.paused)throw Error('服务已下架或授权已失效。');
+ if(marketMediaIntent(text))throw Error(textOnlyMarketNotice);
  const {id,version}=product;
  const previous=sessionId&&!sessionId.startsWith('draft:')?
   view.state.calls.find(c=>c.conversationId===sessionId&&workspaceKey(c)===key):undefined;

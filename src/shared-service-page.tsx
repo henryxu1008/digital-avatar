@@ -1,3 +1,4 @@
+import {countMarketVisit} from './school-cases';
 import {marketEnabled} from './service-market-route.ts';
 import {useMarketCatalog} from './market-catalog.ts';
 import {marketWorkspace} from './market-workspace-data.ts';
@@ -60,7 +61,12 @@ function LocalSharedServicePage({store,setStore,platform,serviceKey,user,initial
  const [chat,setChat]=useState(initialChat),[consult,setConsult]=useState(false);
  useEffect(()=>{
   if(visit.current.key!==serviceKey)visit.current={key:serviceKey,id:sharedVisitId(serviceKey),recorded:false};
-  if(marketEnabled||!entry||visit.current.recorded)return;
+  if(!entry||visit.current.recorded)return;
+  if(marketEnabled){
+   if(!marketWorkspace(store)?.state.actor||!entry.products[0])return;
+   visit.current.recorded=true;
+   countMarketVisit(marketWorkspace(store),entry.products[0].id,entry.products[0].updatedAt,'分享链接');return;
+  }
   visit.current.recorded=true;
   const id=visit.current.id;
   setStore(s=>recordSharedServiceVisit(s,entry,id,viewer));
@@ -77,7 +83,8 @@ function LocalSharedServicePage({store,setStore,platform,serviceKey,user,initial
    <><button type="button" onClick={()=>setChat(false)}>返回服务介绍</button><MarketConversation store={store} setStore={setStore} platform={platform} principal={personal?{userId:personal.id}:{visitorId:visitor!.id}} entryKey={serviceKey}/></>:
    <LandingCard name={entry.name} image={entry.image} intro={entry.intro} providerKind={entry.kind==='教师分身'?'教师分身':entry.kind==='学生分身'?'学生分身':'官方智能体'} provider={owner?.name||entry.providerName||'平台'} organization={owner?organizationPath(store,owner.orgId)||undefined:undefined} title={owner?.professionalTitle}
     category={product?.policy?.category?serviceCategoryPath(store,product.policy.category).join(' / '):undefined}
-    onChat={open} onConsult={!marketEnabled&&entry.ownerId&&product&&serviceConsultationOpen(product)&&viewer!==entry.ownerId?()=>setConsult(true):undefined}/>}
+    onChat={open} onConsult={entry.ownerId&&product&&viewer!==entry.ownerId&&(marketEnabled?
+     !!marketWorkspace(store)?.state.actor&&(!marketWorkspace(store)?.visitor||marketWorkspace(store)?.state.actor?.permissions.includes('lead')):serviceConsultationOpen(product))?()=>setConsult(true):undefined}/>}
   {consult&&entry?.ownerId&&product&&<ServiceConsultationDialog store={store} setStore={setStore} actorId={viewer} selection={{ownerId:entry.ownerId,productId:product.id,version:product.updatedAt,name:entry.name,ownerName:entry.providerName||'服务作者',source:'分享链接'}} onClose={()=>setConsult(false)}/>}
  </main>;
 }

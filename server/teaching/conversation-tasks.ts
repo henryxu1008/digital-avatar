@@ -6,7 +6,7 @@ import {inTransaction} from './db.ts';
 import {recoveryTask,transientBeforeDispatch} from './recovery-log.ts';
 import {digest} from './digest.ts';
 import {verifyTaskSession} from './school-sessions.ts';
-import {accessRoom,advance,permissionError,type Proof} from './conversations.ts';
+import {accessRoom,advance,authorizeMessageFiles,permissionError,type Proof} from './conversations.ts';
 import {authorizeAgent,runAgent} from './agent-runtime.ts';
 import type {PublicationPolicy} from './library-graph.ts';
 
@@ -29,6 +29,7 @@ export type ConversationConfig={
  concurrency?:number;
 };
 type Job={
+ attachments:SendMessage['attachments'];
  id:string;room_id:string;iss:string;author_id:string;author_role:Actor['role'];course_id:number|null;
  plan:NonNullable<SendMessage['generate']>&{market?:string};message_seq:number;request_digest:string|null;lease:string;
  references_used?:Proof;
@@ -45,15 +46,21 @@ async function authorize(c:PoolClient,j:Job,config:ConversationConfig,policy?:Pu
  }
  const current=await accessRoom(c,actor,j.room_id,true);
  await verifyTaskSession(c,actor,j.session_ref);
+ if(!j.attachments)return missing();
+ await authorizeMessageFiles(c,actor,j.attachments,policy);
  await authorizeAgent(c,actor,j.plan.selection,policy);
  return {...current,grant:undefined};
 }
 export function readTask(pool:Pool,a:Actor,id:string,after:number,policy?:PublicationPolicy):Promise<ConversationTask>{
  return inTransaction(pool,async c=>{
-  const {rows:[j]}=await c.query<Job>('SELECT * FROM teaching.conversation_tasks WHERE iss=$1 AND id=$2',[a.iss,id]);
+  const {rows:[j]}=await c.query<Job>(`SELECT t.*,origin.attachments FROM teaching.conversation_tasks t
+   LEFT JOIN teaching.conversation_messages origin ON origin.iss=t.iss AND origin.room_id=t.room_id AND origin.seq=t.message_seq
+   WHERE t.iss=$1 AND t.id=$2`,[a.iss,id]);
   if(!j)return missing();
   const {room}=await accessRoom(c,a,j.room_id,true);
   if(!room.isGroup)await authorizeAgent(c,a,j.plan.selection,policy);
+  if(!j.plan.market&&!j.attachments)return missing();
+  if(j.attachments)await authorizeMessageFiles(c,a,j.attachments,policy);
   if(j.status==='revoked')return {taskId:id,status:'revoked',events:[],lastSeq:after};
   const {rows:events}=await c.query<ConversationTask['events'][number]>(
    'SELECT seq,kind,body AS text FROM teaching.conversation_events WHERE task_id=$1 AND seq>$2 ORDER BY seq LIMIT 128',[id,after]);
@@ -75,7 +82,9 @@ async function claim(pool:Pool,config:ConversationConfig,capacity:number){
  // Older releases allowed a queued message behind an uncertain payment.
  // Never let either a newer job or a locked row jump that room's head.
  const {rows}=await pool.query<Job>(`WITH pending AS MATERIALIZED (
-   SELECT q.id FROM teaching.conversation_tasks q WHERE q.iss=$1 AND q.status IN ('queued','running','uncertain')
+   SELECT q.id,origin.attachments FROM teaching.conversation_tasks q
+    LEFT JOIN teaching.conversation_messages origin ON origin.iss=q.iss AND origin.room_id=q.room_id AND origin.seq=q.message_seq
+    WHERE q.iss=$1 AND q.status IN ('queued','running','uncertain')
     AND ($2 OR q.dispatched_at IS NOT NULL) AND (q.lease_until IS NULL OR q.lease_until<=now())
     AND ($4 OR NOT (q.plan ? 'market'))
     AND NOT EXISTS (SELECT FROM teaching.conversation_tasks earlier
@@ -84,7 +93,7 @@ async function claim(pool:Pool,config:ConversationConfig,capacity:number){
     ORDER BY q.lease_until NULLS LAST,q.created_at FOR UPDATE OF q SKIP LOCKED LIMIT $3)
   UPDATE teaching.conversation_tasks t SET lease=gen_random_uuid(),lease_until=now()+interval '4 minutes',
    status=CASE WHEN t.status='queued' THEN 'running' ELSE t.status END
-  FROM pending p WHERE t.id=p.id RETURNING t.*`,[config.issuer,config.enabled,capacity,!!config.market]);
+  FROM pending p WHERE t.id=p.id RETURNING t.*,p.attachments`,[config.issuer,config.enabled,capacity,!!config.market]);
  return rows;
 }
 class LostLease extends Error{}
@@ -98,13 +107,15 @@ async function prepare(pool:Pool,j:Job,config:ConversationConfig,policy?:Publica
  const {grant,...current}=await inTransaction(pool,async c=>{
   const {discussion,grant}=await authorize(c,j,config,policy);
   await locked(c,j);
-  const {rows}=await c.query<{role:string;body:string;plan?:Job['plan']}>(`SELECT m.role,m.body,t.plan
+  const {rows}=await c.query<{role:string;body:string;plan?:Job['plan'];hasFiles:boolean}>(`SELECT m.role,m.body,t.plan,
+   jsonb_array_length(COALESCE(origin.attachments,m.attachments))>0 AS "hasFiles"
    FROM teaching.conversation_messages m LEFT JOIN teaching.conversation_tasks t ON m.task_id=t.id
+   LEFT JOIN teaching.conversation_messages origin ON origin.iss=t.iss AND origin.room_id=t.room_id AND origin.seq=t.message_seq
    WHERE m.iss=$1 AND m.room_id=$2 AND m.seq<=$3 ORDER BY m.seq DESC LIMIT 9`,[j.iss,j.room_id,j.message_seq]);
   const question=rows.shift()!.body;
   // Never carry a prior attachment, remembered note or agent response
   // into a turn without the same explicit consent and current versions.
-  const history=rows.reverse().filter(m=>!m.plan||digest(m.plan.selection)===digest(j.plan.selection))
+  const history=rows.reverse().filter(m=>!m.hasFiles&&(!m.plan||digest(m.plan.selection)===digest(j.plan.selection)))
    .map(m=>({role:m.role,text:m.body.slice(0,1200)}));
   return {question,history,discussion,grant};
  });
@@ -114,7 +125,7 @@ async function prepare(pool:Pool,j:Job,config:ConversationConfig,policy?:Publica
   await locked(c,j);
   await append(c,j.id,kind,text);
  });
- const prepared=await runAgent(pool,grant?.seller??actor,grant?.selection??j.plan.selection,current.question,{policy,
+ const prepared=grant?.official?{context:JSON.stringify(grant.official),citations:[],voice:undefined}:await runAgent(pool,grant?.seller??actor,grant?.selection??j.plan.selection,current.question,{policy,
   emit:e=>emit(e.kind,e.tool+(e.phase==='start'?' · 开始':' · 完成'))});
  const {context,citations,voice}=prepared;
  const proof:Proof={citations:citations.map(({text:_,...link})=>link),voice};

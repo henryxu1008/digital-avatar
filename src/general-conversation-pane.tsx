@@ -1,4 +1,5 @@
 import {useEffect,useMemo,useRef,useState,useCallback} from 'react';
+import {sendSchoolTurn,followSchoolTask,schoolHistory,projectSchoolRooms,readSchoolRoom} from './school-conversations';
 import {tokenById} from './account-history';
 import {HistoryReadStatus,useHistoryRead} from './history-list';
 import type {Dispatch,SetStateAction} from 'react';
@@ -82,14 +83,61 @@ export function GeneralConversationPane({store,user,setStore,id,preferredModelId
  useEffect(()=>{if(focusOnMount)composer.current?.focus()},[focusOnMount]);
  const latestMessage=()=>{if(log.current){log.current.scrollTop=log.current.scrollHeight;setShowLatest(false)}};
  useEffect(()=>{latestMessage()},[chat?.messages.length,busy,outgoing,failed.length]);
+ useEffect(()=>{
+  if(!store.school||!opened?.schoolTask)return;
+  const pending=controller.current=new AbortController();
+  setBusy(true);
+  followSchoolTask(store.school,opened.schoolTask,pending.signal,stream.onDelta)
+   .then(()=>window.dispatchEvent(new Event('school-conversations')))
+   .catch(e=>setError(pending.signal.aborted?'已停止等待，服务可能已处理请求。':e instanceof Error?e.message:'发送失败。'))
+   .finally(()=>{if(controller.current===pending){stream.clear();setBusy(false);controller.current=null;creditsChanged()}});
+  return ()=>{pending.abort();stream.clear()};
+ },[store.school,opened?.schoolTask,stream]);
+ useEffect(()=>()=>{if(latest.current.school)controller.current?.abort()},[]);
  async function send(){
-  if(responseWrite.current||history?.ready===false||running.current||listening||!draft.trim()&&!file)return;
+  if(busy||responseWrite.current||history?.ready===false||running.current||listening||!draft.trim()&&!file)return;
   const issue=file&&(attachmentIssue(file,limit)||modelImageIssue(file)||(!isImageAttachment(file)&&!canReadCourseAttachment(file.name)?'请选择支持的图片或文档。':undefined));
   if(issue){setError(issue);return}
   const text=draft.trim()||(file?(isImageAttachment(file)?'请描述这张图片。':'请总结附件。'):'');
   if(contentBlocked(store,text,'对话输入')){setError('消息未通过内容安全规则，请调整后重试。');return}
   const imageRequested=isImageAttachment(file);
   let selected=generalRoute(store,user,text,imageRequested,preferredModelId);
+  const me=store.school;
+  if(me){
+   const room=store.schoolRooms?.find(r=>r.conversationId===id&&!r.isGroup);
+   if(id&&(!room||opened?.schoolRevision!==room.revision)){setError('会话已更新，请重新打开。');return}
+   if(imageRequested){setError('所选模型不支持图片。');return}
+   const current=controller.current=new AbortController();
+   running.current=true;setBusy(true);setError('');
+   try{
+    let prompt=text;
+    let attachments;
+    if(file){
+     const {uploadOriginal,writeAsset}=await import('./school-assets');
+     const {attachmentEvidence}=await import('./course-chat-attachment');
+     const section=attachmentEvidence(file.name,await readCourseAttachment(file),text);
+     if(!section)throw Error('没有可用的附件内容。');
+     const uploaded=await uploadOriginal(me,file,'workspace',current.signal);
+     const r=await writeAsset(me,{kind:'resource',body:{fileId:uploaded.fileId,kind:'workspace',title:file.name.slice(0,120),
+      expectedRevision:0,text:'',links:[],indexed:false,published:false}},current.signal);
+     attachments=[{resourceId:r.resourceId,revision:r.revision}];
+     prompt+='\n'+section.name+' · '+section.section+'\n'+section.excerpt;
+    }
+    const result=await sendSchoolTurn(me,prompt,current.signal,{room,attachments,modelId:selected?.model.id});
+    // The upstream composer remains editable while a receipt is pending.
+    // A late acknowledgement may consume only the submitted draft.
+    if(currentDraft.current.text===draft)setDraft('');
+    if(currentDraft.current.file===file)setFile(null);
+    const [rooms,detail]=await Promise.all([schoolHistory(me,current.signal),readSchoolRoom(me,result.conversationId,current.signal)]);
+    setStore(s=>projectSchoolRooms(s,me,rooms,detail));
+    if(!id)onCreated(result.conversationId,{
+     text:currentDraft.current.text===draft?'':currentDraft.current.text,
+     file:currentDraft.current.file===file?null:currentDraft.current.file
+    });
+   }catch(e){setError(current.signal.aborted?'已停止等待，服务可能已处理请求。':e instanceof Error?e.message:'发送失败。')}
+   finally{running.current=false;if(controller.current===current){controller.current=null;setBusy(false)}}
+   return;
+  }
   if(!selected){setError('暂无符合本轮能力、权限及积分费率要求的模型，请联系管理员。');return}
   if(!remoteAccountCredits&&!(store.personal[user.id]?.points>0)){setError('可用积分不足。');return}
   running.current=true;setBusy(true);setError('');
@@ -209,7 +257,7 @@ export function GeneralConversationPane({store,user,setStore,id,preferredModelId
    {history?.status&&<div inert={responseSaving}>{history.status}</div>}
     {(history?.messages??chat?.messages)?.map((m,index,messages)=>{const previous=messages[index-1],isEditing=editingResponse?.messageId===m.id;return <div key={m.id} className={'market-message '+(m.role==='user'?'from-user':'')}>{m.role==='user'&&<ProfilePhoto className="market-user-avatar" photo={user.profilePhoto} name={user.name}/>}<div className="market-bubble">{isEditing?<><div className="general-response-prompt"><b>原问题</b><p>{editingResponse?.prompt}</p></div><div className="general-response-toolbar" role="toolbar" aria-label="文本格式"><button type="button" aria-label="加粗" title="加粗" onMouseDown={event=>event.preventDefault()} onClick={()=>formatResponse('bold')}><b>加粗</b></button><button type="button" aria-label="斜体" title="斜体" onMouseDown={event=>event.preventDefault()} onClick={()=>formatResponse('italic')}><i>斜体</i></button><span aria-hidden="true"/><button type="button" onMouseDown={event=>event.preventDefault()} onClick={()=>formatResponse('formatBlock','h2')}>标题</button><button type="button" onMouseDown={event=>event.preventDefault()} onClick={()=>formatResponse('insertUnorderedList')}>项目列表</button><button type="button" onMouseDown={event=>event.preventDefault()} onClick={()=>formatResponse('insertOrderedList')}>编号列表</button></div><div ref={mountResponseEditor} className="general-response-rich-editor" contentEditable={!responseSaving} onInput={e=>{responseDraft.current=editableHtmlToMarkdown(e.currentTarget)}} suppressContentEditableWarning role="textbox" aria-label="可直接编辑的 AI 回复" aria-multiline="true" tabIndex={0} dangerouslySetInnerHTML={{__html:markdownToEditableHtml(m.text)}}/></>:m.role==='assistant'?<ModelTestResponse text={m.text}/>:m.text}{m.attachment&&<AttachmentView attachment={m.attachment}/>}{m.reviewNote&&<small className="muted">{m.reviewNote}</small>}</div>{isEditing?<div className="general-response-inline-footer"><small>回复已在原位置进入编辑；保存后加入当前选择的分身知识库。</small><div>{responseEditError&&<small className="general-response-inline-error" role="alert">{responseEditError}</small>}<button type="button" disabled={responseSaving} onClick={()=>{responseDraft.current=undefined;setEditingResponse(null);setResponseEditError('')}}>取消</button><button type="button" className="primary" disabled={responseSaving} onClick={saveEditedResponse}>保存到分身知识库</button></div></div>:<>{m.role==='assistant'&&m.text.trim()&&<ReplyActions id={m.id} text={m.text} playing={reader.playing} supported={reader.supported} onPlay={reader.play}/>} {onSaveResponse&&m.role==='assistant'&&previous?.role==='user'&&<button type="button" className="general-response-edit-trigger" disabled={responseSaving} onClick={()=>{if(responseWrite.current)return;responseDraft.current=m.text;setResponseEditError('');setEditingResponse({messageId:m.id,prompt:previous.text})}}>编辑并保存到分身知识库</button>}</>}{m.usageId&&<MessageUsage store={store} user={user} id={m.usageId} reviewId={m.reviewUsageId}/>}</div>})}
    {failed.map(m=><div key={m.id} className="market-message from-user"><ProfilePhoto className="market-user-avatar" photo={user.profilePhoto} name={user.name}/><div className="market-bubble">{m.text}{m.file&&<small>附件：{m.file.name}</small>}</div><div className="chat-send-failed" role="alert"><span>{m.error}</span><button type="button" onClick={()=>restore(m)}>恢复到输入框</button></div></div>)}
-   {outgoing&&<><div className="market-message from-user"><ProfilePhoto className="market-user-avatar" photo={user.profilePhoto} name={user.name}/><div className="market-bubble">{outgoing.text}{outgoing.file&&<small>附件：{outgoing.file.name}</small>}</div></div>
+   {(outgoing||busy&&opened?.schoolTask)&&<>{outgoing&&<div className="market-message from-user"><ProfilePhoto className="market-user-avatar" photo={user.profilePhoto} name={user.name}/><div className="market-bubble">{outgoing.text}{outgoing.file&&<small>附件：{outgoing.file.name}</small>}</div></div>}
     <div className="market-message"><ChatStreamPreview stream={stream} store={store} className="market-bubble" onUpdate={()=>{if(!showLatest)latestMessage()}}><div className="market-bubble chat-generating" role="status"><span className="chat-generating-dots" aria-hidden="true"><i/><i/><i/></span>正在生成回复</div></ChatStreamPreview></div></>}
    {!chat&&!outgoing&&!failed.length&&<p className="home-chat-empty">输入问题，开始智能对话。</p>}
   </div>

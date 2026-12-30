@@ -7,6 +7,7 @@ const notes=`SELECT h.iss,h.owner_id,h.owner_role,'school-note:'||h.id||':'||h.r
  FROM teaching.asset_heads h JOIN teaching.asset_versions v
  ON v.iss=h.iss AND v.resource_id=h.id AND v.revision=h.revision
  WHERE h.kind='note' AND NOT v.archived AND v.status='ready' AND v.author_id=h.owner_id
+ AND NOT (coalesce(v.private_meta,'{}'::jsonb) ?| ARRAY['courseId','files'])
  AND v.file_id IS NULL AND v.run_id IS NULL AND v.library_id IS NULL AND v.links='[]'::jsonb AND btrim(v.body)<>''`;
 const editions=`SELECT e.iss,e.owner_id,e.owner_role,'studio-work:'||e.work_id||':'||e.revision AS id,
  '学习产物' AS type,'教学产物' AS kind,e.title,e.body AS content,e.course_id,c.name AS course_name,e.created_at

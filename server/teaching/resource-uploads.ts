@@ -4,7 +4,7 @@ import {
  fileInfoSchema,fileInitSchema,filePartBytes,fileStatusSchema,type FileInfo,type FileInit,type FileStatus,
 } from '../../shared/resource-files.ts';
 import {type Actor,fail,knowledgeAdmin} from './context.ts';
-import {inTransaction,lockSchool} from './db.ts';
+import {inTransaction,lockSchool,lockCapability} from './db.ts';
 import {fileStorage,loadPart,purgeParts,sha256,storePart} from './resource-file-store.ts';
 
 type Connection=Pool|PoolClient;
@@ -22,12 +22,13 @@ function info({fileId,name,size,sha256,purpose}:Upload){
 }
 
 async function authorize(c:PoolClient,actor:Actor){
- if(actor.role==='管理端'&&!knowledgeAdmin(actor))fail(403,'无权管理知识原件。');
+ if(actor.role==='管理端'&&!knowledgeAdmin(actor))return lockCapability(c,actor,'skills:manage');
  await lockSchool(c,actor);
 }
 async function ownedFile(c:PoolClient,actor:Actor,id:string){
  const {rows}=await c.query<Upload>(`SELECT ${projection} FROM teaching.resource_files
   WHERE ${owned} AND id=$4 FOR UPDATE`,[...owner(actor),id]);
+ if(actor.role==='管理端'&&!knowledgeAdmin(actor)&&rows[0]?.purpose!=='skill')return missing();
  return rows[0]??missing();
 }
 async function progress(c:PoolClient,iss:string,f:Upload):Promise<FileStatus>{
@@ -45,7 +46,7 @@ function quota(){
 }
 export async function beginResourceFile(pool:Pool,actor:Actor,key:string,body:FileInit){
  const file=fileInitSchema.parse(body);
- if(actor.role==='管理端'&&!['knowledge','avatar','skill'].includes(file.purpose))fail(403,'无权管理私人工作区。');
+ if(actor.role==='管理端'&&!(knowledgeAdmin(actor)?['knowledge','avatar','skill']:['skill']).includes(file.purpose))fail(403,'无权管理私人工作区。');
  const result=await inTransaction(pool,async c=>{
   await authorize(c,actor);
   const who=owner(actor);
@@ -201,7 +202,7 @@ export async function requireResourceFile(c:PoolClient,actor:Actor,fileId:string
  await authorize(c,actor);
  const {rows:[f]}=await c.query<Upload>(`SELECT ${projection} FROM teaching.resource_files
   WHERE ${owned} AND id=$4`,[...owner(actor),fileId]);
- if(!f)return missing();
+ if(!f||actor.role==='管理端'&&!knowledgeAdmin(actor)&&f.purpose!=='skill')return missing();
  if(f.status!=='ready')return incomplete();
  return info(f);
 }

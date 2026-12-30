@@ -19,7 +19,7 @@ export function SkillCreationAssistant({store,user,onClose,onSave,onNavigate,lea
  const [quote,setQuote]=useState<{estimate:number;balance:number|null}|null>(null),[quoteError,setQuoteError]=useState(''),[quoteRefresh,setQuoteRefresh]=useState(0);
  const [error,setError]=useState(''),[charged,setCharged]=useState<number|null>(null);
  const [copyStatus,setCopyStatus]=useState(''),[copyFallback,setCopyFallback]=useState(false);
- const generation=useManagedSkillGeneration(user.id),saved=useRef(false);
+ const generation=useManagedSkillGeneration(store.school?JSON.stringify([store.school.school,user.role,user.id]):user.id),saved=useRef(false);
  const {busy,pending}=generation;
  const dirty=!!request.trim()||!!draft||!!pending;
  useEffect(()=>{

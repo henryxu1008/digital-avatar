@@ -46,7 +46,7 @@ export function RemoteMemory({store,user,avatarId,courseId,startChat}:Props){
    const next=await memoryCall<Snapshot>(user,'state',{},c.signal);
    if(!c.signal.aborted)S(next);
   }catch(e){if(!c.signal.aborted){
-   if(op==='state'||op==='grant'){S(undefined);M(undefined)}
+   if(op==='state'||op==='grant'||op==='policy'||op==='prefs'){S(undefined);M(undefined)}
    E(e instanceof Error?e.message:'记忆操作失败');
   }}finally{if(ref.current===c){ref.current=null;B(false)}}
  }

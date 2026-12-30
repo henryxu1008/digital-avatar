@@ -1,4 +1,4 @@
-import {useState} from 'react';
+import {useEffect,useState} from 'react';
 import type {Dispatch,SetStateAction} from 'react';
 import type {Store,User,Classroom} from './identity';
 import {classesFor,organizationStatus,organizationDescendants,saveClass,courseIds,courseTeacherIds} from './identity';
@@ -12,13 +12,55 @@ import {ClassEditor} from './class-editor';
 import {ClassRosterEditor} from './class-roster-editor';
 import {useDialogKeyboard} from './use-dialog-keyboard';
 import {classTeacherIds,classTeacherNames} from './class-teachers';
+import {directoryClassesSchema} from '../shared/teaching-api';
+import {request,errorMessage} from './remote-teaching/client';
 import {ProfilePhoto} from './profile-photo-field';
 
 type Dialog={type:'detail'|'roster'|'edit'|'delete';id:string}|{type:'create';id:string};
-export function ClassManagement({store,user,setStore,notify,page,initialClassId,initialOrg,onBack}:{store:Store;user:User;setStore:Dispatch<SetStateAction<Store>>;notify:(s:string)=>void;page:string;initialClassId?:string;initialOrg?:string;onBack?:()=>void}){
- const admin=canManageAdminPage(store,user,'课程与班级');
+function useSchoolClasses(base:Store,notify:(s:string)=>void){
+ const [snapshot,set]=useState<Store>();
+ const me=base.school;
+ useEffect(()=>{
+  if(me?.role!=='管理端'||!me.permissions?.includes('courses:read'))return;
+  let controller:AbortController;
+  const load=async()=>{
+   controller?.abort();
+   const {signal}=controller=new AbortController();
+   try{
+    const classes:Store['classes']=[],courses:Store['courses']=[],people=new Map<string,User>();
+    let after='',revision=0;
+    do{
+     const page=await request('/directory/classes'+(after?'?revision='+revision+'&after='+encodeURIComponent(after):''),directoryClassesSchema,me,signal);
+     if(revision&&page.revision!==revision)throw Error();
+     revision=page.revision;after=page.next??'';
+     for(const c of page.classes){
+      const teachers:string[]=[],students:string[]=[];
+      for(const p of c.people){
+       people.set(p.id,{...p,status:'启用',access:'普通',orgId:'school',phone:''});
+       (p.role==='学生端'?students:teachers).push(p.id);
+      }
+      classes.push({id:c.id,name:c.name,orgId:'school',teacherId:teachers[0]??'',teacherIds:teachers,studentIds:students});
+      for(const r of c.courses)courses.push({id:r.id,name:r.name,classId:c.id,courseGroupId:r.groupId,
+       teacher:r.teacherIds.map(t=>people.get(t)?.name??t).join('、'),teacherIds:r.teacherIds,
+       semester:r.term,academicYear:r.academicYear,teachingStatus:r.phase,welcome:'',thinking:false,search:false,materials:[]});
+     }
+    }while(after);
+    if(!signal.aborted)set({...base,users:[...base.users.filter(p=>!people.has(p.id)),...people.values()],courses,classes});
+   }catch(e){if(!signal.aborted){set(undefined);notify(errorMessage(e))}}
+  };
+  void load();
+  const events=['online','focus','school-refresh'];
+  for(const name of events)window.addEventListener(name,load);
+  return ()=>{controller?.abort();for(const name of events)window.removeEventListener(name,load)};
+ },[me]);
+ return snapshot&&snapshot.school===me?snapshot:base;
+}
+export function ClassManagement({store:base,user,setStore,notify,page,initialClassId,initialOrg,onBack}:{store:Store;user:User;setStore:Dispatch<SetStateAction<Store>>;notify:(s:string)=>void;page:string;initialClassId?:string;initialOrg?:string;onBack?:()=>void}){
+ const store=useSchoolClasses(base,notify);
+ const admin=!store.school&&canManageAdminPage(store,user,'课程与班级');
+ const read=store.school?.role==='管理端'&&store.school.permissions?.includes('courses:read');
  const [query,setQuery]=useState(''),[org,setOrg]=useState(initialOrg||'全部组织'),[includeChildren,setIncludeChildren]=useState(!initialOrg),[dialog,setDialog]=useState<Dialog|null>(initialClassId?{type:'detail',id:initialClassId}:null);
- const allowed=classesFor(store,user),visibleCourseIds=new Set(courseIds(store,user)),orgName=(id:string)=>store.orgs.find(o=>o.id===id)?.name||'未知组织';
+ const allowed=read?store.classes:classesFor(store,user),visibleCourseIds=new Set(read?store.courses.map(c=>c.id):courseIds(store,user)),orgName=(id:string)=>store.orgs.find(o=>o.id===id)?.name||'未知组织';
  const classCourses=(id:string)=>store.courses.filter(k=>k.classId===id&&!!k.courseGroupId&&!k.teachingCancellation&&visibleCourseIds.has(k.id));
  const scope=org==='全部组织'?null:new Set([org,...(includeChildren?organizationDescendants(store,org):[])]);
  const rows=allowed.filter(c=>(!scope||scope.has(c.orgId))&&[c.name,c.id,organizationPath(store,c.orgId)||orgName(c.orgId),...classTeacherNames(store,c),...classTeacherIds(c).flatMap(id=>[id,store.users.find(u=>u.id===id)?.employeeNumber||'']),...classCourses(c.id).map(k=>k.name)].join(' ').toLowerCase().includes(query.trim().toLowerCase()));
@@ -28,7 +70,7 @@ export function ClassManagement({store,user,setStore,notify,page,initialClassId,
  const editor:Classroom|undefined=dialog?.type==='create'?{id:dialog.id,name:'',orgId:store.orgs.find(o=>o.id===org&&organizationStatus(o)==='启用')?.id||store.orgs.find(o=>organizationStatus(o)==='启用')?.id||'',teacherId:'',studentIds:[]}:dialog?.type==='edit'?selected:undefined;
  return <div className="class-management">
  {onBack&&<button className="back-link" onClick={onBack}>← 返回组织管理</button>}
- <div className="heading"><div><h1>{page}</h1><p>{admin?'建立班级并分配教师，查看课程和学生关联。':'维护所授班级学生名单，查看关联课程。'}</p></div>{admin&&<button className="primary" onClick={create}>新增班级</button>}</div>
+ <div className="heading"><div><h1>{page}</h1><p>{store.school?'查看班级、课程和学生关联。':admin?'建立班级并分配教师，查看课程和学生关联。':'维护所授班级学生名单，查看关联课程。'}</p></div>{admin&&<button className="primary" onClick={create}>新增班级</button>}</div>
  <section className="class-toolbar" aria-label="班级筛选">
  <OrganizationCascade store={store} value={org==='全部组织'?'':org} allowedIds={admin?undefined:allowed.map(c=>c.orgId)} onChange={id=>{setOrg(id||'全部组织');setIncludeChildren(true)}}/>
  <label className="class-search-field"><span>搜索班级</span><input aria-label="搜索班级" placeholder="班级、课程、教师或工号" value={query} onChange={e=>setQuery(e.target.value)}/></label>
@@ -77,7 +119,7 @@ function ClassMetricIcon({kind}:{kind:'book'|'students'}){
 }
 function ClassDetail({store,user,cls,onClose}:{store:Store;user:User;cls:Classroom;onClose:()=>void}){
  const [section,setSection]=useState<'courses'|'students'>('courses'),[search,setSearch]=useState('');
- const ref=useDialogKeyboard(true,onClose),visible=new Set(courseIds(store,user)),courses=store.courses.filter(c=>c.classId===cls.id&&!!c.courseGroupId&&!c.teachingCancellation&&visible.has(c.id));
+ const ref=useDialogKeyboard(true,onClose),visible=new Set(store.school?.role==='管理端'&&store.school.permissions?.includes('courses:read')?store.courses.map(c=>c.id):courseIds(store,user)),courses=store.courses.filter(c=>c.classId===cls.id&&!!c.courseGroupId&&!c.teachingCancellation&&visible.has(c.id));
  const teachers:User[]=classTeacherIds(cls).map(id=>store.users.find(u=>u.id===id)||{id,name:'教师资料不可用',phone:'',role:'教师端',orgId:cls.orgId,status:'停用',access:'受限管理'});
  const members=cls.studentIds.map(id=>store.users.find(u=>u.id===id)).filter((u):u is User=>!!u);
  const query=search.trim().toLowerCase();

@@ -13,16 +13,17 @@ try{
  const origin='http://127.0.0.1:'+server.httpServer.address().port;
  browser=await chromium.launch({channel:process.env.DIGITAL_AVATAR_BROWSER_CHANNEL});
  const actor={sub:'visitor-'+randomUUID(),role:'访客端',permissions:['browse','invoke']};
- const product={id:'personal-'+randomUUID(),version:1,name:'原页测试服务',description:'答疑',state:'live',
+ const product={id:'personal-'+randomUUID(),version:1,name:'原页测试服务',description:'答疑',state:'live',category:'高阶训练',
   ownerId:'T001',ownerRole:'教师端',avatarName:'教师',inputRate:'1',outputRate:'2',audience:'public'};
- const events=[],requests=[],errors=[],probes=[];
+ const events=[],requests=[],errors=[],probes=[],visits=new Set();
  const cutoff=new Date().toISOString(),historical=[];
  let interruptedId,priorReceipt;
  let call,charge,withdrawn=false,drop=true,interrupted=false;
  async function device(share=false){
   const p=await browser.newPage();
   p.setDefaultTimeout(12000);
-  p.on('pageerror',e=>errors.push(e.message));
+  p.on('pageerror',e=>{errors.push(e.message);console.error(e.message)});
+  p.on('response',res=>{if(res.status()>=500&&!res.url().includes('/api/'))console.error(res.status(),new URL(res.url()).pathname)});
   await p.route('**/api/school/session',route=>route.fulfill({json:{authenticated:false}}));
   await p.route('**/api/market',route=>{errors.push('visitor sent a campus request');return route.abort()});
   await p.route('**/api/market/public',async route=>{
@@ -31,10 +32,35 @@ try{
    if(body.action==='state'){
     assert.equal(body.workspace,true);
     const live=!withdrawn;
-    return route.fulfill({json:{actor:share?undefined:actor,items:live?[product]:[],calls:live&&call?[call]:[],charges:historical.length?historical.slice(0,100):charge?[charge]:[],
+    return route.fulfill({json:{actor:share?undefined:actor,categories:{revision:3,rows:[
+     {name:'学习指导',enabled:true},{name:'课后训练',parent:'学习指导',enabled:true},{name:'高阶训练',parent:'课后训练',enabled:true}
+    ]},items:live?[product]:[],calls:live&&call?[call]:[],charges:historical.length?historical.slice(0,100):charge?[charge]:[],
      counts:call?{[product.id+'/1']:1}:{},paused:false}});
    }
    assert.equal(body.actorId,actor.sub);
+   if(body.action==='room-preference'){
+    assert.equal(body.conversationId,call.conversationId);
+    assert.equal(body.preferenceRevision,call.preferenceRevision);
+    assert.equal(body.id,product.id);
+    assert.ok(body.requestId);
+    call={...call,preferenceRevision:call.preferenceRevision+1,title:body.title??call.title,
+     archivedAt:body.archived===undefined?call.archivedAt:body.archived?cutoff:null};
+    return route.fulfill({json:{requestId:body.requestId,conversationId:call.conversationId,preferenceRevision:call.preferenceRevision}});
+   }
+   if(body.action==='room-history'){
+    assert.equal(body.conversationId,call.conversationId);
+    assert.equal(body.revision,6);
+    const messages=Array.from({length:34},(_,i)=>({id:'response-'+i,role:i%2?'分身':'用户',text:'跨页原文 '+i}));
+    messages[33].text='停止等待后收到的结果';
+    return route.fulfill({json:{messages:messages.slice(body.start,body.start+body.size)}});
+   }
+   if(body.action==='ops-visit'){
+    assert.equal(body.productId,product.id);
+    assert.equal(body.version,product.version);
+    assert.ok(['资源广场','分享链接'].includes(body.source));
+    visits.add(body.visitId);
+    return route.fulfill({json:{recorded:true}});
+   }
    if(body.action==='charge-history'){
     const match=historical.filter(row=>row.requestId.includes(body.term));
     if(body.page>1)assert.equal(body.asOf,cutoff);
@@ -84,7 +110,9 @@ try{
   });
   if(share){
    await p.goto(origin+'/?service='+product.id+'&version=1',{waitUntil:'commit'});
-   await p.getByRole('heading',{name:product.name}).waitFor({timeout:60000});
+   await p.getByRole('heading',{name:product.name}).waitFor({timeout:60000}).catch(async e=>{
+    console.error(errors,(await p.locator('body').innerText()).slice(0,300));throw e;
+   });
    return p;
   }
   await p.goto(origin+'/?market',{waitUntil:'commit'});
@@ -98,6 +126,8 @@ try{
  await publicShare.close();
  const first=await device();
  try{
+  for(const name of ['学习指导','课后训练','高阶训练'])await first.getByRole('button',{name,exact:true}).click();
+  await first.getByText('学习指导 / 课后训练 / 高阶训练',{exact:true}).first().waitFor();
   const open=p=>p.locator('article').filter({hasText:product.name}).getByRole('button',{name:'开始对话'}).click();
   const send=p=>p.getByRole('button',{name:'发送',exact:true}).click();
   // Pause precisely after IndexedDB reserves the id, before the HTTP POST.
@@ -117,6 +147,11 @@ try{
   assert.ok(interruptedId);
   await first.reload({waitUntil:'commit'});
   await open(first);
+  await first.getByLabel('会话消息').fill('请制作一个视频：课堂介绍');
+  await send(first);
+  await first.getByText(/当前商品只提供文字答复/).waitFor();
+  assert.equal(requests.length,0);
+  assert.equal(probes.length,0);
   await first.getByLabel('会话消息').fill('相同的用户意图');
   await send(first);
   await first.getByText(/连接中断，请先核对服务记录/).waitFor();
@@ -162,6 +197,26 @@ try{
   call={...call,status:'completed',answer:'停止等待后收到的结果',revision:6};
   await second.evaluate(()=>window.dispatchEvent(new Event('online')));
   await second.getByText('停止等待后收到的结果',{exact:true}).last().waitFor();
+  call={...call,total:34,preferenceRevision:1};
+  await second.evaluate(()=>window.dispatchEvent(new Event('online')));
+  await second.getByText('跨页原文 2',{exact:true}).waitFor();
+  await second.getByRole('button',{name:'上一页',exact:true}).click();
+  await second.getByText('跨页原文 0',{exact:true}).waitFor();
+  await second.getByRole('button',{name:'下一页',exact:true}).click();
+  const menu=second.locator('.market-session-menu-trigger');
+  await menu.click();
+  await second.getByRole('button',{name:'重命名',exact:true}).click();
+  await second.getByLabel('会话名称').fill('原会话保留');
+  await second.getByLabel('会话名称').press('Enter');
+  await second.getByText('原会话保留',{exact:true}).waitFor();
+  await menu.click();
+  second.once('dialog',d=>d.accept());
+  await second.getByRole('button',{name:'归档',exact:true}).click();
+  await second.getByRole('button',{name:'恢复会话',exact:true}).waitFor();
+  await second.getByRole('button',{name:'恢复会话',exact:true}).click();
+  await second.getByText('停止等待后收到的结果',{exact:true}).last().waitFor();
+  await second.getByLabel('会话消息').waitFor();
+  assert.equal(call.preferenceRevision,4);
   withdrawn=true;
   await second.evaluate(()=>window.dispatchEvent(new Event('online')));
   await second.getByText('停止等待后收到的结果',{exact:true}).last().waitFor({state:'hidden'});
@@ -188,7 +243,9 @@ try{
   throw error;
  }
  await first.close();
- const offer={...product,state:'pending',revision:1,updatedAt:new Date().toISOString(),avatarId:randomUUID(),
+ const categories={revision:0,rows:[{name:'教学讲解',enabled:true}]};
+ const publications=[];
+ const offer={...product,category:'教学讲解',state:'pending',revision:1,updatedAt:new Date().toISOString(),avatarId:randomUUID(),
   avatarRevision:2,mountRevision:7,allowOpen:false,resources:['授权资料'],model:'教学模型',modelId:6,modelRevision:2};
  const decisions=[];
  async function campus(role,page){
@@ -207,19 +264,43 @@ try{
    if(path==='/api/teaching/v1/me')return reply(school);
    if(path==='/api/school/changes')return route.fulfill({status:204});
    if(path==='/api/account-credits')return reply({balance:0,pending:false,accountId:userId,entries:[]});
+   if(path==='/api/teaching/v1/school-tools')return reply({services:[],entries:[],records:[],categoryRevision:0});
+   if(path==='/api/teaching/v1/avatars')return reply({page:1,pageSize:100,total:1,items:[
+    {avatarId:offer.avatarId,revision:2,archived:false,primary:true,updatedAt:offer.updatedAt,
+     name:offer.avatarName,intro:'导论',identity:'助教',style:'耐心',values:'',boundaries:''}
+   ]});
+   if(path==='/api/teaching/v1/avatars/'+offer.avatarId+'/resources')
+    return reply({avatarId:offer.avatarId,avatarRevision:2,revision:7,links:[],unavailable:0});
+   if(['/api/teaching/v1/resources','/api/teaching/v1/library-graphs'].includes(path))return reply({page:1,pageSize:100,total:0,items:[]});
    if(path!=='/api/market')return route.fulfill({status:503,json:{error:'未启用'}});
    assert.equal(req.headers()['x-school-session'],'school-market');
    const b=req.postDataJSON();
    assert.equal(b.actorId,userId);
-   if(b.action==='state')return reply({actor:{sub:userId,role,permissions},items:[],calls:[],charges:[],counts:{},
+   if(b.action==='ops-list')return reply({items:[],more:false});
+   if(b.action==='ops-categories'){
+    assert.equal(admin,true);
+    assert.equal(b.expectedRevision,categories.revision);
+    assert.equal(b.change.kind,'add');
+    categories.rows.push({name:b.change.name,enabled:true,parent:b.change.parent});
+    return reply({id:'market-categories',revision:++categories.revision});
+   }
+   if(b.action==='submit'&&!b.id){
+    assert.equal(b.audience,'public');assert.equal(b.allowOpen,false);assert.equal(b.mountRevision,7);
+    assert.equal(b.category,'答疑');
+    publications.push(b);
+    return reply({id:'personal-'+randomUUID(),revision:1,version:1});
+   }
+   if(b.action==='state')return reply({actor:{sub:userId,role,permissions},categories,items:[],calls:[],charges:[],counts:{},
     mine:admin?[]:[offer],reviews:admin?[offer]:[],avatars:[{avatarId:offer.avatarId,avatarRevision:2,mountRevision:7,name:offer.avatarName}],
     models:[{modelId:6,revision:2,model:offer.model}],paused:false});
+   if(b.action==='ops-origins')return reply({reviews:[]});
+   if(b.action==='official-list')return reply({items:[],models:[]});
    if(b.action==='earnings'){
     assert.equal(b.admin,admin);
     return reply(b.offset===undefined?{summary:{calls:1,paid:1,share:1.25,points:2,retained:0.75}}:
      {rows:[{id:'payment-1',title:offer.name,time:offer.updatedAt,ownerId:'T001',share:1.25,version:1,settlement:'approved'}]});
    }
-   assert.equal(b.id,offer.id);assert.equal(b.expectedRevision,offer.revision);
+   assert.equal(b.id,offer.id,b.action);assert.equal(b.expectedRevision,offer.revision);
    assert.ok(b.requestId);
    decisions.push(b);
    if(b.action==='submit'){
@@ -237,6 +318,12 @@ try{
  }
  const review=await campus('管理端','商品管理');
  try{
+  await review.getByRole('button',{name:'广场分类',exact:true}).click();
+  await review.getByRole('button',{name:'添加子分类',exact:true}).click();
+  await review.getByPlaceholder('输入分类名称').fill('答疑');
+  await review.locator('.service-category-add').click();
+  await review.getByRole('button',{name:'停用 答疑',exact:true}).waitFor();
+  await review.getByRole('button',{name:'师生商品审核',exact:true}).click();
   const card=review.locator('.service-review-card').filter({hasText:offer.name});
   await card.getByRole('button',{name:'审核',exact:true}).click();
   await review.getByRole('button',{name:'审核发布',exact:true}).click();
@@ -253,6 +340,20 @@ try{
   await review.getByRole('button',{name:'驳回',exact:true}).click();
   await card.getByText('审核未通过',{exact:true}).waitFor();
   assert.equal(decisions.at(-1).reason,'请修改服务说明');
+  const author=await campus('教师端','我的分身');
+  author.on('dialog',d=>d.accept());
+  await author.getByRole('button',{name:'服务与审核',exact:true}).click();
+  await author.getByRole('button',{name:'创建新服务',exact:true}).click();
+  const editor=author.getByRole('dialog',{name:'新建智能服务'});
+  await editor.getByLabel('服务名称',{exact:true}).fill('教学答疑');
+  await editor.getByLabel('调用模型',{exact:true}).selectOption({index:1});
+  await editor.getByLabel(/第 2 级分类/).selectOption('答疑');
+  await editor.getByLabel(/输入费率/).fill('1');
+  await editor.getByLabel(/输出费率/).fill('2');
+  await editor.getByLabel('服务与交付说明',{exact:true}).fill('答疑辅导');
+  await editor.getByRole('button',{name:'提交审核',exact:true}).click();
+  await editor.waitFor({state:'hidden'});
+  assert.equal(publications.length,1);
   const income=await campus('教师端','服务结算');
   await income.locator('.sw-table').getByText(offer.name,{exact:true}).waitFor();
   await income.getByRole('button',{name:'查看详情'}).click();

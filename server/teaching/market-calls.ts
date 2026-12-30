@@ -4,6 +4,7 @@ import {z} from 'zod';
 import {fail,type Actor} from './context.ts';
 import {rosterCourseIds} from './db.ts';
 import {taskSession,verifyTaskSession} from './school-sessions.ts';
+import {marketMediaIntent,textOnlyMarketNotice} from '../../shared/market-media-intent.ts';
 import {advance} from './conversations.ts';
 import {marketActor} from './market-actor.ts';
 import {verifyVisitor} from './market-operations.ts';
@@ -11,7 +12,7 @@ import {head,type Product} from './market-publication.ts';
 import {live,service,unavailable,changed,eligible,type MarketConfig,type Principal} from './market-policy.ts';
 
 export const number=z.int().positive().max(2147483646);
-export const key={id:z.string().regex(/^personal-[0-9a-f-]{36}$/),version:number};
+export const key={id:z.string().regex(/^(?:personal|official)-[0-9a-f-]{36}$/),version:number};
 export const invoke=z.strictObject({action:z.literal('invoke'),...key,requestId:z.uuid(),
  text:z.string().trim().min(1).max(4000).refine(t=>!t.includes('\0')),
  conversationId:z.uuid().optional(),expectedRevision:number.optional(),expectedCallCount:z.int().nonnegative().optional()});
@@ -35,6 +36,9 @@ export async function authorizeCall(c:PoolClient,a:Principal,id:string,version:n
 export async function accept(c:PoolClient,a:Principal,b:z.infer<typeof invoke>,config:MarketConfig,access?:Access){
  if(!config.dispatch)fail(503,'新服务调用已暂停。');
  const {p}=await authorizeCall(c,a,b.id,b.version,config,access);
+ // Market versions currently price text only. Never route a request for
+ // media to a billable text task. Existing receipts were resolved earlier.
+ if(marketMediaIntent(b.text))fail(422,textOnlyMarketNotice);
  const scope=channel(a,access);
  const room=b.conversationId??randomUUID();
  // Two devices can open the same first turn before either knows the room id.
@@ -51,6 +55,8 @@ export async function accept(c:PoolClient,a:Principal,b:z.infer<typeof invoke>,c
  if(b.conversationId){
   const {rows:[row]}=await c.query(`SELECT r.revision FROM teaching.conversations r WHERE r.iss=$1 AND r.id=$2
    AND r.market AND r.owner_id=$3 AND r.owner_role=$4 AND EXISTS(
+    SELECT FROM teaching.conversation_members own WHERE own.iss=$1 AND own.room_id=$2 AND own.account_id=$3 AND own.role=$4
+    AND own.removed_at IS NULL AND own.archived_at IS NULL) AND EXISTS(
     SELECT FROM teaching.market_calls m WHERE m.iss=$1 AND m.room_id=$2 AND m.product_id=$5 AND m.version=$6
     AND m.channel=$7 AND ($7<>'open' OR m.access_ref=$8)) FOR NO KEY UPDATE`,
    [a.iss,room,a.sub,a.role,p.id,p.version,scope,access?.ref]);
@@ -100,7 +106,7 @@ export async function workerAccess(c:PoolClient,taskId:string,config:MarketConfi
   check:()=>config.authorized(m.access_ref,m.product_id,m.version,m.buyer_id,c,m.buyer_role)}:undefined;
  const {p,seller}=await authorizeCall(c,a,m.product_id,m.version,config,access);
  if(p.digest!==m.plan.market)changed();
- return {seller,service:service(p),selection:p.spec.selection};
+ return {seller,service:service(p),selection:p.spec.selection,official:p.spec.official};
 }
 
 export const callRows=`SELECT m.product_id AS id,m.version,m.request_id AS "requestId",m.task_id AS "taskId",

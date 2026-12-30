@@ -92,13 +92,20 @@ test('voice cloning, selection, preview and deletion are isolated and charged on
   assert.equal((await service.handle(request(),{action:'library'})).clones[0].id,voice.id);
   assert.equal((await service.handle(request('T001','教师端'),{action:'library'})).clones.length,0);
   await assert.rejects(service.handle(request('T001','教师端'),{action:'library-delete',id:voice.id}),e=>e.status===404);
-  await service.handle(request(),{action:'library-rename',id:voice.id,name:'更新后的声音'});
+  const rename={action:'library-rename',id:voice.id,expectedName:voice.name,name:'更新后的声音'};
+  await service.handle(request(),rename);
+  await service.handle(request(),rename);
+  await assert.rejects(service.handle(request(),{...rename,name:'过期修改'}),e=>e.status===409);
   assert.equal((await service.handle(request(),{action:'library'})).clones[0].name,'更新后的声音');
   await service.handle(request(),{action:'select',avatarId:101,kind:'clone',id:voice.id});
   const list=await service.handle(request(),{action:'list',avatarId:101});assert.equal(list.selected.id,voice.id);
   const preview=await service.handle(request(),{action:'preview',avatarId:101,kind:'clone',id:voice.id,text:'你好',requestId:'00000000-0000-4000-8000-000000000002'});
   assert.equal(preview.mime,'audio/wav');assert.equal(values.get('wallet:units:S001'),79000);
   await service.handle(request(),{action:'library-delete',id:voice.id});
+  const afterDelete=calls.length;
+  await assert.rejects(service.handle(request(),clone),e=>e.status===404);
+  assert.equal(calls.length,afterDelete);
+  assert.equal(values.get('wallet:units:S001'),79000);
   assert.equal((await service.handle(request(),{action:'list',avatarId:101})).selected,null);
   assert.equal((await service.handle(request(),{action:'list',avatarId:102})).selected,null);
  }finally{service.close()}

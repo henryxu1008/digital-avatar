@@ -7,6 +7,7 @@ import {currentAIMeter,gatewayAccounting,partialAccounting,meteredWallet,mediaIn
 import {courseAnswerFormat,readOpenAIStream} from './openai-stream.mjs';
 import {openAIProject,openAIReceipt} from './openai-project.mjs';
 import {redisClient} from './redis-client.mjs';
+import {sharedPool,sharedState} from './shared-state.mjs';
 import {schoolActor} from './school-request.mjs';
 export {redisClient};
 import {createChatStreams,chatRequest,pending} from './chat-stream.mjs';
@@ -1675,9 +1676,10 @@ export function createSkillGateway({env=process.env,fetcher=fetch,redis,teaching
     return reply(200,data);
    }
    if(req.method==='POST'&&req.body?.action==='memory'){
-    if(!env.MEMORY_DB)throw fail(503,'未设置 MEMORY_DB，记忆服务未启用');
+    const shared=sharedState(env);
+    if(!shared&&!env.MEMORY_DB)throw fail(503,'未设置 MEMORY_DB，记忆服务未启用');
     const {openMemory}=await import('./memory-service.mjs');
-    memory??=openMemory(env.MEMORY_DB,env.SKILL_SESSION_ISSUER,env.SKILL_SESSION_AUDIENCE);
+    memory??=openMemory(env.MEMORY_DB,env.SKILL_SESSION_ISSUER,env.SKILL_SESSION_AUDIENCE,shared?sharedPool(env):undefined);
     const timeoutMs=limit=>modelTimeout(deadline,limit);
     const credential=async(sub,p)=>{
      const id=providerSlot({iss:actor.iss,sub},p),raw=await db(['GET',id],timeoutMs(10000));
@@ -1686,7 +1688,7 @@ export function createSkillGateway({env=process.env,fetcher=fetch,redis,teaching
      return {token:decrypt(secret,env,id),workspace};
     };
     const infer=memoryModels({credential,callModel,timeoutMs,env,fetcher,onModel:req.onModel});
-    return reply(200,await memory(actor,req.body,infer));
+    return reply(200,await memory(actor,req.body,infer,shared||!!env.SCHOOL_OIDC_ISSUER));
    }
    if(req.method==='POST'&&typeof req.body?.action==='string'&&req.body.action.startsWith('provider-'))
     return reply(200,await providerAction(req.body,actor,env,db,fetcher,req.onModel,deadline));

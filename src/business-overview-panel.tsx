@@ -19,13 +19,16 @@ export function BusinessOverviewPanel({store,user,navigate}:{store:Store;user:Us
  const end=weekly||period==='本周'?range.end:undefined;
  const periodRange=useMemo(()=>({start:start?.getTime()??-Infinity,end:end?.getTime()??Infinity}),[start,end]);
  const {page:meta}=useProductPage(store,{kind:'business',page,id:productId||undefined});
- const products=useMemo(()=>selectedProducts(store,user),[store,user]);
- const names=useMemo(()=>new Map(products.map(p=>[p.id,p.name])),[products]);
- const selected=productId&&names.has(productId)?productId:'';
- const count=selected?1:meta?.total??products.length,pages=Math.max(1,Math.ceil(count/productPageSize)),current=Math.min(page,pages);
+ const local=useMemo(()=>store.school?[]:selectedProducts(store,user),[store,user]);
+ const selected=store.school||local.some(p=>p.id===productId)?productId:'';
+ const current=selected?1:store.school?page:Math.min(page,Math.max(1,Math.ceil((meta?.total??local.length)/productPageSize)));
  const request=useMemo(()=>(signal:AbortSignal)=>productSummary(store,user,periodRange,selected,current,signal),
   [store,user,periodRange,selected,current]);
  const status=useHistoryRead(request),rows=status.data?.rows??[];
+ const products=status.data?.options??local;
+ const names=new Map(products.map(p=>[p.id,p.name]));
+ const count=selected?1:store.school?products.length:meta?.total??products.length,pages=Math.max(1,Math.ceil(count/productPageSize));
+ useEffect(()=>{if(store.school&&status.data&&page>pages)setPage(pages)},[store.school,status.data,page,pages]);
  const detailScope=detailProduct||selected;
  const details=useMemo(()=>detail?(signal:AbortSignal)=>productDetail(store,user,periodRange,detailScope,detail,detailPage,signal):undefined,
   [store,user,periodRange,detailScope,detail,detailPage]);
@@ -49,7 +52,7 @@ export function BusinessOverviewPanel({store,user,navigate}:{store:Store;user:Us
  }));
  if(!status.data)return <HistoryReadStatus {...status}/>;
  const {visits,shared,users,calls,revenue}=status.data.totals;
- const metrics:[Detail,string,string][]=[['访问',String(visits),'分享链接 '+shared+' 次 · 含资源广场入口'],['使用人数',String(users),'按使用者去重'],['对话',String(calls),'有效服务调用轮次'],['收益',revenue.toFixed(4),'结算分成 · 积分']];
+ const metrics:[Detail,string,string][]=[['访问',String(visits),'分享链接 '+shared+' 次 · 含资源广场入口'],['使用人数',String(users),'按使用者去重'],['对话',String(calls),'有效服务调用轮次'],['收益',revenue.toFixed(4),store.school?'已计提分成 · 积分':'结算分成 · 积分']];
  return <div className="business-overview product-overview">
   <div className="product-overview-heading"><div><div className="product-overview-kicker">资源运营</div><h1>经营看板</h1><p>查看发布到资源广场的商品表现与积分收益。</p></div><button type="button" onClick={()=>navigate('技能商品')}>管理智能服务</button></div>
   <div className="product-overview-toolbar">

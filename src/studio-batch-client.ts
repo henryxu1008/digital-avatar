@@ -240,6 +240,8 @@ export async function runStudioDocument(ctx:BatchControl,prepared:Awaited<Return
   return pinOutline(live.store,user,live.task,{scope,sourceDigest,outline:input.outline,...(input.semantic?{semantic:input.semantic}:{}),...(prepared.courseIndex?{courseIndex:prepared.courseIndex}:{})});
  };
  const shared=configuration?.shared;
+ if(store.school&&configuration&&(!shared?.studioOutlineBatch||!shared.studioBatch||!shared.studioLibrary))
+  throw Error('当前任务需要平台生成队列和作品归档。');
  if(configuration&&(task.pendingOutline||!shared?.studioOutlineBatch||!shared.studioBatch||!shared.studioLibrary)){
   if(!task.pendingOutline)await commit(pin());
   return configuration;
@@ -268,6 +270,7 @@ export async function runStudioBatch(ctx:BatchControl,files:Parameters<typeof qu
  const sources=quizSources(files,task.goal);
  if(!sources.length)throw Error('所选资料没有可用文本。');
  const run=task.run??await configure(ctx);
+ if(ctx.current().store.school&&(run.backend!=='queue'||!run.library))throw Error('当前任务需要平台生成队列和作品归档。');
  const plan:StudioPlan={id:task.id,courseId:task.courseId,kind:task.kind,count:batchSize(task),
   goal:task.goal,avoidQuestion:task.avoidQuestion||'',...(task.quizType?{quizType:task.quizType}:{}),sources,modelId:run.modelId,revision:run.revision};
  const digest=await hash(studioPlanInput(plan));

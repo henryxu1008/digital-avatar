@@ -1,3 +1,6 @@
+import {newEditionId,useSchoolEditions} from './school-editions';
+import {uploadOriginal} from './school-assets';
+import {parse} from './course-file-reader';
 import {courseDisplayLabel} from './course-display';
 import {persistResourceEdit} from './local-persistence';
 import {useEffect,useMemo,useRef,useState} from 'react';
@@ -75,7 +78,10 @@ export function CourseDocumentPreview({course,name,onClose,onStudy,studyLabel,in
 type Draft={original?:string;name:string;book:string;chapter:string;classIds:string[];file?:File;requiresFile?:boolean};
 export function TeacherCourseFiles({store,user,courseId,onCourse,setStore,notify}:{store:Store;user:User;courseId:number;onCourse:(n:number)=>void;setStore:(s:Store)=>void;notify:(s:string)=>void}){
  const courses=scopedState(store,user).courses,course=courses.find(c=>c.id===courseId)||courses[0];
- const classOptions=course?(course.courseGroupId?courses.filter(c=>c.courseGroupId===course.courseGroupId&&!c.teachingCancellation):[course]):[];
+ const remote=useSchoolEditions(store.school,course?.id,'material',notify);
+ const opened=useRef(store.school),item=useRef(''),currentUpload=useRef<AbortController|undefined>(undefined);
+ useEffect(()=>()=>currentUpload.current?.abort(),[]);
+ const classOptions=course?(course.courseGroupId?courses.filter(c=>c.courseGroupId===course.courseGroupId&&(!store.school||c.semester===course.semester)&&!c.teachingCancellation):[course]):[];
  const mounted=useRef(true);
  useEffect(()=>{mounted.current=true;return()=>{mounted.current=false}},[]);
  const [draft,setDraft]=useState<Draft|null>(null),[preview,setPreview]=useState(''),[archivePreview,setArchivePreview]=useState(''),[busy,setBusy]=useState(false),[error,setError]=useState('');const latest=useRef({store,user,courseId:course?.id});latest.current={store,user,courseId:course?.id};
@@ -104,18 +110,40 @@ export function TeacherCourseFiles({store,user,courseId,onCourse,setStore,notify
   return()=>{active=false};
  },[assetSignature,checkVersion]);
  const resetFilters=()=>{setBook('');setChapter('');setQuery('');setKind('全部');setPage(0)};
- const upload=()=>{if(course)setDraft({name:'',book:selectedBook?.book||'',chapter:chapter||'',classIds:[course.classId]});setError('')};
+ const upload=()=>{opened.current=store.school;item.current=newEditionId();if(course)setDraft({name:'',book:selectedBook?.book||'',chapter:chapter||'',classIds:[course.classId]});setError('')};
  const closeDraft=()=>{if(busy)return;const original=draft?.original&&course?materialLocation(course,draft.original):undefined;
 const changed=draft&&(JSON.stringify([...draft.classIds].sort())!==JSON.stringify((draft.original&&course?materialSharingClassIds(store,course.id,draft.original):[course?.classId]).sort())||draft.file||draft.name!==(draft.original||'')||draft.book!==(draft.original?original?.book||'':selectedBook?.book||'')||draft.chapter!==(draft.original?original?.chapter||'':chapter||''));
   if(changed&&!window.confirm('放弃当前资料配置？'))return;setDraft(null);setError('')};
  const draftDialog=useDialogKeyboard(!!draft,closeDraft);
- const edit=(name:string,requiresFile=false)=>{const loc=course&&materialLocation(course,name);if(course)setDraft({original:name,name,book:loc?.book||'',chapter:loc?.chapter||'',classIds:materialSharingClassIds(store,course.id,name),requiresFile});setError('')};
+ const edit=(name:string,requiresFile=false)=>{opened.current=store.school;item.current='';const loc=course&&materialLocation(course,name);if(course)setDraft({original:name,name,book:loc?.book||'',chapter:loc?.chapter||'',classIds:materialSharingClassIds(store,course.id,name),requiresFile});setError('')};
  const save=async()=>{if(!draft||!course||busy)return;if(!draft.classIds.length){setError('请至少选择一个关联班级。');return}if(draft.requiresFile&&!draft.file){setError('请重新选择文件以补充原文');return}const name=draft.name.trim();if(!name||!fileKind(name)||!!draft.book.trim()!==!!draft.chapter.trim()){setError('请填写带扩展名的有效文件名称，书籍与章节需同时填写或同时留空');return}if(course.materials.includes(name)&&name!==draft.original){setError('本课程已有同名资料，请更换名称或编辑现有资料');return}if(!draft.file&&(!draft.original||!course.materialAssets?.[draft.original])){setError('请选择真实文件');return}if(draft.file&&fileKind(draft.file.name)!==fileKind(name)){setError('文件类型与资料名称不一致');return}
   const old=draft.original?course.materialAssets?.[draft.original]:undefined;
   if(draft.file&&referenceCount>0&&!window.confirm('替换后新请求使用新原文，已关联的旧原文将归档。确认继续？'))return;
   setBusy(true);setError('');
   let asset:MaterialAsset|undefined;
   try{
+   if(store.school){
+    const selected=classOptions.filter(c=>draft.classIds.includes(c.classId)).map(c=>c.id);
+    const prior=remote.rows.find(r=>r.content.kind==='material'&&r.content.name===draft.original);
+    if(draft.original&&!prior)throw Error('校方导入资料由发布方维护。');
+    const previous=prior?.content.kind==='material'?prior.content:undefined;
+    let fileId=previous?.fileId,text=previous?.text;
+    if(draft.file){
+     if(!draft.file.size||draft.file.size>LOCAL_FILE_LIMIT)throw Error('本地预览版仅支持 25MB 以内的非空文件');
+     const {signal}=currentUpload.current=new AbortController();
+     const document=await parse(draft.file,fileKind(name)!);
+     text=document.sections.map(s=>s.text).join('\n').trim();
+     if(!text||text.length>100000)throw Error('课程正文须在 1 至 100000 字之间，请拆分或更换可提取正文的文件。');
+     const upload=await uploadOriginal(store.school,draft.file,'knowledge',signal);
+     fileId=upload.fileId;
+    }
+    if(!fileId||!text||!mounted.current)return;
+    const content={kind:'material' as const,name,book:draft.book.trim(),chapter:draft.chapter.trim(),fileId,text};
+    if(await remote.commit(opened.current,prior?.id??item.current,prior?.version??0,content,false,selected)){
+     setDraft(null);notify('资料已发布');
+    }
+    return;
+   }
    if(draft.file)asset=await prepareCourseFile(draft.file);
    if(!mounted.current)throw new Error("资料配置已关闭，未发布");
    const current=latest.current;
@@ -139,6 +167,12 @@ const changed=draft&&(JSON.stringify([...draft.classIds].sort())!==JSON.stringif
  };
  const remove=async(name:string)=>{
   if(busy||!course||!window.confirm(`确认从 ${materialSharingClassIds(store,course.id,name).length} 个关联班级移除此资料？已有引用的原文将归档。`))return;
+  if(store.school){
+   const prior=remote.rows.find(r=>r.content.kind==='material'&&r.content.name===name);
+   if(!prior||prior.content.kind!=='material')return notify('校方导入资料由发布方维护。');
+   if(await remote.commit(store.school,prior.id,prior.version,prior.content,true,prior.targets))notify('资料已从当前课程移除');
+   return;
+  }
   const next=removeCourseMaterialFromClasses(store,user,course.id,name);
   if(next===store){notify('删除失败，请检查权限');return}
   setBusy(true);

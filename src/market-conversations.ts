@@ -118,6 +118,7 @@ export function updateMarketConversation(s:Store,p:MarketPrincipal,id:string,cha
  return {...s,marketConversations:(s.marketConversations||[]).map(c=>c===current?next:c)};
 }
 export type ServiceRetrieval={
+ groupQuestion?:string;
  buyerId:string;input:string;entryKey:string;version:string;sessionId?:string;
  knowledge?:KnowledgeMatch;memories:AvatarMemory[];
 };
@@ -199,7 +200,7 @@ export function serviceTurnEstimate(s:Store,entry:MarketEntry,buyerId:string,inp
  if(!product||!policy)return;
  const rates=useModelRates?modelPointRates(s,modelId):effectivePointRates(s,policy,modelId);if(!rates)return;
  const buyer=activeUser(s,buyerId);
- const courseQA=policy.courseId!==undefined&&buyer?resolvePublishedCourseQA(s,buyer,policy.courseId,input):undefined;
+ const courseQA=policy.courseId!==undefined&&buyer?resolvePublishedCourseQA(s,buyer,policy.courseId,retrieval?.groupQuestion??input):undefined;
  const course=policy.courseId!==undefined&&buyer&&courseIds(s,buyer).includes(policy.courseId)?s.courses.find(c=>c.id===policy.courseId):undefined;
  const doc=course&&documentHit&&course.materials.includes(documentHit.material)&&course.materialAssets?.[documentHit.material]?.id===documentHit.assetId&&documentHit.excerpt.trim()&&documentHit.excerpt.length<=800?documentHit:undefined;
  const outline=doc?course?.materialOutline?.[doc.material]:undefined;

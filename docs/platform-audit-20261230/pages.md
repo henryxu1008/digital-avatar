@@ -27,7 +27,7 @@
 | 上游原入口 | 首要工作 | 优先级与任务 | 后端依据 | 现状及对接要求 |
 |---|---|---|---|---|
 | [学习驾驶仓](https://github.com/zhonghaizhong/digital-avatar/blob/7e67483ec04e4f8bcfc093b6c3c51621066c196a/src/main.tsx#L765) | 扩展 | P1 [B3 学情、复习与干预](README.md#b3) | [教学待办](../../server/teaching/api.ts#L163) | 首页待办要按本人课程汇集作业、实验和干预。积分取钱包余额，打开课程助教时带上原问题和授权服务版本。 |
-| [我的课程](https://github.com/zhonghaizhong/digital-avatar/blob/7e67483ec04e4f8bcfc093b6c3c51621066c196a/src/main.tsx#L783) | 扩展 | P1 [B1 课程资料与问答发布](README.md#b1) | [课程快照](../../server/teaching/learning-read.ts#L97) | 课程卡读取授权班级、章节与进度。补课程到助教版本的关联，保留专属服务对话和返回位置。 |
+| [我的课程](https://github.com/zhonghaizhong/digital-avatar/blob/7e67483ec04e4f8bcfc093b6c3c51621066c196a/src/main.tsx#L783) | 扩展 | P1 [B1 课程资料与问答发布](README.md#b1) | [课程快照](../../server/teaching/learning-read.ts#L98) | 课程卡读取授权班级、章节与进度。补课程到助教版本的关联，保留专属服务对话和返回位置。 |
 | [作业与测验](https://github.com/zhonghaizhong/digital-avatar/blob/7e67483ec04e4f8bcfc093b6c3c51621066c196a/src/main.tsx#L814) | 对接 | P0 [B2 教师出题与学生作答](README.md#b2) | [提交与成绩](../../server/teaching/api.ts#L278) | 原作业列表按课程、班级取题和成绩，提交后按请求号回读。演示答卷不进入正式成绩。 |
 | [我的学情](https://github.com/zhonghaizhong/digital-avatar/blob/7e67483ec04e4f8bcfc093b6c3c51621066c196a/src/main.tsx#L772) | 扩展 | P1 [B3 学情、复习与干预](README.md#b3) | [自测历史](../../server/teaching/api.ts#L249) | 按题目版本恢复错题、复习进度及干预结果。现有统计缺跨设备复习状态。 |
 | [AI学习工作台](https://github.com/zhonghaizhong/digital-avatar/blob/7e67483ec04e4f8bcfc093b6c3c51621066c196a/src/main.tsx#L804) | 扩展 | P0 [B2 教师出题与学生作答](README.md#b2) | [学习与自测](../../server/teaching/api.ts#L240) | 原三栏保留选材、场景、单题辅导、考前选题和 Studio。题目版本贯穿作答及续学，最近 5 道重练的提示与动作不符。 |

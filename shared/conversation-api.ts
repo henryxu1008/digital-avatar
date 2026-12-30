@@ -10,14 +10,23 @@ const attachments=z.array(resourcePinSchema).max(8).refine(rows=>new Set(rows.ma
 export const createRoomSchema=z.strictObject({
  title:text.trim().min(1).max(100),courseId:id.optional(),participants,discussionId:z.uuid().optional(),
 });
-export const changeParticipantsSchema=z.strictObject({participants,expectedRevision:id});
+export const changeParticipantsSchema=z.strictObject({participants,expectedRevision:id,title:text.trim().min(1).max(100).optional(),
+ exit:z.enum(['close','leave']).optional(),
+ assignment:z.strictObject({accountId:name,label:text.trim().min(1).max(60)}).optional(),
+}).refine(b=>!b.exit&&!b.assignment||!b.participants.length&&!b.title&&!(b.exit&&b.assignment));
+export const roomPreferenceSchema=z.strictObject({
+ expectedRevision:id,favorite:z.boolean().optional(),archived:z.boolean().optional(),title:text.trim().min(1).max(100).optional(),
+}).refine(p=>p.favorite!==undefined||p.archived!==undefined||p.title!==undefined);
 export const sendMessageSchema=z.strictObject({
  expectedRevision:id,text:text.trim().min(1).max(4000),attachments:attachments.optional(),
  generate:z.strictObject({modelId:id,revision:id,selection:agentInputSchema}).optional(),
 });
 export const roomSchema=createRoomSchema.extend({
  conversationId:z.uuid(),ownerId:name,participants:z.array(name).min(1).max(21),isGroup:z.boolean(),
- revision:id,updatedAt:z.iso.datetime(),
+ ownerRole:z.enum(['学生端','教师端']).optional(),
+ assignments:z.record(z.string(),z.string()).optional(),
+ groupPreview:z.strictObject({createdAt:z.iso.datetime().optional(),count,last:z.string().optional()}).optional(),
+ revision:id,updatedAt:z.iso.datetime(),favorite:z.boolean().optional(),archivedAt:z.iso.datetime().optional(),preferenceRevision:id.optional(),
 }).openapi('ConversationRoom');
 export const roomsSchema=z.strictObject({items:z.array(roomSchema),hasMore:z.boolean().optional()});
 export const messageSchema=z.strictObject({
@@ -44,7 +53,8 @@ export type Conversation=z.infer<typeof conversationSchema>;
 export type CreateRoom=z.infer<typeof createRoomSchema>;
 export type SendMessage=z.infer<typeof sendMessageSchema>;
 export type ChangeParticipants=z.infer<typeof changeParticipantsSchema>;
-export type ConversationCommandBody=CreateRoom|SendMessage|ChangeParticipants;
+export type RoomPreference=z.infer<typeof roomPreferenceSchema>;
+export type ConversationCommandBody=CreateRoom|SendMessage|ChangeParticipants|RoomPreference;
 export type ConversationReceipt=z.infer<typeof conversationReceiptSchema>;
 export type ConversationTask=z.infer<typeof conversationTaskSchema>;
 export type ConversationModels=z.infer<typeof conversationModelsSchema>;

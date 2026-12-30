@@ -7,7 +7,8 @@ import type {Actor} from './context.ts';
 type Model=ConversationModels['items'][number];
 export type Spec={
  selection:AgentInput;avatarName:string;resources:string[];model:Model;audience:'public'|'campus'|'course';
- courseId?:number;allowOpen:boolean;inputRate:string;outputRate:string;commissionRate:number;commissionVersion:string;
+ official?:{prompt:string;knowledge:string;personality:Record<string,string>};
+ category?:string;courseId?:number;allowOpen:boolean;inputRate:string;outputRate:string;commissionRate:number;commissionVersion:string;
  policy?:string;
 };
 export type Product={
@@ -25,7 +26,7 @@ export const head=`SELECT p.*,v.name,v.description,v.spec,v.digest FROM teaching
  JOIN teaching.market_versions v ON (v.iss,v.product_id,v.version)=(p.iss,p.id,p.version)`;
 export function projection(p:Product,active=true){
  const {id,version,revision,digest,name,description,owner_id:ownerId,spec:s}=p;
- return {id,version,revision,active,digest,name,description,ownerId,modelId:s.model.modelId,allowOpen:s.allowOpen,
+ return {id,version,revision,active,digest,name,description,ownerId:s.official?'platform':ownerId,modelId:s.model.modelId,allowOpen:s.allowOpen,
   audience:s.audience,inputRate:s.inputRate,outputRate:s.outputRate};
 }
 export async function enqueue(c:PoolClient,p:Product,revision:number,active:boolean){

@@ -56,7 +56,13 @@ export type StudioSummary={
  selection?:OutlineCoverage['selection'];
  createdAt:string;updatedAt:string;saved:number;state:StudioBatchView['state'];
 };
+export type StudioStudy={
+ revision:number;answers:Record<number,string>;mastered:number[];updatedAt?:string;
+ quizHistory?:{id:string;answers:Record<number,string>;createdAt:string}[];
+};
+export type StudioStudyReceipt={id:string;digest:string;studyProgress:StudioStudy;requestId?:string};
 export type StudioRecord=StudioBatchView&{
+ studyProgress?:StudioStudy;
  plan:StudioPlan;createdAt:string;updatedAt:string;
  context?:{batchId:string;mode:string;difficulty:'基础'|'进阶'|'综合'};
  artifact?:{id:string;createdAt:string;output:StudioBatchOutput};

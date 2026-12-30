@@ -1,3 +1,4 @@
+import {schoolFetch,schoolSession} from './school-session.ts';
 import {requestBody} from '../shared/request-limits.mjs';
 import {useEffect,useRef,useState} from 'react';
 import {Mic,Plus,Volume2,Trash2,ShieldCheck,Pencil,AudioLines,Play,Pause,Check,Search,X,ChevronRight} from 'lucide-react';
@@ -33,7 +34,7 @@ function VoiceWaveform({id}:{id:string}){
 async function call<T>(body?:unknown,signal?:AbortSignal):Promise<T>{
  if(import.meta.env.VITE_STATIC_PREVIEW==='true'&&!import.meta.env.VITE_VOICE_MANAGEMENT_URL)throw Error('静态站点尚未接入声音管理服务，请部署服务端网关。');
  const payload=body?requestBody('/api/voice-management',body):undefined;
- let r:Response;try{r=await fetch(endpoint,{method:body?'POST':'GET',credentials:'include',cache:'no-store',
+ let r:Response;try{r=await schoolFetch(schoolSession?'/api/voice-management':endpoint,{method:body?'POST':'GET',credentials:'include',cache:'no-store',
   headers:body?{'Content-Type':'application/json'}:undefined,body:payload,
   signal:signal?AbortSignal.any([signal,AbortSignal.timeout(105000)]):AbortSignal.timeout(105000)})}catch{throw Error('无法连接声音管理服务。')}
  let data;try{data=await r.json()}catch{throw Error('声音管理服务响应无效，请检查部署。')}

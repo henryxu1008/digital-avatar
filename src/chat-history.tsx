@@ -5,6 +5,9 @@ import type {MarketConversation} from './market-conversations';
 import {chatProjection,chatBodyKey,sameChatRevision} from './chat-records';
 import {currentVisitor,source} from './account-records';
 import {translate} from './i18n';
+import {marketWorkspace} from './market-workspace-data.ts';
+import {readMarketMessages,searchMarketMessages} from './market-catalog.ts';
+import {schoolMessagePage} from './school-conversations';
 import {projectedChats} from './chat-references';
 import {StoreConflict} from './history-storage';
 import {historyContext} from './local-persistence';
@@ -35,12 +38,22 @@ function authorizedChat(store:Store,chat:Chat,info:NonNullable<ReturnType<typeof
 const pageSize=32;
 export function useChatWindow<T extends Chat>(store:Store,chat?:T,fresh=false){
  const info=chat&&chatProjection(chat);
- const count=(info?.count??0)+(chat?.messages.length??0)-(info?.preview??0);
+ const revision=store.school&&chat&&'schoolRevision' in chat?chat.schoolRevision:undefined;
+ const market=chat&&'principalId' in chat?marketWorkspace(store):undefined;
+ const total=market?.state.calls.find(r=>r.conversationId===chat?.id)?.total;
+ const count=total??(revision?revision-1:(info?.count??0)+(chat?.messages.length??0)-(info?.preview??0));
  const id=JSON.stringify([info?.owner,info?.kind,chat?.id]);
  const [selection,select]=useState({id,count,page:0});
  const page=selection.id===id&&selection.count===count?selection.page:0;
  const end=count-page*pageSize,start=Math.max(0,end-pageSize);
- const request=useMemo(()=>info?.count&&chat?async(signal:AbortSignal)=>{
+ const request=useMemo(()=>market&&chat&&total&&total>chat.messages.length?async(signal:AbortSignal)=>{
+  const messages=await readMarketMessages(market,chat.id,start,end-start,signal);
+  return {messages,recent:page?chat.messages.slice(-pageSize):messages};
+ }:revision&&chat&&store.school&&page?async(signal:AbortSignal)=>{
+  const recent=chat.messages.slice(-pageSize) as T['messages'];
+  const messages=await schoolMessagePage(store.school!,chat.id,revision,start,end,signal);
+  return {messages,recent};
+ }:info?.count&&chat?async(signal:AbortSignal)=>{
   const ctx=authorizedChat(store,chat,info);
   const keys:string[]=[];
   // An older page is display-only. Sending from that page still supplies
@@ -62,8 +75,8 @@ export function useChatWindow<T extends Chat>(store:Store,chat?:T,fresh=false){
   const messages=page?rows.slice(0,previous).concat(pending.slice(Math.max(0,start-info.count),Math.max(0,end-info.count))):undefined;
   const recent=rows.slice(previous).concat(pending.slice(Math.max(0,latest-info.count)));
   return {messages:messages??recent,recent};
- }:undefined,[store,chat,info,count,page,start,end]);
- const history=useHistoryRead(request);
+ }:undefined,[store,chat,info,count,page,start,end,revision,market,total]);
+ const history=useHistoryRead<{messages:T['messages'][number][];recent:T['messages'][number][]}>(request);
  const ready=!history.failed&&!history.loading;
  // The same page appears first with optimistic messages, then as committed
  // message references. Keep its keyed views mounted while re-reading those
@@ -80,7 +93,7 @@ export function useChatWindow<T extends Chat>(store:Store,chat?:T,fresh=false){
  if(history.loading&&key&&key===lastPage.current?.key&&chat&&info){
   try{authorizedChat(store,chat,info);retained=lastPage.current.messages}catch{/* hide immediately on loss of access */}
  }
- const messages=(request?history.data?.messages??retained??[]:chat?.messages.slice(start,end)??[]) as T['messages'];
+ const messages=(request?history.data?.messages??retained??[]:chat?.messages.slice(revision?-pageSize:start,revision?undefined:end)??[]) as T['messages'];
  useLayoutEffect(()=>{
   if(!retained)lastPage.current=ready&&key?{key,messages}:undefined;
  },[key,ready,messages,retained]);
@@ -101,6 +114,8 @@ export function useChatWindow<T extends Chat>(store:Store,chat?:T,fresh=false){
 export function useChatMatches(store:Store,owner:string|undefined,query:string,kind:'market'|'general'){
  const term=query.trim().toLowerCase();
  const request=useMemo(()=>term&&owner?async(signal:AbortSignal)=>{
+  const market=kind==='market'&&marketWorkspace(store);
+  if(market)return searchMarketMessages(market,owner,term,signal);
   if(projectedChats(store))return searchChats(store,kind,owner,term,signal);
   const list=kind==='general'?store.personal[owner]?.generalChats:store.marketConversations?.filter(c=>c.principalId===owner);
   return new Set((list??[]).filter(c=>c.messages.some(m=>m.text.toLowerCase().includes(term))).map(c=>c.id));

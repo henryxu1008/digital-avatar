@@ -126,7 +126,7 @@ export function createMarket({env,redis,teachingPool,wake,models,policy,dispatch
   const {alerts,sample}=await recoverMarketOperations(pool,issuer);
   if(sample&&alerts)console.warn('Market operations pending',sample);
  }
- return {handle,authorize:(c,id)=>workerAccess(c,id,config),
+ return {handle,visitorActor:visitors.actor,authorize:(c,id)=>workerAccess(c,id,config),
   recover:()=>recovering??=sweep().catch(()=>console.warn('Market recovery pending')).finally(()=>{recovering=undefined}),
   async close(){await recovering;open.close();local.close()}};
 }

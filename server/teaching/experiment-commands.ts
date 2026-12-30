@@ -55,16 +55,29 @@ export async function authorizeExperimentCommand(client:PoolClient,actor:Actor,c
 async function saveTemplate(client:PoolClient,actor:Actor,courseId:number,body:Input<'expTemplate'>){
  const official=actor.role==='管理端';
  if(!official&&body.teacherRewardPoints)fail(400,'教师自建实验不能设置教师奖励。');
+ if(!official&&(body.lifecycle||body.claimLimit||body.studentsPerTeacher))fail(400,'教师自建实验不能设置官方领取规则。');
+ const lifecycle=official?body.lifecycle??(body.enabled?'已发布':'已下架'):null;
+ if(official&&(lifecycle==='已发布')!==body.enabled)fail(400,'请核对实验发布状态。');
+ if(body.claimLimit){
+  const {rows:[n]}=await client.query('SELECT count(DISTINCT teacher_id)::int AS used FROM teaching.experiment_assignments WHERE template_id=$1 AND official',[body.templateId]);
+  if(n.used>body.claimLimit)fail(409,'名额不能少于已领取教师数。');
+ }
+ const snapshot=official&&body.enabled?[{version:body.expectedRevision+1,publishedAt:new Date().toISOString(),
+  title:body.title,references:body.references,guide:body.guide,acceptance:body.acceptance,teacherOnly:true,
+  rewardPoints:body.rewardPoints,teacherRewardPoints:body.teacherRewardPoints,claimLimit:body.claimLimit,
+  studentsPerTeacher:body.studentsPerTeacher}]:[];
  const params=[body.templateId,courseId,actor.sub,official,body.title,body.references,body.guide,
-  body.acceptance,body.enabled,body.rewardPoints,body.teacherRewardPoints];
+  body.acceptance,body.enabled,body.rewardPoints,body.teacherRewardPoints,
+  lifecycle,body.claimLimit,body.studentsPerTeacher,JSON.stringify(snapshot)];
  const {rows}=body.expectedRevision===0?await client.query<{revision:number}>(`
   INSERT INTO teaching.experiment_templates(id,course_id,owner_id,official,title,reference_text,guide,
-   acceptance,enabled,reward_points,teacher_reward_points)
-  VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)
+   acceptance,enabled,reward_points,teacher_reward_points,lifecycle,teacher_quota,student_quota,publications)
+  VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15)
   ON CONFLICT DO NOTHING RETURNING revision`,params):await client.query<{revision:number}>(`
   UPDATE teaching.experiment_templates SET title=$5,reference_text=$6,guide=$7,acceptance=$8,enabled=$9,
-   reward_points=$10,teacher_reward_points=$11,revision=revision+1,updated_at=statement_timestamp()
-  WHERE id=$1 AND course_id=$2 AND owner_id=$3 AND official=$4 AND revision=$12 RETURNING revision`,
+   reward_points=$10,teacher_reward_points=$11,lifecycle=$12,teacher_quota=$13,student_quota=$14,
+   publications=publications||$15::jsonb,revision=revision+1,updated_at=statement_timestamp()
+  WHERE id=$1 AND course_id=$2 AND owner_id=$3 AND official=$4 AND revision=$16 RETURNING revision`,
   [...params,body.expectedRevision]);
  if(!rows.length)changed();
  return target(courseId,body.templateId,rows[0].revision);
@@ -74,7 +87,7 @@ async function templateFor(client:PoolClient,actor:Actor,courseId:number,id:stri
  const seed=experimentCatalog.find(t=>t.id===id);
  if(seed)return seed;
  const {rows}=await client.query<ExperimentTemplate>(`
-  SELECT id,revision AS version,title,reference_text AS "references",guide,acceptance,enabled,official,
+  SELECT id,revision AS version,title,reference_text AS "references",guide,acceptance,enabled,official,teacher_quota AS "claimLimit",student_quota AS "studentsPerTeacher",
    reward_points::float8 AS "rewardPoints",teacher_reward_points::float8 AS "teacherRewardPoints"
   FROM teaching.experiment_templates WHERE id=$1 AND course_id=$2 AND (official OR owner_id=$3)
   FOR SHARE`,[id,courseId,actor.sub]);
@@ -92,23 +105,33 @@ async function checkOverlap(client:PoolClient,courseId:number,templateId:string,
  if(overlap.rowCount)fail(409,'部分学生已有相同项目和截止时间的安排。');
 }
 
-async function assign(client:PoolClient,actor:Actor,course:CourseRow,body:Input<'expAssign'>){
+async function assign(client:PoolClient,actor:Actor,course:CourseRow,body:Input<'expAssign'>,templateCourse=course.course_id,root=body.assignmentId){
  const courseId=course.course_id;
  if(course.roster_version!==body.rosterVersion)fail(409,'班级名单已更新，请重新选择。');
- const t=await templateFor(client,actor,courseId,body.templateId);
+ const t=await templateFor(client,actor,templateCourse,body.templateId);
  if(!t.enabled||t.version!==body.templateVersion)fail(409,'实验项目已更新或停用，请刷新后核对。');
  const enrolled=new Set(await activeStudentIds(client,courseId));
  const ids=body.wholeClass?[...enrolled]:body.studentIds;
  if(!ids||!ids.length)fail(409,'班级暂无可安排的学生。');
  if(ids.some(id=>!enrolled.has(id)))return missing();
+ if(t.official&&root===body.assignmentId){
+  const total=ids.length+(body.additional??[]).reduce((sum,r)=>sum+r.studentIds.length,0);
+  if(t.studentsPerTeacher&&total>t.studentsPerTeacher)fail(409,'超出每位教师可安排的学生人数。');
+  if(t.claimLimit||t.studentsPerTeacher||t.teacherRewardPoints||t.rewardPoints){
+   // The template course is already locked. Built-ins have no funded quota.
+   const {rows:[claim]}=await client.query(`SELECT count(DISTINCT teacher_id)::int AS used,
+     bool_or(teacher_id=$2) AS mine FROM teaching.experiment_assignments WHERE template_id=$1 AND official`,[t.id,actor.sub]);
+   if(claim.mine||t.claimLimit&&claim.used>=t.claimLimit)fail(409,'该项目已领取或名额已用完。');
+  }
+ }
  await checkOverlap(client,courseId,t.id,body.dueAt,ids);
  const {rows}=await client.query<{revision:number}>(`
   INSERT INTO teaching.experiment_assignments(id,course_id,template_id,template_version,teacher_id,title,
-   reference_text,guide,acceptance,due_at,whole_class,official,reward_points,teacher_reward_points)
-  SELECT $1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14 WHERE $10::timestamptz>statement_timestamp()
+   reference_text,guide,acceptance,due_at,whole_class,official,reward_points,teacher_reward_points,batch_root)
+  SELECT $1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15 WHERE $10::timestamptz>statement_timestamp()
   ON CONFLICT DO NOTHING RETURNING revision`,
   [body.assignmentId,courseId,t.id,t.version,actor.sub,t.title,t.references,t.guide,t.acceptance,body.dueAt,
-   !!body.wholeClass,t.official,t.rewardPoints,t.teacherRewardPoints]);
+   !!body.wholeClass,t.official,t.rewardPoints,t.teacherRewardPoints,root]);
  if(!rows.length)fail(409,'请核对截止时间，确认安排未重复且带奖官方项目未领取。');
  await client.query(`
   INSERT INTO teaching.experiment_runs(id,course_id,assignment_id,student_id)
@@ -253,14 +276,23 @@ async function advance(client:PoolClient,actor:Actor,course:CourseRow,command:Ru
  return target(courseId,runId,updated.revision);
 }
 
-export async function recordExperiment(client:PoolClient,actor:Actor,course:CourseRow,command:ExperimentCommand):Promise<Targets>{
+export async function recordExperiment(client:PoolClient,actor:Actor,course:CourseRow,command:ExperimentCommand,courses:CourseRow[]=[course]):Promise<Targets>{
  const {kind,courseId}=command;
  if(kind==='expTemplate')return saveTemplate(client,actor,courseId,command.body);
  if(kind==='expAssign'||kind==='expExtend'){
   if(course.phase==='已结束')fail(409,'已结课，不能安排或延期实验。');
   // execute() already holds the exclusive course lock for both commands.
   if(kind==='expExtend')return extend(client,courseId,command.body);
-  return assign(client,actor,course,command.body);
+  const result=await assign(client,actor,course,command.body);
+  // Every target and the assignment snapshot share the original transaction.
+  // Only an explicit course group in the same term may receive the copy.
+  for(const item of command.body.additional??[]){
+   const other=courses.find(c=>c.course_id===item.courseId);
+   if(!other||!course.group_id.trim()||other.group_id!==course.group_id||
+    other.term!==course.term||other.phase==='已结束')fail(409,'实验班级或学期已变化，请重新选择。');
+   result.push(...await assign(client,actor,other,{...command.body,...item,additional:undefined},courseId,command.body.assignmentId));
+  }
+  return result;
  }
  return advance(client,actor,course,command);
 }

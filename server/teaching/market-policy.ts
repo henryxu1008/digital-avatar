@@ -26,13 +26,13 @@ export function checkText(check:Awaited<ReturnType<PublicationPolicy>>,text:stri
 export function product(p:Product,privateView=false){
  const {id,version,revision,name,description,owner_id:ownerId,state,spec:s}=p;
  const {audience,courseId,model:{modelId,model,revision:modelRevision},inputRate,outputRate,commissionRate,avatarName,allowOpen}=s;
- return {id,version,revision,name,description,ownerId,ownerRole:p.owner_role,state,audience,courseId,modelId,model,modelRevision,inputRate,
+ return {id,version,revision,name,description,category:s.category,ownerId:s.official?'platform':ownerId,ownerRole:p.owner_role,state,audience,courseId,modelId,model,modelRevision,inputRate,
   outputRate,commissionRate,avatarName,allowOpen,...(privateView?{...s.selection.avatar,resources:s.resources,reason:p.reason,updatedAt:p.updated_at}: {})};
 }
 export function service(p:Product){
  const {commissionRate,commissionVersion,inputRate,outputRate,model}=p.spec;
  return {id:p.id,version:String(p.version),modelId:model.modelId,inputRate,outputRate,pricingMode:'product',
-  accrual:{ownerId:p.owner_id,pricingMode:'product',commissionRate,commissionVersion}};
+  accrual:{ownerId:p.spec.official?'platform':p.owner_id,pricingMode:'product',commissionRate,commissionVersion}};
 }
 export const eligible=(a?:Principal):a is Actor=>a?.role==='学生端'||a?.role==='教师端';
 async function course(c:PoolClient,a:Actor,id?:number){
@@ -44,6 +44,10 @@ export async function material(c:PoolClient,a:Actor,s:Spec,config:MarketConfig,r
  // One locked policy throughout validation of this item and its materials.
  const policy=()=>checks;
  if(checks?.fingerprint!==s.policy)changed();
+ if(s.official){
+  if(a.role!=='管理端'||Object.keys(s.selection).length||s.allowOpen||s.audience!=='public')changed();
+  return {avatarName:s.avatarName,resources:[]};
+ }
  const {avatarId}=s.selection.avatar!;
  // Serialize final authorization with mount replacement and resource archive.
  const mounts=await avatarMounts(c,a,avatarId,policy,'share');
@@ -75,7 +79,11 @@ export async function material(c:PoolClient,a:Actor,s:Spec,config:MarketConfig,r
 }
 export async function approved(c:PoolClient,p:Product,config:MarketConfig,review=false){
  const seller:Actor={iss:p.iss,sub:p.owner_id,role:p.owner_role,courseIds:[]};
- await marketActor(c,seller,undefined,config.oidc);
+ if(p.spec.official){
+  if(!p.id.startsWith('official-')||seller.role!=='管理端')changed();
+  seller.permissions=['products:manage'];
+ }
+ await marketActor(c,seller,p.spec.official?'products:manage':undefined,config.oidc);
  seller.courseIds=await rosterCourseIds(c,seller);
  if(p.spec.allowOpen&&!config.open)unavailable();
  if(review){

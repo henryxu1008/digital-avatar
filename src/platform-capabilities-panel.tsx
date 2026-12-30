@@ -4,6 +4,7 @@ import type {Store,User} from './identity';
 import {platformSkills,platformSkillIssue,savePlatformSkill,platformSkillUsage,platformSkillOfficialUsage,platformSkillDeletionIssue,removePlatformSkill} from './platform-skills';
 import type {PlatformSkill} from './platform-skills';
 import {isOfficialSkill,officialSkillExample} from './platform-skill-templates';
+import {saveStudio,saveMcp,useSchoolTools,liveTool,recordSchoolTest} from './school-tools';
 import {discoverMcpTools,requestMcp,mcpInput,validateMcpInput,mcpResultFailed,saveMcpService,validMcpEndpoint,recordMcpCall} from './platform-mcp';
 import type {McpService,McpTool} from './platform-mcp';
 import {useDialogKeyboard} from './use-dialog-keyboard';
@@ -57,13 +58,18 @@ export function PlatformSkillsPanel({store,user,setStore,notify,leaveGuard,editI
  const missing=draft?[!draft.name.trim()&&'技能名称',!draft.category.trim()&&'能力分类',!draft.description.trim()&&'用途说明',!draft.instruction.trim()&&'执行说明',!draft.roles.length&&'开放范围'].filter(Boolean):[];
  const advancedIssue=!!issue&&/参数|JSON|输出结构/.test(issue);
  const deleteIssue=deleting?platformSkillDeletionIssue(store,deleting.id):'';
- function confirmDelete(){
+ async function confirmDelete(){
   if(!deleting)return;const next=removePlatformSkill(store,user,deleting.id);
   if(next===store){setDeleteError(platformSkillDeletionIssue(store,deleting.id)||'无权删除此技能。');return}
+  if(store.school){
+   try{setStore(await saveStudio(store,deleting.id));setDeleting(null);notify('技能已删除')}
+   catch(e){setDeleteError(e instanceof Error?e.message:'删除失败')}
+   return;
+  }
   try{persistEditorStore(next,store)}catch(e){setDeleteError(e instanceof Error?e.message:'删除失败');return}
   setStore(next);setDeleting(null);notify('技能已删除');
  }
- const save=()=>{if(!draft||!all.some(k=>k.id===draft.id)&&!reviewing)return;
+ const save=async()=>{if(!draft||!all.some(k=>k.id===draft.id)&&!reviewing)return;
   if(assistant.busy)return;
   if((assistant.dirty)&&!window.confirm('仅保存下方技能表单？尚未填入的助手草稿将丢弃。'))return;
   const old=all.find(k=>k.id===draft.id),removed=old?.roles.filter(r=>!draft.roles.includes(r))||[];
@@ -71,14 +77,35 @@ export function PlatformSkillsPanel({store,user,setStore,notify,leaveGuard,editI
   if(old&&official.published&&(old.enabled!==draft.enabled||old.instruction!==draft.instruction||JSON.stringify(old.skillPackage)!==JSON.stringify(draft.skillPackage))&&!window.confirm('此技能关联 '+official.published+' 个已发布官方分身。保存后将影响其后续会话，停用会使分身暂不可用。继续？'))return;
   if(removed.length&&!window.confirm('取消向'+removed.join('、')+'开放后，将解除这些角色的分身关联。是否继续？'))return;
   const next=savePlatformSkill(store,user,draft);if(next===store){notify(issue||'未保存，请检查权限和配置');return}
+  if(store.school){
+   // The original form supplies parameters. Publication still goes through Studio.
+   const {blank}=await import('./skill-studio');
+   const prior=store.skillStudio?.find(item=>item.id===draft.id);
+   const {skillPackage:pkg,fields}=draft;
+   const data={...blank(),...prior?.data,name:draft.name,category:draft.category,desc:draft.description,instruction:draft.instruction,
+    roles:draft.roles.map(r=>r.slice(0,-1)),fields,param:fields[0]?.name??'',paramType:fields[0]?.type??'string',schema:draft.outputSchema,
+    slug:pkg?.slug,main:pkg?.files.find(f=>f.path==='SKILL.md'),extras:pkg?.files.filter(f=>f.path!=='SKILL.md')??[]};
+   try{
+    const saved=await saveStudio(store,draft.id,{id:draft.id,data,draft:true,history:prior?.history??[],off:prior?.off??false,updated:prior?.updated??''});
+    setStore(saved);setDraft(null);onCloseEditor?.();notify('已保存为技能草稿，请调试后再发布。');
+   }catch(e){notify(e instanceof Error?e.message:'保存失败')}
+   return;
+  }
   try{persistEditorStore(next,store)}catch(e){notify(e instanceof Error?e.message:'保存失败');return}
   setStore(next);setDraft(null);onCloseEditor?.();notify('内置技能已保存')
  };
- function toggleSkill(k:PlatformSkill){
+ async function toggleSkill(k:PlatformSkill){
   const products=Object.values(store.personal).reduce((n,p)=>n+(p.trainingProducts||[]).filter(x=>x.skillId===k.id&&['待审核','已发布'].includes(x.status)).length,0);
   const official=platformSkillOfficialUsage(store,k.id);
   if(!window.confirm((k.enabled?'停用':'启用')+'此技能？关联分身 '+platformSkillUsage(store,k.id)+' 个，其中已发布官方分身 '+official.published+' 个，审核中或已发布师生服务 '+products+' 个。'+(k.enabled&&(products||official.published)?'停用后相关服务将无法使用。':'')))return;
   const next=savePlatformSkill(store,user,{...k,enabled:!k.enabled});if(next===store){notify('状态未更新，请检查权限和配置');return}
+  if(store.school){
+   const prior=store.skillStudio?.find(item=>item.id===k.id);
+   if(!prior){notify('请重新打开技能管理。');return}
+   try{setStore(await saveStudio(store,k.id,{...prior,off:k.enabled}));notify('技能状态已更新')}
+   catch(e){notify(e instanceof Error?e.message:'保存失败')}
+   return;
+  }
   try{persistEditorStore(next,store)}catch(e){notify(e instanceof Error?e.message:'保存失败');return}
   setStore(next);notify('技能状态已更新');
  }
@@ -152,6 +179,19 @@ export function PlatformSkillsPanel({store,user,setStore,notify,leaveGuard,editI
 }
 
 export function McpManagementPanel({store,user,setStore,notify}:Props){
+ useSchoolTools(store,'mcp',setStore,notify);
+ const persistMcp=async(item:McpService,message:string)=>{
+  if(busy)return;
+  const next=saveMcpService(store,user,item);
+  if(next===store){setError('请检查服务名称、地址和工具授权。');return}
+  setBusy(true);
+  try{
+   if(store.school&&!item.endpoint.startsWith('https://'))throw Error('校方工具需要 HTTPS 地址。');
+   setStore(store.school?await saveMcp(store,item):next);
+   setDraft(null);notify(message);
+  }catch(e){const msg=e instanceof Error?e.message:'工具服务未保存。';setError(msg);notify(msg)}
+  finally{setBusy(false)}
+ };
  const latest=useRef(store);latest.current=store;
  const [logLimit,setLogLimit]=useState(20);
  const [draft,setDraft]=useState<McpService|null>(null),[original,setOriginal]=useState(''),[busy,setBusy]=useState(false),[error,setError]=useState(''),[query,setQuery]=useState(''),[test,setTest]=useState<{service:McpService;tool:McpTool}|null>(null),[raw,setRaw]=useState('{}'),[result,setResult]=useState('');
@@ -161,19 +201,28 @@ export function McpManagementPanel({store,user,setStore,notify}:Props){
  const patch=(v:Partial<McpService>)=>setDraft(d=>d?{...d,...v}:d);
  const toolPatch=(name:string,v:Partial<McpTool>)=>{if(draft)patch({tools:draft.tools.map(t=>t.name===name?{...t,...v}:t)})};
  async function discover(){if(!draft)return;setBusy(true);setError('');try{const found=await discoverMcpTools(draft.endpoint);patch({tools:found.map(t=>{const old=draft.tools.find(x=>x.name===t.name);return old&&old.description===t.description&&old.readOnly===t.readOnly&&JSON.stringify(old.inputSchema)===JSON.stringify(t.inputSchema)?{...t,enabled:old.enabled,roles:old.roles}:t})});notify('已发现 '+found.length+' 个工具，请配置授权后保存')}catch(e){setError(e instanceof Error?e.message:'连接失败，请检查地址、网络和跨域配置。')}finally{setBusy(false)}}
- const save=()=>{if(!draft)return;const next=saveMcpService(store,user,draft);if(next===store){setError('请检查服务名称、地址和工具授权。');return}setStore(next);setDraft(null);notify('MCP 服务已保存')};
+ const save=()=>{if(draft)void persistMcp(draft,'MCP 服务已保存')};
  async function runTest(){if(!test||busy)return;
   const currentService=latest.current.mcpServices?.find(s=>s.id===test.service.id&&s.enabled),currentTool=currentService?.tools.find(t=>t.name===test.tool.name);
   if(!currentService||!currentTool||currentService.endpoint!==test.service.endpoint||JSON.stringify(currentTool.inputSchema)!==JSON.stringify(test.tool.inputSchema)){setResult('服务或工具配置已变更，请关闭后重新打开。');return}
   let input;try{input=validateMcpInput(raw,currentTool.inputSchema)}catch(e){setResult(e instanceof Error?e.message:'请输入有效 JSON 对象。');return}
   if(!window.confirm('将向该 MCP 服务发送输入并调用工具，是否继续？'))return;setBusy(true);setResult('');const start=Date.now();let status:'成功'|'失败'='失败';
-  try{const value=await requestMcp(currentService.endpoint,'tools/call',{name:currentTool.name,arguments:input});setResult(JSON.stringify(value,null,2));status=mcpResultFailed(value)?'失败':'成功'}catch(e){setResult(e instanceof Error?e.message:'调用失败')}
-  finally{const current=latest.current,next=recordMcpCall(current,user,{serviceId:test.service.id,toolName:test.tool.name},undefined,status,Date.now()-start);if(next!==current)setStore(next);setBusy(false)}
+  const ref={serviceId:test.service.id,toolName:test.tool.name};
+  try{
+   const endpoint=store.school?await liveTool(store,ref):currentService.endpoint;
+   const value=await requestMcp(endpoint,'tools/call',{name:currentTool.name,arguments:input});setResult(JSON.stringify(value,null,2));status=mcpResultFailed(value)?'失败':'成功'}catch(e){setResult(e instanceof Error?e.message:'调用失败')}
+  finally{
+   const current=latest.current;
+   try{
+    const next=current.school?await recordSchoolTest(current,ref,status,Date.now()-start):recordMcpCall(current,user,ref,undefined,status,Date.now()-start);
+    if(next!==current)setStore(next);
+   }catch{notify('调用记录未确认，请勿重复调用。')}finally{setBusy(false)}
+  }
  }
  return <div className="cap-workspace mcp-console"><header className="mcp-hero"><div className="mcp-hero-main"><span className="mcp-mark"><Cable size={25}/></span><div><span className="mcp-kicker">外部连接</span><h2>MCP 服务与工具</h2><p>管理外部服务、工具授权与调用记录。</p></div></div><button className="primary mcp-connect" onClick={()=>open(newService())}><Plus size={17}/> 接入服务</button></header>
   <div className="mcp-stats" aria-label="服务统计">{[{label:'服务总数',value:all.length,Icon:Layers3},{label:'已启用服务',value:all.filter(s=>s.enabled).length,Icon:Radio},{label:'已开放工具',value:all.filter(s=>s.enabled).reduce((n,s)=>n+s.tools.filter(t=>t.enabled&&t.roles.length).length,0),Icon:Wrench}].map(({label,value,Icon})=><div className="mcp-stat" key={label}><span className="mcp-stat-icon"><Icon size={18}/></span><div><small>{label}</small><strong>{value}</strong></div></div>)}</div>
   <section className="cap-surface mcp-catalog"><div className="mcp-section-head"><div><span className="mcp-section-kicker">连接管理</span><h2>服务目录 <span className="mcp-count">{filtered.length}</span></h2><p>查看服务工具，管理授权并测试调用。</p></div><div className="mcp-search"><Search size={17}/><input aria-label="搜索 MCP 服务" placeholder="搜索服务或工具" value={query} onChange={e=>setQuery(e.target.value)}/>{query&&<button aria-label="清除搜索" onClick={()=>setQuery('')}>×</button>}</div></div>
-   {filtered.map(s=><article className="cap-service" key={s.id}><div className="cap-toolbar"><div className="cap-service-title"><h3>{s.name}</h3><p>{s.endpoint}</p></div><div className="cap-actions"><span className={'cap-status '+(s.enabled?'on':'')}>{s.enabled?'启用':'停用'}</span><button onClick={()=>open(s)}>配置</button><button onClick={()=>{if(!window.confirm((s.enabled?'停用':'启用')+'此服务？'+(s.enabled?'停用后关联分身将无法使用其工具。':'')))return;const next=saveMcpService(store,user,{...s,enabled:!s.enabled});if(next!==store){setStore(next);notify('服务状态已更新')}}}>{s.enabled?'停用':'启用'}</button></div></div>
+   {filtered.map(s=><article className="cap-service" key={s.id}><div className="cap-toolbar"><div className="cap-service-title"><h3>{s.name}</h3><p>{s.endpoint}</p></div><div className="cap-actions"><span className={'cap-status '+(s.enabled?'on':'')}>{s.enabled?'启用':'停用'}</span><button onClick={()=>open(s)}>配置</button><button onClick={()=>{if(!window.confirm((s.enabled?'停用':'启用')+'此服务？'+(s.enabled?'停用后关联分身将无法使用其工具。':'')))return;void persistMcp({...s,enabled:!s.enabled},'服务状态已更新')}}>{s.enabled?'停用':'启用'}</button></div></div>
     <details className="cap-service-details" open={!!query||undefined}><summary>工具列表 <span>{s.tools.length} 个</span></summary>
     {s.tools.map(t=><div className="cap-tool-row" key={t.name}><span><b>{t.name}</b><small>{t.description||'暂无说明'} · {t.roles.join('、')||'未开放'}</small></span><span className={'cap-status '+(t.enabled?'on':'')}>{t.enabled?'启用':'停用'}</span><button disabled={!s.enabled} onClick={()=>{setTest({service:s,tool:t});setRaw('{}');setResult('')}}>测试调用</button></div>)}
     {!s.tools.length&&<p className="cap-empty">请在配置中连接并发现工具。</p>}</details></article>)}

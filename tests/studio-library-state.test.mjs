@@ -6,12 +6,12 @@ import {createServer} from 'vite';
 import {legacySeedStore} from './legacy-demo-store.ts';
 import {activeUser} from '../src/identity.ts';
 import {artifactsFor} from '../src/learning-artifacts.ts';
-import {studioTasksFor,deleteStudioTask,startStudioTask,updateStudioProgress} from '../src/studio-tasks.ts';
+import {createStudioTasks,studioTasksFor,deleteStudioTask,startStudioTask,updateStudioProgress} from '../src/studio-tasks.ts';
 import {batchSize,savedCount} from '../src/studio-batch-state.ts';
 import {reusableOutline} from '../src/studio-outline.ts';
 import {createOutlineSampler} from '../src/studio-outline-sources.ts';
 import {courseMarkdown} from '../src/studio-course-markdown.ts';
-import {checkStudioRecord,studioHash,restoreStudioRecord} from '../src/studio-library.ts';
+import {checkStudioRecord,studioHash,restoreStudioRecord,applyStudioStudy} from '../src/studio-library.ts';
 import {documentOutput,studioBatchOutput,studioPlanInput,studioRequest,studioDigestInput,studioItem} from '../shared/studio-batch.mjs';
 
 async function setup(){
@@ -31,6 +31,29 @@ async function setup(){
  return {s,user,course,id,record:await checkStudioRecord(record,id,course.id)};
 }
 
+test('campus task preparation rejects unsupported outputs and never recreates the same paid task',async()=>{
+ const {s,user,course,id}=await setup();
+ const name=course.materials[0];
+ course.materialAssets={[name]:{id:'published-file'}};
+ s.school={userId:user.id,role:user.role};
+ const input={batchId:id,schoolIntent:'pending-receipt',courseId:course.id,materials:[name],
+  mode:'课后复习',goal:'复习',difficulty:'基础'};
+ for(const kinds of [['音频播客'],['知识信息图'],['知识卡片与学习笔记'],['记忆闪卡','自测题']])
+  assert.equal(createStudioTasks(s,user,{...input,kinds}),s);
+ const valid={...input,kinds:['记忆闪卡']};
+ assert.equal(createStudioTasks(s,user,{...valid,schoolIntent:undefined}),s);
+ const switched={...s,school:{...s.school,userId:'S002'}};
+ assert.equal(createStudioTasks(switched,user,valid),switched);
+ for(const kind of ['自测题','记忆闪卡','思维导图','课件PPT']){
+  const request={...input,kinds:[kind]};
+  const pending=createStudioTasks(s,user,request);
+  const prepared=studioTasksFor(pending,user).find(task=>task.id===id);
+  assert.equal(prepared.status,'待生成');
+  assert.equal(prepared.run,undefined);
+  assert.equal(createStudioTasks(pending,user,request),pending);
+ }
+});
+
 test('restoring an artifact is idempotent, preserves study progress and never changes the ledger',async()=>{
  const {s,user,id,record}=await setup();
  const restored=restoreStudioRecord(s,user,record);
@@ -47,6 +70,30 @@ test('restoring an artifact is idempotent, preserves study progress and never ch
  assert.equal(again.personal.S001.points,s.personal.S001.points);
  assert.equal(again.tokenUsage,s.tokenUsage);
  assert.equal(studioTasksFor(again,user).length,1);
+});
+
+test('campus restore keeps the newest study receipt and rejects local-only, stale and revoked progress',async()=>{
+ const {s,user,id,record}=await setup();
+ const me=s.school={userId:user.id,role:user.role};
+ const progress={answers:{},mastered:[0],revision:1};
+ const read=store=>artifactsFor(store,user)[0]?.studyProgress;
+ const restored=restoreStudioRecord(s,user,{...record,studyProgress:progress});
+ assert.deepEqual(read(restored),progress);
+ assert.equal(updateStudioProgress(restored,user,id,{mastered:[]}),restored);
+ const next={...progress,revision:2,mastered:[]};
+ const advanced=restoreStudioRecord(restored,user,{...record,studyProgress:next});
+ assert.deepEqual(read(advanced),next);
+ assert.equal(restoreStudioRecord(advanced,user,{...record,studyProgress:progress}),advanced);
+ assert.equal(applyStudioStudy(advanced,user,me,id,record.digest,progress),advanced);
+ assert.equal(applyStudioStudy(advanced,user,me,id,'0'.repeat(64)),advanced);
+ const switched={...advanced,school:{...me,userId:'S002'}};
+ assert.equal(applyStudioStudy(switched,user,me,id,record.digest),switched);
+ assert.equal(restoreStudioRecord(switched,user,record),switched);
+ const revoked=applyStudioStudy(advanced,user,me,id,record.digest);
+ assert.equal(read(revoked),undefined);
+ assert.equal(applyStudioStudy(revoked,user,me,id,record.digest,next),revoked);
+ assert.equal(revoked.personal.S001.ledger,s.personal.S001.ledger);
+ assert.equal(revoked.personal.S001.points,s.personal.S001.points);
 });
 
 test('a failed task stays read-only until explicitly resumed and cannot replace an active checkpoint',async()=>{

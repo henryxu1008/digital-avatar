@@ -4,7 +4,7 @@ import type {Pool,PoolClient} from 'pg';
 import {checkAlertHistory,pilotUpgrade} from './alert-upgrade.ts';
 import {alternateStudio,checkStudioHistory,finishStudioUpgrade,prepareStudioUpgrade,studioUpgrade} from './studio-upgrade.ts';
 export {studioDocumentsReady} from './studio-upgrade.ts';
-import {experimentAdmin,knowledgeAdmin,creditAdmin,marketAdmin,directoryReader,fail,type Actor} from './context.ts';
+import {experimentAdmin,knowledgeAdmin,creditAdmin,marketAdmin,directoryReader,coursesReader,fail,type Actor} from './context.ts';
 
 export async function inTransaction<T>(pool:Pool,run:(client:PoolClient)=>Promise<T>):Promise<T>{
  const client=await pool.connect();
@@ -189,7 +189,9 @@ export async function teachingDatabaseReady(pool:Pool,issuer:string,studioEnable
    AND has_column_privilege('teaching.asset_heads','revision','UPDATE')
    AND has_column_privilege('teaching.conversations','revision','UPDATE')
    AND has_column_privilege('teaching.conversations','updated_at','UPDATE')
+   AND has_column_privilege('teaching.conversations','title','UPDATE')
    AND has_column_privilege('teaching.conversation_members','removed_at','UPDATE')
+   AND has_column_privilege('teaching.conversation_members','preference_revision','UPDATE')
    AND NOT EXISTS (SELECT 1 FROM unnest(ARRAY['status','lease','lease_until','points','references_used','dispatched_at','request_digest','delivery_pending']) col
     WHERE NOT has_column_privilege('teaching.conversation_tasks',col,'UPDATE'))
    AND has_table_privilege('teaching.resource_file_parts','DELETE')
@@ -251,7 +253,7 @@ export async function teachingDatabaseReady(pool:Pool,issuer:string,studioEnable
 }
 
 export type CourseRow={
- course_id:number;iss:string;class_id:string;class_name:string;name:string;group_id:string;term:string;
+ course_id:number;iss:string;class_id:string;class_name:string;name:string;group_id:string;term:string;academic_year?:string|null;
  phase:'未开始'|'进行中'|'已结束';roster_version:number;bank_version:number;timezone:string;materials:string[];
 };
 
@@ -289,22 +291,35 @@ async function lockSchoolSession(client:PoolClient,actor:Actor):Promise<void>{
  if(recheck)await recheck(client);
 }
 
+// Management of a single capability grants no course or library access.
+export async function lockCapability(client:PoolClient,actor:Actor,grant:'skills:manage'|'mcp:manage'){
+ if(actor.role!=='管理端'||!actor.permissions?.includes(grant))fail(403,'缺少能力管理授权。');
+ await lockSchoolSession(client,actor);
+ await accountName(client,actor);
+ const {rows:[row]}=await client.query(`SELECT 1 FROM teaching.accounts a
+  LEFT JOIN teaching.school_identities i ON i.iss=a.iss AND i.account_id=a.id
+  WHERE a.iss=$1 AND a.id=$2 AND (i.account_id IS NULL OR (i.active AND a.directory_current AND $3=ANY(i.permissions)))
+   AND NOT EXISTS(SELECT FROM teaching.school_holds h WHERE h.iss=a.iss AND h.active AND h.target=a.id)`,
+  [actor.iss,actor.sub,grant]);
+ if(!row)fail(403,'学校管理授权已失效。');
+}
+
 export async function lockSchool(client:PoolClient,actor:Actor):Promise<void>{
  await lockSchoolSession(client,actor);
  await account(client,actor);
 }
 
 // Directory access is separate from teaching, model and market privileges.
-export async function lockDirectoryReader(client:PoolClient,actor:Actor){
- if(!directoryReader(actor))fail(403,'没有查看学校目录的授权。');
+export async function lockDirectoryReader(client:PoolClient,actor:Actor,permission:'directory:read'|'courses:read'='directory:read'){
+ if(permission==='courses:read'?!coursesReader(actor):!directoryReader(actor))fail(403,'没有查看学校目录的授权。');
  await lockSchoolSession(client,actor);
  const {rows:[row]}=await client.query<{revision:number}>(`
   SELECT s.revision FROM teaching.schools s
   JOIN teaching.accounts a ON a.iss=s.iss AND a.id=$2 AND a.role='管理端' AND a.enabled AND a.directory_current
   JOIN teaching.school_identities i ON i.iss=a.iss AND i.account_id=a.id
-  WHERE s.iss=$1 AND i.active AND 'directory:read'=ANY(i.permissions)
+  WHERE s.iss=$1 AND i.active AND $3=ANY(i.permissions)
    AND NOT EXISTS(SELECT FROM teaching.school_holds h WHERE h.iss=a.iss AND h.active AND h.target=a.id)`,
-  [actor.iss,actor.sub]);
+  [actor.iss,actor.sub,permission]);
  if(!row)fail(403,'没有查看学校目录的授权。');
  return row.revision;
 }
@@ -345,17 +360,17 @@ export async function rosterCourseIds(client:PoolClient,actor:Actor):Promise<num
  return rows.map(row=>row.course_id);
 }
 
-export type ProfileCourse=Pick<CourseRow,'course_id'|'class_name'|'name'|'group_id'|'term'|'phase'|'roster_version'|'bank_version'>;
+export type ProfileCourse=Pick<CourseRow,'course_id'|'class_name'|'name'|'group_id'|'term'|'academic_year'|'phase'|'roster_version'|'bank_version'>;
 type StudentRow={student_name:string}&({course_id:null}|(ProfileCourse&{pending:number}));
 
 // One SELECT has one MVCC snapshot. The outer join preserves an enabled
 // account with no visible classes, distinct from an absent or disabled one.
 // Count via pending_interventions only for sections in both the token and
 // the current roster. No materials, assessment data or other students.
-export async function studentProfile(pool:Pool,actor:Actor){
+export async function studentProfile(pool:Pool,actor:Actor,workspace=false){
  if(actor.role!=='学生端')fail(403,'需要学生身份。');
  const {rows}=await pool.query<StudentRow>(`
-  SELECT a.name AS student_name,c.course_id,k.name AS class_name,c.name,c.group_id,c.term,
+  SELECT a.name AS student_name,c.course_id,k.name AS class_name,c.name,c.group_id,c.term,${workspace?'c.academic_year,':''}
          c.phase,c.roster_version,c.bank_version,
          (SELECT count(*)::int FROM teaching.interventions i
           WHERE i.student_id=a.id AND i.course_id=c.course_id AND i.feedback_at IS NULL) AS pending
@@ -370,10 +385,12 @@ export async function studentProfile(pool:Pool,actor:Actor){
 
 // Only identity and experiment reads allow a platform reviewer. Classroom
 // queries must keep their membership requirement even when called off HTTP.
-export async function identityCourses(client:PoolClient,actor:Actor,courseId?:number):Promise<CourseRow[]>{
+// Annual reporting is workspace metadata. Neither command authorization nor
+// historical migrations depend on the reporting fields introduced in 069.
+export async function identityCourses(client:PoolClient,actor:Actor,courseId?:number,workspace=false):Promise<CourseRow[]>{
  if(actor.role==='管理端'&&!experimentAdmin(actor))fail(403,'缺少实验项目和终验授权。');
  const {rows}=await client.query<CourseRow>(`
-  SELECT c.course_id,c.iss,c.class_id,k.name AS class_name,c.name,c.group_id,c.term,c.phase,
+  SELECT c.course_id,c.iss,c.class_id,k.name AS class_name,c.name,c.group_id,c.term,${workspace?'c.academic_year,':''}c.phase,
          c.roster_version,c.bank_version,c.materials,s.timezone
   FROM teaching.courses c
   JOIN teaching.schools s ON s.iss=c.iss

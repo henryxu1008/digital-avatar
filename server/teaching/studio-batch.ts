@@ -15,6 +15,7 @@ import {recoveryLog} from './recovery-log.ts';
 import type {PublicationPolicy} from './library-graph.ts';
 import {digest as requestDigest} from './digest.ts';
 import {authorizeAgent,runAgent} from './agent-runtime.ts';
+import {studioStudy,studyChange} from './studio-study.ts';
 import {studioGroundedSchema} from '../../shared/studio-archive.ts';
 
 type Watch={signal:AbortSignal;check:()=>void;progress:(view:StudioProgress)=>void};
@@ -48,6 +49,7 @@ const operation=z.union([command,z.strictObject({...scopeFields,op:z.literal('gr
  z.strictObject({...scopeFields,op:z.literal('list'),before:z.uuid().optional()}),
  z.strictObject({...scopeFields,op:z.literal('previous'),kind:z.enum(['思维导图','课件PPT']),
   revision:courseNumber,part:z.int().min(0).max(84)}),
+ z.strictObject({...scopeFields,op:z.literal('study'),id:z.uuid(),digest:z.string().regex(/^[a-f0-9]{64}$/),change:studyChange.optional()}),
  z.strictObject({...scopeFields,op:z.literal('restore'),id:z.uuid()})]);
 type PrivateReceipt=StudioReceipt&{studioInvocation?:string};
 type Lookup={state:'pending'|'unknown'}|{state:'complete';result:PrivateReceipt};
@@ -475,14 +477,26 @@ export async function studioBatches(pool:Pool,connectionString:string,issuer:str
    return {record:previous.record,chapters:previous.chapters};
   });
   const id=key(actor,request.id);
-  if(request.op==='restore')return snapshot(pool,async client=>{
-   const course=await authorizeCourse(client,actor,courseId,false);
-   const row=await findBatch(client,id);
-   if(!row)fail(404,'未找到该生成任务。');
-   assertBatchAccess(row,actor,course);
-   if(row.data.agent)fail(404,'请在校园 Studio 查看分身生成记录。');
-   return batchRecord(row);
-  });
+  if(request.op==='restore'||request.op==='study'){
+   const change=request.op==='study'?request.change:undefined;
+   const transaction=change?inTransaction:snapshot;
+   return transaction(pool,async client=>{
+    const course=await authorizeCourse(client,actor,courseId,!!change);
+    if(change)await client.query('SELECT pg_advisory_xact_lock(hashtextextended($1,0))',[id]);
+    const row=await findBatch(client,id);
+    if(!row)fail(404,'未找到该生成任务。');
+    assertBatchAccess(row,actor,course,request.op==='study'?request.digest:undefined);
+    if(row.data.agent)fail(404,'请在校园 Studio 查看分身生成记录。');
+    const output=row.output;
+    if(!output||!['自测题','记忆闪卡'].includes(output.kind)){
+     if(request.op==='study')fail(409,'请选择已完成的自测题或记忆闪卡。');
+     return batchRecord(row);
+    }
+    const studyProgress=await studioStudy(client,id,output,change);
+    if(request.op==='study')return {id:request.id,digest:request.digest,studyProgress,requestId:change?.requestId};
+    return studyProgress.revision?{...batchRecord(row),studyProgress}:batchRecord(row);
+   });
+  }
   if(request.op==='resume'&&!request.attempt||request.op!=='submit'&&request.context)
    fail(400,'批量生成请求格式无效。');
   if(watch&&request.op==='read')return observe(actor,request,id,watch);

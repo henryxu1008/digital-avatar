@@ -34,7 +34,8 @@ export function ExperimentTeacherReview({store,user,setStore,run,assignment,pass
   const next=reviewExperiment(store,user,run.id,passed,feedback);
   if(next===store){setIssue(translate('实验提交或课程权限已变化，请重新核对。'));return}
   try{
-   if(experimentContext(store))await saveExperimentPage(store,next);
+   if(store.school)await (await import('./school-experiments')).commitExperiment(store,next);
+   else if(experimentContext(store))await saveExperimentPage(store,next);
    else{persistEditorStore(next,store);setStore(next)}
   }
   catch(e){setIssue(e instanceof Error?translate(e.message):translate('保存失败，请检查浏览器存储空间。'));return}

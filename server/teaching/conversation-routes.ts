@@ -3,7 +3,7 @@ import type {Pool} from 'pg';
 import {teachingBase} from '../../shared/request-limits.mjs';
 import {
  roomsPath as path,tasksPath,roomsSchema,conversationSchema,conversationModelsSchema,conversationReceiptSchema,
- conversationTaskSchema,sendMessageSchema,createRoomSchema,changeParticipantsSchema,
+ conversationTaskSchema,roomPreferenceSchema,sendMessageSchema,createRoomSchema,changeParticipantsSchema,
 } from '../../shared/conversation-api.ts';
 import type {PublicationPolicy} from './library-graph.ts';
 import {type Actor} from './context.ts';
@@ -51,6 +51,9 @@ export function registerConversations(app:OpenAPIHono<Env,{},typeof teachingBase
  app.openapi(createRoute({method:'post',path:path+'/{id}/messages',request:{headers:write,params,body:payload(sendMessageSchema)},responses:receipt}),
   async c=>c.json(await save(c.get('actor'),c.req.valid('header')['idempotency-key'],
    {kind:'send',id:c.req.valid('param').id,body:c.req.valid('json')}),200));
+ app.openapi(createRoute({method:'post',path:path+'/{id}/preferences',request:{headers:write,params,body:payload(roomPreferenceSchema)},responses:receipt}),
+  async c=>c.json(await save(c.get('actor'),c.req.valid('header')['idempotency-key'],
+   {kind:'preferences',id:c.req.valid('param').id,body:c.req.valid('json')}),200));
  app.openapi(createRoute({method:'post',path:path+'/{id}/participants',request:{headers:write,params,body:payload(changeParticipantsSchema)},responses:receipt}),
   async c=>c.json(await save(c.get('actor'),c.req.valid('header')['idempotency-key'],
    {kind:'participants',id:c.req.valid('param').id,body:c.req.valid('json')}),200));

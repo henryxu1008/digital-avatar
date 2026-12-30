@@ -14,7 +14,7 @@ import {notesFor,noteSourceAllowed} from './learning-notes.ts';
 import {visibleQuizAttempts,quizSummary} from './course-quiz.ts';
 import {experimentRunsFor,experimentAssignmentsFor,studentExperimentAction} from './experiments.ts';
 import type {ExperimentAttachment} from './experiments.ts';
-export type LearningArtifact={id:string;kind:'自测报告'|'学习笔记快照'|'实验成果'|'教学产物'|StudioKind;artifactType?:'教案'|'课堂方案'|'学情分析报告'|'教学内容';sourceId:string;title:string;content:string;courseId?:number;courseName?:string;materials:string[];createdAt:string;studio?:StudioOutput;sourceVersions?:Record<string,string>;taskId?:string;studyProgress?:{answers:Record<number,string>;mastered:number[];updatedAt?:string;quizHistory?:{id:string;answers:Record<number,string>;createdAt:string}[]}};
+export type LearningArtifact={id:string;kind:'自测报告'|'学习笔记快照'|'实验成果'|'教学产物'|StudioKind;artifactType?:'教案'|'课堂方案'|'学情分析报告'|'教学内容';sourceId:string;title:string;content:string;courseId?:number;courseName?:string;materials:string[];createdAt:string;studio?:StudioOutput;sourceVersions?:Record<string,string>;taskId?:string;studyProgress?:{revision?:number;answers:Record<number,string>;mastered:number[];updatedAt?:string;quizHistory?:{id:string;answers:Record<number,string>;createdAt:string}[]}};
 export type ArtifactSource=Omit<LearningArtifact,'id'|'createdAt'>;
 /** Structured Studio snapshot lets previews and published details use the same viewer. */
 export function publicationContentForArtifact(a:LearningArtifact){

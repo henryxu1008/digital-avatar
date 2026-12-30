@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {randomUUID} from 'node:crypto';
+import {createHash,randomUUID} from 'node:crypto';
+import {beginResourceFile,putResourcePart,completeResourceFile} from '../server/teaching/resource-uploads.ts';
 import {setTimeout as delay} from 'node:timers/promises';
 import {teachingTestServer} from './teaching-test-server.mjs';
 import {contend,installTeachingRelease,teachingDatabase} from './teaching-postgres.mjs';
@@ -94,6 +95,21 @@ test('group members, concurrent writers, receipts, historical discussion scope a
  assert.deepEqual(await expect(200,user,base,create,key),receipt);
  assert.equal((await expect(200,peer,base)).items[0].conversationId,receipt.conversationId);
  await expect(404,'T001',path);
+ const pref=path+'/preferences',change={favorite:true,title:'本人备注',archived:true,expectedRevision:1};
+ const prefKey=randomUUID(),saved=await expect(200,peer,pref,change,prefKey);
+ assert.equal(saved.revision,2);
+ assert.deepEqual(await expect(200,peer,pref,change,prefKey),saved);
+ await expect(409,peer,pref,{favorite:false,expectedRevision:1});
+ const mine=(await expect(200,peer,path)).room,theirs=(await expect(200,user,path)).room;
+ assert.equal(mine.favorite,true);
+ assert.equal(mine.title,'本人备注');
+ assert.ok(mine.archivedAt);
+ assert.equal(theirs.favorite,false);
+ assert.equal(theirs.title,create.title);
+ assert.equal(theirs.archivedAt,undefined);
+ assert.equal(theirs.revision,1);
+ const simultaneous=await Promise.all([true,false].map(archived=>request(peer,pref,{body:{archived,expectedRevision:2},key:randomUUID()})));
+ assert.deepEqual(simultaneous.map(r=>r.status).sort(),[200,409]);
  const options=[user,peer].map((sub,i)=>({sub,key:randomUUID(),body:{expectedRevision:1,text:'草稿'+i}}));
  const responses=await contend(pool,'LOCK TABLE teaching.conversations IN SHARE MODE',options.map(({sub,...o})=>
   ()=>request(sub,path+'/messages',o)));
@@ -105,10 +121,13 @@ test('group members, concurrent writers, receipts, historical discussion scope a
  await expect(409,winner.sub,path+'/messages',{...winner.body,text:'换内容'},winner.key);
  assert.equal((await expect(200,peer,path)).messages[0].text,winner.body.text);
  await expect(403,peer,path+'/participants',{participants:[],expectedRevision:2});
+ assert.equal((await expect(200,peer,path)).room.preferenceRevision,3);
  await expect(403,user,path+'/messages',{expectedRevision:2,text:'私人附件',attachments:[{resourceId:randomUUID(),revision:1}]});
  await expect(403,user,path+'/messages',{expectedRevision:2,text:'记忆',generate:{...generate,selection:{memory:true}}});
  const sent=await expect(200,peer,path+'/messages',{text:'同组问题',generate,expectedRevision:2});
  await expect(200,user,path+'/participants',{participants:[],expectedRevision:3});
+ await expect(404,peer,pref,change,prefKey);
+ await expect(404,peer,pref,{favorite:false,expectedRevision:3});
  for(const url of [path,task(sent.taskId),base+'/receipts/'+sent.requestId])await expect(404,peer,url);
  assert.equal((await expect(200,peer,base)).items.length,0);
  const id=randomUUID();
@@ -124,6 +143,28 @@ test('group members, concurrent writers, receipts, historical discussion scope a
  await replaceRoster(pool,next);
  await expect(404,user,path);
  await expect(404,user,base+'/receipts/'+key);
+});
+
+test('removing an attachment hides its quoted question, response and resumable task across devices',async t=>{
+ const {expect,wait,pool,env,courseId}=await setup(t);
+ const actor={sub:user,role:'学生端',iss:env.SKILL_SESSION_ISSUER,courseIds:[courseId]};
+ const bytes=Buffer.from('private archive'),sha256=createHash('sha256').update(bytes).digest('hex');
+ const {fileId}=await beginResourceFile(pool,actor,randomUUID(),{name:'test.txt',purpose:'workspace',size:bytes.length,sha256});
+ await putResourcePart(pool,actor,fileId,0,sha256,bytes);
+ await completeResourceFile(pool,actor,fileId);
+ const {resourceId,revision}=await expect(200,user,'/resources',{kind:'workspace',fileId,title:'讨论附件',text:'',
+  links:[],indexed:false,published:false,expectedRevision:0});
+ const {conversationId}=await expect(200,user,base,{title:'附件',participants:[]});
+ const path=base+'/'+conversationId;
+ const {taskId}=await expect(200,user,path+'/messages',{text:'private archive',generate,
+  attachments:[{resourceId,revision}],expectedRevision:1});
+ await wait(user,taskId,x=>x.status==='completed');
+ assert.equal((await expect(200,user,path)).messages[0].attachments[0].resourceId,resourceId);
+ await expect(200,user,'/resources/'+resourceId+'/archive',{expectedRevision:revision});
+ await expect(404,user,task(taskId));
+ const {messages}=await expect(200,user,path);
+ assert.equal(messages.length,2);
+ assert.ok(messages.every(m=>m.redacted&&!m.text&&!m.attachments.length&&!m.taskId));
 });
 
 test('event cursors survive disconnect and replay, independent clients never redispatch a paid turn',async t=>{

@@ -54,7 +54,7 @@ function FileTree({files,selected,onSelect,prefix=''}:{files:PackageFile[];selec
 function download(data:Uint8Array,name:string,type:string){
  const url=URL.createObjectURL(new Blob([new Uint8Array(data)],{type}));const a=document.createElement('a');a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
 }
-export function SkillPackageEditor({initial,onClose,onSave,principalId,categories}:{initial:SkillInput;onClose:()=>void;onSave:(s:SkillInput)=>string;principalId?:string;categories?:string[]}){
+export function SkillPackageEditor({initial,onClose,onSave,principalId,categories}:{initial:SkillInput;onClose:()=>void;onSave:(s:SkillInput)=>string|Promise<string>;principalId?:string;categories?:string[]}){
  const [category,setCategory]=useState(initial.category||'');
  const [pkg,setPkg]=useState<SkillPackage>(()=>structuredClone(initial.skillPackage||makeSkillPackage(initial.name,initial.description,initial.config)));
  const [name,setName]=useState(initial.name),[selected,setSelected]=useState('SKILL.md'),[path,setPath]=useState(''),[renaming,setRenaming]=useState(false),[error,setError]=useState('');
@@ -79,7 +79,7 @@ export function SkillPackageEditor({initial,onClose,onSave,principalId,categorie
   }catch(e){setError(e instanceof Error?e.message:'上传失败')}finally{if(upload.current)upload.current.value=''}
  }
  function normalized(){const p=structuredClone(pkg);p.slug=readSkillMain(p).slug;const issue=packageIssue(p);if(issue)throw Error(issue);return p}
- async function save(){try{const p=await storeSkillPackage(normalized()),main=readSkillMain(p);if(main.description.length>500)throw Error('技能用途最多 500 字');const issue=onSave({...initial,...(categories?{category:category||undefined}:{}),name:name.trim(),description:main.description,config:main.instruction,skillPackage:p});if(issue)setError(issue)}catch(e){setError(e instanceof Error?e.message:'保存失败')}}
+ async function save(){try{const p=await storeSkillPackage(normalized()),main=readSkillMain(p);if(main.description.length>500)throw Error('技能用途最多 500 字');const issue=await onSave({...initial,...(categories?{category:category||undefined}:{}),name:name.trim(),description:main.description,config:main.instruction,skillPackage:p});if(issue)setError(issue)}catch(e){setError(e instanceof Error?e.message:'保存失败')}}
  const dialog=useDialogKeyboard(true,close);
  return <div className="overlay"><div ref={dialog} className="modal skill-modal skill-package-editor" role="dialog" aria-modal="true" aria-label="技能包编辑器">
   <div className="modal-head"><div><h2>技能包编辑器</h2><p className="muted">编辑技能说明和辅助文件。脚本可按运行环境试运行。</p></div><button aria-label="关闭技能包编辑器" onClick={close}>×</button></div>

@@ -184,10 +184,12 @@ async function confirm(client,issuer,meta,raw){
     const a=meta.accrual;
     const posted=await client.query(`INSERT INTO teaching.market_accruals
       (iss,attempt,task_id,owner_id,charged_units,author_units,platform_units,commission_units)
-     SELECT m.iss,$2,m.task_id,p.owner_id,$6,$7,$8,$9 FROM teaching.market_calls m
+     SELECT m.iss,$2,m.task_id,$11::text,$6,$7::bigint,$8,$9 FROM teaching.market_calls m
      JOIN teaching.market_products p ON p.iss=m.iss AND p.id=m.product_id
      WHERE m.iss=$1 AND m.task_id=$3 AND m.product_id=$4 AND m.version=$5
-       AND m.buyer_id=$10 AND p.owner_id=$11`,
+       AND m.buyer_id=$10 AND (p.owner_id=$11 OR ($11='platform' AND p.owner_role='管理端'
+         AND m.product_id LIKE 'official-%' AND $7::bigint=0 AND EXISTS (SELECT 1 FROM teaching.market_versions v
+           WHERE v.iss=m.iss AND v.product_id=m.product_id AND v.version=m.version AND v.spec ? 'official')))`,
      [issuer,meta.attempt,a.taskId,a.serviceId,a.serviceVersion,a.chargedUnits,a.authorUnits,a.platformUnits,
       a.commissionUnits,lines[0].id,a.ownerId]);
     if(!posted.rowCount)throw frozen();

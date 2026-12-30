@@ -39,7 +39,7 @@ npm run dev
 
 本分支只构建上游工作台。学校站点沿用[学校 OIDC 登录](docs/school-login.md)和[教务名册](docs/school-directory.md)，由学校会话和服务端权限决定可见范围。`/teaching` 和 `?teaching=campus` 等旧地址只选择数据源。市场启用后，原资源广场、商品管理和分享入口使用同一应用。
 
-接入情况、五项业务修复、测试命令和仍需上游确认的操作见 [P0 实施记录](docs/platform-audit-20261230/p0-implementation.md)。独立教学、市场和市场管理应用已[归档](archive/pre-upstream-pages/README.md)。早期文档中的独立页面步骤仅供历史版本参考。教学、实验、挂载、会话、账务和结算服务保留，尚未迁回的操作不计入原页面验收。
+接入情况、五项业务修复、测试命令和仍需上游确认的操作见 [P0 实施记录](docs/platform-audit-20261230/p0-implementation.md) 和 [P1 原页接入记录](docs/platform-audit-20261230/p1-implementation.md)。独立教学、市场和市场管理应用已[归档](archive/pre-upstream-pages/README.md)。早期文档中的独立页面步骤仅供历史版本参考。教学、实验、挂载、会话、账务和结算服务保留，尚未迁回的操作不计入原页面验收。
 
 ### Studio 批量生成
 

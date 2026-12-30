@@ -15,7 +15,7 @@ import {externalizeSkillFiles} from './skill-asset-storage';
 import type {PackageFile} from './skill-package';
 import './personal-skill-studio.css';
 
-type Props={store:Store;user:User;initial?:SkillInput;onBack:()=>void;onSave:(input:SkillInput)=>string;leaveGuard?:{current:(()=>boolean)|null}};
+type Props={store:Store;user:User;initial?:SkillInput;onBack:()=>void;onSave:(input:SkillInput)=>string|Promise<string>;leaveGuard?:{current:(()=>boolean)|null}};
 const empty=():SkillInput=>({name:'',description:'',kind:'prompt',config:'',fields:[],outputSchema:'{"type":"object"}',avatarIds:[],enabled:true});
 const tabs=['技能配置','技能包','调试'] as const;
 const exampleIcons=[BookOpenText,FileSearch,Layers3];
@@ -30,7 +30,7 @@ export function PersonalSkillStudio({store,user,initial,onBack,onSave,leaveGuard
  const [extras,setExtras]=useState<PackageFile[]>(()=>initial?.skillPackage?.files.filter(f=>f.path!=='SKILL.md')||[]),[file,setFile]=useState('SKILL.md'),[testInput,setTestInput]=useState('{}'),[result,setResult]=useState('');
  const [adding,setAdding]=useState(false),[testPassed,setTestPassed]=useState(false);
  const fileInput=useRef<HTMLInputElement>(null),log=useRef<HTMLDivElement>(null),alertRef=useRef<HTMLDivElement>(null),saved=useRef(false);
- const generation=useManagedSkillGeneration(user.id);
+ const generation=useManagedSkillGeneration(store.school?JSON.stringify([store.school.school,user.role,user.id]):user.id);
  const config=status?.config,allowed=!!config?.policy.enabled&&(user.role==='教师端'||user.role==='学生端')&&config.policy.roles.includes(user.role);
  const examples=skillExampleCards(config?.policy.examples);
  const selectedExample=professionalSkillExamples.some(x=>x.request===text.trim());
@@ -83,7 +83,7 @@ export function PersonalSkillStudio({store,user,initial,onBack,onSave,leaveGuard
  async function save(){if(locked)return;setAdding(true);try{const pkg=await storeSkillPackage(buildPackage());const input={...draft,skillPackage:pkg};
   const issue=skillConfigError(store,user,input)||(!draft.description.trim()?'请填写技能用途':'')||packageIssue(pkg);if(issue){setTab('技能配置');setMobilePane('编辑');setError(issue);return}
   if(text.trim()&&!window.confirm('左侧还有未提交的需求描述。仅保存右侧技能配置？'))return;
-  const issueSave=onSave(input);if(issueSave)setError(issueSave);else saved.current=true;
+  const issueSave=await onSave(input);if(issueSave)setError(issueSave);else saved.current=true;
   }catch(e){setError(e instanceof Error?e.message:'保存失败')}finally{setAdding(false)}
  }
  function validate(){setTestPassed(false);const input={...draft,enabled:true,name:draft.name||'临时调试技能',skillPackage:currentPackage};

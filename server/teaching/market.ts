@@ -5,6 +5,10 @@ import {validPointRate} from '../../src/model-point-rates.ts';
 import {fail,TeachingError,type Actor} from './context.ts';
 import {inTransaction} from './db.ts';
 import {digest} from './digest.ts';
+import {saveCategories} from '../../shared/service-categories.ts';
+import {changeCategories,marketCategories,publicationCategory} from './market-categories.ts';
+import {officialListing} from './market-official.ts';
+import {roomPreference,roomHistory,roomSearch,checkMarketRoom,marketRoomHistory,updateMarketRoom} from './market-rooms.ts';
 import {marketActor} from './market-actor.ts';
 import {settlementSummary,settlementStatus} from './market-settlements.ts';
 import {marketOperations,verifyVisitor} from './market-operations.ts';
@@ -15,7 +19,7 @@ import {accept,authorizeCall,callRows,findProduct,invoke,key,number,task,type Ac
 const text=(max:number)=>z.string().trim().min(1).max(max).refine(s=>!s.includes('\0'));
 const rate=z.string().refine(validPointRate);
 const submit=z.strictObject({action:z.literal('submit'),requestId:z.uuid(),id:key.id.optional(),expectedRevision:number.or(z.literal(0)),
- name:text(120),description:text(4000),audience:z.enum(['public','campus','course']),courseId:number.optional(),
+ name:text(120),description:text(4000),category:text(20).optional(),audience:z.enum(['public','campus','course']),courseId:number.optional(),
  allowOpen:z.boolean(),avatarId:z.uuid(),avatarRevision:number,mountRevision:number.or(z.literal(0)),
  modelId:number,modelRevision:number,inputRate:rate,outputRate:rate});
 const decide=z.strictObject({action:z.enum(['reject','approve','withdraw']),requestId:z.uuid(),...key,
@@ -27,7 +31,7 @@ const resolveInvoke=z.strictObject({action:z.literal('resolve-invoke'),...key,re
 const buyerHistory=z.strictObject({action:z.literal('charge-history'),page:z.int().min(1).max(10000000),
  asOf:z.iso.datetime().optional(),focusedId:z.uuid().optional(),term:z.string().trim().max(256).default(''),
  matching:z.array(z.string().max(128)).max(1000).default([])});
-const schema=z.discriminatedUnion('action',[earnings,resolveInvoke,buyerHistory,
+const schema=z.discriminatedUnion('action',[earnings,resolveInvoke,buyerHistory,roomPreference,roomHistory,roomSearch,saveCategories,
  submit,decide,invoke,z.strictObject({action:z.literal('state'),workspace:z.boolean().optional()}),z.strictObject({action:z.literal('detail'),...key}),
  z.strictObject({action:z.literal('task'),taskId:z.uuid(),after:z.int().nonnegative().max(2147483647).default(0)})]);
 const manages=(a?:Principal)=>a?.role==='管理端'&&a.permissions?.includes('products:manage');
@@ -43,7 +47,8 @@ async function propose(c:PoolClient,a:Actor,b:z.infer<typeof submit>,config:Mark
  checkText(check,name);checkText(check,description);
  const model=(await config.models(a)).find(m=>m.modelId===b.modelId&&m.revision===b.modelRevision);
  if(!model)return changed();
- const spec:Spec={audience,courseId,allowOpen,inputRate,outputRate,model,avatarName:'',resources:[],
+ const category=await publicationCategory(c,a.iss,b.category);
+ const spec:Spec={category,audience,courseId,allowOpen,inputRate,outputRate,model,avatarName:'',resources:[],
   selection:{avatar:{avatarId,avatarRevision,mountRevision}},policy:check?.fingerprint,
   commissionRate:config.commissionRate,commissionVersion:config.commissionVersion};
  Object.assign(spec,await material(c,a,spec,config,true));
@@ -64,6 +69,7 @@ async function publication(c:PoolClient,a:Principal,b:z.infer<typeof submit>|z.i
  const {rows:[p]}=b.id?await c.query<Product>(head+' WHERE p.iss=$1 AND p.id=$2 FOR NO KEY UPDATE OF p',
   [a.iss,b.id]):{rows:[]};
  if(b.id&&!p)unavailable();
+ if(p?.spec.official)deny();
  let receipt;
  if(b.action==='submit')receipt=await propose(c,a,b,config,p);
  else{
@@ -74,7 +80,10 @@ async function publication(c:PoolClient,a:Principal,b:z.infer<typeof submit>|z.i
   }else{
    if(!manages(a)||p.owner_id===a.sub)deny();
    if(p.state!=='pending')changed();
-   if(b.action==='approve')await approved(c,p,config,true);
+   if(b.action==='approve'){
+    if(p.spec.category)await publicationCategory(c,p.iss,p.spec.category);
+    await approved(c,p,config,true);
+   }
    else if(!b.reason)fail(400,'请填写驳回原因。');
   }
   const state=b.action==='approve'?'publishing':b.action==='withdraw'?'withdrawn':'rejected';
@@ -102,15 +111,23 @@ async function workspace(c:PoolClient,a:Principal,visible:Set<string>){
   ), counts AS (
    SELECT product_id||'/'||version::text AS key,count(*)::int AS n FROM mine
     WHERE visible GROUP BY product_id,version
+  ), ranked AS (
+   SELECT m.*,t.status,t.points,t.message_seq,own.display_title,own.archived_at,own.preference_revision,
+    row_number() OVER (PARTITION BY m.room_id ORDER BY t.message_seq DESC) AS pos,
+    row_number() OVER (ORDER BY m.created_at DESC,t.message_seq DESC,m.request_id DESC) AS recency,
+    (sum(CASE WHEN t.status='completed' THEN 2 ELSE 1 END) OVER (PARTITION BY m.room_id))::int AS total
+   FROM mine m JOIN teaching.conversation_tasks t ON t.id=m.task_id
+   JOIN teaching.conversation_members own ON own.iss=m.iss AND own.room_id=m.room_id AND own.account_id=m.buyer_id AND own.role=m.buyer_role
+   WHERE m.visible AND t.status<>'revoked' AND own.removed_at IS NULL
   ), recent AS (
    SELECT m.product_id AS id,m.version,m.request_id AS "requestId",m.task_id AS "taskId",
-    m.room_id AS "conversationId",r.revision,t.status,t.points::float8 AS points,
-    u.body AS question,CASE WHEN t.status='completed' THEN reply.body END AS answer,m.created_at AS "createdAt"
-   FROM mine m JOIN teaching.conversation_tasks t ON t.id=m.task_id
-   JOIN teaching.conversations r ON r.iss=m.iss AND r.id=m.room_id
+    m.room_id AS "conversationId",r.revision,m.status,m.points::float8 AS points,
+    m.display_title AS title,m.archived_at AS "archivedAt",m.preference_revision AS "preferenceRevision",m.total,
+    u.body AS question,CASE WHEN m.status='completed' AND m.recency<=100 THEN reply.body END AS answer,m.created_at AS "createdAt"
+   FROM ranked m JOIN teaching.conversations r ON r.iss=m.iss AND r.id=m.room_id
    JOIN teaching.conversation_messages u ON u.task_id=m.task_id AND u.role='user'
    LEFT JOIN teaching.conversation_messages reply ON reply.task_id=m.task_id AND reply.role='assistant'
-   WHERE m.visible AND t.status<>'revoked' ORDER BY m.created_at DESC,t.message_seq DESC LIMIT 100
+   WHERE m.pos=1 OR m.recency<=100 ORDER BY m.recency
   ), charges AS (
    SELECT m.request_id AS "requestId",m.task_id AS "taskId",m.room_id AS "conversationId",
     m.product_id AS id,m.version,a.created_at AS "createdAt",a.charged_units::float8/10000 AS points
@@ -121,7 +138,7 @@ async function workspace(c:PoolClient,a:Principal,visible:Set<string>){
    (SELECT jsonb_agg(recent) FROM recent) AS calls,(SELECT jsonb_agg(charges) FROM charges) AS charges`,args);
  return {counts:snapshot.counts??{},charges:snapshot.charges??[],calls:snapshot.calls??[]};
 }
-async function catalog(c:PoolClient,a:Principal|undefined,config:MarketConfig,includeWorkspace=false){
+async function catalog(c:PoolClient,a:Principal|undefined,config:MarketConfig,includeWorkspace=false,term?:string){
  const {rows}=await c.query<Product>(head+` WHERE p.iss=$1 AND
    (p.state='live' OR p.owner_id=$2 AND p.owner_role=$3 OR $4) ORDER BY p.id FOR SHARE OF p`,
   [config.issuer,a?.sub,a?.role,!!manages(a)]);
@@ -135,16 +152,32 @@ async function catalog(c:PoolClient,a:Principal|undefined,config:MarketConfig,in
  }};
  const items=[],mine=[],reviews=[],allowed=new Set<string>();
  for(const p of rows){
-  if(a&&owns(a,p))mine.push(product(p,true));
-  if(manages(a))reviews.push(product(p,true));
+  // Incomplete historical imports have no executable model or selection.
+  if(!p.spec?.model||!p.spec.selection)continue;
+  if(!p.spec.official&&a&&owns(a,p))mine.push(product(p,true));
+  if(!p.spec.official&&manages(a))reviews.push(product(p,true));
   if(p.state!=='live'||config.paused)continue;
   try{await live(c,a,p,snapshot)}catch(e){if(e instanceof TeachingError&&[404,503].includes(e.status))continue;throw e}
   items.push(product(p));
   allowed.add(p.id+'/'+p.version);
  }
+ if(term&&a){
+  if(!eligible(a)&&!(a.role==='访客端'&&a.permissions?.includes('invoke')))deny();
+  const {rows}=await c.query(`SELECT DISTINCT m.room_id AS id FROM teaching.market_calls m
+   JOIN teaching.conversation_tasks t ON t.id=m.task_id
+   JOIN teaching.conversation_messages x ON x.task_id=m.task_id
+   JOIN teaching.conversation_members own ON own.iss=m.iss AND own.room_id=m.room_id AND own.account_id=m.buyer_id AND own.role=m.buyer_role
+   WHERE m.iss=$1 AND m.buyer_id=$2 AND m.buyer_role=$3 AND m.channel=$4 AND own.removed_at IS NULL
+    AND (m.product_id||'/'||m.version::text)=ANY($5::text[]) AND t.status<>'revoked'
+    AND (x.role='user' OR x.role='assistant' AND t.status='completed')
+    AND strpos(lower(x.body),lower($6))>0`,[a.iss,a.sub,a.role,a.role==='访客端'?'visitor':'site',[...allowed],term]);
+  return {rooms:rows.map(row=>row.id)};
+ }
  const calls=!includeWorkspace&&a&&(a.role!=='访客端'||a.permissions?.includes('invoke'))?
-  (await c.query(callRows+` AND m.channel<>'open' AND t.status<>'revoked' ORDER BY m.created_at DESC LIMIT 100`,
-   [a.iss,a.sub,a.role])).rows.filter(r=>allowed.has(r.id+'/'+r.version)):[];
+  (await c.query(callRows+` AND m.channel<>'open' AND t.status<>'revoked'
+   AND (m.product_id||'/'||m.version::text)=ANY($4::text[])
+   ORDER BY m.created_at DESC,t.message_seq DESC,m.request_id DESC LIMIT 100`,
+   [a.iss,a.sub,a.role,[...allowed]])).rows:[];
  const avatars=eligible(a)?(await c.query(`SELECT a.id AS "avatarId",a.revision AS "avatarRevision",v.name,
    coalesce((SELECT max(m.revision) FROM teaching.avatar_mounts m WHERE m.iss=a.iss AND m.avatar_id=a.id),0) AS "mountRevision"
    FROM teaching.avatars a JOIN teaching.avatar_revisions v ON (v.iss,v.avatar_id,v.revision)=(a.iss,a.id,a.revision)
@@ -154,7 +187,7 @@ async function catalog(c:PoolClient,a:Principal|undefined,config:MarketConfig,in
  if(includeWorkspace){
   const data=a?await workspace(c,a,allowed):{counts:{},calls:[],charges:[]};
   return {actor:a?{sub:a.sub,role:a.role,permissions:a.permissions??[]}:undefined,
-   items,mine,reviews,avatars,models,...data,commissionRate:finance?config.commissionRate:undefined,paused:config.paused};
+   items,mine,reviews,avatars,models,...data,categories:await marketCategories(c,config.issuer,!!manages(a)),commissionRate:finance?config.commissionRate:undefined,paused:config.paused};
  }
  const earnings=a&&(finance||eligible(a))?(await c.query(`SELECT m.product_id AS id,m.version,v.name,l.owner_id AS "ownerId",count(*)::int AS count,
    sum(charged_units)::float8 AS "chargedUnits",sum(author_units)::float8 AS "authorUnits",sum(platform_units)::float8 AS "platformUnits"
@@ -237,7 +270,13 @@ export async function marketRequest(pool:Pool,who:Principal|undefined,body:Recor
  const {actorId,...command}=body;
  const {issuer:iss}=config;
  if(who&&who.iss!==iss||actorId!==undefined&&actorId!==who?.sub)deny();
- if(typeof command.action==='string'&&command.action.startsWith('ops-')){
+ if(command.action==='official-list'||command.action==='official-save'){
+  if(who?.role!=='管理端'||actorId!==who.sub||access)return deny();
+  const saved=await officialListing(pool,who,command,config);
+  if('id' in saved)await recoverPublications(pool,iss,config.copies,saved.id).catch(()=>{});
+  return saved;
+ }
+ if(typeof command.action==='string'&&command.action.startsWith('ops-')&&command.action!=='ops-categories'){
   if(!who||access||actorId!==who.sub&&['ops-open','ops-update','ops-access','ops-ack'].includes(command.action))return deny();
   return marketOperations(pool,who,command,{oidc:config.oidc,checkText:async(t,c)=>checkText(await config.policy?.(c),t),visible:async(c,a,id,version)=>{
    const p=await findProduct(c,iss,id,version);await live(c,a,p,config);return product(p);
@@ -259,8 +298,14 @@ export async function marketRequest(pool:Pool,who:Principal|undefined,body:Recor
   if(!a)return deny();
   if(b.action==='task')return task(c,a,b.taskId,b.after,config,access);
   if(actorId!==a.sub)return deny();
+  if(b.action==='room-search')return catalog(c,a,config,true,b.term);
+  if(b.action==='room-history'||b.action==='room-preference'){
+   await checkMarketRoom(c,a,b,config);
+   if(b.action==='room-history')return marketRoomHistory(c,a,b);
+  }
   if(b.action==='earnings')return booked(c,a,b);
   if(b.action==='charge-history')return chargeHistory(c,a,b);
+  if(b.action==='ops-categories'&&!manages(a))return deny();
   const keys=[iss,a.sub,a.role,b.requestId],checksum=digest([b,access?.ref]);
   await c.query('SELECT pg_advisory_xact_lock(hashtextextended($1,0))',[JSON.stringify(keys)]);
   const {rows:[prior]}=await c.query(`SELECT checksum,receipt FROM teaching.market_receipts
@@ -299,7 +344,12 @@ export async function marketRequest(pool:Pool,who:Principal|undefined,body:Recor
   }
   // Preserve the request-scoped WeakMap session proof on the original
   // principal. An object spread here would drop logout checks on queued jobs.
-  const receipt=b.action==='invoke'?await accept(c,who!,b,config,access):await publication(c,a,b,config);
+  if(b.action==='ops-categories'&&(b.change.kind==='add'||b.change.kind==='rename'))
+   checkText(await config.policy?.(c),b.change.kind==='add'?b.change.name:b.change.value);
+  if(b.action==='room-preference'&&b.title)checkText(await config.policy?.(c),b.title);
+  const receipt=b.action==='room-preference'?await updateMarketRoom(c,a,b):
+   b.action==='ops-categories'?await changeCategories(c,a,b.expectedRevision,b.change):
+   b.action==='invoke'?await accept(c,who!,b,config,access):await publication(c,a,b,config);
   // An exhausted grant rolls back the entire task, outbox and NOTIFY.
   if(access?.bind){
    if(!('taskId' in receipt)||typeof receipt.taskId!=='string')fail(503,'正在核对开放平台回执。');
@@ -309,7 +359,7 @@ export async function marketRequest(pool:Pool,who:Principal|undefined,body:Recor
    VALUES($1,$2,$3,$4,$5,$6)`,[...keys,checksum,receipt]);
   return receipt;
  });
- if('expectedRevision' in b&&b.action!=='invoke'){
+ if('expectedRevision' in b&&b.action!=='invoke'&&b.action!=='ops-categories'){
   await recoverPublications(pool,iss,config.copies,result.id).catch(()=>{});
   return {...result,item:await inTransaction(pool,async c=>{
    const a=await marketActor(c,who as Actor,undefined,config.oidc);

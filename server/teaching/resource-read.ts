@@ -26,7 +26,7 @@ export async function visible(client:PoolClient,actor:Actor,policy:PublicationPo
  const blocked=await policy?.(client);
  const {rows}=await client.query<Row>(`
  SELECT h.id AS "resourceId",h.kind,h.revision,h.owner_role='管理端' AS "isOfficial",
-  v.title,CASE WHEN $8 OR (h.owner_role='管理端' AND $9) THEN v.body ELSE '' END AS text,
+  v.title,v.private_meta AS "privateMeta",CASE WHEN $8 OR (h.owner_role='管理端' AND $9) THEN v.body ELSE '' END AS text,
   v.published,v.skill_policy AS "skillPolicy",v.indexed,v.archived,v.parser,v.status,v.fragment_count AS "fragmentCount",v.links,
   v.created_at AS "updatedAt",v.indexed_at AS "indexedAt",v.run_id AS "runId",er.course_id AS "courseId",
   v.file_id AS "fileId",CASE WHEN f.id IS NOT NULL THEN json_build_object(
@@ -34,7 +34,7 @@ export async function visible(client:PoolClient,actor:Actor,policy:PublicationPo
   CASE WHEN v.library_id IS NOT NULL THEN json_build_object(
    'libraryId',v.library_id,'revision',v.library_revision) END AS library,
   ${owns} AS "canEdit",
-  (NOT v.archived AND (v.library_id IS NULL OR l.revision=v.library_revision)
+  (NOT v.archived AND (v.library_id IS NULL OR l.revision=v.library_revision OR (l.scope='personal' AND lv.enabled AND v.library_revision BETWEEN lv.original_since AND l.revision))
    AND (v.file_id IS NULL OR f.status='ready')
    AND v.status IN ('ready','media')) IS TRUE AS available
  FROM teaching.asset_heads h JOIN teaching.asset_versions v
@@ -45,11 +45,13 @@ export async function visible(client:PoolClient,actor:Actor,policy:PublicationPo
  LEFT JOIN teaching.experiment_runs er ON er.id=v.run_id AND er.student_id=$2
  WHERE h.iss=$1 AND v.archived=$4 AND ($5::uuid[] IS NULL OR h.id=ANY($5))
   AND ($6::text IS NULL OR h.kind=$6) AND ($7::text IS NULL OR strpos(lower(v.title),lower($7))>0)
-  AND (${owns} OR ($3 IN ('学生端','教师端') AND h.owner_role='管理端'
-    AND NOT v.archived AND v.published AND ${publicLibrary}))
+  AND (v.library_id IS NULL OR l.scope<>'personal' OR lv.enabled)
+  AND ((${owns} AND NOT coalesce(v.private_meta ? 'roles',false)) OR
+   ($3 IN ('学生端','教师端') AND h.owner_role='管理端' AND NOT v.archived AND v.published
+    AND (${publicLibrary} OR (h.kind='skill' AND v.library_id IS NULL AND (v.private_meta->'roles') ? $3::text))))
   ${indexed?'AND v.indexed':''}
  ORDER BY h.id ${lock?'FOR SHARE OF h':''}`,[...identity(actor),archived,ids??null,kind??null,q||null,detail,!!blocked]);
- const courses=rows.some(r=>r.runId)?new Set((await authorizedCourses(client,actor)).map(c=>c.course_id)):undefined;
+ const courses=rows.some(r=>r.runId||r.privateMeta&&r.privateMeta.kind!=='skill'&&r.privateMeta.courseId)?new Set((await authorizedCourses(client,actor)).map(c=>c.course_id)):undefined;
  const approvals=new Map<string,boolean>();
  const output:Resource[]=[];
  for(const row of rows){
@@ -58,13 +60,17 @@ export async function visible(client:PoolClient,actor:Actor,policy:PublicationPo
   // change until publication checks every text file in the package again.
   if(isOfficial&&item.published&&item.kind==='skill'&&blocked&&skillPolicy!==blocked.fingerprint)
    item.available=false;
+  const meta=item.privateMeta;
+  if(!meta)delete item.privateMeta;
+  if(meta&&meta.kind!=='skill'&&meta.courseId&&!courses?.has(meta.courseId))continue;
+  if(meta&&meta.kind!=='note'&&!meta.enabled)item.available=false;
   if(item.runId&&(!courseId||!courses?.has(courseId)))continue;
   if(!item.canEdit&&!item.available)continue;
   if(isOfficial&&!item.canEdit&&blocked){
-   const lib=item.library!;
-   if(!approvals.has(lib.libraryId))approvals.set(lib.libraryId,
+   const lib=item.library;
+   if(lib&&!approvals.has(lib.libraryId))approvals.set(lib.libraryId,
     await publishedLibraryAllowed(client,actor,lib.libraryId,lib.revision,blocked));
-   if(!approvals.get(lib.libraryId)||blocked(item.title)||blocked(item.text)||item.file&&blocked(item.file.name))continue;
+   if(lib&&!approvals.get(lib.libraryId)||!lib&&(meta?.kind!=='skill'||!meta.roles)||blocked(item.title)||blocked(item.text)||item.file&&blocked(item.file.name))continue;
    // Policy changes can also affect indexed original text after publication.
    if(item.fragmentCount){
     const content=await client.query<{text:string}>(`SELECT fragment->>'text' AS text FROM teaching.asset_fragments
@@ -102,12 +108,15 @@ export async function avatarMounts(client:PoolClient,actor:Actor,avatarId:string
  const {rows:[row]}=await client.query<Mounts>(`
   SELECT a.id AS "avatarId",a.revision AS "avatarRevision",coalesce(m.revision,0) AS revision,
    CASE WHEN EXISTS (SELECT FROM teaching.avatar_revisions r WHERE r.iss=a.iss AND r.avatar_id=a.id
-           AND r.archived AND r.revision>m.avatar_revision) THEN '[]'::jsonb ELSE coalesce(m.links,'[]') END AS links
+           AND r.archived AND r.revision>m.avatar_revision) THEN '[]'::jsonb ELSE coalesce(m.links,'[]') END AS links,
+   CASE WHEN NOT EXISTS (SELECT FROM teaching.avatar_revisions r WHERE r.iss=a.iss AND r.avatar_id=a.id
+    AND r.archived AND r.revision>m.avatar_revision) THEN to_jsonb(m)->'mcp' END AS mcp
   FROM teaching.avatars a LEFT JOIN LATERAL (SELECT * FROM teaching.avatar_mounts m
     WHERE m.iss=a.iss AND m.avatar_id=a.id ORDER BY m.revision DESC LIMIT 1) m ON true
   WHERE a.iss=$1 AND a.owner_id=$2 AND a.owner_role=$3 AND a.id=$4 AND NOT a.archived
   ${lock==='share'?'FOR SHARE OF a':lock?'FOR NO KEY UPDATE OF a':''}`,[...identity(actor),avatarId]);
  if(!row)return missingResource();
+ if(!row.mcp)delete row.mcp;
  const current=await resolvePins(client,actor,row.links,policy);
  // Unavailable entries are identifiers the owner originally pinned. Never
  // return titles, excerpts or a substitute version through a stale mount.
@@ -166,16 +175,17 @@ export async function searchCandidates(client:PoolClient,actor:Actor,items:Resou
   return rows.map(({fragment,...meta})=>({...meta,...fragment}));
 }
 export async function retrieve(pool:Pool,actor:Actor,query:string,mode:SearchMode,limit:number,
- avatarId?:string,policy?:PublicationPolicy):Promise<SearchResult>{
+ avatarId?:string,policy?:PublicationPolicy,libraryId?:string):Promise<SearchResult>{
+ const scope=(items:Resource[])=>libraryId?items.filter(r=>r.library?.libraryId===libraryId):items;
  const candidates=await inTransaction(pool,async client=>{
-  const items=await searchable(client,actor,avatarId,policy);
+  const items=scope(await searchable(client,actor,avatarId,policy));
   return searchCandidates(client,actor,items);
  });
  const result=await searchResources(candidates,query,mode,limit);
  // Ranking can outlive a school session, unmount or publication. Recheck
  // before returning even a single citation, without holding locks on inference.
  return inTransaction(pool,async client=>{
-  const items=await searchable(client,actor,avatarId,policy);
+  const items=scope(await searchable(client,actor,avatarId,policy));
   const versions=new Map(items.map(item=>[item.resourceId,item.revision]));
   return {...result,items:result.items.filter(hit=>versions.get(hit.resourceId)===hit.revision)};
  });

@@ -1,4 +1,38 @@
 export const extraTranslations=`
+当前商品只提供文字答复，不能生成图片、音频或视频。本次请求未扣费。|This service only answers in text. It cannot generate images, audio or video. No points were charged.
+资料暂时无法读取，请联网后重新打开。|Could not load these materials. Reconnect and reopen the page.
+当前任务需要平台生成队列和作品归档。|This task requires the platform generation queue and artifact archive.
+仅从本机移除记录。云端任务、学习产物和已保存的练习进度仍可找回。|Remove the record from this device only. You can restore the cloud task, study materials and saved practice progress.
+疑问已处理、已撤回或不可见|The question has been handled, withdrawn or is no longer visible.
+挂载版本 ·|Linked version ·
+班级关联由教务维护|The school manages class assignments
+班级关联由教务维护，各班独立设置计划日期。|The school manages class assignments. Set schedule dates separately for each class.
+项目已更新，请重新打开后核对。|This project has changed. Reopen it to review the latest version.
+分身或挂载已变更，请刷新后核对。|This avatar or its linked resources have changed. Refresh to review them.
+请重新打开练习记录。|Reopen the practice record.
+教师和学生自主提交的奖励申请由平台验收，通过后按领取时的规则发放一次。|The platform reviews reward requests from teachers and students. Approved requests are paid once under the rules in effect when the project was claimed.
+通过后按领取时的规则发放奖励。退回后可由参与者补充成果。|Approved rewards follow the rules in effect at claim time. Participants can revise returned submissions.
+位学生 ·|students ·
+确认公开发布申请？审核通过后，访客可使用所选分身及当前全部挂载资料。请先核对公开授权。|Submit for public release? Visitors will be able to use this avatar and all its current linked resources after approval. Verify permission to share them first.
+记录已在其他设备更新，请刷新后核对。|Another device updated this record. Refresh to review the latest version.
+官方分身已提交发布|Official avatar submitted for publication
+官方商品暂不支持这些挂载，未保存。|These links are unavailable for official listings. Changes were not saved.
+校内试调需使用已授权的模型服务。|Testing requires a model service authorized by your school.
+校方问答由发布方维护|School Q&A is managed by its publisher
+分组已变化，请重新核对。|The group has changed. Review it again.
+角色分工已更新|Group responsibilities updated
+已保存为技能草稿，请调试后再发布。|Saved as a skill draft. Test it before publishing.
+请重新打开技能管理。|Reopen skill management.
+调用记录未确认，请勿重复调用。|This call is unconfirmed. Do not repeat it.
+校方导入题目由发布方维护|Questions imported by the school are managed by their publisher
+已计提分成 · 积分|Accrued share · points
+查看班级、课程和学生关联。|View class, course and student assignments.
+校方导入资料由发布方维护。|Materials imported by the school are managed by their publisher.
+资料已发布|Materials published
+标准答案最多 2000 字，请精简后保存。|Shorten the reference answer to 2,000 characters before saving.
+请填写有效的课程问题。|Enter a valid course question.
+当前学校账户不支持此操作。|This action is unavailable for your school account.
+无法保留原请求编号，请检查浏览器存储设置后重试。|Unable to save the original request ID. Check your browser storage settings and try again.
 已显示前 100 个账号，请缩小筛选范围或在用户管理中分页查看。|Showing the first 100 accounts. Refine the filters or use the pages in User Management.
 按姓名、账号、授权或状态筛选。|Filter by name, account, permission or status.
 按校方名册查看管理员及其有效授权。|View administrators and their current permissions from the school directory.

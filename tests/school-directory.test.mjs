@@ -256,6 +256,9 @@ test('a conflicting batch or audit failure cannot partially revoke access, commi
 test('upgrade 023, restore a current sync checkpoint into another database and honor the original rollback manifest',async t=>{
  const {pool,container,connectionString}=await teachingDatabase(t);
  const previous=await installTeachingRelease(t,pool,23);
+ const withYear=source();
+ withYear.courses[0].academicYear='2026-2027';
+ await assert.rejects(replaceRoster(pool,withYear),status(409));
  await replaceRoster(pool,source());
  const baseline=await databaseCheckpoint(pool);
  const run=async(...args)=>{

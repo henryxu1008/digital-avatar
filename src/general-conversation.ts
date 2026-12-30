@@ -11,7 +11,7 @@ import type {TokenAuthorization,TokenResult} from './token-accounting.ts';
 import {contentBlocked} from './content-safety.ts';
 import {conversationReviewModels,requestsIndependentReview} from './conversation-review.ts';
 
-export type GeneralChat={id:string;title:string;updatedAt:string;archivedAt?:string;messages:{id:string;role:'user'|'assistant';text:string;attachment?:ChatAttachment;usageId?:string;reviewUsageId?:string;reviewNote?:string;documentText?:string}[]};
+export type GeneralChat={id:string;schoolTask?:string;schoolRevision?:number;title:string;updatedAt:string;archivedAt?:string;messages:{id:string;role:'user'|'assistant';text:string;attachment?:ChatAttachment;usageId?:string;reviewUsageId?:string;reviewNote?:string;documentText?:string}[]};
 export const generalKey=(id:string)=>'general:'+id;
 export function generalContext(chat:GeneralChat|undefined,text:string,documentText?:string,documentName?:string){
  const withDocument=(body:string,doc?:string,name?:string)=>doc?body+'\n\n附件「'+(name||'文档')+'」正文（供参考）\n'+doc:body;

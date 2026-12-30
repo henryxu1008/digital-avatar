@@ -8,6 +8,7 @@ import {assignmentAction,assignmentBatch,commitSchoolAssignment,loadSchoolAssign
 import {studioAttempt,studioAnswered,studioCorrect} from '../src/student-quiz-ai.ts';
 import {validAnswer,quizAttemptAnswer,quizAttemptExpectedAnswer} from '../src/quiz-attempt.ts';
 import {quizSummary} from '../src/course-quiz.ts';
+import {reviewRows} from '../src/study-review.ts';
 import {checkExamSelection,examKey,readSchoolPractice,schoolQuizInput,readPracticeHistory} from '../src/school-practice.ts';
 import {courseQuizValidationIssue,quizPrompt,studioItem,studioPlanInput,studioStep} from '../shared/studio-batch.mjs';
 import {env,token,memory,config,request} from './managed-skill-fixture.mjs';
@@ -26,6 +27,7 @@ test('unlinked courses with the same title do not share class selection or publi
  assert.notEqual(assignmentCourseKey({...a,courseGroupId:'course:12'}),assignmentCourseKey(b));
  assert.equal(assignmentCourseKey({...a,courseGroupId:'G'}),assignmentCourseKey({...b,courseGroupId:'G'}));
  assert.throws(()=>makeBatch({...me,courses:[a,{...b,groupId:'new'}]}),/课程分组/);
+ assert.throws(()=>makeBatch({...me,courses:[a,{...b,term:'2027'}]}),/课程分组/);
  assert.throws(()=>makeBatch({...me,courses:[a]}),/授课范围/);
  assert.throws(()=>makeBatch({...me,courses:[a,{...b,phase:'已结束'}]}),/授课范围/);
 });
@@ -203,6 +205,7 @@ test('exam selections stay tied to the authorized course, question version and c
   if(!active)return Response.json({error:'已撤销'},{status:403});
   if(url.includes('/quiz-history?'))return Response.json({...page,total:1,items:[{...face,...latest,questionId:q.id}]});
   assert.match(url,/courses\/11\/learning\?section=quiz/);
+  if(current.lastWrong)assert.match(url,/&review=1$/);
   return Response.json({...page,questions:[],resources:[],quizzes:[current]});
  });
  const data=await readSchoolPractice(student,11);
@@ -220,6 +223,18 @@ test('exam selections stay tied to the authorized course, question version and c
  current={...q,revision:2,latest:{...latest,isCorrect:true,answer:'["甲","乙"]'}};
  const retaken=await readSchoolPractice(student,11);
  assert.throws(()=>checkExamSelection(retaken,'wrong',[attempt.id]),/更新/);
+ current={...current,lastWrong:{...latest,revision:1}};
+ const summary=await readSchoolPractice(student,11,undefined,true);
+ assert.equal(summary.attempts.length,2);
+ assert.equal(quizAttemptAnswer(summary.attempts[1]),'乙、丙');
+ const s=legacySeedStore(),learner=s.users.find(u=>u.id===student.userId);
+ const source={...s.courses[0],id:11,materials:[]};
+ const study={...s,school:student,classes:[{id:source.classId,studentIds:[learner.id]}],courses:[source],
+  works:[],quizQuestions:summary.questions,quizAttempts:summary.attempts};
+ const [review]=reviewRows(study,learner,learner.id,[11]);
+ assert.equal(review.status,'已通过自测');
+ assert.equal(review.answer,'乙、丙');
+ assert.equal(review.quizVersion,2);
  current={...q,version:3,revision:0,latest:undefined,point:'新版本知识点'};
  const changed=await readSchoolPractice(student,11);
  assert.equal(changed.attempts.length,0);

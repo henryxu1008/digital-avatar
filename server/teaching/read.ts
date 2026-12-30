@@ -8,22 +8,37 @@ export {study} from './study.ts';
 
 function profileCourse(c:ProfileCourse,pendingInterventions:number,questions:TeachingCourse['questions']):TeachingCourse{
  return {id:c.course_id,name:c.name,className:c.class_name,term:c.term,groupId:c.group_id,phase:c.phase,
+  ...(c.academic_year?{academicYear:c.academic_year}:{}),
   rosterVersion:c.roster_version,bankVersion:c.bank_version,pendingInterventions,questions};
 }
 
 export async function me(pool:Pool,actor:Actor,structured=true,workspace=false):Promise<Me>{
  if(actor.role==='学生端'){
-  const rows=await studentProfile(pool,actor);
+  const rows=await studentProfile(pool,actor,workspace);
   return {school:actor.iss,userId:actor.sub,name:rows[0].student_name,role:actor.role,
    courses:rows.flatMap(c=>c.course_id===null?[]:[profileCourse(c,c.pending,[])])};
  }
  return snapshot(pool,async client=>{
   const user=workspace&&workspaceAdmin(actor)?await accountName(client,actor):await account(client,actor);
-  const courses=actor.role==='管理端'&&!experimentAdmin(actor)?[]:await identityCourses(client,actor);
+  const courses=actor.role==='管理端'&&!experimentAdmin(actor)?[]:await identityCourses(client,actor,undefined,workspace);
+  const plans=new Map<number,TeachingCourse['plan']>();
   const members=new Map<number,{id:string;name:string}[]>();
   // Only the original teacher's class picker needs this projection. Use
   // one read in the same authorized snapshot as the course revisions.
   if(workspace&&actor.role==='教师端'&&courses.length){
+   const schedules=await client.query<{course_id:number,plan:TeachingCourse['plan']}>(`
+    WITH latest AS (
+     SELECT DISTINCT ON(course_id) course_id,revision,content FROM teaching.course_plans
+      WHERE course_id=ANY($1::int[]) ORDER BY course_id,revision DESC
+    )
+    SELECT course_id,jsonb_strip_nulls(jsonb_build_object(
+     'revision',revision,'start',l.content->'start','end',l.content->'end',
+     'muted',COALESCE(mine.content->'muted','[]'::jsonb),'snoozed',mine.content->'snoozed')) AS plan
+     FROM latest l LEFT JOIN LATERAL (
+       SELECT p.content FROM teaching.course_plans p WHERE p.course_id=l.course_id AND p.actor=$2
+       ORDER BY p.revision DESC LIMIT 1
+     ) mine ON true`,[courses.map(c=>c.course_id),actor.sub]);
+   for(const {course_id,plan} of schedules.rows)plans.set(course_id,plan);
    const roster=await client.query<{course_id:number;id:string;name:string}>(`
     SELECT c.course_id,a.id,a.name FROM teaching.courses c
     JOIN teaching.class_members m ON m.iss=c.iss AND m.class_id=c.class_id
@@ -68,7 +83,7 @@ export async function me(pool:Pool,actor:Actor,structured=true,workspace=false):
    ...(knowledgeAdmin(actor)?{knowledgeManager:true as const}:{}),
    ...(workspace&&actor.role==='管理端'?{permissions:actor.permissions??[]}:{}),
    courses:courses.map(c=>({...profileCourse(c,0,labels.get(c.course_id)??[]),
-    ...(workspace&&actor.role==='教师端'?{students:members.get(c.course_id)??[],materials:c.materials}:{})}))};
+    ...(workspace&&actor.role==='教师端'?{students:members.get(c.course_id)??[],materials:c.materials,plan:plans.get(c.course_id)}:{})}))};
  });
 }
 

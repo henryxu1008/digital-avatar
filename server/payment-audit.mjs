@@ -1,3 +1,4 @@
+import {isSharedPayment,marketOwner,paymentStore} from './payment-store.mjs';
 import {DatabaseSync} from 'node:sqlite';
 import {redisClient} from './redis-client.mjs';
 
@@ -31,35 +32,47 @@ export function matchesPaymentProof(order, row, sign) {
   (sign === 1 ? row.kind===undefined : row.kind === 'refund' && row.id === 'refund:'+order.id);
 }
 
-export async function auditPayments({env=process.env, redis=redisClient(env)}={}) {
+export async function auditPayments({env=process.env, redis=redisClient(env),pool,source}={}) {
+ const pg=isSharedPayment(env);
  const credits = await proofs(redis, 'payment:credited:');
  const reversals = await proofs(redis, 'payment:reversed:');
- const report = {configured:!!env.PAYMENT_DB, orders:0, paidFen:0, creditedUnits:0, externalRefundFen:0, reversedUnits:0,
+ const report = {configured:pg||!!env.PAYMENT_DB, orders:0, paidFen:0, creditedUnits:0, externalRefundFen:0, reversedUnits:0,
   financeRecords:0, pendingCredits:0, pendingRefunds:0, issues:[]};
  const issue = (o, reason) => report.issues.push({accountId:o.owner || '',orderId:o.id,reason});
  const add = (field,n) => {
   if (!Number.isSafeInteger(report[field]+n)) throw Error('超出支付核账整数范围');
   report[field]+=n;
  };
- if (env.PAYMENT_DB) {
-  const db = new DatabaseSync(env.PAYMENT_DB,{readOnly:true});
+ if (pg||source||env.PAYMENT_DB) {
+  const db = pg?await paymentStore(env,null,pool):source??new DatabaseSync(env.PAYMENT_DB,{readOnly:true});
   try {
-   db.exec('BEGIN');
-   const has = table => !!db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?").get(table);
+   if(!pg&&!source)db.exec('BEGIN');
+   const has = table => pg||!!db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?").get(table);
    const external = has('refund_receipts');
    if (has('orders')) {
-    const rows = db.prepare(`SELECT o.id,o.owner,o.channel,o.fen,o.units,o.status,o.reference,
+    const sql = `SELECT o.id,o.owner,o.channel,o.fen,o.units,o.status,o.reference,
       r.status AS refund, f.reference AS finance,
       ${external ? 'x.reference AS receipt,x.fen AS refund_fen,x.channel AS refund_channel,x.units AS refund_units,x.reversed_at' : 'NULL AS receipt'}
      FROM orders o
       LEFT JOIN refund_requests r ON r.order_id=o.id
       LEFT JOIN refund_finance_records f ON f.order_id=o.id
-      ${external ? 'LEFT JOIN refund_receipts x ON x.order_id=o.id' : ''}`);
-    for (const o of rows.iterate()) {
+      ${external ? 'LEFT JOIN refund_receipts x ON x.order_id=o.id' : ''}`;
+    async function* orders(){
+     if(!pg){yield* db.prepare(sql).iterate();return}
+     let after=null;
+     const query=db.prepare(sql+' WHERE (?::text IS NULL OR o.id>?) ORDER BY o.id LIMIT 250');
+     for(;;){
+      const page=await query.all(after,after);
+      yield* page;
+      if(page.length<250)return;
+      after=page.at(-1).id;
+     }
+    }
+    for await (const o of orders()) {
      report.orders++;
      const credit = credits.get(o.id), reversal = reversals.get(o.id);
      credits.delete(o.id);reversals.delete(o.id);
-     if (!visitor(o.owner) || !['wechat','alipay'].includes(o.channel) ||
+     if (!visitor(o.owner)&&!(pg&&marketOwner(o.owner)) || !['wechat','alipay'].includes(o.channel) ||
          !Number.isSafeInteger(o.fen) || o.fen<=0 || !Number.isSafeInteger(o.units) || o.units<=0) {
       issue(o,'invalid_payment_order'); continue;
      }
@@ -92,15 +105,15 @@ export async function auditPayments({env=process.env, redis=redisClient(env)}={}
      if (o.receipt && !confirmed) issue(o,reversal?'refund_status_pending':'refund_reversal_pending');
      if (o.refund==='reversed') issue(o,'refund_finance_pending');
     }
-    for (const o of db.prepare(`SELECT order_id AS id FROM (
+    for (const o of await db.prepare(`SELECT order_id AS id FROM (
      SELECT order_id FROM refund_requests UNION SELECT order_id FROM refund_finance_records
      ${external ? 'UNION SELECT order_id FROM refund_receipts' : ''}
-    ) WHERE NOT EXISTS (SELECT 1 FROM orders WHERE id=order_id)`).iterate()) issue(o,'orphan_refund');
-    for (const o of db.prepare(`SELECT o.id,o.owner FROM refund_finance_records f JOIN orders o ON o.id=f.order_id
-     WHERE f.reference IN (SELECT reference FROM refund_finance_records GROUP BY reference HAVING COUNT(*)>1)`).iterate())
+    ) AS refunds WHERE NOT EXISTS (SELECT 1 FROM orders WHERE id=order_id)`).all()) issue(o,'orphan_refund');
+    for (const o of await db.prepare(`SELECT o.id,o.owner FROM refund_finance_records f JOIN orders o ON o.id=f.order_id
+     WHERE f.reference IN (SELECT reference FROM refund_finance_records GROUP BY reference HAVING COUNT(*)>1)`).all())
      issue(o,'duplicate_finance_reference');
    }
-  } finally { db.close() }
+  } finally { if(!source)db.close() }
  }
  for (const [id,row] of credits) issue({id,owner:row.owner},'orphan_payment_credit');
  for (const [id,row] of reversals) issue({id,owner:row.owner},'orphan_payment_reversal');

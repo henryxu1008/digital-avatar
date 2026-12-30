@@ -7,17 +7,17 @@ import {personalityProducts,personalityRisk,syncAvatarPersonality,rollbackAvatar
 import {PersonalitySummary} from './product-personality-preview';
 import {useDialogKeyboard} from './use-dialog-keyboard';
 import {withdrawProductPersonality} from './training-commerce';
-export function PersonalitySyncDialog({store,user,avatarId,soul,onClose,commit,onSaved}:{store:Store;user:User;avatarId:number;soul:AvatarPersonality;onClose:()=>void;commit:(s:Store,label:string)=>boolean;onSaved:(s:Store)=>void}){
+export function PersonalitySyncDialog({store,user,avatarId,soul,onClose,commit,onSaved}:{store:Store;user:User;avatarId:number;soul:AvatarPersonality;onClose:()=>void;commit:(s:Store,label:string)=>boolean|Promise<boolean>;onSaved:(s:Store)=>void}){
  const avatar=store.personal[user.id]?.avatars.find(a=>a.id===avatarId);
  const products=personalityProducts(store,user.id,avatarId),base=personalitySnapshot(avatar||{}),candidate=personalitySnapshot(soul),risk=personalityRisk(store,soul);
  const needsReview=(p:typeof products[number])=>!samePersonality(productPersonality(store,user.id,p),candidate)&&!(p.personalityRevision?.status==='待审核'&&samePersonality(p.personalityRevision.candidate,candidate));
  const [ids,setIds]=useState(()=>products.filter(needsReview).map(p=>p.id)),[failed,setFailed]=useState(false);
  const ref=useDialogKeyboard(true,onClose),changed=products.filter(p=>ids.includes(p.id)&&needsReview(p)),avatarChanged=!samePersonality(base,candidate);
- function save(){
+ async function save(){
   if(changed.some(p=>p.personalityRevision?.status==='待审核')&&!window.confirm('所选商品已有待审人格变更。继续后将替换待审版本，线上版本保持不变。是否继续？'))return;
   const next=syncAvatarPersonality(store,user,avatarId,soul,changed.map(p=>p.id),base.version);
   if(next===store){setFailed(true);return}
-  if(commit(next,changed.length?tr('人格已保存，所选商品变更已提交审核'):tr('人格已保存'))){onSaved(next);onClose()}
+  if(await commit(next,changed.length?tr('人格已保存，所选商品变更已提交审核'):tr('人格已保存'))){onSaved(next);onClose()}
  }
  return <div className="overlay" onClick={onClose}><div ref={ref} className="modal training-modal" role="dialog" aria-modal="true" aria-label="确认人格变更" onClick={e=>e.stopPropagation()}>
  <div className="modal-head"><h2>确认人格变更</h2><button onClick={onClose} aria-label="关闭">×</button></div>

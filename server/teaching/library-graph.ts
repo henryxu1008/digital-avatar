@@ -6,6 +6,7 @@ import {
 } from '../../shared/library-api.ts';
 import {parseModel} from '../../shared/knowledge-model.ts';
 import {digest} from './commands.ts';
+import {requireResourceFile,resourceFileInfo} from './resource-uploads.ts';
 import {fail,knowledgeAdmin,type Actor} from './context.ts';
 import {account,inTransaction,lockSchool,snapshot} from './db.ts';
 
@@ -93,7 +94,7 @@ export function listLibraries(pool:Pool,actor:Actor,scope:LibraryScope,page:numb
   await account(client,actor);
   const from=`FROM teaching.libraries l
    JOIN teaching.library_versions v ON v.iss=l.iss AND v.library_id=l.id AND v.revision=l.revision
-   WHERE l.iss=$1 AND l.scope=$4 AND (${manager} OR ${published})`;
+   WHERE l.iss=$1 AND l.scope=$4 AND (l.scope<>'personal' OR v.enabled) ${scope==='official'?'AND NOT v.archived':''} AND (${manager} OR ${published})`;
   const query=`
    SELECT l.id AS "libraryId",l.scope,l.revision,v.name,v.intro,v.enabled,v.visibility,v.created_at,
     ${manager} AS "canEdit",v.entity_count AS "entityCount",v.relation_count AS "relationCount",
@@ -133,6 +134,8 @@ async function loadLibrary(client:PoolClient,actor:Actor,libraryId:string,revisi
   [...principal(actor),libraryId,revision??null]);
  if(!rows.length)return missing();
  const {revision:version,entities,relations,...fields}=rows[0];
+ // Public text is publishable independently of the private original.
+ if(actor.role!=='管理端')fields.entries=fields.entries.map(({id,title,content,enabled})=>({id,title,content,enabled}));
  return {...fields,model:{revision:version,entities,relations}};
 }
 
@@ -151,6 +154,16 @@ export function getLibraryGraph(pool:Pool,actor:Actor,libraryId:string,revision?
   const blocked=graph.scope==='official'&&actor.role!=='管理端'&&await policy?.(client);
   if(blocked&&restricted(graph,blocked))return missing();
   return graph;
+ });
+}
+
+export function officialOriginal(pool:Pool,actor:Actor,libraryId:string,revision:number,fileId:string){
+ return inTransaction(pool,async client=>{
+  if(!knowledgeAdmin(actor))return missing();
+  await lockSchool(client,actor);
+  const graph=await loadLibrary(client,actor,libraryId);
+  if(graph.scope!=='official'||graph.model.revision!==revision||!graph.entries.some(e=>e.file?.fileId===fileId))return missing();
+  return resourceFileInfo(client,actor.iss,fileId);
  });
 }
 
@@ -220,7 +233,7 @@ export function executeLibrary(pool:Pool,actor:Actor,requestId:string,command:Li
   if(command.kind!=='restore'&&command.body.scope!==scope)return missing();
   const libraryId=command.kind==='create'?randomUUID():command.libraryId;
   const current=command.kind==='create'?0:(await managedLibrary(client,actor,libraryId,true)).revision;
-  const revision=current+1,checksum=digest(command);
+  const revision=command.kind==='save'&&command.body.reindex?current:current+1,checksum=digest(command);
   // Claim before checking the expected revision. A waiting retry must receive
   // the original result even if later publications have advanced the library.
   const claim=await client.query(`
@@ -230,9 +243,50 @@ export function executeLibrary(pool:Pool,actor:Actor,requestId:string,command:Li
   if(!claim.rowCount)return readReceipt(client,actor,requestId,checksum);
   if(current!==command.body.expectedRevision)fail(409,'知识库已更新，请重新打开后编辑。');
   const draft=await validatedDraft(client,actor,command);
+  if(scope==='official'){
+   const currentVersion=current?await loadLibrary(client,actor,libraryId):undefined;
+   if(draft.reindex){
+    const {entities,relations,entries,name,intro,visibility,enabled}=draft;
+    if(!currentVersion||digest({entities,relations,entries,name,intro,visibility,enabled})!==digest({
+      entities:currentVersion.model.entities,relations:currentVersion.model.relations,entries:currentVersion.entries,
+      name:currentVersion.name,intro:currentVersion.intro,visibility:currentVersion.visibility,enabled:currentVersion.enabled,
+    }))fail(409,'索引重建不能更改来源内容。');
+   }
+   const old=new Map(currentVersion?.entries.map(e=>[e.id,e.file]));
+   // Restoring an authorized immutable version never introduces a new file.
+   if(command.kind!=='restore')for(const entry of draft.entries){
+    const file=entry.file;
+    if(!file||old.get(entry.id)&&digest(old.get(entry.id))===digest(file))continue;
+    if(file.purpose!=='knowledge'||digest(await requireResourceFile(client,actor,file.fileId))!==digest(file))
+     fail(400,'官方资料原件无效。');
+   }
+   if(draft.archived){
+    const references=await client.query(`SELECT 1 FROM teaching.asset_heads h JOIN teaching.asset_versions v
+     ON (v.iss,v.resource_id,v.revision)=(h.iss,h.id,h.revision)
+     WHERE v.iss=$1 AND v.library_id=$2 AND NOT v.archived AND v.private_meta->>'officialEntry' IS NULL LIMIT 1`,[actor.iss,libraryId]);
+    if(references.rowCount)fail(409,'请先解除已关联的资源。');
+   }
+  }
+  // A private rename or graph edit must not detach or resurrect files.
+  // Full graph changes and restore still invalidate all old library pins.
+  let originalSince:number|undefined;
+  if(draft.privateAction){
+   const {rows:[prior]}=await client.query<{first:number}>(`
+    SELECT coalesce(original_since,revision) AS first FROM teaching.library_versions
+     WHERE iss=$1 AND library_id=$2 AND revision=$3 AND enabled AND visibility='internal'
+      AND entries=$4::jsonb AND ($7::boolean OR (entities=$5::jsonb AND relations=$6::jsonb))`,
+    [actor.iss,libraryId,current,JSON.stringify(draft.entries),JSON.stringify(draft.entities),JSON.stringify(draft.relations),draft.privateAction==='graph']);
+   if(!prior)fail(409,'知识库来源发生变化，请重新打开。');
+   if(draft.privateAction!=='archive')originalSince=prior.first;
+  }
   const blocked=scope==='official'&&draft.enabled&&draft.visibility==='public'&&await policy?.(client);
   if(blocked&&restricted(draft,blocked))
    fail(400,'知识库内容未通过公开发布检查。');
+  const receipt={requestId,libraryId,revision};
+  if(draft.reindex){
+   await (await import('./resource-write.ts')).indexOfficialEntries(client,actor,receipt,draft);
+   return receipt;
+  }
   if(command.kind==='create'){
    const personal=scope==='personal';
    await client.query(`
@@ -243,13 +297,14 @@ export function executeLibrary(pool:Pool,actor:Actor,requestId:string,command:Li
   }
   const saved=await client.query(`
    INSERT INTO teaching.library_versions
-    (iss,author_id,author,library_id,revision,restored_from,name,intro,enabled,visibility,entries,entities,relations)
-   SELECT iss,id,name,$4,$5,$6,$7,$8,$9,$10,$11::jsonb,$12::jsonb,$13::jsonb
+    (iss,author_id,author,library_id,revision,restored_from,name,intro,enabled,visibility,entries,entities,relations${originalSince?',original_since':draft.archived?',archived':''})
+   SELECT iss,id,name,$4,$5,$6,$7,$8,$9,$10,$11::jsonb,$12::jsonb,$13::jsonb${originalSince?',$14':draft.archived?',true':''}
    FROM teaching.accounts WHERE iss=$1 AND id=$2 AND role=$3 AND enabled`,
    [...identity,libraryId,revision,command.kind==='restore'?command.body.revision:null,
     draft.name,draft.intro,draft.enabled,draft.visibility,
-    JSON.stringify(draft.entries),JSON.stringify(draft.entities),JSON.stringify(draft.relations)]);
+    JSON.stringify(draft.entries),JSON.stringify(draft.entities),JSON.stringify(draft.relations),...(originalSince?[originalSince]:[])]);
   if(!saved.rowCount)return missing();
-  return {requestId,libraryId,revision};
+  if(draft.catalog)await (await import('./resource-write.ts')).indexOfficialEntries(client,actor,receipt,draft);
+  return receipt;
  });
 }

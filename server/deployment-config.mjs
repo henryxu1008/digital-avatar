@@ -172,6 +172,8 @@ export function sharedState(env){
  if(mode==='local')return false;
  if(!env.TEACHING_DATABASE_URL||!env.SKILL_SESSION_ISSUER||env.TEACHING_REQUIRED==='false')
   throw Error('共享状态需要教学数据库和站点签发者');
+ if(env.PAYMENT_DB||env.PAYMENT_STORE==='sqlite')throw Error('共享状态不能使用本机支付库。请先完成订单核账和迁移。');
+ if(env.MEMORY_DB||env.VOICE_DB)throw Error('共享状态不能同时使用本机记忆库或声音库。请先核对旧库。');
  if(env.SERVICE_SHARING_DB||env.CONTENT_PUBLICATION_DB||env.CONTENT_SAFETY_DB)
   throw Error('共享状态不能同时使用本机分享、审核和社区库。旧库只允许由迁移命令读取。');
  return true;
@@ -187,6 +189,9 @@ export function parseWebConfig(env,buildMode){
  }
  const teachingRequired=env.TEACHING_REQUIRED!=='false';
  try{sharedState(env)}catch(error){errors.push(error.message)}
+ if(env.PAYMENT_STORE&&!['postgres','sqlite'].includes(env.PAYMENT_STORE))errors.push('PAYMENT_STORE 必须为 postgres 或 sqlite');
+ if(env.PAYMENT_STORE==='postgres'&&(env.PLATFORM_SHARED_STATE!=='postgres'||env.MARKET_ENABLED!=='true'))
+  errors.push('共享支付需要启用共享状态与统一市场。');
  if(env.TEACHING_LOCAL_STREAM_MODELS&&!/^[1-9]\d*(,[1-9]\d*)*$/.test(env.TEACHING_LOCAL_STREAM_MODELS))
   errors.push('TEACHING_LOCAL_STREAM_MODELS 仅接受逗号分隔的正整数编号');
  try{teachingWebPoolMax(env)}catch(error){errors.push(error.message)}

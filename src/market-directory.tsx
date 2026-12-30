@@ -14,6 +14,8 @@ import {useEffect,useState} from 'react';
 import {runtimeValues} from './runtime-settings';
 import {publicProfile} from './consultation';
 import {ArrowUpRight,MessageCircle,Share2} from 'lucide-react';
+import {countMarketVisit} from './school-cases';
+import {marketWorkspace} from './market-workspace-data';
 import {marketEnabled} from './service-market-route.ts';
 import {workspaceHref} from './market-workspace-data.ts';
 import {avatarHref,serviceHref} from './app-routes';
@@ -63,7 +65,8 @@ export function MarketDirectory({store,setStore,actorId,entries,kind,query,setKi
  let parent=kind==='全部'?'':kind;
  if(parent&&kinds.includes(parent)){
   while(true){
-   const options=[...new Set(paths.filter(p=>p.length>1&&p[p.length-2]===parent).map(p=>p[p.length-1]))];
+   const depth=levels.length+1;
+   const options=[...new Set(paths.filter(p=>p[depth-1]===parent&&p[depth]).map(p=>p[depth]))];
    if(!options.length)break;
    const chosen=subcategoryPath[levels.length]||'',selected=options.includes(chosen)?chosen:'';
    levels.push({parent,selected,options});if(!selected)break;parent=selected;
@@ -113,7 +116,9 @@ export function MarketDirectory({store,setStore,actorId,entries,kind,query,setKi
     const rates=policy?(usesModelRates(policy)?store.models.filter(m=>m.enabled&&configuredModel(m)&&supportsText(m)).flatMap(m=>{const r=modelPointRates(store,m.id);return r?[retailPointRates(policy,r)]:[]}):[effectivePointRates(store,policy)].filter((r):r is NonNullable<typeof r>=>!!r)):[];
     const rateRange=(key:"inputRate"|"outputRate")=>{const values=[...new Set(rates.map(r=>Number(r[key])))].sort((a,b)=>a-b);return values.length>1?values[0]+"–"+values[values.length-1]:String(values[0]??"")};
     const reviews=(store.productFeedback||[]).filter(x=>x.ownerId===(e.ownerId||'platform')&&x.productId===product?.id);
-    const service=!marketEnabled&&e.ownerId&&product?publicServiceConsultation(store,e.ownerId,product.id):null;
+    const remote=marketWorkspace(store);
+    const service=remote?.state.actor&&product&&e.ownerId&&(!remote.visitor||remote.state.actor.permissions.includes('lead'))?
+     {owner:{id:e.ownerId,name:e.providerName??e.ownerId},product}:!marketEnabled&&e.ownerId&&product?publicServiceConsultation(store,e.ownerId,product.id):null;
     return <article className={'directory-card tone-'+(e.kind==='教师分身'?'teacher':e.kind==='学生分身'?'student':'agent')} key={e.key}>
      <div className="directory-card-top">
       <div className="directory-icon"><DirectoryAvatar key={profile?.image||e.image||e.key} image={profile?.image||e.image} kind={e.kind} name={e.name}/></div>
@@ -133,10 +138,11 @@ export function MarketDirectory({store,setStore,actorId,entries,kind,query,setKi
       </div>
      </div>
      <div className="directory-card-footer">
-      <button type="button" className="directory-start-button" onClick={()=>onOpen(e)}><MessageCircle size={16} aria-hidden="true"/>{translate('开始对话')}</button>
+      <button type="button" className="directory-start-button" onClick={()=>{if(remote&&product)countMarketVisit(remote,product.id,product.updatedAt,'资源广场');onOpen(e)}}><MessageCircle size={16} aria-hidden="true"/>{translate('开始对话')}</button>
       <button type="button" className="directory-share-button" onClick={()=>{setCopyStatus('');setShareKey(e.key)}}><Share2 size={16} aria-hidden="true"/>{t('分享链接','Share link')}</button>
       {service&&e.ownerId!==actorId&&product&&<button className="directory-consult-button" type="button" onClick={()=>{
-       if(countConsultVisit){const eventId=crypto.randomUUID();setStore(s=>recordServiceVisit(s,service.owner.id,product.id,eventId,actorId))}
+       if(countConsultVisit&&remote)countMarketVisit(remote,product.id,product.updatedAt,'资源广场');
+       if(countConsultVisit&&!remote){const eventId=crypto.randomUUID();setStore(s=>recordServiceVisit(s,service.owner.id,product.id,eventId,actorId))}
        setConsult({ownerId:service.owner.id,productId:product.id,version:service.product.updatedAt,name:service.product.name,ownerName:service.owner.name,source:consultSource});
       }}>{t('服务咨询','Service inquiry')}</button>}
      </div>

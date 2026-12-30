@@ -1,6 +1,6 @@
 # 以上游原页面为准的统一后端审计与开发计划
 
-> 这是改造前的审计基线。当前状态和未开放的操作见 [P0 实施与回归记录](p0-implementation.md)。旧入口代码及原始行号可在本地版本 `f449118` 核对。
+> 这是改造前的审计基线。当前状态和未开放的操作见 [P0 实施与回归记录](p0-implementation.md) 和 [P1 原页接入记录](p1-implementation.md)。旧入口代码及原始行号可在本地版本 `f449118` 核对。
 
 2026-12-30 · 上游 [main · 7e67483](https://github.com/zhonghaizhong/digital-avatar/tree/7e67483ec04e4f8bcfc093b6c3c51621066c196a) · 统一后端 `8c72637`
 

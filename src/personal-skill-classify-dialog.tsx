@@ -2,7 +2,7 @@ import {useState} from 'react';
 import {useDialogKeyboard} from './use-dialog-keyboard';
 
 export function PersonalSkillClassifyDialog({name,current,categories,onClose,onSave}:{
- name:string;current:string;categories:string[];onClose:()=>void;onSave:(category:string)=>boolean;
+ name:string;current:string;categories:string[];onClose:()=>void;onSave:(category:string)=>boolean|Promise<boolean>;
 }){
  const [category,setCategory]=useState(current);
  const close=()=>{if(category===current||window.confirm('放弃尚未保存的分类修改？'))onClose()};

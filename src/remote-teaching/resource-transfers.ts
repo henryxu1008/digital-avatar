@@ -67,12 +67,13 @@ export async function cancelUpload(me:Me,session:Upload,signal:AbortSignal){
  return verify(session,await post(me,'/'+file.fileId+'/cancel',signal));
 }
 
-export async function upload(me:Me,file:File,purpose:FileStatus['purpose'],resume:Upload|undefined,signal:AbortSignal,
+export async function upload(me:Me,file:File,purpose:FileStatus['purpose'],resume:Upload|undefined|((fresh:Upload)=>Promise<Upload>),signal:AbortSignal,
  progress:Progress,remember:(session:Upload)=>Promise<void>){
  if(!file.size||file.size>maxFileBytes)throw new TeachingError(400,'请选择非空且不超过 500 MB 的文件。');
  const body=fileInitSchema.safeParse({name:file.name,size:file.size,purpose,sha256:await checksum(file,signal,progress)});
  if(!body.success)throw new TeachingError(400,'文件名、类型或大小不符合当前资源的要求。');
- const session=resume??{id:crypto.randomUUID(),body:body.data};
+ const fresh:Upload={id:crypto.randomUUID(),body:body.data};
+ const session=typeof resume==='function'?await resume(fresh):resume??fresh;
  if(session.body.sha256!==body.data.sha256||session.body.name!==body.data.name||
    session.body.size!==body.data.size||session.body.purpose!==purpose)
   throw new TeachingError(400,'文件与上次上传的原件不一致，请重新选择。');
@@ -113,6 +114,49 @@ export async function readResourceBlob(me:Me,item:Resource,file:FileInfo,lifetim
  const current=await request(path,resourceSchema,me,signal);
  if(current.revision!==item.revision||current.fileId!==file.fileId||!current.available&&!current.canEdit)
   throw new TeachingError(409,'资源已变化，已停止下载。请核对版本与授权。');
+ signal.throwIfAborted();
+ return blob;
+}
+
+export type SchoolOriginal={me:Me;resourceId:string;revision:number;courseId?:number;official?:boolean;file?:FileInfo};
+export async function readSchoolOriginal(source:SchoolOriginal,fileId:string,lifetime:AbortSignal){
+ const signal=schoolSession?.guardRead(lifetime)??lifetime;
+ const {me,resourceId,revision}=source;
+ if(source.courseId||source.official){
+  const {courseId,file}=source;
+  if(!file||file.fileId!==fileId)throw new TeachingError(409,'资料原件已更新。');
+  const path=source.official?base+'/library-graphs/'+encodeURIComponent(resourceId)+'/originals/'+revision+'/'+fileId:
+   base+'/courses/'+courseId+'/editions/'+encodeURIComponent(resourceId)+'/'+revision+'/'+fileId;
+  const response=await checked(await schoolFetch(path,{credentials:'same-origin',redirect:'error',cache:'no-store',
+   headers:{'X-Teaching-Actor':actorKey(me)},signal:AbortSignal.any([signal,AbortSignal.timeout(600000)])}));
+  const blob=await response.blob();
+  if(blob.size!==file.size||await checksum(blob,signal)!==file.sha256)throw new TeachingError(409,'附件与原件不一致。');
+  signal.throwIfAborted();
+  return blob;
+ }
+ const path=resourcePath+'/'+resourceId+'?revision='+revision;
+ const current=()=>request(path,resourceSchema,me,signal);
+ const item=await current();
+ if(item.revision!==revision||!item.canEdit)throw new TeachingError(409,'资源已变化，请重新打开。');
+ if(item.file?.fileId===fileId)return readResourceBlob(me,item,item.file,signal);
+ const file=item.privateMeta?.kind==='note'&&item.privateMeta.files?.find(f=>f.fileId===fileId);
+ if(!file)throw new TeachingError(404,'附件已失效。');
+ const blob=await readOwnedOriginal(me,file,signal);
+ if((await current()).revision!==revision)throw new TeachingError(409,'附件与原件不一致。');
+ signal.throwIfAborted();
+ return blob;
+}
+
+// The caller rechecks the current association after the private bytes arrive.
+export async function readOwnedOriginal(me:Me,file:FileInfo,lifetime:AbortSignal){
+ const signal=schoolSession?.guardRead(lifetime)??lifetime;
+ const response=await checked(await schoolFetch(base+resourceFilesPath+'/'+file.fileId+'/content',{
+  method:'GET',credentials:'same-origin',redirect:'error',cache:'no-store',headers:{'X-Teaching-Actor':actorKey(me)},
+  signal:AbortSignal.any([signal,AbortSignal.timeout(600000)]),
+ }));
+ const blob=await response.blob();
+ if(blob.size!==file.size||await checksum(blob,signal)!==file.sha256)
+  throw new TeachingError(409,'附件与原件不一致。');
  signal.throwIfAborted();
  return blob;
 }

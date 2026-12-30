@@ -31,7 +31,7 @@
 | ▲3.1.2 | 学习场景 | 待接 | [B2 教师出题与学生作答](README.md#b2) | 预习、答疑、复习、辅导和冲刺已有前端定义，需按课程版本在服务端调用。 | [learning-scenes.ts L5](../../src/learning-scenes.ts#L5) |
 | 3.1.3 | 个性化学习推荐 | 部分 | [B3 学情、复习与干预](README.md#b3) | 有统计、预警和复测。个人错题复习进度与跨课推荐未接校园首页。 | [study-review.ts L76](../../src/study-review.ts#L76) · [Study.tsx](../../archive/pre-upstream-pages/src/remote-teaching/Study.tsx) |
 | 3.1.4 | 欢迎语与行为配置 | 待接 | [B2 教师出题与学生作答](README.md#b2) | 名称、欢迎语和行为开关需成为有授权范围的课程配置，派发时检查站点策略。 | [course-assistant-settings.tsx L13](../../src/course-assistant-settings.tsx#L13) |
-| 3.2.1 | 三栏工作区 | 待接 | [B2 教师出题与学生作答](README.md#b2) | 原三栏已存在。需在原选材、会话和 Studio 操作中保持同一份授权学习上下文。 | [main.tsx L1062](../../src/main.tsx#L1062) · [App.tsx L265](../../archive/pre-upstream-pages/src/remote-teaching/App.tsx#L265) |
+| 3.2.1 | 三栏工作区 | 待接 | [B2 教师出题与学生作答](README.md#b2) | 原三栏已存在。需在原选材、会话和 Studio 操作中保持同一份授权学习上下文。 | [main.tsx](../../src/main.tsx) · [App.tsx L265](../../archive/pre-upstream-pages/src/remote-teaching/App.tsx#L265) |
 | 3.2.2 | 来源管理 | 部分 | [C1 个人资料与原件](README.md#c1) | 可选已授权资源和原件引文。补课程教材版本、书籍章节、多来源选择的接续。 | [agent-runtime.ts L47](../../server/teaching/agent-runtime.ts#L47) |
 | 3.2.3 | 多格式预览 | 部分 | [C1 个人资料与原件](README.md#c1) | 有原件读取、文本解析和部分媒体预览。需分格式确认受权在线预览及撤权后关闭。 | [ResourceRead.tsx L10](../../archive/pre-upstream-pages/src/remote-teaching/ResourceRead.tsx#L10) · [ConversationMedia.tsx L10](../../archive/pre-upstream-pages/src/remote-teaching/ConversationMedia.tsx#L10) |
 | 3.2.4 | 学习笔记 | 部分 | [C1 个人资料与原件](README.md#c1) | 有私人笔记资源。补一键摘录、章节归档、引文版本和原件失效处理。 | [main.tsx L1088](../../src/main.tsx#L1088) · [agent-materials.ts L65](../../server/teaching/agent-materials.ts#L65) |
@@ -108,7 +108,7 @@
 | 4.3 | 可用性 | 另验 | 本轮范围外 | 可用率与滚动升级依赖持续观测，本轮不作判断。 | [p6-performance.md](../../docs/p6-performance.md) |
 | 4.4 | 前端性能 | 另验 | 本轮范围外 | 代码有延迟加载，首屏资源与窄屏指标需要单独测量。 | [bootstrap.tsx L16](../../archive/pre-upstream-pages/src/bootstrap.tsx#L16) |
 | 4.5 | 浏览器兼容 | 另验 | 本轮范围外 | 保留 Playwright 用例，浏览器版本矩阵另行验证。 | [package.json](../../package.json) |
-| 4.6 | 可靠性 | 部分 | [E2 指标、审计与支持](README.md#e2) | 部分业务有降级、任务证明和恢复工具。需统一异常码、恢复状态与审计记录。 | [recovery.ts](../../server/teaching/recovery.ts) · [client.ts L51](../../src/remote-teaching/client.ts#L51) |
+| 4.6 | 可靠性 | 部分 | [E2 指标、审计与支持](README.md#e2) | 部分业务有降级、任务证明和恢复工具。需统一异常码、恢复状态与审计记录。 | [recovery.ts](../../server/teaching/recovery.ts) · [client.ts](../../src/remote-teaching/client.ts) |
 | ★5.1 | 数据隔离 | 部分 | [A1 原入口与学校身份](README.md#a1) | 正式课程、资源和市场有主体校验。原页、私域资料和独立服务要覆盖授权撤销。 | [db.ts L258](../../server/teaching/db.ts#L258) · [market-actor.ts](../../server/teaching/market-actor.ts) |
 | 5.2 | 认证 | 部分 | [A1 原入口与学校身份](README.md#a1) | 学校会话和市场访客认证是不同身份域。旧验证、登录令牌与站点账号需明确归属。 | [school-login.mjs L145](../../server/school-login.mjs#L145) · [market-visitors.mjs L65](../../server/market-visitors.mjs#L65) |
 | 5.3 | 内容安全 | 部分 | [A2 作品送审与策略](README.md#a2) | 共享规则、公开审核和市场申诉已有能力。原审核操作缺学校身份适配、结果回读及申诉终审联动。 | [safety-store.mjs L17](../../server/safety-store.mjs#L17) · [safety-panel.tsx L90](../../src/safety-panel.tsx#L90) |

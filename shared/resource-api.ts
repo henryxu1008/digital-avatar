@@ -1,4 +1,5 @@
 import {z} from '@hono/zod-openapi';
+import {toolPin} from './school-tools.ts';
 import {text,count,id} from './graph-schemas.ts';
 import {resourceFileInfoSchema} from './resource-files.ts';
 import {parseStatusSchema,fragmentSchema} from './resource-search.ts';
@@ -8,7 +9,18 @@ export const resourceKindSchema=z.enum(['knowledge','skill','note','voice','work
 const revision=id.max(2147483646);
 export const resourcePinSchema=z.strictObject({resourceId:z.uuid(),revision});
 const links=z.array(resourcePinSchema).max(100).refine(items=>new Set(items.map(i=>i.resourceId)).size===items.length);
+const section={courseId:id.optional(),material:text.trim().max(255).optional()};
+const privateMeta=z.discriminatedUnion('kind',[
+ z.strictObject({kind:z.literal('note'),...section,book:text.trim().max(200).optional(),chapter:text.trim().max(200).optional(),
+  files:z.array(resourceFileInfoSchema).max(5).optional()}),
+ z.strictObject({kind:z.literal('knowledge'),...section,source:z.enum(['手工文本','上传文件','学习笔记','课程资料']),
+  sourceId:z.uuid().optional(),officialEntry:text.min(1).max(256).optional(),enabled:z.boolean()}),
+ z.strictObject({kind:z.literal('skill'),enabled:z.boolean(),roles:z.array(z.enum(['教师端','学生端'])).min(1).max(2).optional(),category:text.trim().max(80).optional(),
+  fields:z.array(z.strictObject({name:text.regex(/^[a-zA-Z_][a-zA-Z0-9_]{0,39}$/),type:z.enum(['string','number','boolean']),required:z.boolean()})).max(20),
+  outputSchema:text.max(10000)}),
+]);
 const fields={
+ privateMeta:privateMeta.optional(),
  kind:resourceKindSchema,title:text.trim().min(1).max(120),text:text.trim().max(100000),
  indexed:z.boolean(),published:z.boolean(),links,fileId:z.uuid().optional(),
  library:z.strictObject({libraryId:z.uuid(),revision}).optional(),runId:z.uuid().optional(),
@@ -23,9 +35,9 @@ export const resourceSchema=z.strictObject({
 const page={page:id,pageSize:id,total:count};
 export const resourceListSchema=z.strictObject({...page,items:z.array(resourceSchema)}).openapi('SchoolResources');
 export const fragmentsSchema=z.strictObject({...page,items:z.array(fragmentSchema)}).openapi('ResourceFragments');
-export const mountInputSchema=z.strictObject({avatarRevision:revision,expectedRevision:count.max(2147483646),links}).openapi('MountInput');
+export const mountInputSchema=z.strictObject({avatarRevision:revision,expectedRevision:count.max(2147483646),links,mcp:z.array(toolPin).max(100).optional()}).openapi('MountInput');
 export const mountsSchema=z.strictObject({
- avatarId:z.uuid(),avatarRevision:id,revision:count,links,unavailable:count,
+ avatarId:z.uuid(),avatarRevision:id,revision:count,links,unavailable:count,mcp:z.array(toolPin).max(100).optional(),
 }).openapi('AvatarResources');
 export const resourceReceiptSchema=z.strictObject({
  requestId:z.uuid(),resourceId:z.uuid(),revision:id,

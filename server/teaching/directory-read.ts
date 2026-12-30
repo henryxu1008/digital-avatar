@@ -3,6 +3,26 @@ import type {SchoolDirectoryPage} from '../../shared/teaching-api.ts';
 import {inTransaction,lockDirectoryReader} from './db.ts';
 import {fail,type Actor} from './context.ts';
 
+export async function directoryClasses(pool:Pool,actor:Actor,query:{after?:string;revision?:number}){
+ return inTransaction(pool,async client=>{
+  const revision=await lockDirectoryReader(client,actor,'courses:read');
+  if(query.revision!==undefined&&query.revision!==revision)fail(409,'学校目录已更新，请刷新后核对。');
+  const {rows}=await client.query(`SELECT k.id,k.name,
+   ARRAY(SELECT jsonb_build_object('id',a.id,'name',a.name,'role',a.role)
+    FROM teaching.class_members m JOIN teaching.accounts a ON m.iss=a.iss AND m.account_id=a.id
+    WHERE m.iss=k.iss AND m.class_id=k.id AND a.directory_current AND a.enabled
+     AND a.role IN ('学生端','教师端') ORDER BY a.id) AS people,
+   ARRAY(SELECT jsonb_strip_nulls(jsonb_build_object('id',c.course_id,'name',c.name,'groupId',c.group_id,'term',c.term,'phase',c.phase,
+    'academicYear',c.academic_year,
+    'teacherIds',ARRAY(SELECT t.teacher_id FROM teaching.course_teachers t
+     JOIN teaching.accounts a ON a.iss=t.iss AND a.id=t.teacher_id
+     WHERE t.course_id=c.course_id AND a.directory_current AND a.enabled ORDER BY t.teacher_id)))
+    FROM teaching.courses c WHERE c.iss=k.iss AND c.class_id=k.id AND c.directory_current AND c.linked ORDER BY c.course_id) AS courses
+   FROM teaching.classes k WHERE k.iss=$1 AND k.directory_current AND k.id>$2 ORDER BY k.id LIMIT 26`,[actor.iss,query.after??'']);
+  return {revision,classes:rows.slice(0,25),...(rows.length>25?{next:rows[24].id}:{})};
+ });
+}
+
 type Query={page:number;pageSize:number;q?:string;role?:string;enabled?:'true'|'false';permission?:string;revision?:number};
 
 // Only current school entries, never historical foreign-key targets. A page,

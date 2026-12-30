@@ -61,9 +61,9 @@ export function skillPackageCodec(resolve:(content:string)=>string){
   const main='---\n'+lines.join('\n')+'\n---\n\n'+instruction.trim()+'\n';
   return {...p,files:p.files.map(x=>x.path==='SKILL.md'?{...x,content:main}:x)};
  }
- function exportSkillPackage(p:SkillPackage):Uint8Array{
+ function exportSkillPackage(p:SkillPackage,mtime?:Date):Uint8Array{
   const issue=packageIssue(p);if(issue)throw Error(issue);
-  const zip=zipSync(Object.fromEntries(p.files.map(f=>[p.slug+'/'+f.path,bytes(f)])));
+  const zip=zipSync(Object.fromEntries(p.files.map(f=>[p.slug+'/'+f.path,bytes(f)])),mtime?{mtime}:{});
   if(zip.length>packageLimits.zipBytes)throw Error('导出 ZIP 超过 10 MB，请减少附件后重试');
   return zip;
  }
