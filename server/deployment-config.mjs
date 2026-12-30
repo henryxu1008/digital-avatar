@@ -149,10 +149,16 @@ export function parseWebConfig(env,buildMode){
  const host=env.HOST||'127.0.0.1';
  if(!isIP(host)&&!/^[A-Za-z0-9.-]+$/.test(host))errors.push('HOST 必须为监听地址或主机名');
  if(buildMode!==undefined&&!['demo','campus','remote'].includes(buildMode))errors.push('站点构建模式无效');
- for(const key of ['TEACHING_REQUIRED','STUDIO_BATCH_ENABLED']){
+ for(const key of ['TEACHING_REQUIRED','STUDIO_BATCH_ENABLED','MARKET_ENABLED','MARKET_PAUSED']){
   if(env[key]!==undefined&&!['true','false'].includes(env[key]))errors.push(key+' 必须为 true 或 false');
  }
  const teachingRequired=env.TEACHING_REQUIRED!=='false';
+ if(env.MARKET_PAUSED==='true'&&env.MARKET_ENABLED!=='true')errors.push('暂停市场须保留 MARKET_ENABLED=true 以便撤权。');
+ if(env.MARKET_ENABLED==='true'){
+  if(!teachingRequired)errors.push('统一服务市场需要启用教学后端。');
+  if(env.MARKET_COMMISSION_RATE!==undefined&&(!/^\d{1,3}(?:\.\d{1,2})?$/.test(env.MARKET_COMMISSION_RATE)||Number(env.MARKET_COMMISSION_RATE)>100))
+   errors.push('MARKET_COMMISSION_RATE 须为 0 到 100 的百分数，最多两位小数。');
+ }
  const enabled=env.STUDIO_BATCH_ENABLED==='true';
  if(!teachingRequired){
   if(buildMode!=='demo')errors.push('只有已标记的 demo 构建可设置 TEACHING_REQUIRED=false');
@@ -208,6 +214,7 @@ export function parseWebConfig(env,buildMode){
    throw Error('试点验证码限流必须使用本校已绑定的 Redis 地址和访问凭据');
   pilotProcess(env,[env.SKILL_SESSION_SECRET,env.SKILL_CONFIG_ENCRYPTION_KEY,env.SKILL_REDIS_TOKEN,
    ...(school?[school.secret]:[]),
+   ...(env.MARKET_ENABLED==='true'&&env.MARKET_VISITOR_SECRET?[env.MARKET_VISITOR_SECRET]:[]),
    ...(env.SERVICE_SHARING_DB?[env.SERVICE_SHARING_ENCRYPTION_KEY]:[])]);
   if([env.SKILL_SESSION_SECRET,env.SKILL_CONFIG_ENCRYPTION_KEY,env.SKILL_REDIS_TOKEN,env.PILOT_BINDING_KEY,school?.secret].includes(decodeURIComponent(database.password)))
    throw Error('试点数据库口令不得与平台凭据复用');

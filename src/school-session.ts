@@ -103,11 +103,16 @@ export function schoolLoginNotice(search:string){
 }
 export function schoolLoginPath(location:Pick<Location,'pathname'|'search'>){
  const path=location.pathname,query=new URLSearchParams(location.search);
+ if(query.has('market')||/^\/visitor(?:\/|$)/.test(path))return '/api/school/login?'+new URLSearchParams({returnTo:'/?market=1'});
  const keep=new URLSearchParams();
  const teaching=query.get('teaching'),course=query.get('course');
  if(teaching==='remote'||teaching==='campus')keep.set('teaching',teaching);
  if(course&&/^[1-9]\d{0,9}$/.test(course))keep.set('course',course);
  if(query.get('view')==='new-assignment')keep.set('view','new-assignment');
+ for(const key of ['service','version']){
+  const part=query.get(key);
+  if(part&&/^[a-z0-9-]{1,48}$/.test(part))keep.set(key,part);
+ }
  const returnTo=/^\/(?!\/)[a-zA-Z0-9/_-]*$/.test(path)?path+(keep.size?'?'+keep:''):'/';
  return '/api/school/login?'+new URLSearchParams({returnTo});
 }

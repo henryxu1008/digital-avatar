@@ -28,6 +28,7 @@ import type {AvatarMemory} from './avatar-memory.ts';
 import {productDocuments,productKnowledgeMatches} from './product-knowledge.ts';
 import {officialDocuments,officialKnowledgeIssue,officialKnowledgeMatch} from './official-knowledge.ts';
 import {officialAvatarUnavailableReason} from './official-avatar-readiness.ts';
+import {marketEnabled} from './service-market-route.ts';
 
 export type VisitorAccount={id:string;name:string;credential?:VisitorCredential;profilePhoto?:string;status?:'启用'|'停用';createdAt?:string;points:number;ledger:{orderId:string;amount:number;time:string}[]};
 export type MarketPrincipal={userId:string}|{visitorId:string};
@@ -47,6 +48,9 @@ export function openVisitorAccount(s:Store,id:string):Store{
  return {...s,visitorAccounts:[...(s.visitorAccounts||[]),{...fixture,credential:demoVisitorCredential,status:'启用',createdAt:now(),points:100,ledger:[{orderId:'opening:'+id,amount:100,time:now()}]}]};
 }
 export function marketEntries(s:Store,platform:DiscoverAgent[]):MarketEntry[]{
+ // A local snapshot can outlive a withdrawal. Apply the switch at the shared
+ // selector too, including group pickers and old favorites outside the plaza.
+ if(marketEnabled)return [];
  const personal:MarketEntry[]=s.users.filter(isPersonalUser).flatMap(owner=>(s.personal[owner.id]?.trainingProducts||[]).flatMap(p=>{
   const a=s.personal[owner.id]?.avatars.find(a=>a.id===p.avatarId);
   if(!a||p.status!=='已发布'||!p.policy||p.policy.courseId!==undefined||trainingPublishIssue(s,owner,p,true))return [];
@@ -63,6 +67,7 @@ export function marketEntries(s:Store,platform:DiscoverAgent[]):MarketEntry[]{
 }
 export const ticketMarketKey=(ownerId:string,avatarId:number,ticket:string)=>'ticket:'+ownerId+':'+avatarId+':'+ticket;
 export function courseServiceEntry(s:Store,buyer:User,courseId:number,ownerId?:string):MarketEntry|undefined{
+ if(marketEnabled)return;
  const actor=activeUser(s,buyer.id);if(!actor||!courseIds(s,actor).includes(courseId))return;
  const creator=s.courses.find(c=>c.id===courseId)?.createdBy;
  const owners=s.users.filter(u=>u.role==='教师端'&&u.status==='启用'&&(!ownerId||u.id===ownerId)&&courseIds(s,u).includes(courseId))
@@ -74,6 +79,7 @@ export function courseServiceEntry(s:Store,buyer:User,courseId:number,ownerId?:s
  }
 }
 export function resolveMarketEntry(s:Store,platform:DiscoverAgent[],key:string,p:MarketPrincipal):MarketEntry|undefined{
+ if(marketEnabled)return;
  if(key.startsWith('course-service:')&&'userId' in p){
   const actor=activeUser(s,p.userId);if(!actor)return;
   for(const id of courseIds(s,actor)){const entry=courseServiceEntry(s,actor,id,key.split(':')[1]);if(entry?.key===key)return entry}
@@ -89,6 +95,7 @@ export function resolveMarketEntry(s:Store,platform:DiscoverAgent[],key:string,p
 }
 export function marketKeyForAgent(a:DiscoverAgent){return a.ownerId&&a.avatarId!==undefined?'avatar:'+a.ownerId+':'+a.avatarId:a.courseId===undefined&&!a.ownerId?'agent:'+a.id:undefined}
 export function marketSessions(s:Store,p:MarketPrincipal){
+ if(marketEnabled)return [];
  const key=principalKey(s,p);return key?(s.marketConversations||[]).filter(c=>c.principalId===key).sort((a,b)=>b.updatedAt.localeCompare(a.updatedAt)):[];
 }
 export function updateMarketConversation(s:Store,p:MarketPrincipal,id:string,change:{title?:string;archived?:boolean}):Store{

@@ -10,6 +10,7 @@ import {roomsFor,setRoomRole,closeOwnedDiscussion,leaveStudentDiscussion} from '
 import type {RoomView} from './discussion-rooms';
 import {MarketConversation} from './market-workspace';
 import {marketEntries,marketSessions,startMarketConversation,updateMarketConversation} from './market-conversations';
+import {marketEnabled} from './service-market-route';
 import type {MarketConversation as MarketSession} from './market-conversations';
 import {enabledServiceCategories} from './service-policy';
 import {translate} from './i18n';
@@ -181,7 +182,7 @@ export function ConversationHome({store,user,setStore,platform,initialRoomId,onB
  const room=rooms.find(r=>'room:'+r.id===selection),target=targets.find(t=>t.key===selection);
  const pins=[...new Set([entryKey,...room?.productKeys??[],...favorites,...sessions.map(c=>c.agentKey)]
   .filter(k=>k.startsWith('service:')&&!k.startsWith('service:platform:')))].slice(0,32);
- useProductPage(store,!picker&&pins.length?{kind:'service',keys:pins}:undefined);
+ useProductPage(store,!marketEnabled&&!picker&&pins.length?{kind:'service',keys:pins}:undefined);
  const canLeaveRequest=()=>!modelBusy||window.confirm('当前回复会继续在后台生成，返回会话后可查看。是否离开？');
  useEffect(()=>{if(!modelBusy||!leaveGuard)return;const guard=()=>window.confirm('当前回复会继续在后台生成，返回会话后可查看。是否离开？');leaveGuard.current=guard;return()=>{if(leaveGuard.current===guard)leaveGuard.current=null}},[modelBusy,leaveGuard]);
  useEffect(()=>{if(!modelBusy)return;const warn=(e:BeforeUnloadEvent)=>{e.preventDefault();e.returnValue=''};window.addEventListener('beforeunload',warn);return()=>window.removeEventListener('beforeunload',warn)},[modelBusy]);
@@ -269,7 +270,15 @@ export function ConversationHome({store,user,setStore,platform,initialRoomId,onB
  <nav className="chat-list-nav" aria-label="会话操作">
  <button type="button" className="chat-favorite-nav" aria-label="查看收藏会话" aria-pressed={favoritesOnly} onClick={openFavorites}><Star size={17} aria-hidden="true"/>收藏会话</button>
  <button type="button" className="chat-groups" onClick={()=>setPicker(user.role==='教师端'?'create-group':'groups')}><UsersRound size={17} aria-hidden="true"/>小组讨论</button>
- <button type="button" className="chat-choose" onClick={()=>{if(newListening){setNotice('请先停止语音输入。');return}setPicker('choose')}}><MessagesSquare size={17} aria-hidden="true"/>选择智能服务<ChevronRight className="chat-nav-chevron" size={14} aria-hidden="true"/></button>
+ <button type="button" className="chat-choose" onClick={()=>{
+  if(newListening){setNotice('请先停止语音输入。');return}
+  if(marketEnabled){
+   if(!canLeaveRequest()||!leaveNewDraft())return;
+   if(onBrowse)onBrowse();else window.location.assign('/?market');
+   return;
+  }
+  setPicker('choose');
+ }}><MessagesSquare size={17} aria-hidden="true"/>选择智能服务<ChevronRight className="chat-nav-chevron" size={14} aria-hidden="true"/></button>
  </nav>
  <div className="chat-session-search"><Search size={15} aria-hidden="true"/><input type="search" aria-label={favoritesOnly?'搜索收藏':'搜索会话'} placeholder={favoritesOnly?'搜索收藏':'搜索会话'} value={query} onChange={e=>setQuery(e.target.value)}/>{query&&<button type="button" aria-label="清除会话搜索" onClick={()=>setQuery('')}>×</button>}</div>
  {!favoritesOnly&&(sessions.some(c=>c.archivedAt)||generalChats(store,user).some(c=>c.archivedAt))&&<label className="chat-archive-filter"><input type="checkbox" checked={showArchived} onChange={e=>{setShowArchived(e.target.checked);if(!e.target.checked&&(session?.archivedAt||general?.archivedAt))setSelection('')}}/> 显示已归档</label>}

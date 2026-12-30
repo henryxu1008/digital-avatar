@@ -1,7 +1,7 @@
 import {randomUUID} from 'node:crypto';
 import type {Pool,PoolClient} from 'pg';
 import type {ConversationModels,ConversationTask,SendMessage} from '../../shared/conversation-api.ts';
-import {fail,type Actor} from './context.ts';
+import {fail,TeachingError,type Actor} from './context.ts';
 import {inTransaction} from './db.ts';
 import {digest} from './digest.ts';
 import {verifyTaskSession} from './school-sessions.ts';
@@ -10,30 +10,36 @@ import {authorizeAgent,runAgent} from './agent-runtime.ts';
 import type {PublicationPolicy} from './library-graph.ts';
 
 type ModelReply={digest:string;text:string;points:number};
-type Call={id:string;courseId?:number;modelId:number;revision:number;input:string};
+type MarketAccess=typeof import('./market-calls.ts').workerAccess;
+type Grant=Awaited<ReturnType<MarketAccess>>;
+type Call={service?:Grant['service'];id:string;courseId?:number;modelId:number;revision:number;input:string};
 export type ConversationGateway={
  models:(a:Actor)=>Promise<ConversationModels['items']>;
  invoke:(a:Actor,request:Call,callbacks:{signal:AbortSignal;begin:(digest:string)=>Promise<void>;
-  delta:(text:string)=>Promise<void>;verify:()=>Promise<void>})=>Promise<ModelReply>;
+  commit?:<T>(run:()=>Promise<T>)=>Promise<T>;delta:(text:string)=>Promise<void>;verify:()=>Promise<void>})=>Promise<ModelReply>;
  lookup:(a:Actor,id:string)=>Promise<ModelReply|undefined>;
  ack:(a:Actor,id:string)=>Promise<void>;
 };
-export type ConversationConfig={issuer:string;gateway:ConversationGateway;enabled:boolean;allowed:()=>Promise<boolean>};
+export type ConversationConfig={market?:(c:PoolClient,id:string)=>Promise<Grant>;issuer:string;gateway:ConversationGateway;enabled:boolean;allowed:()=>Promise<boolean>};
 type Job={
  id:string;room_id:string;iss:string;author_id:string;author_role:Actor['role'];course_id:number|null;
- plan:NonNullable<SendMessage['generate']>;message_seq:number;request_digest:string|null;lease:string;
+ plan:NonNullable<SendMessage['generate']>&{market?:string};message_seq:number;request_digest:string|null;lease:string;
  references_used?:Proof;
  session_ref:Buffer|null;expires_at:Date|null;status:ConversationTask['status'];points:string|null;
 };
 const missing=()=>fail(404,'任务不存在或已无权查看。');
 const owner=(j:Job):Actor=>({iss:j.iss,sub:j.author_id,role:j.author_role,courseIds:j.course_id?[j.course_id]:[]});
-async function authorize(c:PoolClient,j:Job,policy?:PublicationPolicy){
+async function authorize(c:PoolClient,j:Job,config:ConversationConfig,policy?:PublicationPolicy){
  const actor=owner(j);
- const current=await accessRoom(c,actor,j.room_id,true);
  if(j.expires_at&&j.expires_at.getTime()<=Date.now())fail(401,'发起任务的会话已失效。');
+ if(j.plan.market){
+  if(!config.market)return fail(403,'服务市场已停用。');
+  return {grant:await config.market(c,j.id),discussion:undefined};
+ }
+ const current=await accessRoom(c,actor,j.room_id,true);
  await verifyTaskSession(c,actor,j.session_ref);
  await authorizeAgent(c,actor,j.plan.selection,policy);
- return current;
+ return {...current,grant:undefined};
 }
 export function readTask(pool:Pool,a:Actor,id:string,after:number,policy?:PublicationPolicy):Promise<ConversationTask>{
  return inTransaction(pool,async c=>{
@@ -71,9 +77,9 @@ async function locked(c:PoolClient,j:Job){
  if(!result.rowCount)throw Error('Conversation ownership changed');
 }
 
-async function prepare(pool:Pool,j:Job,policy?:PublicationPolicy){
- const current=await inTransaction(pool,async c=>{
-  const {discussion}=await authorize(c,j,policy);
+async function prepare(pool:Pool,j:Job,config:ConversationConfig,policy?:PublicationPolicy){
+ const {grant,...current}=await inTransaction(pool,async c=>{
+  const {discussion,grant}=await authorize(c,j,config,policy);
   await locked(c,j);
   const {rows}=await c.query<{role:string;body:string;plan?:Job['plan']}>(`SELECT m.role,m.body,t.plan
    FROM teaching.conversation_messages m LEFT JOIN teaching.conversation_tasks t ON m.task_id=t.id
@@ -83,21 +89,21 @@ async function prepare(pool:Pool,j:Job,policy?:PublicationPolicy){
   // into a turn without the same explicit consent and current versions.
   const history=rows.reverse().filter(m=>!m.plan||digest(m.plan.selection)===digest(j.plan.selection))
    .map(m=>({role:m.role,text:m.body.slice(0,1200)}));
-  return {question,history,discussion};
+  return {question,history,discussion,grant};
  });
  const actor=owner(j);
  const emit=(kind:string,text:string)=>inTransaction(pool,async c=>{
-  await authorize(c,j,policy);
+  await authorize(c,j,config,policy);
   await locked(c,j);
   await append(c,j.id,kind,text);
  });
- const prepared=await runAgent(pool,actor,j.plan.selection,current.question,{policy,
+ const prepared=await runAgent(pool,grant?.seller??actor,grant?.selection??j.plan.selection,current.question,{policy,
   emit:e=>emit(e.kind,e.tool+(e.phase==='start'?' · 开始':' · 完成'))});
  const {context,citations,voice}=prepared;
  const proof:Proof={citations:citations.map(({text:_,...link})=>link),voice};
  const sources=citations.map((v,i)=>({id:'D'+(i+1),material:v.title,section:v.location,text:v.text}));
  const input=JSON.stringify({...current,mode:'校园会话',agentContext:context,sources});
- const request={id:j.id,courseId:j.course_id??undefined,modelId:j.plan.modelId,revision:j.plan.revision,input};
+ const request={id:j.id,...(grant?{service:grant.service}:{}),courseId:j.course_id??undefined,modelId:j.plan.modelId,revision:j.plan.revision,input};
  return {request,proof,emit};
 }
 
@@ -126,18 +132,28 @@ export async function runNextConversation(pool:Pool,config:ConversationConfig,po
  };
  const verify=async()=>{
   await check();
-  await inTransaction(pool,async c=>{await authorize(c,j,policy);await locked(c,j)});
+  await inTransaction(pool,async c=>{await authorize(c,j,config,policy);await locked(c,j)});
  };
  let result:ModelReply|undefined;
  try{
   if(j.request_digest)result=await gateway.lookup(actor,j.id);
   else{
-   const {request,proof,emit}=await prepare(pool,j,policy);
+   const {request,proof,emit}=await prepare(pool,j,config,policy);
    result=await gateway.invoke(actor,request,{signal,verify,delta:text=>emit('delta',text),
+    // Linearize the final payment with withdrawal and roster changes.
+    // The P4 journal uses its own pool and a durable original task id.
+    commit:j.plan.market?async run=>{
+     await check();
+     return inTransaction(pool,async c=>{
+      await authorize(c,j,config,policy);
+      await locked(c,j);
+      return run();
+     });
+    }:undefined,
     begin:async checksum=>{
      await check();
      await inTransaction(pool,async c=>{
-      await authorize(c,j,policy);
+      await authorize(c,j,config,policy);
       await locked(c,j);
       const changed=await c.query(`UPDATE teaching.conversation_tasks SET dispatched_at=now(),request_digest=$2,
        references_used=$3 WHERE id=$1 AND dispatched_at IS NULL`,[j.id,checksum,proof]);
@@ -156,7 +172,7 @@ export async function runNextConversation(pool:Pool,config:ConversationConfig,po
   const used=j.references_used!;
   const references={...used,citations:used.citations.filter((_,i)=>citations?.includes('D'+(i+1)))};
   await inTransaction(pool,async c=>{
-   await authorize(c,j,policy);
+   await authorize(c,j,config,policy);
    await locked(c,j);
    const seq=await advance(c,j.iss,j.room_id);
    await c.query(`INSERT INTO teaching.conversation_messages(iss,room_id,seq,role,author_id,body,task_id)
@@ -167,6 +183,14 @@ export async function runNextConversation(pool:Pool,config:ConversationConfig,po
   });
   await acknowledge(pool,gateway,j).catch(()=>{});
  }catch(error){
+  // Missing projection evidence closes access immediately. Before the
+  // durable dispatch boundary it is safe to wait for repair on the same
+  // task. After that boundary only receipt lookup is allowed.
+  if(j.plan.market&&!j.request_digest&&error instanceof TeachingError&&error.status===503){
+   const retry=await pool.query(`UPDATE teaching.conversation_tasks SET status='queued',lease=NULL,
+    lease_until=now()+interval '1 minute' WHERE id=$1 AND lease=$2 AND dispatched_at IS NULL`,[j.id,j.lease]);
+   if(retry.rowCount)return true;
+  }
   const revoked=permissionError(error);
   const status=revoked?'revoked':j.request_digest?'uncertain':'failed';
   const text=revoked?'授权或资源版本已变化，任务已停止。':status==='uncertain'?

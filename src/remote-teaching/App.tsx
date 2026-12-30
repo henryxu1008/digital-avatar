@@ -7,6 +7,7 @@ import {Action} from 'history';
 import {browser} from '../browser-history.ts';
 import {appHref,relativePath} from '../app-paths.ts';
 import {mode} from '../teaching-mode.ts';
+import {marketEnabled} from '../service-market-route';
 import {campusPath,readCampusView,readTeachingView,teachingHome,teachingPath,type Page,type TeachingView} from './routes.ts';
 import {BarChart3,BellRing,BookOpen,ChevronRight,ClipboardList,Cloud,CloudOff,FileText,FlaskConical,Inbox,MessagesSquare,Plus,RefreshCw,Target} from 'lucide-react';
 import {alertsPath,alertsSchema,type AlertsQuery,type TeachingAlerts} from '../../shared/teaching-alerts';
@@ -32,6 +33,7 @@ const ServerCreditAutomation=lazy(()=>import('../server-credit-automation'));
 const PrivateAvatars=lazy(()=>import('./PrivateAvatars'));
 const ResourcePanel=lazy(()=>import('./Resources'));
 const Conversations=lazy(()=>import('./Conversations'));
+const ServiceMarket=lazy(()=>import('../service-market'));
 const StudioArchive=lazy(()=>import('./StudioArchive'));
 const ResourceReview=lazy(()=>import('./ResourceReview'));
 const heartbeat=15000;
@@ -112,6 +114,7 @@ function Board({me,refresh,online,tick,disconnected,account}:{me:Me;refresh:()=>
  const [avatarsOpen,setAvatarsOpen]=useState(false);
  const [resourcesOpen,setResourcesOpen]=useState(false);
  const [chatsOpen,setChatsOpen]=useState(false);
+ const [marketOpen,setMarketOpen]=useState(false);
  const [studioOpen,setStudioOpen]=useState(false);
  const [view,setView]=useState(()=>readView(me));
  const {courseId,page}=view,course=me.courses.find(c=>c.id===courseId);
@@ -263,6 +266,8 @@ function Board({me,refresh,online,tick,disconnected,account}:{me:Me;refresh:()=>
      {(!admin||me.knowledgeManager)&&<button aria-haspopup="dialog" onClick={()=>setResourcesOpen(true)}>资源与挂载</button>}
      {!admin&&<button aria-haspopup="dialog" onClick={()=>setAvatarsOpen(true)}>我的分身</button>}
      {!admin&&<button aria-haspopup="dialog" onClick={()=>setChatsOpen(true)}>会话与智能体</button>}
+     {marketEnabled&&<button aria-haspopup="dialog" onClick={()=>setMarketOpen(true)}>服务市场</button>}
+     {marketEnabled&&admin&&<a href="/admin/">服务市场管理</a>}
      {!admin&&course&&<button aria-haspopup="dialog" onClick={()=>setStudioOpen(true)}>Studio 任务与作品</button>}
      {campus&&course&&me.role==='教师端'&&<Suspense fallback={null}>
       <CampusCredit key={actorKey(me)+'/'+course.id} me={me} course={course}/>
@@ -273,6 +278,9 @@ function Board({me,refresh,online,tick,disconnected,account}:{me:Me;refresh:()=>
      <button onClick={refresh} disabled={sync.busy||!online}><RefreshCw/>刷新</button>
     </div>
    </div>
+   {marketEnabled&&marketOpen&&<Suspense fallback={<p role="status">正在核对市场授权…</p>}>
+    <ServiceMarket key={actorKey(me)} actorId={me.userId} close={()=>setMarketOpen(false)}/>
+   </Suspense>}
    {me.creditManager&&<Suspense fallback={null}>
     <ServerCreditAutomation key={actorKey(me)} actorId={me.userId}/>
    </Suspense>}

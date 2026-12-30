@@ -9,20 +9,20 @@ const validId=v=>typeof v==='string'&&/^[-\w.:]{1,128}$/.test(v);
 const text=(v,n)=>typeof v==='string'&&!!v.trim()&&v.length<=n&&!/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/.test(v);
 const personal=a=>['教师端','学生端'].includes(a.role);
 const reviewer=a=>a.role==='管理端'&&Array.isArray(a.permissions)&&a.permissions.some(p=>['products:manage','service:review','content:review','*'].includes(p));
-export function createServiceSharing(env=process.env){
- let db;
- const configured=()=>!!(env.SERVICE_SHARING_DB&&env.SERVICE_SHARING_ENCRYPTION_KEY?.length>=32&&env.PLATFORM_ORIGIN&&env.SKILL_SESSION_SECRET&&env.SKILL_SESSION_ISSUER&&env.SKILL_SESSION_AUDIENCE);
- function sql(){
-  if(!configured())throw fail(503,'服务端分享尚未配置。');
-  if(!db){
-   if(env.SERVICE_SHARING_DB!==':memory:')mkdirSync(dirname(env.SERVICE_SHARING_DB),{recursive:true,mode:0o700});
-   db=new DatabaseSync(env.SERVICE_SHARING_DB);
-   if(env.SERVICE_SHARING_DB!==':memory:')chmodSync(env.SERVICE_SHARING_DB,0o600);
-   db.exec('PRAGMA journal_mode=WAL; CREATE TABLE IF NOT EXISTS shared_services (key TEXT PRIMARY KEY, owner TEXT NOT NULL, revision INTEGER NOT NULL, published TEXT, pending TEXT, status TEXT NOT NULL); CREATE TABLE IF NOT EXISTS shared_visits (key TEXT NOT NULL, event TEXT NOT NULL, time TEXT NOT NULL, PRIMARY KEY(key,event)); CREATE TABLE IF NOT EXISTS shared_leads (id TEXT PRIMARY KEY, key TEXT NOT NULL, request TEXT NOT NULL, data TEXT NOT NULL, status TEXT NOT NULL, time TEXT NOT NULL, UNIQUE(key,request)); CREATE TABLE IF NOT EXISTS shared_audit (id INTEGER PRIMARY KEY, actor TEXT NOT NULL, action TEXT NOT NULL, key TEXT NOT NULL, time TEXT NOT NULL)');
-   if(!db.prepare('PRAGMA table_info(shared_services)').all().some(c=>c.name==='review_reason'))db.exec("ALTER TABLE shared_services ADD COLUMN review_reason TEXT");
-   if(!db.prepare('PRAGMA table_info(shared_services)').all().some(c=>c.name==='source_version'))db.exec("ALTER TABLE shared_services ADD COLUMN source_version TEXT");
-  }return db;
- }
+// All sharing projections and open grants use the same pilot-bound SQLite store.
+// A missing/unreachable store must never fall back to the previous JSON catalog.
+export function openSharingStore(env){
+ const path=env.SERVICE_SHARING_DB;
+ if(!path)throw fail(503,'尚未配置分享与开放平台存储。');
+ if(path!==':memory:')mkdirSync(dirname(path),{recursive:true,mode:0o700});
+ const db=new DatabaseSync(path);
+ try{
+  if(path!==':memory:')chmodSync(path,0o600);
+  db.exec('PRAGMA busy_timeout=3000; PRAGMA journal_mode=WAL; PRAGMA foreign_keys=ON');
+  return db;
+ }catch(error){db.close();throw error}
+}
+export function sharingCodec(env){
  function seal(value){
   const iv=randomBytes(12),key=createHash('sha256').update(env.SERVICE_SHARING_ENCRYPTION_KEY).digest(),c=createCipheriv('aes-256-gcm',key,iv);
   const data=Buffer.concat([c.update(JSON.stringify(value),'utf8'),c.final()]);
@@ -31,6 +31,26 @@ export function createServiceSharing(env=process.env){
  function unseal(value){
   const [iv,tag,data]=value.split('.').map(x=>Buffer.from(x,'base64')),key=createHash('sha256').update(env.SERVICE_SHARING_ENCRYPTION_KEY).digest(),c=createDecipheriv('aes-256-gcm',key,iv);
   c.setAuthTag(tag);return JSON.parse(Buffer.concat([c.update(data),c.final()]).toString('utf8'));
+ }
+ return {seal,unseal};
+}
+export function createServiceSharing(env=process.env){
+ const {seal,unseal}=sharingCodec(env);
+ let db;
+ const configured=()=>env.MARKET_ENABLED!=='true'&&!!(env.SERVICE_SHARING_DB&&env.SERVICE_SHARING_ENCRYPTION_KEY?.length>=32&&env.PLATFORM_ORIGIN&&env.SKILL_SESSION_SECRET&&env.SKILL_SESSION_ISSUER&&env.SKILL_SESSION_AUDIENCE);
+ function sql(){
+  if(!configured())throw fail(503,'服务端分享尚未配置。');
+  if(!db){
+   db=openSharingStore(env);
+   db.exec('PRAGMA journal_mode=WAL; CREATE TABLE IF NOT EXISTS shared_services (key TEXT PRIMARY KEY, owner TEXT NOT NULL, revision INTEGER NOT NULL, published TEXT, pending TEXT, status TEXT NOT NULL); CREATE TABLE IF NOT EXISTS shared_visits (key TEXT NOT NULL, event TEXT NOT NULL, time TEXT NOT NULL, PRIMARY KEY(key,event)); CREATE TABLE IF NOT EXISTS shared_leads (id TEXT PRIMARY KEY, key TEXT NOT NULL, request TEXT NOT NULL, data TEXT NOT NULL, status TEXT NOT NULL, time TEXT NOT NULL, UNIQUE(key,request)); CREATE TABLE IF NOT EXISTS shared_audit (id INTEGER PRIMARY KEY, actor TEXT NOT NULL, action TEXT NOT NULL, key TEXT NOT NULL, time TEXT NOT NULL)');
+   if(!db.prepare('PRAGMA table_info(shared_services)').all().some(c=>c.name==='review_reason'))db.exec("ALTER TABLE shared_services ADD COLUMN review_reason TEXT");
+   if(!db.prepare('PRAGMA table_info(shared_services)').all().some(c=>c.name==='source_version'))db.exec("ALTER TABLE shared_services ADD COLUMN source_version TEXT");
+  }
+  // A rollback must not expose pre-cutover rows on a database which has
+  // already received unified publications, even with the feature flag off.
+  if(db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='market_publication_copies'").get())
+   throw fail(410,'本站分享已迁移到统一服务市场，请重新核对版本。');
+  return db;
  }
  function authorize(req){
   if(!env.PLATFORM_ORIGIN||req.headers.origin&&req.headers.origin!==new URL(env.PLATFORM_ORIGIN).origin||
@@ -108,7 +128,7 @@ export function createServiceSharing(env=process.env){
   d.prepare('INSERT INTO shared_leads VALUES(?,?,?,?,?,?)').run(id,key,b.requestId,seal({name:b.name.trim(),contactType:b.contactType,contact:b.contact.trim(),need:b.need.trim(),source:'分享链接'}),'待跟进',time);
   return {id};
  }
- return {configured,authorize,execute,list,publicItem,visit,lead,close(){db?.close()}};
+ return {configured,authorize,execute,list,publicItem,visit,lead,close(){db?.close();db=undefined}};
 }
 const instances=new WeakMap();
 export function serviceSharing(env){let s=instances.get(env);if(!s){s=createServiceSharing(env);instances.set(env,s)}return s}

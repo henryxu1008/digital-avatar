@@ -90,7 +90,7 @@ const {importSkillPackage,packageIssue,readSkillMain}=skillPackageCodec(content=
  if(/^skill-asset:v1:[a-f0-9]{64}$/.test(content))throw Error('Missing package file');
  return content;
 });
-async function parseSkill(pool:Pool,actor:Actor,file:FileInfo){
+export async function parseSkill(pool:Pool|PoolClient,actor:Actor,file:FileInfo){
  if(file.size>packageLimits.zipBytes)fail(413,'技能原件上限为 10 MiB。');
  const buffers:Uint8Array[]=[];
  for await(const bytes of openResourceFile(pool,actor.iss,file.fileId))buffers.push(bytes);

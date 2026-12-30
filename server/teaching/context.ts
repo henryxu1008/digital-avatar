@@ -9,6 +9,11 @@ export function knowledgeAdmin(actor:Actor){
  return actor.role==='管理端'&&Array.isArray(actor.permissions)&&actor.permissions.includes('knowledge:manage');
 }
 
+export function marketAdmin(actor:Actor){
+ return actor.role==='管理端'&&Array.isArray(actor.permissions)&&
+  actor.permissions.some(p=>['products:manage','products:operate','ops:read'].includes(p));
+}
+
 export function creditAdmin(actor:Actor){
  return actor.role==='管理端'&&Array.isArray(actor.permissions)&&actor.permissions.includes('credits:manage');
 }

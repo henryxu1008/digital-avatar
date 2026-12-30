@@ -2,6 +2,7 @@ import {createHash,randomUUID} from 'node:crypto';
 import {Pool} from 'pg';
 import * as scripts from './wallet-scripts.mjs';
 import {creditScript,reverseScript} from './payment-scripts.mjs';
+import {marketAccrual} from './market-accrual.mjs';
 
 const sha=value=>createHash('sha256').update(value).digest('hex');
 const fail=(message,status=503)=>Object.assign(Error(message),{status});
@@ -15,7 +16,8 @@ const receiptTypes={
 function receiptScope(key){
  const [prefix,id]=key.split(':receipt:');
  if(!id)return;
- const route=/^(teaching:chat|campus-conversations):/.test(prefix)?'course-ai':prefix;
+ if(prefix.startsWith('campus-conversations:'))return {id:key.slice(prefix.length+9),kinds:[...receiptTypes['course-ai'],'market-ai-chat']};
+ const route=prefix.startsWith('teaching:chat:')?'course-ai':prefix;
  if(receiptTypes[route])return {id:key.slice(prefix.length+9),kinds:receiptTypes[route]};
 }
 const expired=()=>fail('原请求已结算，内容回执已过期，请核对原记录。',409);
@@ -37,7 +39,7 @@ function describe(command,issuer){
  const keys=command.slice(3,3+n),args=command.slice(3+n);
  if(kind==='redeem'&&args[0]!=='redeem')return;
  const accounts=keys.filter(k=>k.startsWith('wallet:units:')).map(k=>k.slice(13));
- let business=keys[0],signature,source,usage=0,courseId,credit=0,actor;
+ let business=keys[0],signature,source,usage=0,courseId,credit=0,actor,accrual;
  switch(kind){
   case 'initialize':{
    const entry=JSON.parse(args[1]);business=entry.id;signature=[entry.actor,args[0]];source='account';credit=Number(args[0]);break;
@@ -58,7 +60,14 @@ function describe(command,issuer){
    business=keys[free?0:1];source=keys[free?1:2].split(':')[0];
    const receipt=JSON.parse(args[free?0:1]);
    usage=Number(row.units);courseId=row.courseId;
-   signature=[receipt.digest??receipt.fingerprint,usage,row.kind];break;
+   signature=[receipt.digest??receipt.fingerprint,usage,row.kind];
+   if(row.marketTaskId){
+    const split=marketAccrual(row);
+    if(free||split.status!=='accrued'||row.userId!==accounts[0]||row.id!==row.userId+':'+row.marketTaskId)throw frozen();
+    accrual={...split,taskId:row.marketTaskId};
+    signature.push(accrual);
+   }
+   break;
   }
   case 'reserve':case 'speech':business=JSON.parse(args[2]).id;signature=args[1];break;
   case 'extend':case 'release':business=args[0];signature=args.slice(1);break;
@@ -69,7 +78,7 @@ function describe(command,issuer){
   sha(JSON.stringify([issuer,kind,actor,business,kind==='redeem'?accounts:undefined]));
  const digest=sha(JSON.stringify([operation,accounts,signature]));
  const ai=keys.at(-1)?.startsWith('ai:proof:')?{key:keys.at(-1),value:args.at(-1)}:undefined;
- return {kind,business,accounts,operation,digest,source,usage,courseId,credit,actor,ai};
+ return {kind,business,accounts,operation,digest,source,usage,courseId,credit,actor,ai,accrual};
 }
 
 // Overlay a compare-and-set on the existing operation, including its original
@@ -165,6 +174,20 @@ async function confirm(client,issuer,meta,raw){
    [issuer,meta.attempt,sha(raw),p.applied,p.applied?meta.postedKey:null]);
   if(rowCount&&p.applied){
    const data=JSON.stringify(lines);
+   // Recovery uses the split captured before Redis settlement. Never
+   // recompute a previous charge using today's price or commission.
+   if(meta.accrual){
+    const a=meta.accrual;
+    const posted=await client.query(`INSERT INTO teaching.market_accruals
+      (iss,attempt,task_id,owner_id,charged_units,author_units,platform_units,commission_units)
+     SELECT m.iss,$2,m.task_id,p.owner_id,$6,$7,$8,$9 FROM teaching.market_calls m
+     JOIN teaching.market_products p ON p.iss=m.iss AND p.id=m.product_id
+     WHERE m.iss=$1 AND m.task_id=$3 AND m.product_id=$4 AND m.version=$5
+       AND m.buyer_id=$10 AND p.owner_id=$11`,
+     [issuer,meta.attempt,a.taskId,a.serviceId,a.serviceVersion,a.chargedUnits,a.authorUnits,a.platformUnits,
+      a.commissionUnits,lines[0].id,a.ownerId]);
+    if(!posted.rowCount)throw frozen();
+   }
    await client.query(`INSERT INTO teaching.wallet_entries(iss,attempt,sequence,account_id,available_delta,held_delta,usage_units,source,course_id)
     SELECT $1,$2,seq,id,da,dh,$4,$5,$6 FROM jsonb_to_recordset($3) AS l(id text,seq int,da bigint,dh bigint)`,
     [issuer,meta.attempt,data,meta.usage,meta.source,meta.courseId]);
@@ -293,7 +316,8 @@ export function walletClient({redis,issuer,pool}){
     return {id,version:h?.version??'',available:h?.available??'0',held:h?.held??'0',fresh:!h};
    });
    const attempt=randomUUID();
-   const meta={attempt,kind,digest,rows,usage:intent.usage,courseId:intent.courseId,source:intent.source,credit:intent.credit,ai:intent.ai};
+   const meta={attempt,kind,digest,rows,usage:intent.usage,courseId:intent.courseId,source:intent.source,
+    credit:intent.credit,ai:intent.ai,accrual:intent.accrual};
    if(intent.source){
     meta.postedKey=operation;
     meta.repeatProof=await repeatProof(client,intent,command);

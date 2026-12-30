@@ -9,6 +9,18 @@ const pending=new Set(['expired-hold','payment_status_pending','payment_credit_p
 const digest=value=>createHash('sha256').update(value).digest('hex');
 
 async function compareJournal(client,issuer,redis,accounts,issues){
+ const splits=await client.query(`SELECT i.attempt,i.account_ids[1] AS buyer
+  FROM teaching.wallet_intents i JOIN teaching.wallet_confirmations c USING(iss,attempt)
+  LEFT JOIN teaching.market_accruals a USING(iss,attempt)
+  LEFT JOIN teaching.market_calls m ON m.iss=i.iss AND m.task_id=a.task_id
+  LEFT JOIN teaching.wallet_entries e ON e.iss=i.iss AND e.attempt=i.attempt AND e.account_id=i.account_ids[1]
+  WHERE i.iss=$1 AND (a.task_id IS NOT NULL OR c.applied AND i.metadata ? 'accrual') AND
+   (NOT c.applied OR a.task_id IS NULL OR e.usage_units IS DISTINCT FROM a.charged_units OR
+    m.buyer_id IS DISTINCT FROM i.account_ids[1] OR
+    (i.metadata->'accrual' @> jsonb_build_object('taskId',a.task_id,'ownerId',a.owner_id,'serviceId',m.product_id,
+     'serviceVersion',m.version::text,'chargedUnits',a.charged_units,'authorUnits',a.author_units,
+     'platformUnits',a.platform_units,'commissionUnits',a.commission_units)) IS NOT TRUE)`,[issuer]);
+ for(const r of splits.rows)issues.push({accountId:r.buyer,attempt:r.attempt,code:'market_accrual_mismatch'});
  const {rows}=await client.query(`SELECT h.account_id,h.available,h.held,h.version,
    h.initial_total+coalesce(sum(e.delta_units),0) AS expected
   FROM teaching.wallet_heads h LEFT JOIN teaching.wallet_entries e USING(iss,account_id)

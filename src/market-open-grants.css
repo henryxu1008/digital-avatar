@@ -1,0 +1,7 @@
+.market-grants {margin-block:1rem; padding-block:1rem; border-top:1px solid #dce4ea; overflow-wrap:anywhere}
+.market-grants label {display:flex; gap:.5rem; align-items:center; margin-block:.65rem}
+.market-grants input:not([type=checkbox]) {min-width:0; flex:1; max-width:28rem}
+.market-grants input[type=checkbox] {flex:none; width:auto}
+.market-grants button {margin:.35rem .5rem .35rem 0}
+.market-grants > div {padding-block:.5rem}
+.market-grants span {display:inline-block; margin-inline:.5rem}

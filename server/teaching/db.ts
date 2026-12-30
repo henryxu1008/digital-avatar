@@ -4,7 +4,7 @@ import type {Pool,PoolClient} from 'pg';
 import {checkAlertHistory,pilotUpgrade} from './alert-upgrade.ts';
 import {alternateStudio,checkStudioHistory,finishStudioUpgrade,prepareStudioUpgrade,studioUpgrade} from './studio-upgrade.ts';
 export {studioDocumentsReady} from './studio-upgrade.ts';
-import {experimentAdmin,knowledgeAdmin,creditAdmin,fail,type Actor} from './context.ts';
+import {experimentAdmin,knowledgeAdmin,creditAdmin,marketAdmin,fail,type Actor} from './context.ts';
 
 export async function inTransaction<T>(pool:Pool,run:(client:PoolClient)=>Promise<T>):Promise<T>{
  const client=await pool.connect();
@@ -165,9 +165,16 @@ export async function teachingDatabaseReady(pool:Pool,issuer:string,studioEnable
      ('teaching.conversation_receipts'),('teaching.studio_templates'),('teaching.studio_editions'),
      ('teaching.studio_citations'),('teaching.studio_reviews'),('teaching.studio_receipts'),
      ('teaching.wallet_intents'),('teaching.wallet_confirmations'),('teaching.wallet_entries'),('teaching.wallet_heads'),
+     ('teaching.market_products'),('teaching.market_versions'),('teaching.market_decisions'),('teaching.market_receipts'),('teaching.market_deliveries'),('teaching.market_calls'),('teaching.market_accruals'),('teaching.market_visitors'),('teaching.market_visitor_sessions'),('teaching.market_cases'),('teaching.market_events'),('teaching.market_health'),
      ('teaching.wallet_automation'),('teaching.wallet_automation_awards')) AS writable(rel)
     WHERE NOT has_table_privilege(rel,'SELECT') OR NOT has_table_privilege(rel,'INSERT')
    )
+   AND has_table_privilege('teaching.market_visitor_sessions','DELETE')
+   AND NOT EXISTS(SELECT FROM unnest('{revision,version,state,reason,updated_at}'::text[]) col WHERE NOT has_column_privilege('teaching.market_products',col,'UPDATE'))
+   AND NOT EXISTS(SELECT FROM unnest('{delivered_at,attempts,due_at}'::text[]) col WHERE NOT has_column_privilege('teaching.market_deliveries',col,'UPDATE'))
+   AND NOT EXISTS(SELECT FROM unnest('{permissions,revision,updated_at}'::text[]) col WHERE NOT has_column_privilege('teaching.market_visitors',col,'UPDATE'))
+   AND NOT EXISTS(SELECT FROM unnest('{expires_at}'::text[]) col WHERE NOT has_column_privilege('teaching.market_visitor_sessions',col,'UPDATE'))
+   AND NOT EXISTS(SELECT FROM unnest('{status,revision,updated_at,assignee,task_id,lab}'::text[]) col WHERE NOT has_column_privilege('teaching.market_cases',col,'UPDATE'))
    AND has_table_privilege('teaching.wallet_audits','SELECT')
    AND has_table_privilege('teaching.wallet_shadow_entries','SELECT')
    AND has_table_privilege('teaching.wallet_automation','UPDATE')
@@ -247,7 +254,7 @@ export type CourseRow={
 };
 
 export async function account(client:PoolClient,actor:Actor):Promise<{name:string}>{
- if(actor.role==='管理端'&&!experimentAdmin(actor)&&!knowledgeAdmin(actor)&&!creditAdmin(actor))fail(403,'缺少教学授权。');
+ if(actor.role==='管理端'&&!experimentAdmin(actor)&&!knowledgeAdmin(actor)&&!creditAdmin(actor)&&!marketAdmin(actor))fail(403,'缺少教学授权。');
  const {rows}=await client.query<{name:string}>(
   'SELECT name FROM teaching.accounts WHERE iss=$1 AND id=$2 AND role=$3 AND enabled',
   [actor.iss,actor.sub,actor.role]);

@@ -1,6 +1,7 @@
 import {applicationService} from './gateway-applications.mjs';
 import http from 'node:http';
-import {createHash,createHmac,randomBytes,randomUUID,timingSafeEqual} from 'node:crypto';
+import {randomBytes,randomUUID} from 'node:crypto';
+import {equal,hash,signedEvent} from './gateway-signature.mjs';
 import {readFileSync,writeFileSync,renameSync,mkdirSync} from 'node:fs';
 import {dirname,resolve} from 'node:path';
 import {pathToFileURL} from 'node:url';
@@ -10,8 +11,6 @@ const scopes=['courses:read','classes:read','organizations:read','users:read','m
 const kinds=['统一认证','教务系统','课程平台','数据中台'];
 const campusFields={'统一认证':['用户编号','角色'],'教务系统':['数据类型','用户编号','组织编号','课程编号','班级编号'],'课程平台':['数据类型','课程编号','资料名称','用户编号','任务结果'],'数据中台':['数据类型','用户编号','组织编号','课程编号','班级编号','任务结果']};
 const fields={courses:['id','name','classId'],classes:['id','name','orgId'],organizations:['id','name','parentId'],users:['id','role','status'],materials:['courseId','name'],results:['id','courseId','studentId','score','kind']};
-const hash=x=>createHash('sha256').update(x).digest('hex');
-const equal=(a,b)=>{const x=Buffer.from(a||''),y=Buffer.from(b||'');return x.length===y.length&&timingSafeEqual(x,y)};
 const random=()=>randomBytes(32).toString('hex');
 const empty=()=>({tokens:[],channels:[],events:[],campus:[],batches:[],logs:[],rates:{}});
 function readJson(path,fallback){try{return JSON.parse(readFileSync(path,'utf8'))}catch(e){if(e.code==='ENOENT')return fallback;throw e}}
@@ -26,7 +25,9 @@ function json(raw){try{const x=JSON.parse(raw||'{}');if(!x||typeof x!=='object'|
 function validProducts(products){
  return Array.isArray(products)&&products.length<=500&&products.every(p=>p&&typeof p.id==='string'&&/^[a-zA-Z0-9_-]{1,100}$/.test(p.id)&&typeof p.name==='string'&&p.name.trim().length>0&&p.name.length<=100&&typeof p.model==='string'&&/^[a-zA-Z0-9][a-zA-Z0-9._:-]{0,99}$/.test(p.model)&&['domestic','global'].includes(p.region)&&typeof p.keyEnv==='string'&&/^[A-Z][A-Z0-9_]{0,99}$/.test(p.keyEnv)&&typeof p.enabled==='boolean'&&typeof p.prompt==='string'&&p.prompt.trim()&&p.prompt.length<=16000&&[p.inputRate,p.outputRate].every(n=>Number.isFinite(n)&&n>0&&n<=9999))&&new Set(products.map(p=>p.id)).size===products.length;
 }
-export function createGateway({adminToken,dataFile,sourceFile,agentsFile,productsFile,origins=[],allowLocalAgents=false,fetchImpl=fetch,now=Date.now}){
+export function createGateway({adminToken,dataFile,sourceFile,agentsFile,productsFile,origins=[],allowLocalAgents=false,fetchImpl=fetch,now=Date.now,env=process.env}){
+ // Legacy standalone snapshots have no live market authorization or wallet.
+ if(env.MARKET_ENABLED==='true')throw Error('统一市场启用后请使用正式站点的 /api/v1/，不可启动独立演示网关。');
  if(typeof adminToken!=='string'||adminToken.length<32)throw Error('PLATFORM_ADMIN_TOKEN 至少需要 32 个字符');
  if(!dataFile)throw Error('必须指定持久化文件');
  let state=readJson(dataFile,empty());
@@ -162,11 +163,9 @@ export function createGateway({adminToken,dataFile,sourceFile,agentsFile,product
    }
    const inbound=path.match(/^\/api\/v1\/inbound\/([^/]+)$/);
    if(inbound&&req.method==='POST'){
-    const c=state.channels.find(x=>x.id===inbound[1]&&x.enabled);
-    const raw=await body(req),eventId=req.headers['x-event-id'],timestamp=Number(req.headers['x-timestamp']),provided=req.headers['x-signature'];
-    if(!c||typeof eventId!=='string'||!eventId||eventId.length>100||!Number.isFinite(timestamp)||Math.abs(now()-timestamp)>300000){log(trace,'inbound','拒绝事件',401);return reply(401,{error:'通道或时间戳无效'})}
-    const expected=createHmac('sha256',c.key).update(timestamp+'.'+eventId+'.'+raw).digest('hex');
-    if(typeof provided!=='string'||!equal(provided,expected)){log(trace,c.id,'签名错误',401);return reply(401,{error:'签名无效'})}
+    const raw=await body(req),c=state.channels.find(x=>x.id===inbound[1]&&x.enabled);
+    const eventId=c&&signedEvent(req.headers,c.key,raw,now());
+    if(!eventId){log(trace,c?.id||'inbound','拒绝事件',401);return reply(401,{error:'通道、时间戳或签名无效'})}
     const payload=json(raw),fingerprint=hash(raw),old=state.events.find(e=>e.channelId===c.id&&e.eventId===eventId);
     if(old){if(old.fingerprint!==fingerprint)return reply(409,{error:'事件编号内容冲突'});return reply(old.status==='失败'?503:200,{receipt:old,duplicate:true})}
     const receipt={id:randomUUID(),channelId:c.id,eventId,fingerprint,payload,status:payload.simulateFailure===true?'失败':'成功',attempts:1,trace,time:now()};

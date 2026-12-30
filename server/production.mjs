@@ -9,6 +9,7 @@ import {webReadiness} from './readiness.mjs';
 import {schoolLogin} from './school-login.mjs';
 import {recoveryLog} from './teaching/recovery-log.ts';
 import {serviceSharing} from './service-sharing.mjs';
+import {createMarket} from './market.mjs';
 import {communityLearning} from './community-learning.mjs';
 import {communityPublications} from './community-publications.mjs';
 import {serverSafety} from './content-safety.mjs';
@@ -78,7 +79,7 @@ export function createProductionServer({env=process.env,dist=root,redis,gateway:
   teachingHttp(env.TEACHING_DATABASE_URL,publicOrigin,request=>authenticate(request,env),teachingWallet,publicationCheck,
    pilot?client=>verifyPilotDatabase(env,client):undefined,
    gateway.conversation&&(teachingWallet||providedGateway)&&env.SKILL_SESSION_ISSUER?{issuer:env.SKILL_SESSION_ISSUER,gateway:gateway.conversation,
-    enabled:!restricted&&env.TEACHING_CONVERSATION_DISPATCH!=='false',allowed:canRecover}:undefined))
+    enabled:!restricted&&env.TEACHING_CONVERSATION_DISPATCH!=='false',allowed:canRecover,market:market?.authorize}:undefined))
   .catch(error=>{teaching=undefined;bootstrap.failure('teaching',error);throw error});
  const teachingPool=async()=>(await teachingService()).accountingPool();
  const school=schoolLogin(env,redis,teachingPool);
@@ -103,6 +104,9 @@ export function createProductionServer({env=process.env,dist=root,redis,gateway:
   return server.listening&&!pilotExpired(deployment);
  }
  const gateway=providedGateway??createSkillGateway({env,redis,teachingPool});
+ const market=env.MARKET_ENABLED==='true'?createMarket({env,redis,teachingPool,origin:publicOrigin,authenticate,
+  wake:async()=>(await teachingService()).recoverConversations(),models:gateway.conversation?.models,
+  dispatch:!restricted&&env.TEACHING_CONVERSATION_DISPATCH!=='false',policy:publicationCheck}):undefined;
  const ready=webReadiness({env,dist,redis,teachingService,school});
  const courseChat=env.TEACHING_DATABASE_URL?async()=>(await teachingService()).chat():undefined;
  const experimentReview=env.TEACHING_DATABASE_URL?async(actor,target)=>
@@ -145,10 +149,11 @@ export function createProductionServer({env=process.env,dist=root,redis,gateway:
      return json(res,403,{error:'试点站点来源不匹配。'});
     if(url.pathname.startsWith('/api/')&&!await isolated())return json(res,503,{error:'试点隔离校验未通过。'});
    }
+   if(market&&['/api/market/public','/api/market/visitor'].includes(url.pathname))return await dispatch(req,res,url);
    if(school&&url.pathname.startsWith('/api/')){
     // Independent machine endpoints keep their own credential contracts.
     // In particular never forward a login cookie to the execution server.
-    if(url.pathname.startsWith('/api/learning-execution/')||
+    if(url.pathname.startsWith('/api/learning-execution/')||market&&url.pathname.startsWith('/api/v1/')||
        ['/api/learning-source-registry','/api/credit-automation','/api/payments/notify/alipay','/api/payments/notify/wechat'].includes(url.pathname)){
      delete req.headers.cookie;
     }else return await school.handle(req,res,url,json,()=>dispatch(req,res,url));
@@ -157,11 +162,15 @@ export function createProductionServer({env=process.env,dist=root,redis,gateway:
   }catch(e){if(!res.headersSent)json(res,e.status||500,{error:e.status?e.message:'服务暂不可用'});else res.destroy()}
  });
  async function dispatch(req,res,url){
+   if(market&&(url.pathname.startsWith('/api/market')||url.pathname.startsWith('/api/v1/'))){
+    if(await market.handle(req,res,url,json))return;
+   }
    if(url.pathname.startsWith('/api/teaching/v1/')){
     if(!env.TEACHING_DATABASE_URL)return json(res,503,{error:'尚未配置远程教学服务。'});
     return await (await teachingService()).handle(req,res);
    }
    if(url.pathname==='/api/service-sharing'){
+    if(market)return json(res,410,{error:'旧版分享已停用，请使用经审核的版本链接。'});
     const svc=serviceSharing(env),view=url.searchParams.get('view');
     if(req.method==='GET'&&view==='status')return json(res,200,{configured:svc.configured()});
     if(!svc.configured())return json(res,503,{error:'服务端分享尚未配置。'});
@@ -287,14 +296,19 @@ export function createProductionServer({env=process.env,dist=root,redis,gateway:
    if(url.pathname.startsWith('/api/'))return json(res,404,{error:'接口不存在'});
    if(!['GET','HEAD'].includes(req.method))return json(res,405,{error:'请求方式无效'});
    let decoded;try{decoded=decodeURIComponent(url.pathname)}catch{return json(res,400,{error:'路径无效'})}
-   const base=resolve(dist),file=resolve(base,'.'+(appEntry(url.pathname)?'/index.html':decoded));
+   const admin=market&&(decoded==='/admin/'||decoded.startsWith('/admin/assets/'));
+   const base=admin?resolve(dist,'../dist-admin'):resolve(dist);
+   const resource=admin?decoded==='/admin/'?'/index.html':decoded.slice(6):appEntry(url.pathname)?'/index.html':decoded;
+   const file=resolve(base,'.'+resource);
    if(!file.startsWith(base+sep)||decoded.includes('\\')||decoded.includes('\0'))return json(res,403,{error:'路径无效'});
    if(restricted&&studioVectorAsset(file.slice(base.length+1)))return json(res,404,{error:'文件不存在'});
    let info;try{info=await stat(file)}catch{return json(res,404,{error:'文件不存在'})}
    if(!info.isFile())return json(res,404,{error:'文件不存在'});
    let content=await readFile(file);
-   if(school&&file===resolve(base,'index.html')){
-    content=Buffer.from(content.toString('utf8').replace('<head>','<head><meta name="school-login" content="oidc">'));
+   if((school||market)&&file===resolve(base,'index.html')){
+    const meta=(school?'<meta name="school-login" content="oidc">':'')+
+     (market?'<meta name="service-market" content="enabled">':'');
+    content=Buffer.from(content.toString('utf8').replace('<head>','<head>'+meta));
     res.setHeader('Referrer-Policy','no-referrer');
    }
    res.writeHead(200,{'Content-Type':types[extname(file)]||'application/octet-stream','X-Content-Type-Options':'nosniff',
@@ -305,6 +319,7 @@ export function createProductionServer({env=process.env,dist=root,redis,gateway:
  // dependency boundary. Keep independent recoveries running during outages.
  const recoverTeaching=async()=>{
   if(!env.TEACHING_DATABASE_URL||!await canRecover())return;
+  market?.recover();
   if(teachingWallet||providedGateway?.conversation)
    await teachingService().then(service=>service.recoverConversations()).catch(()=>{});
   if(!teachingWallet)return;
@@ -344,6 +359,7 @@ export function createProductionServer({env=process.env,dist=root,redis,gateway:
   school?.close();
   resolve((async()=>{
    await reconciling;
+   await market?.close();
    await payments?.then(p=>p?.close()).catch(()=>{});
    await teaching?.then(service=>service.close()).catch(()=>console.error('Teaching shutdown failed'));
    await journal?.close();

@@ -60,6 +60,13 @@ export function schoolGrants(key,login){
   grant('UPDATE','teaching.asset_heads',['revision']);
   tables('SELECT,INSERT','conversations','conversation_tasks','conversation_members','conversation_messages',
    'conversation_events','conversation_receipts','studio_templates','studio_editions','studio_citations','studio_reviews','studio_receipts');
+  tables('SELECT,INSERT','market_products','market_versions','market_decisions','market_receipts','market_deliveries','market_calls','market_accruals','market_visitors','market_visitor_sessions','market_cases','market_events','market_health');
+  grant('UPDATE','teaching.market_products',['revision','version','state','reason','updated_at']);
+  grant('UPDATE','teaching.market_deliveries',['delivered_at','attempts','due_at']);
+  grant('UPDATE','teaching.market_visitors',['permissions','revision','updated_at']);
+  grant('UPDATE','teaching.market_visitor_sessions',['expires_at']);
+  grant('UPDATE','teaching.market_cases',['status','revision','updated_at','assignee','task_id','lab']);
+  tables('DELETE','market_visitor_sessions');
   grant('UPDATE','teaching.conversations',['revision','updated_at']);
   grant('UPDATE','teaching.conversation_members',['removed_at']);
   grant('UPDATE','teaching.conversation_tasks',['lease','lease_until','dispatched_at','request_digest','status','points','references_used','delivery_pending']);

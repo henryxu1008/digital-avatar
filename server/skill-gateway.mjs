@@ -375,7 +375,9 @@ async function courseAIAction(b,actor,env,db,fetcher,{deadline=Date.now()+gatewa
  if(!config?.enabled)throw fail(409,'课程 AI 模型尚未启用，请联系管理员同步模型目录。');
  if(b.revision!==config.revision)throw fail(409,'课程 AI 配置版本已变化，请重新加载。');
  if(conversation&&(!index||!config.managedIssuer))throw fail(409,'会话需要学校已启用的模型。');
- if(graph?actor.role!=='教师端':!['学生端','教师端'].includes(actor.role)||
+ const retail=conversation?.service;
+ if(retail&&(!validateMarketPolicy(retail)||!retail.accrual||retail.modelId!==b.modelId))throw fail(409,'服务计价版本无效。');
+ if(graph?actor.role!=='教师端':!['学生端','教师端'].includes(actor.role)&&!(retail&&actor.role==='访客端')||
    !(conversation&&b.courseId===undefined)&&(!Number.isSafeInteger(b.courseId)||!Array.isArray(actor.courseIds)||!actor.courseIds.includes(b.courseId)))
   throw fail(403,'登录会话缺少该课程授权。');
  if(typeof b.id!=='string'||!/^[-\w]{16,80}$/.test(b.id)||typeof b.input!=='string'||!b.input.trim()||b.input.length>(teaching||studio?maxSkillGatewayBytes:100000))
@@ -507,7 +509,8 @@ async function courseAIAction(b,actor,env,db,fetcher,{deadline=Date.now()+gatewa
    // Do not disclose or charge again for a pre-migration request ID.
    if(await db(['GET','course-ai:receipt:'+id]))throw fail(409,'旧版请求已结算，请核对原记录。');
   }
-  const courseUnits=(input,output)=>tokenUsageUnits(config,input,output);
+  const rates=retail??config;
+  const courseUnits=(input,output)=>tokenUsageUnits(rates,input,output);
   const cardCount=Number.isSafeInteger(input.cardCount)&&input.cardCount>=1&&input.cardCount<=20?input.cardCount:6;
   const reviewEnabled=batchStep&&meter&&env.STUDIO_BATCH_REVIEW_MODEL_IDS?.split(',').some(id=>id.trim()===String(b.modelId));
   let historyKey,historyRaw,topics,topicUpdate,reviewCode;
@@ -776,11 +779,12 @@ async function courseAIAction(b,actor,env,db,fetcher,{deadline=Date.now()+gatewa
   const latest=await db(['GET',slot]);
   if(!latest||JSON.parse(latest).revision!==config.revision)throw fail(409,'课程 AI 配置已更新，本次不扣平台积分。');
   const units=courseUnits(result.inputTokens,result.outputTokens);
-  const receipt={...result,digest,points:units/10000,inputRate:config.inputRate,outputRate:config.outputRate,
+  const receipt={...result,digest,points:units/10000,inputRate:rates.inputRate,outputRate:rates.outputRate,
    ...(meter?{studioInvocation:meter.id}:{}),...(reviewCode?{review:reviewCode}:{})};
   const time=new Date().toISOString();
-  const entry=JSON.stringify({id,userId:actor.sub,...(Number.isSafeInteger(b.courseId)?{courseId:b.courseId}:{}),model:config.model,kind:graph?'avatar-knowledge-graph':teaching?'course-teaching':studio?'course-studio':quiz?'course-quiz':'course-qa',account:'个人',
-   inputRate:config.inputRate,outputRate:config.outputRate,inputTokens:result.inputTokens,outputTokens:result.outputTokens,units,time});
+  const entry=JSON.stringify({id,userId:actor.sub,...(Number.isSafeInteger(b.courseId)?{courseId:b.courseId}:{}),model:config.model,
+   ...(retail?{...marketEvidence(retail,config),marketTaskId:b.id}:{}),kind:retail?'market-ai-chat':graph?'avatar-knowledge-graph':teaching?'course-teaching':studio?'course-studio':quiz?'course-quiz':'course-qa',account:'个人',
+   inputRate:rates.inputRate,outputRate:rates.outputRate,inputTokens:result.inputTokens,outputTokens:result.outputTokens,units,time});
   const keys=[wallet,receiptKey,'skill:usage','skill:usage:'+actor.sub,holdKey];
   const args=[units,JSON.stringify({...receipt,teachingScope,studioScope}),entry,holdId];
   if(topicUpdate){
@@ -806,7 +810,8 @@ async function courseAIAction(b,actor,env,db,fetcher,{deadline=Date.now()+gatewa
   await verifyStudio?.();
   stream?.signal.throwIfAborted();
   if(stream)keys.push('chat:cancel:'+holdId);
-  const settled=await db(['EVAL',settleScript,keys.length,...keys,...args]);
+  const settle=()=>db(['EVAL',settleScript,keys.length,...keys,...args]);
+  const settled=await (conversation?.commit?conversation.commit(settle):settle());
   if(settled[1]==='cancelled')throw fail(409,'生成已停止，本次不扣平台积分。');
   if(Number(settled[0])===0&&settled[1]==='changed')throw fail(409,'考点记录已更新，请核对原任务。本次不扣积分。');
   if(Number(settled[0])===0)throw fail(402,'结算时积分不足，请核对用量。');
@@ -1523,6 +1528,8 @@ export function createSkillGateway({env=process.env,fetcher=fetch,redis,teaching
    const reply=(status,data)=>({status,headers,body:data});
    if(req.method==='OPTIONS')return reply(204,null);
    const request=req.method==='POST'?chatRequest(req.body):null;
+   if(env.MARKET_ENABLED==='true'&&(req.body?.action==='platform-service-sync'||request?.action==='market-ai-chat'))
+    throw fail(410,'请使用统一市场的发布和调用入口。');
    const visitorAction=['market-ai-chat','course-ai-available'].includes(request?.action);
    const actor=authenticate(req,env,{allowVisitor:visitorAction});
    if(req.method==='POST'&&!req.headers.authorization&&!origin)throw fail(403,'浏览器请求缺少来源信息。');
@@ -1773,7 +1780,7 @@ export function createSkillGateway({env=process.env,fetcher=fetch,redis,teaching
    const {result}=await accounting.run(actor,b,conversationRedis(),async db=>{
     const result=await courseAIAction(b,actor,env,db,fetcher,{
      stream:{start(){},onDelta:callbacks.delta,signal:callbacks.signal},
-     conversation:{...callbacks,outbox:conversationBox(actor)}
+     conversation:{...callbacks,service:request.service,outbox:conversationBox(actor)}
     });
     return {status:200,result};
    });

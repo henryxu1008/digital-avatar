@@ -98,7 +98,7 @@ export async function resolvePins(client:PoolClient,actor:Actor,pins:ResourcePin
  return items.filter(item=>item.available&&versions.get(item.resourceId)===item.revision&&
   ['knowledge','skill','note','voice'].includes(item.kind));
 }
-export async function avatarMounts(client:PoolClient,actor:Actor,avatarId:string,policy?:PublicationPolicy,lock=false):Promise<Mounts>{
+export async function avatarMounts(client:PoolClient,actor:Actor,avatarId:string,policy?:PublicationPolicy,lock:boolean|'share'=false):Promise<Mounts>{
  const {rows:[row]}=await client.query<Mounts>(`
   SELECT a.id AS "avatarId",a.revision AS "avatarRevision",coalesce(m.revision,0) AS revision,
    CASE WHEN EXISTS (SELECT FROM teaching.avatar_revisions r WHERE r.iss=a.iss AND r.avatar_id=a.id
@@ -106,7 +106,7 @@ export async function avatarMounts(client:PoolClient,actor:Actor,avatarId:string
   FROM teaching.avatars a LEFT JOIN LATERAL (SELECT * FROM teaching.avatar_mounts m
     WHERE m.iss=a.iss AND m.avatar_id=a.id ORDER BY m.revision DESC LIMIT 1) m ON true
   WHERE a.iss=$1 AND a.owner_id=$2 AND a.owner_role=$3 AND a.id=$4 AND NOT a.archived
-  ${lock?'FOR NO KEY UPDATE OF a':''}`,[...identity(actor),avatarId]);
+  ${lock==='share'?'FOR SHARE OF a':lock?'FOR NO KEY UPDATE OF a':''}`,[...identity(actor),avatarId]);
  if(!row)return missingResource();
  const current=await resolvePins(client,actor,row.links,policy);
  // Unavailable entries are identifiers the owner originally pinned. Never

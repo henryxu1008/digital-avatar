@@ -21,7 +21,7 @@ import {bodyLimit} from 'hono/body-limit';
 import {requestBytes,teachingLimits,teachingBase as prefix} from '../../shared/request-limits.mjs';
 import {HTTPException} from 'hono/http-exception';
 import type {Pool} from 'pg';
-import {TeachingError,experimentAdmin,knowledgeAdmin,creditAdmin,fail} from './context.ts';
+import {TeachingError,experimentAdmin,knowledgeAdmin,creditAdmin,marketAdmin,fail} from './context.ts';
 import type {Actor} from './context.ts';
 import {me,listWorks,getWork,study} from './read.ts';
 import {listReviewRequests,registerReviewRequest} from './assignment-requests.ts';
@@ -89,7 +89,7 @@ export function createTeachingApp(pool:Pool,authenticate:Auth,publicOrigin:strin
     fail(400,part?'请提交二进制分片。':'请提交 JSON 数据。');
   }
   const actor=authenticate(c.req.raw);
-  if(!['教师端','学生端'].includes(actor.role)&&!experimentAdmin(actor)&&!knowledgeAdmin(actor)&&!creditAdmin(actor)||!Array.isArray(actor.courseIds)||
+  if(!['教师端','学生端'].includes(actor.role)&&!experimentAdmin(actor)&&!knowledgeAdmin(actor)&&!creditAdmin(actor)&&!marketAdmin(actor)||!Array.isArray(actor.courseIds)||
     !actor.courseIds.every(n=>Number.isSafeInteger(n)&&n>=1&&n<=2147483647))
    fail(403,'缺少教学授权。');
   if(actor.role==='管理端'){

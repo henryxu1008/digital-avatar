@@ -41,6 +41,7 @@ test('036 upgrades in place, retaining the P0 teaching contracts, tables and mig
   'teaching.conversation_receipts','teaching.conversation_events','teaching.studio_templates','teaching.studio_editions',
   'teaching.studio_citations','teaching.studio_reviews','teaching.studio_receipts',
   'teaching.wallet_heads','teaching.wallet_intents','teaching.wallet_confirmations','teaching.wallet_entries',
+  'teaching.market_products','teaching.market_versions','teaching.market_decisions','teaching.market_receipts','teaching.market_deliveries','teaching.market_calls','teaching.market_accruals','teaching.market_visitors','teaching.market_visitor_sessions','teaching.market_cases','teaching.market_events','teaching.market_health',
   'teaching.wallet_audits','teaching.wallet_shadow_entries','teaching.wallet_automation','teaching.wallet_automation_awards'])
   assert.ok(now.tables.includes(table),table);
  t.diagnostic(JSON.stringify({tables:now.tables.length,migrations:now.migrations.length,operations:now.operations.length,

@@ -1,4 +1,191 @@
 export const extraTranslations=`
+请到服务市场选择当前账号可用的课程服务。|Choose an available course service in the service market.
+查看已有回执|View existing receipt
+市场已暂停发布和调用，仍可下架服务或撤销授权。|Publishing and calls are paused. You can still withdraw services or revoke access.
+服务响应无效|Invalid service response
+关闭显示|Hide key
+已撤销|Revoked
+已过期|Expired
+· 发布投递异常|· Publication delivery issues
+· 已结算|· Settled
+· 模拟余额|· Simulated balance
+· 结果待核对|· Results awaiting reconciliation
+· 运营超时|· Overdue cases
+查询访客余额|Check guest balance
+部分积分正由任务占用。|Some credits are reserved for ongoing tasks.
+访客积分由学校管理员授权发放，独立于原访客账户。|School administrators issue guest credits separately from previous guest accounts.
+无法读取访客余额，请稍后重试。|Cannot read guest balance. Try again later.
+咨询留资|Contact the provider
+买家作品|Customer showcase
+实训订单|Practice order
+公告|Announcement
+工单|Support ticket
+申诉|Appeal
+待受理|Awaiting response
+跟进中|In progress
+待确认|Awaiting confirmation
+履约中|Fulfilling
+已交付|Delivered
+已退款|Refunded
+撤回|Withdraw
+补充说明|Add a comment
+跟进|Follow up
+办结|Resolve
+确认模拟扣款|Confirm simulated charge
+实训结算|Practice settlement
+浏览|Browse
+留资|Contact
+调用|Calls
+无法加载运营记录。|Could not load operations.
+验证码已发送。|Verification code sent.
+访客登录|Visitor sign-in
+发送验证码|Send code
+验证并登录|Verify and sign in
+请选择服务记录|Select a service call
+评分|Rating
+请留下需求，服务方将通过此记录回复。请勿填写个人联系方式。|Describe your request. The provider will reply here. Omit personal contact details.
+从服务交付原文中摘录可公开的片段，审核通过后展示。|Choose a shareable excerpt from the original response. It will be displayed after approval.
+公告由另一位运营人员审核后发布。|Another operator must approve the announcement before publication.
+用本版本练习报价，确认时关联已有服务记录。实训不发起新调用，不动用真实积分。|Practice quoting this version. Link an existing service call when confirming. Practice creates no new calls or real credit charges.
+模拟报价|Simulated quote
+生成模拟订单|Create practice order
+我|Me
+对方|Other party
+我的|Mine
+模拟余额|Simulated balance
+请在对应商品详情页确认实训订单。|Confirm the practice order on the matching product page.
+处理历史|Activity history
+减少权限将使该访客的所有设备退出登录。|Reducing access signs this visitor out on every device.
+变更原因|Reason for change
+保存授权|Save access
+运行正常|Healthy
+任务积压|Task backlog
+结果待核对|Unconfirmed results
+发布投递异常|Publication issues
+运营超时|Overdue requests
+确认告警|Acknowledge
+互动与评价|Contact and reviews
+运营记录|Operations
+访客管理|Visitor access
+值班告警|On-call alerts
+近七天经营周报|Last seven days
+线索|Leads
+已办结|Resolved
+绩效分成|Revenue share
+服务市场加载失败，请检查连接后刷新。|Could not load the service market. Check your connection and refresh.
+此分享已失效，请联系发布者获取新链接。|This link has expired. Ask the publisher for a new link.
+正在核对市场授权…|Checking market access…
+· 已接收|· Received
+任务|Task
+其他设备已继续此会话，请从服务记录打开最新一轮。|This conversation continued on another device. Open the latest turn in Service history.
+发起服务会话|Start a conversation
+发送并计费|Send and charge credits
+同意按本版本输入与输出单价结算，实际积分以服务回执为准。|I agree to the listed input and output rates for this version. The receipt shows the final charge.
+条事件|events
+正在核对任务|Checking task
+继续对话|Continue conversation
+输入你的问题|Enter your question
+连接中断，正在续读|Connection lost. Resuming the response…
+重新查询任务|Check task again
+· 平台佣金|· Platform commission
+· 挂载版本|· Resource version
+· 模型版本|· Model version
+· 输入 / 输出|· Input / output
+下架后现有链接与授权均无法继续调用。确认下架？|Existing links and app grants will stop working. Withdraw this service?
+仅限站内调用|On-site use only
+作者绩效|Creator earnings
+允许应用调用|App access enabled
+允许授权应用调用|Allow authorized apps to use this service
+其他设备已更新此服务，请核对最新版本后重新编辑。|Another device updated this service. Check the latest version before editing again.
+分身版本|Avatar version
+发布服务|Publish service
+发布者|Publisher
+同意所选分身使用已挂载的技能和知识库回答购买者，不含私人笔记。新版本审核期间，旧版暂停服务。|I authorize the selected avatar to answer buyers using attached skills and knowledge bases, excluding private notes. The previous version will pause during review.
+处理说明|Decision notes
+已结算|Settled
+平台留存|Platform share
+扣款|Charged
+挂载资源|Attached resources
+提交新版本|Submit new version
+撤回申请|Withdraw submission
+教学班编号|Class ID
+暂无可用的已发布模型。|No published models are currently available.
+暂无已提交的服务|No services submitted
+暂无待处理服务|No services to review
+暂无服务结算记录|No settlements yet
+服务模型|Service model
+服务说明|Service description
+查看与分享|View and share
+积分/千 tokens|credits per 1,000 tokens
+请先在校园工作台创建分身。|Create an avatar in the campus workspace first.
+请由其他管理员审核。|Ask another administrator to review this submission.
+请选择模型|Select a model
+输入单价（积分/千 tokens）|Input rate (credits per 1,000 tokens)
+输出单价（积分/千 tokens）|Output rate (credits per 1,000 tokens)
+通过审核|Approve
+使用学校账号登录|Sign in with your school account
+关闭服务市场|Close service market
+其他页面已有待核对请求，请刷新。|Another tab has a pending request. Refresh to check it.
+刷新|Refresh
+刷新服务市场|Refresh service market
+复制链接|Copy link
+已复制|Copied
+已收到服务端回执。|Server receipt received.
+市场导航|Market navigation
+市场账号与工作台不一致，请重新登录。|The market and workspace accounts differ. Sign in again.
+当前账号没有市场管理权限。|This account cannot manage the service market.
+当前账号没有调用权限。|This account cannot invoke this service.
+待核对请求|Pending request
+按原内容重试|Retry original request
+提交结果待确认，请用原编号重试。|Submission status unknown. Retry using the original request ID.
+搜索服务、分身或模型|Search services, avatars or models
+无法保存请求编号，已暂停提交。|Unable to save the request ID. Submissions are paused.
+无法读取服务市场，请检查网络后重试。|Cannot load the service market. Check your connection and try again.
+暂无匹配的可用服务|No matching services
+暂无服务记录|No service history
+服务已下架、版本已变更或当前账号无权查看。|This version is unavailable or your account no longer has access.
+服务市场|Service market
+服务市场管理|Service market administration
+未能确认退出，请重试。|Could not confirm sign-out. Please try again.
+查看会话与回执|View conversation and receipt
+查看服务|View service
+版本分享链接|Version-specific link
+登录并获得调用权限后即可使用此服务。|Sign in and obtain access to use this service.
+登录身份已更改，请刷新页面。|The signed-in account has changed. Reload this page.
+请先登录校园账号。|Sign in with a school account first.
+请求编号|Request ID
+请选中链接并手动复制。|Select and copy the link manually.
+返回工作台|Back to workspace
+连接中断，恢复后将重新核对授权。|Disconnected. Access will be checked on reconnection.
+退出访客账号|Sign out as guest
+我的服务|My services
+商品审核|Product review
+应用授权|App permissions
+公开|Public
+校内|Campus
+指定教学班|Selected class
+发布中|Publishing
+已上架|Listed
+等待生成|Queued
+正在生成|Generating
+正在核对费用与结果，请勿重复提交|Checking charges and results. Do not resubmit.
+任务授权已撤销|Task access revoked
+开放应用授权|App access
+本站尚未启用开放平台。|App access is unavailable on this site.
+应用名称|App name
+最多请求次数|Maximum requests
+我同意该应用在 24 小时内调用此版本，按商品费率从我的账户扣除积分。|I authorize this app to call this version for 24 hours and charge my credits at the listed rates.
+重试原申请|Retry original request
+授权并生成凭据|Grant access and issue key
+凭据仅显示一次，请妥善保存。|Save the key securely. You will only see it once.
+刷新授权|Refresh access
+暂无应用授权。|No apps have been authorized.
+撤销授权|Revoke access
+已撤销授权。|Access revoked.
+授权已生成，凭据无法再次显示。请撤销后重新授权。|This grant exists and the key cannot be shown again. Revoke the grant before issuing a new one.
+授权结果待核对，请联网后刷新或重试原申请。|Authorization is unconfirmed. Reconnect to refresh or retry the original request.
+撤销结果待核对，请联网后刷新。|Revocation is unconfirmed. Reconnect and refresh to check.
+无法核对授权，请联网后刷新。|Unable to check app access. Reconnect and refresh.
 请求结果待核对，请检查积分流水。|Check your credit history to confirm this request.
 自动积分发放|Automatic credit grants
 自动发放规则有未保存修改，确认离开？|Leave without saving the automatic grant rules?

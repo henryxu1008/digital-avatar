@@ -1,5 +1,6 @@
 import {formatLocalized} from './localized-messages';
 import {mode} from './teaching-mode.ts';
+import {marketEnabled} from './service-market-route';
 import {useSyncExternalStore} from 'react';
 import {extraTranslations} from './ui-translations';
 import {routingTranslations} from './routing-translations';
@@ -11,7 +12,7 @@ let language:Language='zh';
 try{
  if(typeof localStorage!=='undefined'){
   const preference=localStorage.getItem(storageKey);
-  const brand=mode==='demo'?JSON.parse(localStorage.getItem('digital-avatar-demo-v2')||'{}').platformBrand:undefined;
+  const brand=mode==='demo'&&!marketEnabled?JSON.parse(localStorage.getItem('digital-avatar-demo-v2')||'{}').platformBrand:undefined;
   language=preference==='en'||preference!=='zh'&&brand?.defaultLanguage==='en'?'en':'zh';
  }
 }catch{}

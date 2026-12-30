@@ -1,3 +1,5 @@
+import {stat} from 'node:fs/promises';
+import {resolve} from 'node:path';
 import {readBuildMode} from './build-profile.mjs';
 import {parseWebConfig} from './deployment-config.mjs';
 import {pingRedis} from './operations.mjs';
@@ -10,6 +12,7 @@ export function webReadiness({env,dist,redis,teachingService,school}){
  let checking,checkingDatabase=false;
  async function probe(signal){
   const config=parseWebConfig(env,await readBuildMode(dist,true));
+  if(env.MARKET_ENABLED==='true'&&!(await stat(resolve(dist,'../dist-admin/index.html'))).isFile())return false;
   const pilot=env.PILOT_ISOLATION==='true';
   const execution=async()=>{
    const response=await fetch(new URL('/readyz',config.execution),{signal,redirect:'error'});

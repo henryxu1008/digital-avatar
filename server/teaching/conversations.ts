@@ -29,7 +29,7 @@ async function rooms(c:PoolClient,a:Actor,id?:string,page=1){
   ARRAY(SELECT m.account_id FROM teaching.conversation_members m WHERE m.iss=r.iss AND m.room_id=r.id
     AND m.removed_at IS NULL ORDER BY m.account_id) AS participants
   FROM teaching.conversations r JOIN teaching.conversation_members own ON own.iss=r.iss AND own.room_id=r.id
-  WHERE r.iss=$1 AND own.account_id=$2 AND own.role=$3 AND own.removed_at IS NULL
+  WHERE NOT r.market AND r.iss=$1 AND own.account_id=$2 AND own.role=$3 AND own.removed_at IS NULL
    AND (r.course_id IS NULL OR r.course_id=ANY($4::int[])) AND ($5::uuid IS NULL OR r.id=$5)
   ORDER BY r.updated_at DESC,r.id LIMIT $6 OFFSET $7`,[...who(a),courses,id,pageSize+1,(page-1)*pageSize]);
  return rows.map(({updated,...room})=>{
