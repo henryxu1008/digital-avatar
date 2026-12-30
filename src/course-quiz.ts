@@ -19,7 +19,7 @@ export function teacherQuestions(s:Store,u:User,courseId:number){return authoriz
 function validInput(input:QuizInput,commonMaterials:string[]){
  const type=quizType(input),question=input.question.trim(),point=input.point.trim(),explanation=input.explanation.trim(),options=(input.options||[]).map(x=>x.trim()),rawCorrectAnswers=input.correctAnswers||[],correctAnswers=type==='多选题'?[...new Set(rawCorrectAnswers)].sort((a,b)=>a-b):[...rawCorrectAnswers],answer=(input.answer||'').trim(),blankAnswers=(input.blankAnswers||[]).map(row=>row.map(x=>x.trim())),matchingLeft=(input.matchingLeft||[]).map(x=>x.trim()),matchingRight=(input.matchingRight||[]).map(x=>x.trim());
  const selfTestEnabled=input.enabled&&input.selfTestEnabled===false?false:input.selfTestEnabled??(input.enabled&&quizIsAutoGradable(type)),assignmentEnabled=input.assignmentEnabled??input.enabled;
- if(!quizTypes.includes(type)||!question||question.length>(type==='材料分析题'?6000:500)||!point||point.length>100||!explanation||explanation.length>2000||input.material&&!commonMaterials.includes(input.material))return false;
+ if(!quizTypes.includes(type)||!question||question.length>(['案例分析题','材料分析题'].includes(type)?6000:500)||!point||point.length>100||!explanation||explanation.length>2000||input.material&&!commonMaterials.includes(input.material))return false;
  if(selfTestEnabled&&!quizIsAutoGradable(type))return false;
  if(type==='单选题')return options.length>=2&&options.length<=6&&options.every(Boolean)&&new Set(options).size===options.length&&Number.isInteger(input.correct)&&input.correct>=0&&input.correct<options.length;
  if(type==='多选题')return options.length>=2&&options.length<=6&&options.every(Boolean)&&new Set(options).size===options.length&&correctAnswers.length>=1&&correctAnswers.every(i=>Number.isInteger(i)&&i>=0&&i<options.length);
@@ -72,7 +72,7 @@ export function submitQuiz(s:Store,u:User,courseId:number,questionId:string,vers
   const normalized=[...chosen].sort((a,b)=>a-b);correctAnswers=q.correctAnswers||[q.correct];submittedAnswer=JSON.stringify(normalized);isCorrect=JSON.stringify(normalized)===JSON.stringify([...correctAnswers].sort((a,b)=>a-b));
  }else if(type==='排序题'||type==='连线题'){
   const count=type==='排序题'?optionList.length:(q.matchingLeft||[]).length,choices=type==='排序题'?optionList.length:(q.matchingRight||[]).length;
-  if(!Array.isArray(response))return s;const values=response as number[];if(values.length!==count||values.some(i=>!Number.isInteger(i)||i<0||i>=choices)||new Set(values).size!==values.length)return s;
+  if(!Array.isArray(response))return s;const values=response as number[];if(values.length!==count||values.some(i=>!Number.isInteger(i)||i<0||i>=choices)||type==='排序题'&&new Set(values).size!==values.length)return s;
   const expected=q.correctAnswers||[];submittedAnswer=JSON.stringify(values);correctAnswers=expected;isCorrect=JSON.stringify(values)===JSON.stringify(expected);
  }else{
   if(type==='填空题'&&q.blankAnswers?.length){let values:unknown=Array.isArray(response)?response:undefined;if(typeof response==='string'){try{values=JSON.parse(response) as unknown}catch{return s}}if(!Array.isArray(values)||values.length!==q.blankAnswers.length||values.some(x=>typeof x!=='string'||!x.trim()||x.length>200))return s;const answers=values as string[];submittedAnswer=JSON.stringify(answers);isCorrect=answers.every((value,i)=>q.blankAnswers![i].some(expected=>normalize(expected)===normalize(value)))}

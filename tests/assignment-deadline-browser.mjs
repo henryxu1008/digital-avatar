@@ -49,7 +49,9 @@ try{
  const closing=p.getByRole('dialog',{name:'确认结课'});
  await closing.getByRole('button',{name:'查看作业与测验'}).click();
  await p.getByRole('heading',{name:'任务列表'}).waitFor();
- assert.equal(await p.getByLabel('作业所属课程').inputValue(),'1');
+ const courseFilter=p.getByLabel('选择课程');
+ const expectedCourseKey=await p.evaluate(()=>{const s=JSON.parse(localStorage.getItem('digital-avatar-demo-v2'));const c=s.courses.find(c=>c.id===1);return c.courseGroupId||'course:'+c.id});
+ assert.equal(await courseFilter.inputValue(),expectedCourseKey);
  await button('← 返回课程详情').click();
  await p.getByRole('heading',{name:'课程教学资源'}).waitFor();
  assert.deepEqual(errors,[]);console.log('Assignment and experiment deadline dialogs passed');

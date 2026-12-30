@@ -25,9 +25,10 @@ try{
  assert.equal(await wb.getByLabel('教学助手处理方式').count(),0);
  assert.equal(await wb.getByText('临时 API Key').count(),0);
  await wb.getByRole('button',{name:'教学工具',exact:true}).click();
- await wb.getByRole('region',{name:'教学工具'}).getByRole('button',{name:/^AI 出题/}).click();
- const prompts=wb.getByRole('region',{name:'出题提示'});await prompts.waitFor();
- await prompts.locator('.teach-question-prompt-option').first().click();
+ await wb.getByRole('region',{name:'教学工具'}).getByRole('button',{name:/^AI 教学/}).click();
+ const questionInput=wb.getByLabel('教学问题');
+ await questionInput.fill('请根据已选资料整理教学解释、课堂目标与题目，并附资料来源。');
+ await questionInput.press('Control+Enter');
  try{await wb.getByText('教学解释',{exact:true}).waitFor({timeout:10000})}catch(e){console.error('Calls:',calls,'Feedback:',await wb.locator('.teach-feedback').allTextContents(),errors);throw e}
  assert.equal(calls,1);
  const saved=await p.evaluate(()=>JSON.parse(localStorage.getItem('digital-avatar-demo-v2')));

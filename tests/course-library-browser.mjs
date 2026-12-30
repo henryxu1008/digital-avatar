@@ -57,7 +57,7 @@ try{
  await row.getByRole('button',{name:'预览'}).click();
  await page.getByRole('dialog',{name:'课程资料预览'}).waitFor();
  await page.keyboard.press('Escape');
- const scope=page.getByLabel('教材所属课程');
+ const scope=page.getByLabel('选择课程');
  assert.equal(await scope.getByRole('option',{name:/公用资料/}).count(),0);
  const outlineBox=await page.getByRole('navigation',{name:'书籍与章节'}).boundingBox();
  assert.ok(outlineBox&&outlineBox.height<200,'empty outline must fit its content');
@@ -66,7 +66,7 @@ try{
  await dialog.getByLabel('课程资料文件').setInputFiles({name:'共享讲义.docx',mimeType:'application/vnd.openxmlformats-officedocument.wordprocessingml.document',buffer:Buffer.from(file)});
  await dialog.getByRole('button',{name:'保存并发布'}).click();
  await page.getByRole('row').filter({hasText:'共享讲义.docx'}).getByText('已发布',{exact:true}).waitFor();
- await scope.selectOption(String(secondCourse.id));
+ await scope.selectOption(secondCourse.courseGroupId||'course:'+secondCourse.id);
  await page.getByRole('row').filter({hasText:'共享讲义.docx'}).waitFor();
  console.log('Course library missing-file recovery passed');
 }finally{if(browser)await browser.close();server.kill()}

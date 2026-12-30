@@ -10,14 +10,20 @@ import {ModelTestResponse} from './model-test-response';
 import './teacher-study-analysis.css';
 
 export function TeacherStudyAnalysis({store,user,initialCourse,onIntervention}:{store:Store;user:User;initialCourse?:number;onIntervention:(courseId:number,studentId:string,context?:{material?:string;point:string})=>void}){
- const data=scopedState(store,user);
- const [courseId,setCourseId]=useState(initialCourse?String(initialCourse):'全部');
+ const data=scopedState(store,user),courseGroupKey=(c:typeof data.courses[number])=>c.courseGroupId||'course:'+c.id;
+ const initial=initialCourse?data.courses.find(c=>c.id===initialCourse):undefined;
+ const initialCourseGroup=initial?courseGroupKey(initial):'全部',initialCourseRows=data.courses.filter(c=>initialCourseGroup==='全部'||courseGroupKey(c)===initialCourseGroup);
+ const [courseId,setCourseId]=useState(initialCourseGroup),[selectedClassIds,setSelectedClassIds]=useState<string[]>([...new Set(initialCourseRows.map(c=>c.classId))]);
  const [query,setQuery]=useState(''),[view,setView]=useState<'全部'|'待复习'|'有记录'>('全部'),[overviewMode,setOverviewMode]=useState<'学生'|'班级'>('学生');
  const [sort,setSort]=useState<'待复习优先'|'最近活动'|'姓名'|'班级名称'>('待复习优先');
  const [selected,setSelected]=useState<string|null>(null),[selectedClassAnalysis,setSelectedClassAnalysis]=useState<{className:string;report?:CourseChat}|null>(null),[page,setPage]=useState(1);
  const dialog=useDialogKeyboard(!!selected,()=>setSelected(null));
  const classAnalysisDialog=useDialogKeyboard(!!selectedClassAnalysis,()=>setSelectedClassAnalysis(null));
- const courses=data.courses.filter(c=>courseId==='全部'||String(c.id)===courseId);
+ const courseChoices=[...new Map(data.courses.map(c=>[courseGroupKey(c),c] as const)).values()];
+ const availableCourses=data.courses.filter(c=>courseId==='全部'||courseGroupKey(c)===courseId);
+ const availableClassIds=[...new Set(availableCourses.map(c=>c.classId))];
+ const classes=availableClassIds.map(id=>store.classes.find(c=>c.id===id)).filter((c):c is NonNullable<typeof c>=>!!c);
+ const courses=availableCourses.filter(c=>selectedClassIds.includes(c.classId));
  const rows=useMemo(()=>courses.flatMap(c=>(store.classes.find(b=>b.id===c.classId)?.studentIds||[])
   .filter(id=>store.users.some(u=>u.id===id&&u.role==='学生端'&&u.status==='启用'))
   .map(id=>{
@@ -30,7 +36,7 @@ export function TeacherStudyAnalysis({store,user,initialCourse,onIntervention}:{
    const last=Math.max(0,...evidence.events.map(e=>Date.parse(e.time)).filter(Number.isFinite));
    return {key:c.id+':'+id,c,id,name:store.users.find(u=>u.id===id)?.name||id,evidence,quiz,reviews,pending,passed,confirmed,verification,published,
     last,waiting:works.filter(w=>w.status==='待提交').length};
-  })),[store,user.id,courseId]);
+  })),[store,user.id,courseId,selectedClassIds.join('|')]);
  const filtered=rows.filter(r=>(r.name+' '+r.id+' '+r.c.name).toLowerCase().includes(query.trim().toLowerCase())&&
   (view==='全部'||view==='待复习'&&r.pending>0||view==='有记录'&&(r.last>0||r.published.length>0)))
   .sort((a,b)=>sort==='姓名'?a.name.localeCompare(b.name,'zh-CN'):sort==='最近活动'?b.last-a.last:b.pending-a.pending||b.last-a.last);
@@ -49,7 +55,7 @@ export function TeacherStudyAnalysis({store,user,initialCourse,onIntervention}:{
  const reset=()=>{setQuery('');setView('全部');setSort('待复习优先');setPage(1)};
  return <div className="tsa">
   <div className="tsa-toolbar"><div><h2>学习数据概览</h2><p>汇总学生课程表现，快速发现需要关注的学习进展。</p></div>
-   <label className="tsa-course-select"><span>分析范围</span><select value={courseId} onChange={e=>{setCourseId(e.target.value);setPage(1);setSelected(null)}}><option value="全部">全部授课课程</option>{data.courses.map(c=><option key={c.id} value={c.id}>{courseDisplayLabel(store,c)}</option>)}</select></label>
+    <div className="tsa-scope-controls"><label className="tsa-course-select"><span>第一步 · 选择课程</span><select aria-label="选择课程" value={courseId} onChange={e=>{const next=e.target.value,allowed=data.courses.filter(c=>next==='全部'||courseGroupKey(c)===next);setCourseId(next);setSelectedClassIds([...new Set(allowed.map(c=>c.classId))]);setPage(1);setSelected(null)}}><option value="全部">全部授课课程</option>{courseChoices.map(c=><option key={courseGroupKey(c)} value={courseGroupKey(c)}>{c.name}{c.academicYear?' · '+c.academicYear:''}{c.semester?' · '+c.semester:''}</option>)}</select></label><fieldset className="tsa-class-filter"><legend>第二步 · 选择班级 <small>已选 {selectedClassIds.filter(id=>availableClassIds.includes(id)).length} / {availableClassIds.length}</small></legend><div>{classes.map(cls=><label key={cls.id} className={selectedClassIds.includes(cls.id)?'is-selected':''}><input type="checkbox" checked={selectedClassIds.includes(cls.id)} onChange={e=>{setSelectedClassIds(current=>e.target.checked?[...new Set([...current,cls.id])]:current.filter(id=>id!==cls.id));setPage(1);setSelected(null)}}/><span><b>{cls.name}</b><small>{cls.id}</small></span></label>)}</div></fieldset></div>
   </div>
   <div className="tsa-metrics">
    {[['授课学生',new Set(rows.map(r=>r.id)).size,'当前分析范围内的学生','学'],['已发布成绩',published.length,'按已发布记录统计','分'],['平均作业分',avg===null?'—':avg.toFixed(1),'仅统计已发布成绩','均'],['待复习',rows.reduce((n,r)=>n+r.pending,0),'错题与复习任务','复']].map(([label,value,caption,mark])=>
