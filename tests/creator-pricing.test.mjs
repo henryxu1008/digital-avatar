@@ -78,5 +78,19 @@ test('published service settles the actual model receipt using the current commi
  assert.equal(usage.points,11);assert.equal(usage.basePoints,10);assert.equal(usage.pricingMultiplier,'1.1');
  assert.equal(usage.commission,0.3);assert.equal(usage.authorShare,0.7);assert.equal(usage.platformRetained,10.3);
  assert.equal(usage.commissionRate,30);assert.equal(next.visitorAccounts[0].points,89);
+ // The server receipt is independent of the browser's estimate. A visitor
+ // may already have spent the last point before a lost result is replayed.
+ const settled={...s,visitorAccounts:s.visitorAccounts.map(v=>({...v,points:0}))};
+ const posted={...receipt,inputRate:'1.1',outputRate:'2.2',points:11};
+ const confirm=(view,r)=>completeExternalMarketTurn(view,{visitorId:'V001'},[],entry,'整理提纲',undefined,undefined,r,'paid-id',undefined,true);
+ assert.equal(confirm(settled,receipt),settled);
+ assert.equal(confirm(settled,{...posted,points:10}),settled);
+ const business=confirm(settled,posted);
+ assert.equal(business.serviceUsage[0].id,'paid-id');
+ assert.equal(business.serviceUsage[0].points,11);
+ assert.equal(business.serviceUsage[0].authorShare,undefined);
+ assert.equal(business.visitorAccounts,settled.visitorAccounts);
+ assert.equal(business.personal[seller.id],settled.personal[seller.id]);
+ assert.equal(confirm(business,posted),business);
  assert.equal(completeExternalMarketTurn(s,{visitorId:'V001'},[],entry,'整理提纲',undefined,undefined,{...receipt,pointRates:{...rates,inputRate:'9'}}),s);
 });

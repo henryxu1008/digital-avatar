@@ -11,12 +11,11 @@ import {ChatStreamPreview,useChatPreview} from './chat-stream-preview';
 import {persistPrivateTurn} from './local-persistence';
 import type {GeneralChat} from './general-conversation';
 import {checkChatRevision,chatConflictMessage,type useChatWindow} from './chat-history';
-import {creditsChanged} from './account-credits-client';
+import {creditsChanged,remoteAccountCredits} from './account-credits-client';
 import type {CourseAIConfig} from './course-ai-gateway';
 import {studentModelReady} from './student-ai-client';
 import {automaticTextModels} from './smart-model-routing';
 import {routingFor} from './model-routing';
-import type {GrsaiResult} from './grsai-client';
 import {ComposerTools} from './composer-tools';
 import {AttachmentView,PendingAttachment,attachmentIssue,storeChatAttachment,removeChatAttachment} from './chat-attachments';
 import {isImageAttachment,readModelImage,modelImageIssue} from './model-image-input';
@@ -27,7 +26,7 @@ import {canReadCourseAttachment,readCourseAttachment} from './course-chat-attach
 import {ArrowDown} from 'lucide-react';
 import {ModelTestResponse} from './model-test-response';
 import {conversationReviewModels,requestsIndependentReview} from './conversation-review';
-import type {TokenAuthorization} from './token-accounting';
+import type {TokenAuthorization,TokenResult} from './token-accounting';
 import type {useReplyReadAloud} from './reply-read-aloud';
 import {ReplyActions} from './reply-actions';
 import {VoiceNotice} from './voice-notice';
@@ -92,7 +91,7 @@ export function GeneralConversationPane({store,user,setStore,id,preferredModelId
   const imageRequested=isImageAttachment(file);
   let selected=generalRoute(store,user,text,imageRequested,preferredModelId);
   if(!selected){setError('暂无符合本轮能力、权限及积分费率要求的模型，请联系管理员。');return}
-  if(!(store.personal[user.id]?.points>0)){setError('可用积分不足。');return}
+  if(!remoteAccountCredits&&!(store.personal[user.id]?.points>0)){setError('可用积分不足。');return}
   running.current=true;setBusy(true);setError('');
   const sentFile=file;
   setOutgoing({text,file:sentFile});setDraft('');setFile(null);
@@ -128,7 +127,7 @@ export function GeneralConversationPane({store,user,setStore,id,preferredModelId
     if(imageRequested)throw Error('当前共享网关暂不支持图片输入，请使用文本或联系管理员。');
    }
    const {model,connection}=selected;
-   const authorization=authorizeToken(store,user,model.id,'通用对话','个人');
+   const authorization=authorizeToken(store,user,model.id,'通用对话','个人','模型管理',{remoteAccountCredits:remoteAccountCredits&&!!shared});
    if(!authorization)throw Error('当前模型或可用积分无法授权本轮调用。');
    let documentText:string|undefined;
    if(documentBody!==undefined){
@@ -145,14 +144,14 @@ export function GeneralConversationPane({store,user,setStore,id,preferredModelId
    const result=primary?primary.result:await requestModelConnection(connection,model.name,'',messages,abort.signal,true,image);
    checkThread();
    let second:Awaited<ReturnType<typeof managedChatTurn>>|undefined;
-   let review:{authorization:TokenAuthorization;result:GrsaiResult}|undefined,reviewNote:string|undefined;
+   let review:{authorization:TokenAuthorization;result:TokenResult}|undefined,reviewNote:string|undefined;
    if(needsReview&&!abort.signal.aborted&&!contentBlocked(latest.current,result.text,'对话输出')){
     const current=latest.current;
     const candidates=conversationReviewModels(current,model);
     const reviewer=candidates.find(m=>shared?available?.configs.some(c=>studentModelReady(m,c)):true);
     const routed=reviewer&&generalRoute(current,user,text,false,reviewer.id);
-    const reviewAuth=routed&&authorizeToken(current,user,routed.model.id,'通用对话复核','个人');
     const reviewConfig=reviewer&&shared?available?.configs.find(c=>studentModelReady(reviewer,c)):undefined;
+    const reviewAuth=routed&&authorizeToken(current,user,routed.model.id,'通用对话复核','个人','模型管理',{remoteAccountCredits:remoteAccountCredits&&!!reviewConfig});
     if(routed&&reviewAuth&&(!shared||reviewConfig)){
      try{
       const history=messages.slice(-23);

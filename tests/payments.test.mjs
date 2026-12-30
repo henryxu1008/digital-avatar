@@ -18,13 +18,14 @@ test('payment authorization, checkout, signed callbacks and idempotent credit',a
   PAY_ALIPAY_APP_ID:'app',PAY_ALIPAY_SELLER_ID:'seller',PAY_ALIPAY_PRIVATE_KEY:merchant.privateKey,PAY_ALIPAY_PUBLIC_KEY:platform.publicKey,
   PAY_WECHAT_APP_ID:'wxapp',PAY_WECHAT_MCH_ID:'mch',PAY_WECHAT_SERIAL:'merchant-serial',PAY_WECHAT_PRIVATE_KEY:merchant.privateKey,
   PAY_WECHAT_PLATFORM_SERIAL:'platform-serial',PAY_WECHAT_PLATFORM_KEY:platform.publicKey,PAY_WECHAT_API_V3_KEY:'0123456789abcdef0123456789abcdef'};
- const balances=new Map(),credited=new Set(),ledgers=new Map();let failCredit=false,failNext=false,badQuery=false;
+ const balances=new Map(),credited=new Map(),ledgers=new Map();let failCredit=false,failNext=false,badQuery=false;
  const redis=async ([op,...args])=>{
   if(op==='GET')return balances.get(args[0])||null;
+  if(op==='MGET')return args.map(k=>credited.get(k)??null);
   if(op==='LLEN')return (ledgers.get(args[0])||[]).length;
   if(op==='LRANGE')return (ledgers.get(args[0])||[]).slice(Number(args[1]),Number(args[2])+1);
-  if(op==='EVAL'){if(failCredit)throw Error('redis offline');const [,,n,w,marker,ledger,units,entry]=[op,...args];assert.equal(n,3);
-   if(credited.has(marker))return 0;credited.add(marker);balances.set(w,(balances.get(w)||0)+Number(units));ledgers.set(ledger,[entry,...(ledgers.get(ledger)||[])]);return 1}
+  if(op==='EVAL'){if(failCredit)throw Error('redis offline');const [,n,w,marker,ledger]=args,[units,entry]=args.slice(-2);assert.ok([3,4].includes(n));
+   if(credited.has(marker))return 0;credited.set(marker,entry);balances.set(w,(balances.get(w)||0)+(n===3?1:-1)*Number(units));ledgers.set(ledger,[entry,...(ledgers.get(ledger)||[])]);return 1}
   throw Error('unexpected command');
  };
  const fetcher=async(url,options)=>{if(failNext){failNext=false;throw Error('network timeout')}const response=options?.method==='GET'?{appid:'wxapp',mchid:'mch',trade_state:'SUCCESS',transaction_id:'wx-query-trade',out_trade_no:new URL(url).pathname.split('/').at(-1),amount:{total:1000,currency:'CNY'}}:{code_url:'weixin://wxpay/bizpayurl?pr=test'};
@@ -68,8 +69,7 @@ test('payment authorization, checkout, signed callbacks and idempotent credit',a
   assert.equal((await api(admin,{op:'review-refund',id:order.id,decision:'forwarded',note:'交财务核对'})).status,200);
   const record={op:'record-refund',id:order.id,reference:'FIN_123',note:'已核对外部账单和钱包',confirmed:true};
   assert.equal((await api(admin,record)).status,403);assert.equal((await api(finance,{...record,confirmed:false})).status,400);
-  assert.equal((await api(finance,record)).status,200);assert.equal((await api(finance,record)).status,409);
-  const customerOrder=(await api(visitor,{op:'order',id:order.id})).data.order;assert.equal(customerOrder.refund.status,'recorded');assert.equal(customerOrder.refund.note,undefined);assert.equal(customerOrder.finance,undefined);
+  assert.equal((await api(finance,record)).status,409);
   const wx=await api(visitor,{...create,channel:'wechat',requestId:'abcdefghijklmnop'});assert.equal(wx.status,200);assert.match(wx.data.order.checkout.qr,/^data:image/);
   const resource={algorithm:'AEAD_AES_256_GCM',nonce:'123456789012',associated_data:'transaction'};
   const cipher=createCipheriv('aes-256-gcm',Buffer.from(env.PAY_WECHAT_API_V3_KEY),Buffer.from(resource.nonce));cipher.setAAD(Buffer.from(resource.associated_data));
@@ -111,6 +111,27 @@ test('payment authorization, checkout, signed callbacks and idempotent credit',a
   const updated=(await api(admin,{op:'admin-state'})).data;
   assert.equal((await api(admin,{op:'save',version:updated.configVersion,config:{...updated.config,custom:{...updated.config.custom,enabled:false}}})).status,200);
   assert.equal((await api(visitor,{...custom,requestId:'custom-disabled-123456'})).status,400);
+  const receipt={op:'refund-receipt',id:order.id,channel:'alipay',fen:1000,reference:'EXT_123',confirmed:true};
+  const reverse={op:'reverse-refund',id:order.id,points:1000,confirmed:true};
+  assert.equal((await api(admin,receipt)).status,403);
+  assert.equal((await api(finance,{...receipt,fen:999})).status,400);
+  assert.equal((await api(finance,reverse)).status,409);
+  assert.equal((await api(finance,receipt)).status,200);
+  assert.equal((await api(finance,record)).status,409);
+  assert.equal((await api(admin,reverse)).status,403);
+  assert.equal((await api(finance,{...reverse,confirmed:false})).status,400);
+  assert.equal((await api(finance,reverse)).status,200);
+  const marker='payment:reversed:'+order.id,proof=credited.get(marker);
+  credited.delete(marker);
+  assert.equal((await api(finance,record)).status,409);
+  credited.set(marker,proof);
+  assert.equal((await api(finance,record)).status,200);
+  assert.equal((await api(finance,record)).status,200);
+  assert.equal((await api(finance,{...record,reference:'FIN_DIFFERENT'})).status,409);
+  const customerOrder=(await api(visitor,{op:'order',id:order.id})).data.order;
+  assert.equal(customerOrder.refund.status,'recorded');
+  assert.equal(customerOrder.refund.note,undefined);assert.equal(customerOrder.finance,undefined);assert.equal(customerOrder.external,undefined);
+  assert.equal((await api(visitor,{op:'state'})).data.balance,3000);
  }finally{svc.close();await rm(dir,{recursive:true,force:true})}
 });
 

@@ -23,7 +23,7 @@ let demoCatalog:Promise<Record<string,string>>|undefined,demoSignature='';
 export function initializeLocalDemoCatalog(store:Store):Promise<Record<string,string>>{
  if(!import.meta.env.DEV||location.origin!=='http://127.0.0.1:5175')return Promise.resolve({});
  const entries=marketEntries(store,[]);
- const signature=JSON.stringify([platformServiceSnapshot(store),entries.map(e=>[e.key,e.products[0].updatedAt])]);
+ const signature=JSON.stringify([platformServiceSnapshot(store),store.commissionPolicy,entries.map(e=>[e.key,e.products[0].updatedAt])]);
  if(demoCatalog&&signature===demoSignature)return demoCatalog;
  demoSignature=signature;
  demoCatalog=(async()=>{

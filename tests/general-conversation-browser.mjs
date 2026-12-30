@@ -12,7 +12,7 @@ store.modelRouting={...emptyRouting(),automaticRouting:true};
 const server=await startDemoServer('general-conversation'),{origin}=server;
 let browser;
 try{
- browser=await chromium.launch();
+ browser=await chromium.launch({channel:process.env.DIGITAL_AVATAR_BROWSER_CHANNEL});
  for(const [user,pageName,cloud] of [['S001','学习驾驶仓'],['T001','会话工作区'],['S001','学习驾驶仓',true]]){
   if(cloud)store.models[0]={...store.models[0],provider:'阿里云百炼（北京）',connection:{kind:'cloud-compatible',endpoint:'https://dashscope.aliyuncs.com/compatible-mode/v1'}};
   const context=await browser.newContext(),page=await context.newPage();let payload;let releaseReply;const replyGate=new Promise(resolve=>{releaseReply=resolve});

@@ -18,7 +18,7 @@ import {grsaiMarketModels,grsaiMarketMessages} from './grsai-market';
 import {requestPublishedMarketChat} from './market-managed-chat';
 import {ChatStreamPreview,useChatPreview} from './chat-stream-preview';
 import {persistEditorStore} from './local-persistence';
-import {creditsChanged} from './account-credits-client';
+import {creditsChanged,remoteAccountCredits} from './account-credits-client';
 import {personalMarketPublication} from './personal-market-publication';
 import {modelConnection,isLocalConnection,configuredModel,requestModelConnection} from './model-connection';
 import {modelPointRates,effectivePointRates} from './model-point-pricing';
@@ -102,7 +102,7 @@ export function RoomComposer({store,user,platform,setStore,roomId,drafts,preferr
    if(!mentionedAgent.serviceKey||!sendKey||!entry){setError('消息已发送，但该智能体没有可调用的已发布服务。');return}
    if(!realMode||!model||!connection){setError('消息已发送，但智能体没有可用的真实模型，请管理员检查模型配置。');return}
    if(serviceInput.length>2000){setError('消息已发送，但讨论上下文过长，请缩短问题后再@智能体。');return}
-   const issue=serviceSendIssue(latestStore.current,{userId:user.id},platform,sendKey,serviceInput,undefined,'课堂答疑',undefined,model.id,modelPricing,references.data);
+   const issue=serviceSendIssue(latestStore.current,{userId:user.id},platform,sendKey,serviceInput,undefined,'课堂答疑',undefined,model.id,modelPricing,references.data,!!publishedService&&remoteAccountCredits);
    if(issue){setError('消息已发送，智能体未回复：'+issue);return}
    if(!publishedService&&!isLocalConnection(connection)&&!apiKey.trim()&&!remoteModel){setError('消息已发送，但平台模型凭据不可用，请管理员检查模型接入配置。');return}
    setReplyingName(mentionedAgent.name);
@@ -118,7 +118,7 @@ export function RoomComposer({store,user,platform,setStore,roomId,drafts,preferr
    }
    if(controller.signal.aborted)return;
    const current=latestStore.current,hasMessage=roomsFor(current,user,platform).find(r=>r.id===roomId)?.messages.some(m=>m.id===postedMessageId),base=hasMessage?current:postedStore;
-   const next=sendRoomServiceMessage(base,user,platform,roomId,message,sendKey,attachment,external,mentions,serviceInput,postedMessageId,mentionedAgent.image,managed?.id,references.data);
+   const next=sendRoomServiceMessage(base,user,platform,roomId,message,sendKey,attachment,external,mentions,serviceInput,postedMessageId,mentionedAgent.image,managed?.id,references.data,!!managed&&remoteAccountCredits);
    if(next===base){setError('提问已显示在小组中，但智能体回复未能保存，请重试。');return}
    if(managed){persistEditorStore(next,base);managed.complete()}
    setStore(next);

@@ -1,7 +1,7 @@
 import {setTimeout as delay} from 'node:timers/promises';
 
-type Component='teaching'|'course-chat'|'experiment-rewards'|'studio'|'ai-accounting'|'ai-settlements'|'pilot';
-type Dependency='teaching'|'postgres'|'redis'|'queue'|'worker'|'events'|'isolation';
+type Component='teaching'|'course-chat'|'experiment-rewards'|'studio'|'ai-accounting'|'ai-settlements'|'pilot'|'wallet'|'payments';
+type Dependency='teaching'|'postgres'|'redis'|'queue'|'worker'|'events'|'isolation'|'wallet'|'orders';
 const counters=['pending','processed','failed','insufficient','redisFailed','postgresFailed','invalid',
  'waiting','active','delayed','retainedFailed','paused','mismatch','unconfirmed','stale','unknown','unpriced','blocked'] as const;
 const transient=new Set(['ECONNREFUSED','ECONNRESET','ETIMEDOUT','EAI_AGAIN','EPIPE','ERR_STREAM_DESTROYED',

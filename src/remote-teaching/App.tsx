@@ -28,6 +28,7 @@ import './remote.css';
 
 const Campus=lazy(()=>import('./Campus'));
 const CampusCredit=lazy(()=>import('./CampusCredit'));
+const ServerCreditAutomation=lazy(()=>import('../server-credit-automation'));
 const PrivateAvatars=lazy(()=>import('./PrivateAvatars'));
 const ResourcePanel=lazy(()=>import('./Resources'));
 const Conversations=lazy(()=>import('./Conversations'));
@@ -255,7 +256,7 @@ function Board({me,refresh,online,tick,disconnected,account}:{me:Me;refresh:()=>
    <div className="rt-row rt-end rt-course">
     <div>{course?<><label>当前教学班<select aria-label="当前教学班" value={course.id} onChange={e=>reset({courseId:Number(e.target.value),page:home},false)}>
       {me.courses.map(c=><option key={c.id} value={c.id}>{courseLabel(c)}</option>)}
-     </select></label><small>{course.phase}</small></>:<h2>{me.knowledgeManager?'官方知识库':'暂无授权课程'}</h2>}</div>
+     </select></label><small>{course.phase}</small></>:<h2>{me.knowledgeManager?'官方知识库':me.creditManager?'积分发放':'暂无授权课程'}</h2>}</div>
     <div className="rt-row">
      <span className="rt-online">{online&&!interrupted&&!disconnected?<Cloud/>:<CloudOff/>}{!online?'离线':disconnected||interrupted?'正在尝试重连':sync.busy?'正在同步':sync.saving?'正在保存草稿':sync.storageError?'本机存储异常':'已连接教学服务'}</span>
      {(!admin||me.knowledgeManager)&&<LibraryButton me={me} tick={tick}/>}
@@ -272,6 +273,9 @@ function Board({me,refresh,online,tick,disconnected,account}:{me:Me;refresh:()=>
      <button onClick={refresh} disabled={sync.busy||!online}><RefreshCw/>刷新</button>
     </div>
    </div>
+   {me.creditManager&&<Suspense fallback={null}>
+    <ServerCreditAutomation key={actorKey(me)} actorId={me.userId}/>
+   </Suspense>}
    {(!admin||me.knowledgeManager)&&resourcesOpen&&<Suspense fallback={<p role="status">正在读取资源…</p>}>
     <ResourcePanel me={me} tick={tick} close={()=>setResourcesOpen(false)} refresh={refresh}/>
    </Suspense>}

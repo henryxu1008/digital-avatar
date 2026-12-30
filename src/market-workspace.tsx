@@ -97,6 +97,7 @@ export function MarketConversation({store,setStore,platform,principal,entryKey,d
  // including in the local workspace. The local balance preflight is skipped
  // separately when the development server does not expose that endpoint.
  const managedCatalog=officialVisitor||!!catalogPresentation||platformManaged;
+ const serverBilled=managedCatalog&&remoteAccountCredits;
  const personalPublication=(officialVisitor||catalogPresentation||platformManaged)&&entry?.ownerId?personalMarketPublication(store,entry):undefined;
  const [localVoice,setLocalVoice]=useState<{key:string;id:string}>();
  const localVoiceKey=personalPublication?.service.id;
@@ -210,14 +211,14 @@ export function MarketConversation({store,setStore,platform,principal,entryKey,d
    {conversation.archivedAt?<button type="button" onClick={()=>setStore(s=>updateMarketConversation(s,principal,conversation.id,{archived:false}))}>恢复会话</button>:<p className="muted">该资源目前无法继续发送消息或确认服务。</p>}</div>;
   return <p className="notice">该资源已下架或授权已失效。</p>;
  }
- const send=async()=>{if(!chatHistory.ready||sendingRef.current||listening)return;if(onVisitorLogin){if(text.trim())onVisitorLogin(text);else setNotice('请输入消息。');return}if(officialVisitor&&!visitorBalanceReady){setNotice(visitorBalanceError||'正在连接访客积分账户，请稍候。');return}if(mediaIntent){setMediaConfirmText(text.trim());setNotice('');return}if(attachmentError){setNotice(attachmentError);return}if(realSendIssue){setNotice(realSendIssue);return}if(!retrievalReady||!attachmentReady){setNotice('正在读取课程资料或附件，请稍候。');return}const message=text.trim()||(pendingFile?'附件：'+pendingFile.name:'');const issue=serviceSendIssue(store,principal,platform,entryKey,message,documentHit,mode,evidence,realMode?realModel?.id:undefined,modelPricing,references.data);if(issue){setNotice(issue);return}
+ const send=async()=>{if(!chatHistory.ready||sendingRef.current||listening)return;if(onVisitorLogin){if(text.trim())onVisitorLogin(text);else setNotice('请输入消息。');return}if(officialVisitor&&!visitorBalanceReady){setNotice(visitorBalanceError||'正在连接访客积分账户，请稍候。');return}if(mediaIntent){setMediaConfirmText(text.trim());setNotice('');return}if(attachmentError){setNotice(attachmentError);return}if(realSendIssue){setNotice(realSendIssue);return}if(!retrievalReady||!attachmentReady){setNotice('正在读取课程资料或附件，请稍候。');return}const message=text.trim()||(pendingFile?'附件：'+pendingFile.name:'');const issue=serviceSendIssue(store,principal,platform,entryKey,message,documentHit,mode,evidence,realMode?realModel?.id:undefined,modelPricing,references.data,serverBilled);if(issue){setNotice(issue);return}
  const activeSessionId=conversation?.id||sessionId;
  const checkThread=()=>{
   const current=latestStore.current;
   const row=marketSessions(current,principal).find(c=>c.agentKey===entryKey&&(activeSessionId?c.id===activeSessionId:!c.archivedAt));
   checkChatRevision(store,current,buyerId,selectedChat,row);
  };
- const courseTurn=courseId!==undefined?prepareCourseTurn(store,principal,platform,entryKey,message,activeSessionId,documentHit,mode,sources,evidence,realMode?realModel?.id:undefined,modelPricing,references.data):undefined;
+ const courseTurn=courseId!==undefined?prepareCourseTurn(store,principal,platform,entryKey,message,activeSessionId,documentHit,mode,sources,evidence,realMode?realModel?.id:undefined,modelPricing,references.data,serverBilled):undefined;
  if(courseId!==undefined&&!courseTurn){setNotice('无法开始本轮对话，请检查授权和会话状态。');return}
  const submittedText=text;let committed=false;
  // Local attachment storage is asynchronous even when no model is used.
@@ -274,11 +275,11 @@ export function MarketConversation({store,setStore,platform,principal,entryKey,d
  const current=latestStore.current;
  if(!courseTurn&&resolveMarketEntry(current,platform,entryKey,principal)?.products[0]?.updatedAt!==entry.products[0]?.updatedAt){if(attachment)await removeChatAttachment(attachment.id);setNotice('服务设置已更新，请重新发送。');return}
  if(courseTurn&&managed)courseTurn.id=managed.id;
- let next=courseTurn?completeCourseTurn(current,principal,platform,courseTurn,attachment,external):external?completeExternalMarketTurn(current,principal,platform,entry,message,activeSessionId,attachment,external,managed?.id,references.data):appendMarketMessage(current,principal,platform,entryKey,message,product||undefined,activeSessionId,attachment,documentHit,mode,sources,references.data);
- if(next===current){if(attachment)await removeChatAttachment(attachment.id);setNotice(courseTurn?'课程授权、资料、余额或安全策略已变更，本次未扣费。请重新发送。':serviceSendIssue(current,principal,platform,entryKey,message)||'发送失败，请检查会话状态。');return}
+ let next=courseTurn?completeCourseTurn(current,principal,platform,courseTurn,attachment,external):external?completeExternalMarketTurn(current,principal,platform,entry,message,activeSessionId,attachment,external,managed?.id,references.data,serverBilled):appendMarketMessage(current,principal,platform,entryKey,message,product||undefined,activeSessionId,attachment,documentHit,mode,sources,references.data);
+ if(next===current){if(attachment)await removeChatAttachment(attachment.id);setNotice(serverBilled?'请求结果待核对，请检查积分流水。':courseTurn?'课程授权、资料、余额或安全策略已变更，本次未扣费。请重新发送。':serviceSendIssue(current,principal,platform,entryKey,message)||'发送失败，请检查会话状态。');return}
  if(managed){next=await persistPrivateTurn(next,current);latestStore.current=next;managed.complete()}
  nearBottom.current=true;setShowLatest(false);setStore(next);setNotice('userId' in principal&&(next.personal[principal.userId]?.memories?.length||0)>(current.personal[principal.userId]?.memories?.length||0)?'已记录个人记忆，可在记忆管理中查看。':'');committed=true;setProduct('');setPendingFile(null);composeRef.current?.focus();
- }catch(e){if(attachment)await removeChatAttachment(attachment.id);setNotice(chatConflictMessage(e,!!managed)??(abortRef.current?.signal.aborted?'已停止等待，服务可能已处理请求。':e instanceof Error?e.message:'发送失败。'))}finally{stream.clear();if(managedCatalog)creditsChanged();if(!committed)setText(current=>current.trim()?submittedText+'\n'+current:submittedText);setPendingTurn(undefined);abortRef.current=undefined;sendingRef.current=false;setSending(false)}
+ }catch(e){if(attachment)await removeChatAttachment(attachment.id);setNotice(chatConflictMessage(e,!!managed)??(abortRef.current?.signal.aborted?'已停止等待，服务可能已处理请求。':e instanceof Error?e.message:'发送失败。'))}finally{stream.clear();if(managedCatalog){creditsChanged();if(serverBilled&&officialVisitor)setBalanceRevision(n=>n+1)}if(!committed)setText(current=>current.trim()?submittedText+'\n'+current:submittedText);setPendingTurn(undefined);abortRef.current=undefined;sendingRef.current=false;setSending(false)}
  };
  return <div className="market-chat"><div className="market-chat-head"><div className="market-chat-identity"><MarketChatAvatar key={entry.image||entry.key} image={entry.image} name={entry.name}/><div><h2>{entry.name}</h2><p>{entry.intro||'公开服务'}</p></div></div>
  {memoryUser&&<MemoryChatEntry key={buyerId+entryKey} courseId={courseId} store={store} user={memoryUser} avatarId={entry.ownerId===buyerId?entry.avatarId:undefined}/>}

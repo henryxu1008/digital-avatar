@@ -23,8 +23,8 @@ const question=z.strictObject({
 }).refine(q=>q.correct<q.options.length);
 export const importedQuestionSchema=z.union([question,bankQuestionSchema]);
 export type ImportedQuestion=z.infer<typeof importedQuestionSchema>;
-const permissions=z.array(z.enum(['knowledge:manage','experiments:manage','experiments:finalize']))
- .max(3).refine(unique).refine(values=>values.includes('experiments:manage')===values.includes('experiments:finalize'))
+const permissions=z.array(z.enum(['knowledge:manage','experiments:manage','experiments:finalize','credits:manage']))
+ .max(4).refine(unique).refine(values=>values.includes('experiments:manage')===values.includes('experiments:finalize'))
  .transform(values=>values.sort());
 export const directorySchema=z.strictObject({
  iss:text(512),revision,

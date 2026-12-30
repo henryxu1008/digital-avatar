@@ -1,3 +1,5 @@
+import {validateMarketPolicy,marketEvidence} from './market-accrual.mjs';
+import {walletRuntime} from './wallet-transactions.mjs';
 import {courseAnswerFallback} from '../shared/homework-tutor.ts';
 import {standardTextModel,studioDocumentsReady} from './teaching/studio-cost.ts';
 import {currentAIMeter,gatewayAccounting,partialAccounting,meteredWallet,mediaInvocation,mediaJobSeconds,mediaPoll,meterService} from './ai-accounting.mjs';
@@ -183,131 +185,9 @@ function publicConfig(c){if(!c)return null;const {secret,...rest}=c;return {...r
 function costUnits(c,input,output){return tokenUsageUnits(c,input,output,0)}
 function estimatedUnits(c,request){return costUnits(c,Buffer.byteLength(c.policy.instructions+request,'utf8')+100,1024)}
 // One active reservation per wallet. Expired reservations are recovered on the next wallet access.
-export const recoverScript=`
--- skill-recover
-local raw=redis.call('GET',KEYS[2])
-if raw then
- local h=cjson.decode(raw)
- if h.expires<=tonumber(ARGV[1]) then
-  redis.call('INCRBY',KEYS[1],h.units)
-  redis.call('DEL',KEYS[2])
- end
-end
-return tonumber(redis.call('GET',KEYS[1]) or '0')
-`;
-export const reserveScript=`
--- skill-reserve
-local raw=redis.call('GET',KEYS[2])
-if raw then
- local h=cjson.decode(raw)
- if h.expires>tonumber(ARGV[1]) then return -1 end
- redis.call('INCRBY',KEYS[1],h.units)
- redis.call('DEL',KEYS[2])
-end
-local balance=tonumber(redis.call('GET',KEYS[1]) or '0')
-if balance<tonumber(ARGV[2]) then return 0 end
-redis.call('DECRBY',KEYS[1],ARGV[2])
-redis.call('SET',KEYS[2],ARGV[3])
-return 1
-`;
-export const extendHoldScript=`
--- skill-extend-hold
-local raw=redis.call('GET',KEYS[2])
-if not raw then return 0 end
-local h=cjson.decode(raw)
-if h.id~=ARGV[1] or h.expires<=tonumber(ARGV[3]) then return 0 end
-local extra=tonumber(ARGV[2])
-local balance=tonumber(redis.call('GET',KEYS[1]) or '0')
-if balance<extra then return -1 end
--- Holds must survive until settlement or recovery can refund them.
-redis.call('DECRBY',KEYS[1],extra)
-h.units=h.units+extra
-redis.call('SET',KEYS[2],cjson.encode(h))
-return 1
-`;
-// Token-metered speech has no fixed output length. Hold up to the available
-// balance and settle against the provider's actual token usage.
-export const reserveSpeechScript=`
--- voice-token-reserve
-local raw=redis.call('GET',KEYS[2])
-if raw then
- local h=cjson.decode(raw)
- if h.expires>tonumber(ARGV[1]) then return -1 end
- redis.call('INCRBY',KEYS[1],h.units)
- redis.call('DEL',KEYS[2])
-end
-local balance=tonumber(redis.call('GET',KEYS[1]) or '0')
-local units=math.min(balance,tonumber(ARGV[2]))
-if units<=0 then return 0 end
-local h=cjson.decode(ARGV[3]);h.units=units
-redis.call('DECRBY',KEYS[1],units)
-redis.call('SET',KEYS[2],cjson.encode(h))
-return 1
-`;
-export const releaseScript=`
--- skill-release
-local raw=redis.call('GET',KEYS[2])
-if raw then
- local h=cjson.decode(raw)
- if h.id==ARGV[1] then
-  redis.call('INCRBY',KEYS[1],h.units)
-  redis.call('DEL',KEYS[2])
- end
-end
-return 1
-`;
-const proofArguments=`
-local marker,proof
-if string.sub(KEYS[#KEYS],1,9)=='ai:proof:' then
- marker=table.remove(KEYS)
- proof=table.remove(ARGV)
-end
-`;
-const saveProof="if marker then redis.call('SET',marker,proof,'EX',604800) end";
-export const settleScript=`
--- skill-settle
-${proofArguments}
-local previous=redis.call('GET',KEYS[2])
-if previous then return {2,previous} end
--- A stop and a final debit are ordered by Redis, even on different workers.
-local cancel=string.sub(KEYS[#KEYS],1,12)=='chat:cancel:' and KEYS[#KEYS]
-if cancel and redis.call('EXISTS',cancel)==1 then return {0,'cancelled'} end
-local raw=redis.call('GET',KEYS[5])
-if not raw then return {0,'0'} end
-local hold=cjson.decode(raw)
-if hold.id~=ARGV[4] then return {0,'0'} end
-local balance=tonumber(redis.call('GET',KEYS[1]) or '0')
-local charge=tonumber(ARGV[1])
-local remaining=balance+hold.units-charge
-if remaining<0 then return {0,tostring(balance)} end
--- Optional student course answer. Publish in the same Redis operation as
--- settlement so a crash before PostgreSQL delivery cannot lose a paid turn.
--- An opted-in Studio step writes its encrypted history with the receipt.
--- The extra version argument distinguishes this operation from the outbox.
-if KEYS[6] and ARGV[5]=='studio-topics' and ARGV[7] then
- if (redis.call('GET',KEYS[6]) or '')~=ARGV[7] then return {0,'changed'} end
- redis.call('SET',KEYS[6],ARGV[6],'EX',604800)
-elseif KEYS[6] and KEYS[6]~=cancel then redis.call('HSET',KEYS[6],ARGV[5],ARGV[6]) end
-redis.call('SET',KEYS[1],tostring(remaining))
-redis.call('DEL',KEYS[5])
-redis.call('SET',KEYS[2],ARGV[2],'EX',86400)
-redis.call('LPUSH',KEYS[3],ARGV[3])
-redis.call('LPUSH',KEYS[4],ARGV[3])
-${saveProof}
-return {1,tostring(remaining)}
-`;
-export const freeRecordScript=`
--- skill-free-record
-${proofArguments}
-local previous=redis.call('GET',KEYS[1])
-if previous then return previous end
-if KEYS[4] and redis.call('EXISTS',KEYS[4])==1 then return '' end
-redis.call('SET',KEYS[1],ARGV[1],'EX',86400)
-redis.call('LPUSH',KEYS[2],ARGV[2])
-redis.call('LPUSH',KEYS[3],ARGV[2])
-${saveProof}
-return ARGV[1]
-`;
+import {acquireRequestScript,recoverScript,reserveScript,extendHoldScript,reserveSpeechScript,releaseScript,settleScript,freeRecordScript} from './wallet-scripts.mjs';
+export {recoverScript,reserveScript,extendHoldScript,reserveSpeechScript,releaseScript,settleScript,freeRecordScript};
+
 const configureScript=`
 -- skill-configure
 local raw=redis.call('GET',KEYS[1])
@@ -337,15 +217,6 @@ function knowledgeGraphIssue(text,sources){
  }
  return null;
 }
-// Read the receipt and take the execution lease atomically. A request that
-// arrives just as the first worker settles must never call the model again.
-const acquireRequestScript=`
--- course-teaching-acquire
-local receipt=redis.call('GET',KEYS[1])
-if receipt then return {2,receipt} end
-if redis.call('SET',KEYS[2],ARGV[1],'NX','EX',180) then return {1} end
-return {0}
-`;
 const unlockRequestScript=`
 -- course-teaching-unlock
 if redis.call('GET',KEYS[1])==ARGV[1] then return redis.call('DEL',KEYS[1]) end
@@ -617,6 +488,10 @@ async function courseAIAction(b,actor,env,db,fetcher,{deadline=Date.now()+gatewa
  if(stream?.control)return stream.recover(db,receiptKey,lockKey,digest,existing);
  const [status,previous]=await db(['EVAL',acquireRequestScript,2,receiptKey,lockKey,lease]);
  if(Number(status)===2)return existing(previous);
+ if(Number(status)===-1){
+  if(chat)return existing();
+  throw fail(409,'该请求已结算，请核对原记录。');
+ }
  if(Number(status)!==1)throw fail(409,'请求正在处理中。');
  const wallet='wallet:units:'+actor.sub,holdKey='skill:hold:'+actor.sub;
  let reserved=false;
@@ -1176,7 +1051,7 @@ async function syncMarketServices(b,actor,db){
  for(const s of b.services){
   if(!s||typeof s.id!=='string'||!/^[-\w]{1,100}$/.test(s.id)||seen.has(s.id)||
    typeof s.version!=='string'||!/^[-\w]{1,100}$/.test(s.version)||!Number.isSafeInteger(s.modelId)||s.modelId<1||
-   !['model','product'].includes(s.pricingMode)||s.pricingMode==='product'&&(!validRate(s.inputRate)||!validRate(s.outputRate)))
+   !validateMarketPolicy(s)||!['model','product'].includes(s.pricingMode)||s.pricingMode==='product'&&(!validRate(s.inputRate)||!validRate(s.outputRate)))
    throw fail(400,'发布服务配置无效。');
   if(s.voicePresetId!==undefined&&(typeof s.voicePresetId!=='string'||!/^[-\w]{1,120}$/.test(s.voicePresetId)))throw fail(400,'发布音色无效。');
   seen.add(s.id);
@@ -1284,7 +1159,7 @@ async function generalAIChat(b,actor,env,db,fetcher,onModel,stream,deadline){
     if(!latest||JSON.parse(latest).revision!==config.revision)throw fail(409,'平台模型配置已更新，本次不扣平台积分。');
     if(market){
      const catalog=await db(['GET',serviceKey]);
-     if(!(catalog?JSON.parse(catalog):[]).some(s=>s.id===service.id&&s.version===service.version))throw fail(409,'发布服务已更新，本次不扣平台积分。');
+     if(!(catalog?JSON.parse(catalog):[]).some(s=>JSON.stringify(s)===JSON.stringify(service)))throw fail(409,'发布服务已更新，本次不扣平台积分。');
     }
     await checkChatContinuation(stream,db,holdId);
    }
@@ -1304,10 +1179,10 @@ async function generalAIChat(b,actor,env,db,fetcher,onModel,stream,deadline){
   if(!latest||JSON.parse(latest).revision!==config.revision)throw fail(409,'平台模型配置已更新，本次不扣平台积分。');
   if(market){
    const catalog=await db(['GET',serviceKey]);
-   if(!(catalog?JSON.parse(catalog):[]).some(s=>s.id===service.id&&s.version===service.version))throw fail(409,'发布服务已更新，本次不扣平台积分。');
+   if(!(catalog?JSON.parse(catalog):[]).some(s=>JSON.stringify(s)===JSON.stringify(service)))throw fail(409,'发布服务已更新，本次不扣平台积分。');
   }
   const units=unitsFor(result.inputTokens,result.outputTokens),receipt={...result,...(avatarTest?{requestMs}:{}),digest,points:units/10000,inputRate:serviceRates.inputRate,outputRate:serviceRates.outputRate};
-  const entry=JSON.stringify({id,userId:actor.sub,model:config.model,kind:market?'market-ai-chat':review?'review-ai-chat':avatarTest?'avatar-test-chat':'general-chat',account:review?'平台':'个人',inputRate:serviceRates.inputRate,outputRate:serviceRates.outputRate,inputTokens:result.inputTokens,outputTokens:result.outputTokens,units,time:new Date().toISOString()});
+  const entry=JSON.stringify({id,userId:actor.sub,model:config.model,...(market?marketEvidence(service,config):{}),kind:market?'market-ai-chat':review?'review-ai-chat':avatarTest?'avatar-test-chat':'general-chat',account:review?'平台':'个人',inputRate:serviceRates.inputRate,outputRate:serviceRates.outputRate,inputTokens:result.inputTokens,outputTokens:result.outputTokens,units,time:new Date().toISOString()});
   stream?.signal.throwIfAborted();
   const keys=[receiptKey,'skill:usage','skill:usage:'+actor.sub];
   if(!review){keys.unshift(wallet);keys.push(holdKey)}
@@ -1621,6 +1496,10 @@ async function callModel(c,request,env,fetcher,provider,systemOverride,turns,opt
 // Authentication, configuration and wallet storage are server-side. No provider key is returned.
 export function createSkillGateway({env=process.env,fetcher=fetch,redis,teachingPool}={}){
  let memory,closing,notifyIdle,active=0;
+ // The standalone API has no production server to provide the shared wallet.
+ const journal=!redis&&env.SKILL_REDIS_URL&&env.SKILL_REDIS_TOKEN&&env.TEACHING_DATABASE_URL?
+  walletRuntime(env,redisClient(env,fetcher)):undefined;
+ redis??=journal?.client;
  const accounting=gatewayAccounting(env,teachingPool,settleScript,freeRecordScript);
  const chatStreams=createChatStreams();
  async function handle(req){
@@ -1878,6 +1757,7 @@ export function createSkillGateway({env=process.env,fetcher=fetch,redis,teaching
   if(active)await new Promise(resolve=>{notifyIdle=resolve});
   memory?.close();
   await accounting.close();
+  await journal?.close();
  })();
  // Only the in-process worker can use this adapter. Never store session
  // credentials in a queue, or accept a worker principal from an HTTP body.

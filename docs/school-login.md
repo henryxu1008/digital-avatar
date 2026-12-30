@@ -47,7 +47,7 @@
 
 - 身份服务只证明主体。平台用 [OpenID Connect 的签发方和主体规则](https://openid.net/specs/openid-connect-core-1_0.html#ClaimStability)识别身份，角色和权限取自校方名单。精确匹配 `oidcSubject`，区分大小写。一个校内账号及其历史主体不可重新分配给其他人。未登记、停用、缺少授权或映射冲突均不准登录。
 - 学生按当前班级查询已关联教学班。教师还须是教学班任课教师。调班、移除班级关系或解除课程关联会改变后续请求的可见范围。教学写操作取得学校锁后再次核验会话与授权。
-- 管理端须显式配置 `oidcPermissions`。知识库授权为 `knowledge:manage`，实验管理须同时授予 `experiments:manage` 与 `experiments:finalize`。学校管理身份不自动拥有模型、财务、运营或执行节点管理权限。执行节点仍有独立的服务凭据生命周期。
+- 管理端须显式配置 `oidcPermissions`。知识库授权为 `knowledge:manage`，实验管理须同时授予 `experiments:manage` 与 `experiments:finalize`。[积分管理](credit-automation.md)单独使用 `credits:manage`，包含后台发放规则及已有账户积分管理操作。学校管理身份不自动拥有模型、财务、运营或执行节点管理权限。执行节点仍有独立的服务凭据生命周期。
 - 当前新建学校没有通过教学登录配置供应商密钥和模型目录的权限。仅启用教学账号不应放开收费模型。启用前还需独立运维授权入口、模型项目和额度核验，见[计量与独立核账](ai-accounting.md)。
 
 ## 登录与撤权

@@ -1,4 +1,25 @@
 export const extraTranslations=`
+请求结果待核对，请检查积分流水。|Check your credit history to confirm this request.
+自动积分发放|Automatic credit grants
+自动发放规则有未保存修改，确认离开？|Leave without saving the automatic grant rules?
+规则已启用|Rules enabled
+规则未启用|Rules disabled
+后台按学校名单执行，关闭浏览器后继续发放。旧浏览器规则需重新核对。|The server uses the school directory and continues after you close the browser. Review previous browser rules before enabling them.
+重新读取规则|Reload rules
+载入本机规则草稿|Load local draft
+最近检查|Last checked
+确认停用规则|Disable these rules?
+停用规则|Disable rules
+确认启用并保存|Save and enable
+核对发放预览|Review grants
+生效日期|Effective date
+每月发放日|Monthly grant day
+北京时间，错过当月发放日可在当月补发。|Uses Beijing time. Missed grants can be applied within the same month.
+为生效日前已有账户补发一次注册赠送|Grant existing accounts a one-time sign-up bonus
+新账户当月基础赠送按剩余天数折算（注册赠送不折算）|Prorate monthly base credits for new accounts by remaining days. Sign-up bonuses are paid in full.
+· 已核对历史发放|· Verified past grants
+笔 · 待发笔数|grants · Pending
+· 预计积分|· Estimated credits
 导出校园作品|Export for campus Studio
 此作品无法导出，请核对来源和文件大小。|Unable to export this work. Check its sources and size.
 工作区输入文件|Workspace input file
@@ -840,6 +861,26 @@ MCP 工具|MCP tools
 核对支付|Verify Payment
 重试入账|Retry Credit
 登记财务处理|Record Finance Action
+回单已核对，待积分冲正|Receipt checked, point reversal pending
+积分冲正处理中|Point reversal in progress
+积分已冲正，待财务登记|Points reversed, finance entry pending
+核对退款回单|Check refund receipt
+冲正积分|Reverse points
+核对冲正结果|Check reversal
+退款冲正|Refund reversal
+已记录外部退款回单。|External refund receipt recorded.
+积分冲正已确认。|Point reversal confirmed.
+外部退款回单|External refund receipt
+渠道支付交易号|Payment provider transaction ID
+历史登记，需另核对回单与积分|Legacy entry. Verify the receipt and point adjustment separately.
+请先在支付渠道核验全额退款。登记回单不会发起渠道退款或扣减积分。|Verify the full refund with the payment provider first. Recording a receipt does not issue a refund or deduct points.
+渠道退款回单编号|Provider refund receipt number
+退款金额（元）|Refund amount (CNY)
+已核实原渠道全额退款回单|I verified the full refund with the original payment provider
+本操作从原账户扣回本单全部积分。重复确认同一笔冲正不会再次扣款。|This deducts all points for this order from the original account. Confirming the same reversal again will not deduct more points.
+已核对原账户和待冲正积分|I verified the original account and points to reverse
+保存退款回单|Save refund receipt
+确认积分冲正|Confirm point reversal
 凭证|Reference
 没有匹配的订单|No matching orders
 暂无充值订单|No recharge orders yet

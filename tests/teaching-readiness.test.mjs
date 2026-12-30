@@ -105,6 +105,11 @@ test('a read-only primary or account cannot accept grades; no elevated permissio
    GRANT UPDATE(revision,updated_at) ON teaching.conversations TO grade_reader;
    GRANT UPDATE(removed_at) ON teaching.conversation_members TO grade_reader;
    GRANT UPDATE(lease,lease_until,dispatched_at,request_digest,status,points,references_used,delivery_pending) ON teaching.conversation_tasks TO grade_reader`);
+  assert.equal(await limited.ready(issuer,false),false);
+  await pool.query(`GRANT INSERT ON teaching.wallet_heads,teaching.wallet_intents,teaching.wallet_confirmations,
+    teaching.wallet_entries,teaching.wallet_automation,teaching.wallet_automation_awards TO grade_reader;
+   GRANT UPDATE(available,held,version) ON teaching.wallet_heads TO grade_reader;
+   GRANT UPDATE ON teaching.wallet_automation TO grade_reader`);
   assert.equal(await limited.ready(issuer,false),true);
   const gateway=connect('role=grade_reader',{issuer,redis:async()=>assert.fail('Readiness must not access a wallet')});
   try{

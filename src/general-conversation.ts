@@ -7,8 +7,7 @@ import {capabilityCandidates} from './capability-routing.ts';
 import {conversationModels} from './conversation-models.ts';
 import {modelConnection,isLocalConnection} from './model-connection.ts';
 import {authorizeToken,settleToken} from './token-accounting.ts';
-import type {TokenAuthorization} from './token-accounting.ts';
-import type {GrsaiResult} from './grsai-client.ts';
+import type {TokenAuthorization,TokenResult} from './token-accounting.ts';
 import {contentBlocked} from './content-safety.ts';
 import {conversationReviewModels,requestsIndependentReview} from './conversation-review.ts';
 
@@ -37,7 +36,7 @@ export function generalRoute(s:Store,u:User,text:string,hasImage:boolean,preferr
  if(!connection)return;
  return {model,connection,local:isLocalConnection(connection)};
 }
-export function completeGeneralTurn(s:Store,u:User,id:string|undefined,modelId:number,text:string,result:GrsaiResult,attachment?:ChatAttachment,preferredId?:number,authorization?:TokenAuthorization,documentText?:string,review?:{authorization:TokenAuthorization;result:GrsaiResult},reviewNote?:string){
+export function completeGeneralTurn(s:Store,u:User,id:string|undefined,modelId:number,text:string,result:TokenResult,attachment?:ChatAttachment,preferredId?:number,authorization?:TokenAuthorization,documentText?:string,review?:{authorization:TokenAuthorization;result:TokenResult},reviewNote?:string){
  const route=generalRoute(s,u,text,!!attachment&&/\.(png|jpe?g|webp|gif|bmp)$/i.test(attachment.name),preferredId);
  if(!route||route.model.id!==modelId||contentBlocked(s,text,'对话输入'))return;
  const chats=generalChats(s,u),old=id?chats.find(c=>c.id===id):undefined;

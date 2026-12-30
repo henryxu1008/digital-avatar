@@ -3,7 +3,7 @@ import type {Me,TeachingCourse,WorkDetail,WorksPage,WorkSummary} from '../../sha
 import {projectAssignmentItems,type PaperGrades,type PaperItem} from '../../shared/assignment-rules.ts';
 import {blockedAnswers,disclosed,type Face} from './disclosure.ts';
 import {account,authorizeCourse,identityCourses,authorizeWork,snapshot} from './db.ts';
-import {experimentAdmin,knowledgeAdmin,fail,type Actor} from './context.ts';
+import {experimentAdmin,knowledgeAdmin,creditAdmin,fail,type Actor} from './context.ts';
 export {study} from './study.ts';
 
 export function me(pool:Pool,actor:Actor,structured=true):Promise<Me>{
@@ -37,6 +37,7 @@ export function me(pool:Pool,actor:Actor,structured=true):Promise<Me>{
    }
   }
   return {school:actor.iss,userId:actor.sub,name:user.name,role:actor.role,
+   ...(creditAdmin(actor)?{creditManager:true as const}:{}),
    ...(knowledgeAdmin(actor)?{knowledgeManager:true as const}:{}),courses:courses.map(c=>({
    id:c.course_id,name:c.name,className:c.class_name,term:c.term,groupId:c.group_id,phase:c.phase,
    rosterVersion:c.roster_version,bankVersion:c.bank_version,pendingInterventions:pending.get(c.course_id)??0,

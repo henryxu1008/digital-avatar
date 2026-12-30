@@ -5,7 +5,7 @@ import type {Dispatch,SetStateAction} from 'react';
 import type {Store,User} from './identity';
 import {activeUser,courseIds} from './identity';
 import {AttachmentView,storeChatAttachment,removeChatAttachment} from './chat-attachments';
-import {mediaTasks,mediaTaskLabels,mediaUnits,mediaModelAvailable,mediaPoints,mediaSpendIssue,mediaAccessIssue,mediaSignature,settleMedia} from './media-billing';
+import {mediaTasks,mediaTaskLabels,mediaUnits,mediaModelAvailable,mediaPoints,mediaSpendIssue,mediaAccessIssue,mediaSignature,settleMedia,recordManagedMedia} from './media-billing';
 import type {MediaTask} from './media-billing';
 import {generateMedia} from './media-client';
 import {managedQwenSpeech} from './qwen-speech-client';
@@ -14,8 +14,7 @@ import {spendablePoints} from './wallet-allocation';
 import {mediaRouteModel} from './capability-routing';
 import {mediaRoleAllowed,imageChoiceAllowed} from './media-channel';
 import {mediaDuration} from './media-duration';
-import {postPoints} from './training-commerce';
-import {creditsChanged} from './account-credits-client';
+import {creditsChanged,remoteAccountCredits,useAccountBalance} from './account-credits-client';
 
 export function MediaStudio({store,user,setStore,courseId,onViewArtifacts,onBusyChange}:{store:Store;user:User;setStore:Dispatch<SetStateAction<Store>>;courseId?:number;onViewArtifacts?:()=>void;onBusyChange?:(busy:boolean)=>void}){
  const [task,setTask]=useState<MediaTask>(()=>mediaTasks.find(t=>store.models.some(m=>mediaModelAvailable(m,t)&&mediaRoleAllowed(m.mediaBilling?.roles,user.role)))||'image-generation'),[units,setUnits]=useState(5);
@@ -31,14 +30,16 @@ export function MediaStudio({store,user,setStore,courseId,onViewArtifacts,onBusy
  const model=accessIssue?undefined:mediaRouteModel(store,task,user.role),billing=model?.mediaBilling;
  const tokenSpeech=billing?.protocol==='qwen-audio-tts'&&task==='speech-synthesis';
  const managedMedia=isManagedBailianMedia(model,task);
+ const remoteWallet=remoteAccountCredits&&(tokenSpeech||managedMedia);
+ const account=useAccountBalance(remoteWallet&&!accessIssue?user.id:'');
  const effectiveKey=key||providerKey(user.id,model,true);
  const availableTasks=accessIssue?[]:mediaTasks.filter(t=>!!mediaRouteModel(store,t,user.role));
  const connectionIdentity=JSON.stringify([model?.id,billing]);
  useEffect(()=>{setKey('');setConsent(false);setImageSize('');setImageQuality('')},[connectionIdentity]);
  const quantity=task==='image-generation'?1:units,rate=billing?.rates[task];
  const estimate=rate?mediaPoints(rate,quantity):undefined;
- const wallet=store.personal[user.id],balance=wallet?Math.min(wallet.points,spendablePoints(wallet.ledger)):0;
- const issue=accessIssue||(model?mediaSpendIssue(store,user.id,model,task,quantity,prompt):'暂无可用的'+mediaTaskLabels[task]+'服务，请联系管理员检查模型配置和开放范围。');
+ const wallet=store.personal[user.id],balance=remoteWallet?account?.balance:wallet?Math.min(wallet.points,spendablePoints(wallet.ledger)):0;
+ const issue=accessIssue||(model?mediaSpendIssue(store,user.id,model,task,quantity,prompt,remoteWallet):'暂无可用的'+mediaTaskLabels[task]+'服务，请联系管理员检查模型配置和开放范围。');
  const choicesAllowed=task!=='image-generation'||imageChoiceAllowed(billing?.imageChoices,imageSize,imageQuality);
  const ready=!!model&&!!billing&&!issue&&choicesAllowed&&consent&&(tokenSpeech||managedMedia||billing.scope==='local'||!!effectiveKey.trim())&&
   (billing.protocol!=='wan-t2v'||units>=2&&units<=15);
@@ -50,19 +51,19 @@ export function MediaStudio({store,user,setStore,courseId,onViewArtifacts,onBusy
   let attachment;
   try{
    const effective=task==='image-generation'?{...billing,imageOptions:{...billing.imageOptions,...(imageSize?{size:imageSize}:{}),...(imageQuality?{quality:imageQuality}:{})}}:billing;
-   const managed=tokenSpeech?await managedQwenSpeech(model.id,prompt.trim(),abort.signal):managedMedia?
-    await managedBailianMedia(model.id,task,prompt.trim(),quantity,abort.signal):undefined;
+   const managed=tokenSpeech?await managedQwenSpeech(model.id,prompt.trim(),abort.signal,id):managedMedia?
+    await managedBailianMedia(model.id,task,prompt.trim(),quantity,abort.signal,id):undefined;
    const result=managed||await generateMedia(effective,model.name,task,prompt.trim(),quantity,effectiveKey,abort.signal);
    if(managed){
-    // The gateway has already settled the wallet. Keep a local artifact history only.
     attachment=await storeChatAttachment(new File([result.blob],'生成结果-'+id+'.'+result.extension,{type:result.blob.type}));
+    if(abort.signal.aborted)throw Error('已停止等待。');
     const current=latest.current;
-    const settled=postPoints(current,user.id,-managed.points,'媒体生成 · '+model.name+' · '+id,undefined,{...(courseId!==undefined?{courseId}:{})});
-    if(settled===current&&managed.points>0)throw Error('服务端已结算，请核对本地积分流水。');
-    setStore({...settled,mediaUsage:[{id,userId:user.id,modelId:model.id,modelName:model.name,provider:model.provider,
+    const next=recordManagedMedia(current,{id,userId:user.id,modelId:model.id,modelName:model.name,provider:model.provider,
      task,units:'units' in managed&&managed.units?managed.units:1,rate:tokenSpeech?'Token':rate!,points:managed.points,
      ...('inputTokens' in managed?{inputTokens:managed.inputTokens,outputTokens:managed.outputTokens}:{}),
-     time:new Date().toISOString(),attachment,...(courseId!==undefined?{courseId}:{})},...(settled.mediaUsage||[])]});
+     time:new Date().toISOString(),attachment,...(courseId!==undefined?{courseId}:{})},remoteWallet);
+    if(next===current)throw Error('服务端已结算，请核对本地积分流水。');
+    setStore(next);
     setPrompt('');setKey('');setHistoryPage(1);setNotice('生成完成，实际扣除 '+managed.points.toFixed(4)+' 积分。');return;
    }
    const actual=await mediaDuration(result.blob,task,abort.signal);
@@ -76,7 +77,7 @@ export function MediaStudio({store,user,setStore,courseId,onViewArtifacts,onBusy
   }catch(e){
    if(attachment)await removeChatAttachment(attachment.id).catch(()=>{});
    const message=e instanceof Error?e.message:'生成失败。';
-   setNotice(abort.signal.aborted?'已停止等待，供应商可能已处理请求。':message+(tokenSpeech?' 请核对积分流水和供应商费用后再重试。':' 本轮未扣平台积分。密钥保留在本页，重试前请核对供应商费用。'));
+   setNotice(abort.signal.aborted?'已停止等待，供应商可能已处理请求。':message+(tokenSpeech||managedMedia?' 请核对积分流水和供应商费用后再重试。':' 本轮未扣平台积分。密钥保留在本页，重试前请核对供应商费用。'));
    if(abort.signal.aborted)setKey('');
   }finally{controller.current=null;setBusy(false);setStopping(false);setConsent(false);if(tokenSpeech||managedMedia)creditsChanged()}
  }
@@ -101,7 +102,7 @@ export function MediaStudio({store,user,setStore,courseId,onViewArtifacts,onBusy
      {!choicesAllowed&&<p role="alert">图片参数已变更，请重新选择模型参数。</p>}
      <p className="muted">请求可能产生供应商费用。停止等待或平台结算失败时，供应商仍可能收费。</p>
      <label className="source"><input type="checkbox" checked={consent} onChange={e=>setConsent(e.target.checked)}/>同意将生成内容发送至此接口，并按实际用量扣除积分</label></>}
-    {!accessIssue&&(tokenSpeech?<p className="muted">按实际 Token 计费 · 输入 {billing?.tokenRates?.inputRate} / 输出 {billing?.tokenRates?.outputRate} 积分每 1000 Token</p>:<p className="muted">费率 {rate||'未配置'} 积分 / {mediaUnits[task]} · 预计最高 {estimate!==undefined&&Number.isFinite(estimate)?estimate.toFixed(4):'—'} 积分 · 可用余额 {balance.toFixed(4)}</p>)}
+    {!accessIssue&&(tokenSpeech?<p className="muted">按实际 Token 计费 · 输入 {billing?.tokenRates?.inputRate} / 输出 {billing?.tokenRates?.outputRate} 积分每 1000 Token</p>:<p className="muted">费率 {rate||'未配置'} 积分 / {mediaUnits[task]} · 预计最高 {estimate!==undefined&&Number.isFinite(estimate)?estimate.toFixed(4):'—'} 积分 · 可用余额 {balance?.toFixed(4)??'—'}</p>)}
     {issue&&<p role="status">{issue}</p>}
     {!issue&&billing&&!consent&&<p className="muted">确认发送内容及预计费用后，勾选同意即可生成。</p>}
     {!issue&&!tokenSpeech&&!managedMedia&&billing?.scope==='external'&&!effectiveKey.trim()&&<p className="muted">请填写本次调用的 API Key。</p>}

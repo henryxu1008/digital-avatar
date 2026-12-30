@@ -9,6 +9,10 @@ export function knowledgeAdmin(actor:Actor){
  return actor.role==='管理端'&&Array.isArray(actor.permissions)&&actor.permissions.includes('knowledge:manage');
 }
 
+export function creditAdmin(actor:Actor){
+ return actor.role==='管理端'&&Array.isArray(actor.permissions)&&actor.permissions.includes('credits:manage');
+}
+
 export class TeachingError extends Error{
  readonly status:number;
  constructor(status:number,message:string){

@@ -4,7 +4,7 @@ import type {Pool,PoolClient} from 'pg';
 import {checkAlertHistory,pilotUpgrade} from './alert-upgrade.ts';
 import {alternateStudio,checkStudioHistory,finishStudioUpgrade,prepareStudioUpgrade,studioUpgrade} from './studio-upgrade.ts';
 export {studioDocumentsReady} from './studio-upgrade.ts';
-import {experimentAdmin,knowledgeAdmin,fail,type Actor} from './context.ts';
+import {experimentAdmin,knowledgeAdmin,creditAdmin,fail,type Actor} from './context.ts';
 
 export async function inTransaction<T>(pool:Pool,run:(client:PoolClient)=>Promise<T>):Promise<T>{
  const client=await pool.connect();
@@ -163,9 +163,16 @@ export async function teachingDatabaseReady(pool:Pool,issuer:string,studioEnable
      ('teaching.resource_reviews'),('teaching.conversations'),('teaching.conversation_tasks'),
      ('teaching.conversation_members'),('teaching.conversation_messages'),('teaching.conversation_events'),
      ('teaching.conversation_receipts'),('teaching.studio_templates'),('teaching.studio_editions'),
-     ('teaching.studio_citations'),('teaching.studio_reviews'),('teaching.studio_receipts')) AS writable(rel)
+     ('teaching.studio_citations'),('teaching.studio_reviews'),('teaching.studio_receipts'),
+     ('teaching.wallet_intents'),('teaching.wallet_confirmations'),('teaching.wallet_entries'),('teaching.wallet_heads'),
+     ('teaching.wallet_automation'),('teaching.wallet_automation_awards')) AS writable(rel)
     WHERE NOT has_table_privilege(rel,'SELECT') OR NOT has_table_privilege(rel,'INSERT')
    )
+   AND has_table_privilege('teaching.wallet_audits','SELECT')
+   AND has_table_privilege('teaching.wallet_shadow_entries','SELECT')
+   AND has_table_privilege('teaching.wallet_automation','UPDATE')
+   AND NOT EXISTS (SELECT 1 FROM unnest(ARRAY['available','held','version']) col
+    WHERE NOT has_column_privilege('teaching.wallet_heads',col,'UPDATE'))
    AND has_column_privilege('teaching.avatars','revision','UPDATE')
    AND has_column_privilege('teaching.avatars','archived','UPDATE')
    AND has_column_privilege('teaching.resource_files','status','UPDATE')
@@ -204,6 +211,9 @@ export async function teachingDatabaseReady(pool:Pool,issuer:string,studioEnable
     teaching.conversation_events e,teaching.conversation_receipts r LIMIT 0;
    SELECT t.template_id,e.batch_key,c.ordinal,r.status,s.digest FROM teaching.studio_templates t,
     teaching.studio_editions e,teaching.studio_citations c,teaching.studio_reviews r,teaching.studio_receipts s LIMIT 0;
+   SELECT i.metadata,e.delta_units,h.initial_total,c.proof_digest,a.block_all,s.position,u.revision,w.delta_units
+    FROM teaching.wallet_intents i,teaching.wallet_entries e,teaching.wallet_heads h,teaching.wallet_confirmations c,
+     teaching.wallet_audits a,teaching.wallet_shadow_entries s,teaching.wallet_automation u,teaching.wallet_automation_awards w LIMIT 0;
    SELECT q.id,v.definition,d.groups,a.graded_correct,c.homework_item FROM teaching.questions q,
     teaching.question_versions v,teaching.question_disclosures d,teaching.quiz_attempts a,teaching.discussions c LIMIT 0`);
   if(studioEnabled)await client.query(`SELECT batch_key FROM teaching.studio_batches LIMIT 0;
@@ -237,7 +247,7 @@ export type CourseRow={
 };
 
 export async function account(client:PoolClient,actor:Actor):Promise<{name:string}>{
- if(actor.role==='管理端'&&!experimentAdmin(actor)&&!knowledgeAdmin(actor))fail(403,'缺少教学授权。');
+ if(actor.role==='管理端'&&!experimentAdmin(actor)&&!knowledgeAdmin(actor)&&!creditAdmin(actor))fail(403,'缺少教学授权。');
  const {rows}=await client.query<{name:string}>(
   'SELECT name FROM teaching.accounts WHERE iss=$1 AND id=$2 AND role=$3 AND enabled',
   [actor.iss,actor.sub,actor.role]);

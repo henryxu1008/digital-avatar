@@ -39,7 +39,9 @@ test('036 upgrades in place, retaining the P0 teaching contracts, tables and mig
   'teaching.asset_fragments','teaching.avatar_mounts','teaching.resource_receipts','teaching.resource_reviews',
   'teaching.conversations','teaching.conversation_members','teaching.conversation_messages','teaching.conversation_tasks',
   'teaching.conversation_receipts','teaching.conversation_events','teaching.studio_templates','teaching.studio_editions',
-  'teaching.studio_citations','teaching.studio_reviews','teaching.studio_receipts'])
+  'teaching.studio_citations','teaching.studio_reviews','teaching.studio_receipts',
+  'teaching.wallet_heads','teaching.wallet_intents','teaching.wallet_confirmations','teaching.wallet_entries',
+  'teaching.wallet_audits','teaching.wallet_shadow_entries','teaching.wallet_automation','teaching.wallet_automation_awards'])
   assert.ok(now.tables.includes(table),table);
  t.diagnostic(JSON.stringify({tables:now.tables.length,migrations:now.migrations.length,operations:now.operations.length,
   added:now.operations.filter(key=>!baseline.operations.includes(key)),dependencies:now.dependencies}));

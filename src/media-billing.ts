@@ -59,7 +59,7 @@ export function mediaAccessIssue(s:Store,userId:string){
  if(s.modelRouting?.restrictUsers&&!s.modelRouting.allowedUserIds.includes(userId))return '未列入模型调用白名单。';
  if(user.role!=='教师端')return '当前身份无法使用教学媒体生成。';
 }
-export function mediaSpendIssue(s:Store,userId:string,m:Model,task:MediaTask,units:number,prompt:string){
+export function mediaSpendIssue(s:Store,userId:string,m:Model,task:MediaTask,units:number,prompt:string,remoteWallet=false){
  const access=mediaAccessIssue(s,userId);if(access)return access;
  const user=activeUser(s,userId);
  if(!user||!isPersonalUser(user)||!s.personal[userId])return '登录状态已失效。';
@@ -69,7 +69,18 @@ export function mediaSpendIssue(s:Store,userId:string,m:Model,task:MediaTask,uni
  if(contentBlocked(s,prompt,'对话输入'))return '内容未通过安全规则。';
  if(!Number.isSafeInteger(units)||units<1||units>(task==='image-generation'?1:120))return '数量或时长超出限制。';
  const points=m.mediaBilling?.protocol==='qwen-audio-tts'?0:mediaPoints(m.mediaBilling!.rates[task]!,units),wallet=s.personal[userId];
- if(!Number.isFinite(points)||Math.min(wallet.points,spendablePoints(wallet.ledger))<points)return '可用积分不足，请补充积分或减少时长。';
+ if(!Number.isFinite(points)||!remoteWallet&&Math.min(wallet.points,spendablePoints(wallet.ledger))<points)return '可用积分不足，请补充积分或减少时长。';
+}
+// The gateway has already settled managed jobs. Only the standalone demo
+// mirrors that charge into its own ledger. Never touch the remote balance cache.
+export function recordManagedMedia(s:Store,usage:MediaUsage,remoteWallet:boolean):Store{
+ const {id,userId,modelName,courseId,points}=usage;
+ if(!Number.isFinite(points)||points<0||s.mediaUsage?.some(row=>row.id===id)||mediaAccessIssue(s,userId))return s;
+ const actor=activeUser(s,userId);
+ if(courseId!==undefined&&(!actor||!courseIds(s,actor).includes(courseId)))return s;
+ const next=remoteWallet||!points?s:postPoints(s,userId,-points,'媒体生成 · '+modelName+' · '+id,undefined,{courseId});
+ if(!remoteWallet&&points>0&&next===s)return s;
+ return {...next,mediaUsage:[usage,...(next.mediaUsage||[])]};
 }
 // Revalidate permissions, price and balance after generation and before recording a debit.
 export function settleMedia(s:Store,userId:string,modelId:number,task:MediaTask,requested:number,actual:number,prompt:string,signature:string,attachment:MediaUsage['attachment'],id:string,courseId?:number):Store{

@@ -1,3 +1,5 @@
+import {walletRuntime} from './wallet-transactions.mjs';
+import {createWalletAutomation} from './wallet-automation.mjs';
 import {createHash} from 'node:crypto';
 import {serveSkillGateway} from './chat-stream.mjs';
 import {parseExecutionUrl,parseWebConfig,pilotIdentity,pilotRelease,pilotExpired,restrictedDelivery} from './deployment-config.mjs';
@@ -47,6 +49,9 @@ export function createProductionServer({env=process.env,dist=root,redis,gateway:
  const deployment=pilotRelease(env),restricted=restrictedDelivery(env);
  const site=pilot&&executionSite({...pilot,key:env.PILOT_BINDING_KEY});
  if(pilot)redis??=pilotRedis(env);
+ if(!redis&&env.SKILL_REDIS_URL&&env.SKILL_REDIS_TOKEN)redis=redisClient(env);
+ const journal=walletRuntime(env,redis,pilot?client=>verifyPilotDatabase(env,client):undefined);
+ redis=journal?.client??redis;
  const execution=env.SKILL_EXECUTION_URL?parseExecutionUrl(env.SKILL_EXECUTION_URL):undefined;
  const publicOrigin=env.PLATFORM_ORIGIN?new URL(env.PLATFORM_ORIGIN).origin:'http://127.0.0.1';
  let teaching;
@@ -115,9 +120,10 @@ export function createProductionServer({env=process.env,dist=root,redis,gateway:
  const studioBatch=enableStudio?async(actor,b,watch)=>(await studio()).handle(actor,b,watch):undefined;
  const ops=createOperations(env);
  const voiceConfig=createVoiceConfigStore(env),voices=createAvatarVoiceService({env,redis,teachingPool,configStore:voiceConfig});
- const accountCredits=createAccountCredits({env,redis,teachingPool});
+ const grants=journal&&createWalletAutomation({env,redis,teachingPool});
+ const accountCredits=createAccountCredits({env,redis,teachingPool,automation:grants});
  const automation=createCreditAutomationService({env});
- let payments;const paymentService=()=>payments??=createPaymentService({env});
+ let payments;const paymentService=()=>payments??=createPaymentService({env,redis}).catch(error=>{payments=undefined;throw error});
  const shareLimits=new Map();
  const server=http.createServer(async(req,res)=>{
   try{
@@ -309,16 +315,43 @@ export function createProductionServer({env=process.env,dist=root,redis,gateway:
    enableStudio&&studio().then(service=>service.monitor())
   ]);
  };
+ const walletLog=recoveryLog('wallet'),paymentLog=recoveryLog('payments');
+ let reconciling;
+ async function drainWallet(){
+  if(!await canRecover()||restricted)return;
+  if(journal){
+   const {checked,pending}=await journal.client.recover();
+   walletLog.success({processed:checked-pending,pending});
+  }
+  if(!server.listening)return;
+  // Wait for both even on failure. The shutdown hook must not close SQLite
+  // or the wallet pool while the other recovery still owns its connection.
+  await Promise.allSettled([
+   grants?.recover().catch(error=>walletLog.failure('wallet',error)),
+   env.PAYMENT_DB&&paymentService().then(async service=>{
+    if(service)paymentLog.success(await service.recover());
+   }).catch(error=>paymentLog.failure('orders',error))
+  ]);
+ }
+ function recoverWallet(){
+  return reconciling??=drainWallet().catch(error=>walletLog.failure('wallet',error)).finally(()=>{reconciling=undefined});
+ }
+ server.once('listening',recoverWallet);
  server.once('listening',recoverTeaching);
  if(!providedGateway)server.once('close',()=>gateway.close().catch(()=>console.error('Skill gateway shutdown failed')));
- const timer=setInterval(()=>{ops.collect().catch(()=>{});recoverTeaching()},60000);
+ const timer=setInterval(()=>{ops.collect().catch(()=>{});recoverWallet();recoverTeaching()},60000);
  server.teachingClosed=new Promise(resolve=>server.once('close',()=>{
   school?.close();
-  resolve(teaching?.then(service=>service.close()).catch(()=>console.error('Teaching shutdown failed')));
+  resolve((async()=>{
+   await reconciling;
+   await payments?.then(p=>p?.close()).catch(()=>{});
+   await teaching?.then(service=>service.close()).catch(()=>console.error('Teaching shutdown failed'));
+   await journal?.close();
+  })());
  }));
  timer.unref();server.once('close',()=>clearInterval(timer));
  server.on('listening',()=>automation?.start());
- server.on('close',()=>{automation?.stop();voices.close();voiceConfig.close();serviceSharing(env).close();payments?.then(p=>p?.close()).catch(()=>{})});
+ server.on('close',()=>{automation?.stop();voices.close();voiceConfig.close();serviceSharing(env).close()});
  return server;
 }
 if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){

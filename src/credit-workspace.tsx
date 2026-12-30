@@ -12,6 +12,8 @@ import {CreditCodeWorkspace} from './credit-code-workspace';
 import {commissionPolicy,saveCommissionPolicy} from './settlement-policy';
 import {ScopeAllocationForm,DistributionJobs,useDistributionRunner} from './credit-distribution-workspace';
 import {CreditAutomationUI} from './credit-automation-ui';
+import {remoteAccountCredits} from './account-credits-client';
+import ServerCreditAutomation from './server-credit-automation';
 import {canManageAdminPage} from './admin-roles';
 import './credit-workspace.css';
 
@@ -40,7 +42,9 @@ export function CreditWorkspace(props:Props){
   <div hidden={tab!=='手动发放'}>
    <ScopeAllocationForm key={props.user.id} store={props.store} runner={runner}/>
   </div>
-  <div hidden={tab!=='自动发放'}><CreditAutomationUI {...props} visible={tab==='自动发放'} leaveGuard={automationGuard}/></div>
+  <div hidden={tab!=='自动发放'}>{remoteAccountCredits?
+   tab==='自动发放'&&<ServerCreditAutomation actorId={props.user.id} localRule={props.store.creditAutomationRule} leaveGuard={automationGuard}/>:
+   <CreditAutomationUI {...props} visible={tab==='自动发放'} leaveGuard={automationGuard}/>}</div>
   <div hidden={tab!=='兑换码'}><CreditCodeWorkspace {...props}/></div>
   {showRules&&<div hidden={tab!=='结算规则'}><CreditRules {...props} leaveGuard={rulesGuard}/></div>}
   {tab==='发放记录'&&<div><DistributionJobs store={props.store} runner={runner}/><AllocationRecords {...props}/></div>}

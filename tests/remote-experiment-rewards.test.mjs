@@ -7,6 +7,10 @@ import {GenericContainer,Wait} from 'testcontainers';
 import {experimentBase,experimentPaths} from '../shared/experiment-api.ts';
 import {teachingHttp} from '../server/teaching/http.ts';
 import {createProductionServer} from '../server/production.mjs';
+import {walletClient} from '../server/wallet-transactions.mjs';
+import {reconcileWallet} from '../server/wallet-reconciliation.mjs';
+import {awardScript} from '../server/wallet-scripts.mjs';
+import {createHash} from 'node:crypto';
 import {experimentRewards} from '../server/teaching/experiment-rewards.ts';
 import {replaceRoster} from '../server/teaching/roster.ts';
 import {contend} from './teaching-postgres.mjs';
@@ -28,6 +32,7 @@ test('experiment review binds the current submission and pays only committed pla
  service=teachingHttp(env.TEACHING_DATABASE_URL,env.PLATFORM_ORIGIN,()=>assert.fail('No model required'));
  const teacher={sub:'T001',iss:issuer,role:'教师端',courseIds:[courseId]};
  const balance=async id=>Number(await redis(['GET','wallet:units:'+id]));
+ const db=walletClient({redis,pool,issuer});
  const ledger=async id=>(await redis(['LRANGE','account:ledger:'+id,0,-1])).map(row=>JSON.parse(row));
  const post=(id,kind,body,key)=>request(id,base+experimentPaths[kind],{body,key});
  async function accepted(...args){
@@ -100,6 +105,11 @@ test('experiment review binds the current submission and pays only committed pla
   }).drain();
   assert.equal(await pending(),3);
   assert.equal(await balance('T001'),80000);
+  // These credits were applied by the previous release before the web
+  // worker was upgraded. Adopt its proofs without paying the obligations.
+  const legacy=await reconcileWallet({env,redis,pool,record:true});
+  assert.deepEqual(legacy.issues,[]);
+  assert.equal(legacy.wallet.totals.creditUnits,140000);
   // Start a new production listener with only the isolated wallet injected.
   const server=createProductionServer({env,redis});
   server.listen(0,'127.0.0.1');
@@ -132,22 +142,26 @@ test('experiment review binds the current submission and pays only committed pla
   assert.equal(await pending(),0);
   await replaceRoster(pool,experimentSnapshot(3));
   await accepted('A001','expFinalize',body);
-  const drain=()=>experimentRewards(pool,issuer,redis).drain();
+  const drain=()=>experimentRewards(pool,issuer,db).drain();
   await drain();
   assert.equal(await pending(),1);
   assert.equal(await balance('T001'),80000);
   assert.equal(await balance('S001'),30000);
-  await redis(['INCRBY','wallet:units:T001',50000]);
+  const id=randomUUID(),actor='A001',units=50000;
+  const fingerprint=createHash('sha256').update(JSON.stringify([actor,'grant',['T001'],units,''])).digest('hex');
+  await db(['EVAL',awardScript,3,'account:grant:'+actor+':'+id,'wallet:units:T001','account:ledger:T001',
+   fingerprint,units,JSON.stringify({id,actor,accountId:'T001',units,kind:'grant',time:new Date().toISOString()})]);
   await Promise.all([drain(),drain()]);
   assert.equal(await pending(),0);
   assert.equal(await balance('T001'),4999);
   assert.equal(await balance('S001'),155001);
   const [debit,credit]=await Promise.all(['T001','S001'].map(ledger));
-  assert.equal(debit.length,2);
+  assert.equal(debit.length,3);
   assert.equal(credit.length,2);
   assert.equal(debit[0].id,credit[0].id);
   assert.equal(debit[0].units,-125001);
   assert.equal(credit[0].units,125001);
+  assert.deepEqual((await reconcileWallet({env,pool,redis,record:true})).issues,[]);
   assert.equal((await detail('S001',run.id)).rewards[0].points,12.5001);
  });
 });

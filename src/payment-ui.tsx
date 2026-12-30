@@ -16,8 +16,8 @@ type CustomRecharge={enabled:boolean;minFen:number;maxFen:number;pointsPerYuan:n
 type Config={channels:Record<Channel,boolean>;packages:Package[];custom:CustomRecharge};
 type Refund={status:string;reason:string;note?:string};
 type PaymentAttempt={key:string;id:string;packageId?:string;customFen?:number;channel:Channel};
-type Order={finance?:{reference:string;note:string;actor:string;created:string};providerState?:string;refund?:Refund;id:string;owner?:string;channel:Channel;fen:number;points:number;name:string;status:string;created:string;expiresAt?:number;checkout?:{url?:string;qr?:string}};
-export type PaymentLedger={orderId:string;amount:number;time:string;channel:string};
+type Order={paymentReference?:string;external?:{reference:string;reversed_at?:string};finance?:{reference:string;note:string;actor:string;created:string};providerState?:string;refund?:Refund;id:string;owner?:string;channel:Channel;fen:number;points:number;name:string;status:string;created:string;expiresAt?:number;checkout?:{url?:string;qr?:string}};
+export type PaymentLedger={id?:string;orderId:string;amount:number;time:string;channel:string};
 type State={canRecordFinance?:boolean;configVersion?:string;credentialStatus?:Record<string,boolean>;page?:number;pageSize?:number;total?:number;audit?:{actor:string;event:string;time:string}[];credentialEditing?:boolean;ledger?:PaymentLedger[];ready:boolean;config?:Config;configured?:Record<Channel,boolean>;channels?:Record<Channel,boolean>;packages?:Package[];custom?:CustomRecharge;orders:Order[];balance?:number|null;owner?:string};
 export const remotePayments=import.meta.env.VITE_PAYMENT_SERVICE==='true'||(import.meta.env.PROD&&import.meta.env.VITE_STATIC_PREVIEW!=='true');
 const labels:Record<Channel,string>={alipay:'支付宝',wechat:'微信支付'};
@@ -35,7 +35,8 @@ const money=(fen:number)=>(fen/100).toFixed(2)+' 元';
 const parseFen=(value:string):number|null=>{const s=value.trim();if(!/^\d{1,6}(\.\d{1,2})?$/.test(s))return null;const [y,f='']=s.split('.');return Number(y)*100+Number(f.padEnd(2,'0'))};
 const statusLabel=(s:string)=>({pending:'待支付',credited:'已到账',paid_pending_credit:'到账处理中',creation_failed:'下单异常',closed:'已关闭',review_required:'需财务核对'} as Record<string,string>)[s]||s;
 const uid=()=>crypto.randomUUID();
-const refundStatus=(s:string)=>({requested:'待审核',forwarded:'已转交财务处理',rejected:'已拒绝',recorded:'已登记线下财务处理'} as Record<string,string>)[s]||s;
+const refundStatus=(s:string)=>({requested:'待审核',forwarded:'已转交财务处理',rejected:'已拒绝',received:'回单已核对，待积分冲正',reversing:'积分冲正处理中',reversed:'积分已冲正，待财务登记',recorded:'已登记线下财务处理'} as Record<string,string>)[s]||s;
+const financeAction=(s?:string)=>({forwarded:'核对退款回单',received:'冲正积分',reversing:'核对冲正结果',reversed:'登记财务处理'} as Record<string,string>)[s||''];
 function readAttempt(key:string):PaymentAttempt|null{
  if(!remotePayments)return null;
  try{const r=JSON.parse(sessionStorage.getItem(key)||'null');return r&&typeof r.id==='string'&&typeof r.key==='string'&&['alipay','wechat'].includes(r.channel)&&(typeof r.packageId==='string'||Number.isSafeInteger(r.customFen))?r:null}catch{return null}
@@ -67,6 +68,7 @@ export function VisitorRecharge({visitorId,setStore,onBalance,onLedger,onBalance
  useEffect(()=>{alive.current=true;return()=>{alive.current=false}},[]);
  const [refundReason,setRefundReason]=useState(''),[refundOpen,setRefundOpen]=useState(false);
  const owner='visitor:'+visitorId;
+ const visitorCall=(op:string,data:object={})=>call(op,{...data,expectedOwner:owner});
  const rules=state?.custom,customFen=parseFen(amount);
  const validCustom=!!rules?.enabled&&customFen!==null&&customFen>=rules.minFen&&customFen<=rules.maxFen;
  const selectedPackage=state?.packages?.find(p=>p.id===pkg);
@@ -77,12 +79,12 @@ export function VisitorRecharge({visitorId,setStore,onBalance,onLedger,onBalance
  const close=()=>{if(!busy&&(!refundOpen||!refundReason.trim()||window.confirm('放弃尚未提交的退款原因？'))){setOpen(false);setOrder(null);setError('');setRefundOpen(false);setRefundReason('')}};
  const dialog=useDialogKeyboard(open,close);
  async function load(){
-  const next=remotePayments?await call('state'):demoState(owner);
+  const next=remotePayments?await visitorCall('state'):demoState(owner);
   if(remotePayments&&next.owner!==owner)throw Error('服务端登录身份与当前访客不一致。');
   setState(next);if(remotePayments&&alive.current){onBalance(next.balance??null);onLedger(next.ledger??[]);onBalanceError?.(next.balance==null?'余额暂不可用，请重试。':'')}
   return next;
  }
- useEffect(()=>{if(remotePayments){let live=true;call('state').then(s=>{if(s.owner!==owner)throw Error('服务端登录身份与当前访客不一致。');if(live){onBalance(s.balance??null);onLedger(s.ledger??[]);onBalanceError?.(s.balance==null?'余额暂不可用，请重试。':'')}}).catch(e=>{if(live)onBalanceError?.(e instanceof Error?e.message:'余额加载失败，请重试。')});return()=>{live=false}}},[owner,onBalance,onLedger,onBalanceError,balanceRefresh]);
+ useEffect(()=>{if(remotePayments){let live=true;visitorCall('state').then(s=>{if(s.owner!==owner)throw Error('服务端登录身份与当前访客不一致。');if(live){onBalance(s.balance??null);onLedger(s.ledger??[]);onBalanceError?.(s.balance==null?'余额暂不可用，请重试。':'')}}).catch(e=>{if(live)onBalanceError?.(e instanceof Error?e.message:'余额加载失败，请重试。')});return()=>{live=false}}},[owner,onBalance,onLedger,onBalanceError,balanceRefresh]);
  async function show(){setOpen(true);setBusy(true);setError('');setOrder(null);setState(null);setRefundOpen(false);setRefundReason('');setCustomMode(false);setAmount('');setAllPackages(false);
   try{const s=await load();setPkg(s.packages?.[0]?.id||'');setChannel(s.channels?.alipay?'alipay':'wechat')}
   catch(e){setError((e as Error).message)}finally{setBusy(false)}
@@ -95,25 +97,25 @@ export function VisitorRecharge({visitorId,setStore,onBalance,onLedger,onBalance
    let next:Order;
    if(remotePayments){const key=(customMode?'custom:'+selectedFen:pkg)+':'+channel;
     if(!retry&&request.current?.key!==key)request.current={key,id:uid(),channel,...(customMode?{customFen:selectedFen}:{packageId:pkg})};
-    const r=request.current!;storeAttempt(attemptKey,r);const result=await call('create',{...(r.customFen!==undefined?{customFen:r.customFen}:{packageId:r.packageId}),channel:r.channel,requestId:r.id});if(!result.order)throw Error('订单创建失败');next=result.order}
+    const r=request.current!;storeAttempt(attemptKey,r);const result=await visitorCall('create',{...(r.customFen!==undefined?{customFen:r.customFen}:{packageId:r.packageId}),channel:r.channel,requestId:r.id});if(!result.order)throw Error('订单创建失败');next=result.order}
    else{next={id:'recharge:'+uid(),owner,channel,fen:selectedFen,points:selectedPoints,name:customMode?'自定义充值':selectedPackage!.name,status:'pending',created:new Date().toISOString()};
     write(ordersKey,[next,...read<Order[]>(ordersKey,[])]);}
    request.current=null;storeAttempt(attemptKey,null);setUncertain(false);setOrder(next);await load();
   }catch(e){
-   if(remotePayments&&request.current){if(e instanceof PaymentError&&e.status>=400&&e.status<500&&e.status!==429){request.current=null;storeAttempt(attemptKey,null);setUncertain(false)}else setUncertain(true)}
+   if(remotePayments&&request.current){if(e instanceof PaymentError&&[400,413].includes(e.status)){request.current=null;storeAttempt(attemptKey,null);setUncertain(false)}else setUncertain(true)}
    setError((e as Error).message)
   }finally{setBusy(false)}
  }
  async function refresh(){
   if(!order)return;setBusy(true);setError('');
   try{
-   if(remotePayments){const r=await call('check',{id:order.id});if(r.order)setOrder(r.order)}
+   if(remotePayments){const r=await visitorCall('check',{id:order.id});if(r.order)setOrder(r.order)}
    await load();
   }catch(e){setError((e as Error).message)}finally{setBusy(false)}
  }
  async function moreOrders(){
   if(!remotePayments||busy)return;setBusy(true);setError('');
-  try{const next=await call('state',{page:(state?.page||1)+1});
+  try{const next=await visitorCall('state',{page:(state?.page||1)+1});
    if(next.owner!==owner)throw Error('服务端登录身份与当前访客不一致。');
    setState(prev=>({...next,orders:[...(prev?.orders||[]),...next.orders.filter(o=>!prev?.orders.some(p=>p.id===o.id))]}));
    if(alive.current){onBalance(next.balance??null);onLedger(next.ledger??[])}
@@ -121,15 +123,15 @@ export function VisitorRecharge({visitorId,setStore,onBalance,onLedger,onBalance
  }
  async function resume(){
   if(!order||!remotePayments)return;setBusy(true);setError('');
-  try{const r=await call('resume',{id:order.id});if(r.order)setOrder(r.order);await load()}catch(e){setError((e as Error).message)}finally{setBusy(false)}
+  try{const r=await visitorCall('resume',{id:order.id});if(r.order)setOrder(r.order);await load()}catch(e){setError((e as Error).message)}finally{setBusy(false)}
  }
  async function selectOrder(o:Order){
   setOrder(o);setError('');setRefundOpen(false);setRefundReason('');
-  if(remotePayments){setBusy(true);try{const r=await call('order',{id:o.id});if(r.order)setOrder(r.order)}catch(e){setError((e as Error).message)}finally{setBusy(false)}}
+  if(remotePayments){setBusy(true);try{const r=await visitorCall('order',{id:o.id});if(r.order)setOrder(r.order)}catch(e){setError((e as Error).message)}finally{setBusy(false)}}
  }
  async function requestRefund(){
   if(!order||!refundReason.trim())return;setBusy(true);setError('');
-  try{const r=await call('refund-request',{id:order.id,reason:refundReason});if(r.order)setOrder(r.order);setRefundOpen(false);setRefundReason('');await load()}catch(e){setError((e as Error).message)}finally{setBusy(false)}
+  try{const r=await visitorCall('refund-request',{id:order.id,reason:refundReason});if(r.order)setOrder(r.order);setRefundOpen(false);setRefundReason('');await load()}catch(e){setError((e as Error).message)}finally{setBusy(false)}
  }
  async function simulate(){
   if(remotePayments||!order||order.status!=='pending')return;
@@ -176,7 +178,7 @@ export function PaymentLedgerPanel({visitorId,revision}:{visitorId:string;revisi
  const [pageSize,setPageSize]=useState(20);
  useEffect(()=>{
   let live=true;setBusy(true);setError('');
-  call('ledger',{page}).then(s=>{
+  call('ledger',{page,expectedOwner:'visitor:'+visitorId}).then(s=>{
    if(!live)return;if(s.owner!=='visitor:'+visitorId)throw Error('服务端登录身份与当前访客不一致。');
    setRows(s.ledger||[]);setTotal(s.total||0);setPageSize(s.pageSize&&s.pageSize>0?s.pageSize:20);if(s.page&&s.page!==page)setPage(s.page);
   }).catch(e=>{if(live){setError(e.message);setRows([])}}).finally(()=>{if(live)setBusy(false)});
@@ -185,7 +187,7 @@ export function PaymentLedgerPanel({visitorId,revision}:{visitorId:string;revisi
  const pages=Math.max(1,Math.ceil(total/pageSize));
  return <div className="visitor-account-ledger"><div className="payment-head"><h2>{t('充值流水')}</h2><button disabled={busy} onClick={()=>setRefresh(n=>n+1)}>{t('刷新流水')}</button></div>
   {error&&<p role="alert" className="payment-error">{error}</p>}{busy&&<p role="status">{t('正在加载流水…')}</p>}
-  {!busy&&!error&&(rows.length?<div className="visitor-table-wrap"><table className="visitor-ledger"><thead><tr><th>{t('时间')}</th><th>{t('渠道')}</th><th>{t('变动积分')}</th><th>{t('订单号')}</th></tr></thead><tbody>{rows.map(l=><tr key={l.orderId}><td>{new Date(l.time).toLocaleString(getLanguage()==='zh'?'zh-CN':'en-GB',{hour12:false})}</td><td>{t(labels[l.channel as Channel]||l.channel)}</td><td>{l.amount>0?'+':''}{l.amount.toFixed(4)}</td><td>{l.orderId}</td></tr>)}</tbody></table></div>:<p>{t('暂无充值流水。')}</p>)}
+  {!busy&&!error&&(rows.length?<div className="visitor-table-wrap"><table className="visitor-ledger"><thead><tr><th>{t('时间')}</th><th>{t('渠道')}</th><th>{t('变动积分')}</th><th>{t('订单号')}</th></tr></thead><tbody>{rows.map(l=><tr key={l.id||l.orderId}><td>{new Date(l.time).toLocaleString(getLanguage()==='zh'?'zh-CN':'en-GB',{hour12:false})}</td><td>{t(labels[l.channel as Channel]||l.channel)}{l.amount<0&&<small> · {t('退款冲正')}</small>}</td><td>{l.amount>0?'+':''}{l.amount.toFixed(4)}</td><td>{l.orderId}</td></tr>)}</tbody></table></div>:<p>{t('暂无充值流水。')}</p>)}
   {!error&&pages>1&&<div className="payment-pagination"><span>{getLanguage()==='zh'?`共 ${total} 条 · 第 ${page}/${pages} 页`:`${total} records · Page ${page}/${pages}`}</span><button disabled={busy||page<=1} onClick={()=>setPage(p=>p-1)}>{t('上一页')}</button><button disabled={busy||page>=pages} onClick={()=>setPage(p=>p+1)}>{t('下一页')}</button></div>}
  </div>;
 }
@@ -224,6 +226,7 @@ export function PaymentAdmin({store,user}:{store:Store;user:User}){
  const allowed=canManageAdminPage(store,user,'支付与充值');
  const [tab,setTab]=useState<'channels'|'rules'|'orders'>('channels');
  const [merchant,setMerchant]=useState<Channel|null>(null),[review,setReview]=useState<Order|null>(null),[reviewNote,setReviewNote]=useState('');
+ const [refundAmount,setRefundAmount]=useState('');
  const [finance,setFinance]=useState<Order|null>(null),[reference,setReference]=useState(''),[financeNote,setFinanceNote]=useState(''),[confirmed,setConfirmed]=useState(false);
  const [state,setState]=useState<State|null>(null),[draft,setDraft]=useState<Config>(initial),[error,setError]=useState(''),[busy,setBusy]=useState(false),[message,setMessage]=useState('');
  const [filter,setFilter]=useState<OrderFilter>(emptyFilter),[applied,setApplied]=useState<OrderFilter>(emptyFilter),[draftVersion,setDraftVersion]=useState<string>();
@@ -268,10 +271,20 @@ export function PaymentAdmin({store,user}:{store:Store;user:User}){
    if(await load(false,state?.page||1))setMessage('退款申请处理记录已保存。');
   }catch(e){setError((e as Error).message)}finally{setBusy(false)}
  }
+ const receive=finance?.refund?.status==='forwarded';
+ const reverse=finance?.refund?.status==='received'||finance?.refund?.status==='reversing';
+ const canSaveFinance=confirmed&&(reverse||(/^[-A-Za-z0-9_]{3,100}$/.test(reference.trim())&&
+  (receive?parseFen(refundAmount)===finance?.fen:!!financeNote.trim())));
  async function recordFinance(){
-  if(!finance||!confirmed||!/^[-A-Za-z0-9_]{3,100}$/.test(reference.trim())||!financeNote.trim())return;
-  setBusy(true);setError('');setMessage('');try{await call('record-refund',{id:finance.id,reference:reference.trim(),note:financeNote,confirmed});
-   setFinance(null);setReference('');setFinanceNote('');setConfirmed(false);if(await load(false,state?.page||1))setMessage('财务处理记录已登记。');
+  if(!finance||!canSaveFinance)return;
+  setBusy(true);setError('');setMessage('');
+  try{
+   const params={id:finance.id,confirmed};
+   if(receive)await call('refund-receipt',{...params,reference:reference.trim(),channel:finance.channel,fen:parseFen(refundAmount)});
+   else if(reverse)await call('reverse-refund',{...params,points:finance.points});
+   else await call('record-refund',{...params,reference:reference.trim(),note:financeNote.trim()});
+   setFinance(null);setReference('');setFinanceNote('');setConfirmed(false);setRefundAmount('');
+   if(await load(false,state?.page||1))setMessage(receive?'已记录外部退款回单。':reverse?'积分冲正已确认。':'财务处理记录已登记。');
   }catch(e){setError((e as Error).message)}finally{setBusy(false)}
  }
  function applyFilter(next:OrderFilter){setApplied(next);setReview(null);setReviewNote('');setFinance(null);setReference('');setFinanceNote('');setConfirmed(false);void load(false,1,next)}
@@ -325,17 +338,27 @@ export function PaymentAdmin({store,user}:{store:Store;user:User}){
      {state.orders.length?<div className="payment-table payment-orders-table"><table><thead><tr>{['订单 / 时间','账户','渠道','金额','积分','状态','退款申请'].map(v=><th key={v}>{t(v)}</th>)}</tr></thead><tbody>{state.orders.map(o=><tr key={o.id}>
       <td><strong>{o.id}</strong><small>{new Date(o.created).toLocaleString(getLanguage()==='zh'?'zh-CN':'en-GB',{hour12:false})}</small></td><td>{o.owner||'—'}</td><td>{t(labels[o.channel])}</td><td>{getLanguage()==='zh'?money(o.fen):'¥'+(o.fen/100).toFixed(2)}</td><td>{o.points.toLocaleString()}</td>
       <td><span className={'payment-order-status status-'+o.status}>{t(statusLabel(o.status))}</span>{remotePayments&&['pending','creation_failed'].includes(o.status)&&<button disabled={busy} onClick={()=>void reconcile(o.id)}>{t('核对支付')}</button>}{remotePayments&&o.status==='paid_pending_credit'&&<button disabled={busy} onClick={()=>void retryCredit(o.id)}>{t('重试入账')}</button>}</td>
-      <td>{o.refund?t(refundStatus(o.refund.status)):'—'}{remotePayments&&o.refund?.status==='requested'&&<button disabled={busy} onClick={()=>{setReview(o);setReviewNote('');setFinance(null)}}>{t('审核')}</button>}{remotePayments&&state.canRecordFinance&&o.refund?.status==='forwarded'&&<button disabled={busy} onClick={()=>{setFinance(o);setReview(null);setReference('');setFinanceNote('');setConfirmed(false)}}>{t('登记财务处理')}</button>}{o.finance&&<small>{t('凭证')} {o.finance.reference}</small>}</td>
+      <td>{o.refund?t(refundStatus(o.refund.status)):'—'}{remotePayments&&o.refund?.status==='requested'&&<button disabled={busy} onClick={()=>{setReview(o);setReviewNote('');setFinance(null)}}>{t('审核')}</button>}{remotePayments&&state.canRecordFinance&&financeAction(o.refund?.status)&&<button disabled={busy} onClick={()=>{setFinance(o);setReview(null);setReference('');setFinanceNote('');setRefundAmount('');setConfirmed(false)}}>{t(financeAction(o.refund?.status))}</button>}{o.external&&<small>{t('外部退款回单')} {o.external.reference}</small>}{o.refund?.status==='recorded'&&!o.external&&state.canRecordFinance&&<small>{t('历史登记，需另核对回单与积分')}</small>}{o.finance&&<small>{t('凭证')} {o.finance.reference}</small>}</td>
      </tr>)}</tbody></table></div>:<div className="payment-orders-empty" role="status"><span><Inbox size={23}/></span><strong>{t(applied.query||applied.status?'没有匹配的订单':'暂无充值订单')}</strong><p>{t(applied.query||applied.status?'请调整筛选条件后重试。':'用户发起充值后，订单会显示在这里。')}</p></div>}
      {total>0&&<div className="payment-pagination"><span>{getLanguage()==='zh'? `第 ${page}/${pages} 页` : `Page ${page}/${pages}`}</span>{pages>1&&<><button disabled={busy||page<=1} onClick={()=>void load(false,page-1)}>{t('上一页')}</button><button disabled={busy||page>=pages} onClick={()=>void load(false,page+1)}>{t('下一页')}</button></>}</div>}
     </div>
     {review&&<div className="payment-result"><h3>审核退款申请</h3><p>订单 {review.id} · {review.refund?.reason}</p><p>处理说明仅供管理人员查看。转交后由财务在线下核对支付和钱包账本。</p><label>处理说明<textarea value={reviewNote} maxLength={500} onChange={e=>setReviewNote(e.target.value)}/></label><div className="payment-actions"><button disabled={busy} onClick={()=>{setReview(null);setReviewNote('')}}>取消</button><button disabled={busy||!reviewNote.trim()} onClick={()=>void reviewRefund('rejected')}>拒绝</button><button className="primary" disabled={busy||!reviewNote.trim()} onClick={()=>void reviewRefund('forwarded')}>转交财务</button></div></div>}
-    {finance&&<div className="payment-result"><h3>登记线下财务处理</h3><p>订单 {finance.id}。此操作仅记录凭证，资金和积分须由财务在外部系统处理。</p>
-     <label className="payment-merchant-field">财务凭证编号<input value={reference} maxLength={100} onChange={e=>setReference(e.target.value)}/></label>
-     <label className="payment-merchant-field">处理说明<textarea value={financeNote} maxLength={500} onChange={e=>setFinanceNote(e.target.value)}/></label>
-     <label><input type="checkbox" checked={confirmed} onChange={e=>setConfirmed(e.target.checked)}/> 已核对外部退款结果和钱包账本</label>
-     <div className="payment-actions"><button disabled={busy} onClick={()=>{setFinance(null);setReference('');setFinanceNote('');setConfirmed(false)}}>取消</button>
-      <button className="primary" disabled={busy||!confirmed||!/^[-A-Za-z0-9_]{3,100}$/.test(reference.trim())||!financeNote.trim()} onClick={()=>void recordFinance()}>保存财务记录</button></div></div>}
+    {finance&&<div className="payment-result">
+     <h3>{t(financeAction(finance.refund?.status))}</h3>
+     <p>{finance.id} · {t(labels[finance.channel])} · {money(finance.fen)} · {finance.points} {t('积分')}</p>
+     <p>{finance.owner} · {t('渠道支付交易号')} {finance.paymentReference}</p>
+     {finance.external&&<p>{t('外部退款回单')} {finance.external.reference}</p>}
+     {receive?<><p>{t('请先在支付渠道核验全额退款。登记回单不会发起渠道退款或扣减积分。')}</p>
+      <label className="payment-merchant-field">{t('渠道退款回单编号')}<input value={reference} maxLength={100} onChange={e=>setReference(e.target.value)}/></label>
+      <label className="payment-merchant-field">{t('退款金额（元）')}<input type="text" inputMode="decimal" value={refundAmount} onChange={e=>setRefundAmount(e.target.value)}/></label>
+      <label><input type="checkbox" checked={confirmed} onChange={e=>setConfirmed(e.target.checked)}/> {t('已核实原渠道全额退款回单')}</label></>:
+     reverse?<><p>{t('本操作从原账户扣回本单全部积分。重复确认同一笔冲正不会再次扣款。')}</p>
+      <label><input type="checkbox" checked={confirmed} onChange={e=>setConfirmed(e.target.checked)}/> {t('已核对原账户和待冲正积分')}</label></>:
+     <><label className="payment-merchant-field">财务凭证编号<input value={reference} maxLength={100} onChange={e=>setReference(e.target.value)}/></label>
+      <label className="payment-merchant-field">处理说明<textarea value={financeNote} maxLength={500} onChange={e=>setFinanceNote(e.target.value)}/></label>
+      <label><input type="checkbox" checked={confirmed} onChange={e=>setConfirmed(e.target.checked)}/> 已核对外部退款结果和钱包账本</label></>}
+     <div className="payment-actions"><button disabled={busy} onClick={()=>setFinance(null)}>取消</button>
+      <button className="primary" disabled={busy||!canSaveFinance} onClick={()=>void recordFinance()}>{t(receive?'保存退款回单':reverse?'确认积分冲正':'保存财务记录')}</button></div></div>}
    </article>
    {!!state.audit?.length&&<article><details className="payment-audit"><summary>最近操作记录</summary><div className="payment-table"><table><thead><tr><th>时间</th><th>操作人</th><th>操作</th></tr></thead><tbody>{state.audit.map((a,i)=><tr key={i}><td>{new Date(a.time).toLocaleString('zh-CN')}</td><td>{a.actor}</td><td>{a.event}</td></tr>)}</tbody></table></div></details></article>}</>}
   </>}

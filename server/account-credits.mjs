@@ -4,106 +4,10 @@ import {authenticate,redisClient,recoverScript} from './skill-gateway.mjs';
 const fail=(status,message)=>Object.assign(Error(message),{status});
 const validId=x=>typeof x==='string'&&/^[-\w.:]{1,128}$/.test(x);
 const hash=x=>createHash('sha256').update(x).digest('hex');
-const balanceSnapshotScript=`
--- account-balance-snapshot
-local raw=redis.call('GET',KEYS[2])
-if raw then
- local hold=cjson.decode(raw)
- if hold.expires<=tonumber(ARGV[1]) then
-  redis.call('INCRBY',KEYS[1],hold.units);redis.call('DEL',KEYS[2]);raw=false
- end
-end
-return {tonumber(redis.call('GET',KEYS[1]) or '0'),raw and 1 or 0}
-`;
+import {balanceSnapshotScript,initializeScript,codeScript,awardScript,transferScript} from './wallet-scripts.mjs';
+export {awardScript,transferScript};
 
-// Initialization is deliberately restricted to accounts with no server history.
-// An existing zero balance may be a spent balance and must never be reset.
-const initializeScript=`
--- account-credit-initialize
-for i=1,#KEYS do
- if redis.call('EXISTS',KEYS[i])==1 then return 0 end
-end
-redis.call('SET',KEYS[1],ARGV[1])
-redis.call('LPUSH',KEYS[#KEYS],ARGV[2])
-return 1
-`;
-const codeScript=`
--- account-credit-code
-local raw=redis.call('GET',KEYS[1])
-local op=ARGV[1]
-if op=='create' then
- if raw then return {0} end
- redis.call('SET',KEYS[1],ARGV[2]);return {1}
-end
-if not raw then return {0} end
-local code=cjson.decode(raw)
-if op=='toggle' then code.enabled=ARGV[2]=='true';redis.call('SET',KEYS[1],cjson.encode(code));return {1} end
-if not code.enabled or code.expires<=tonumber(ARGV[3]) then return {0} end
-if redis.call('SISMEMBER',KEYS[2],ARGV[2])==1 then return {-1} end
-if redis.call('SCARD',KEYS[2])>=code.limit then return {0} end
-if op=='lookup' then return {1,tostring(code.units)} end
-local balance=tonumber(redis.call('GET',KEYS[3]) or '0')
-if not balance or balance<0 or balance~=math.floor(balance) or balance+code.units>9007199254740991 then return {-2} end
-local kind=redis.call('TYPE',KEYS[4]).ok
-if kind~='none' and kind~='list' then return {-2} end
-redis.call('INCRBY',KEYS[3],code.units)
-redis.call('SADD',KEYS[2],ARGV[2])
-redis.call('LPUSH',KEYS[4],cjson.encode({id=ARGV[5],accountId=ARGV[2],units=code.units,kind='redeem',time=ARGV[4]}))
-return {1,tostring(code.units)}
-`;
-
-// The historical Redis key is the account's single balance. Keep it compatible
-// with existing model, speech and payment settlements.
-export const awardScript=`
--- account-credit-award
-local old=redis.call('GET',KEYS[1])
-if old then
- if old~=ARGV[1] then return -1 end
- return 2
-end
-for i=2,#KEYS,2 do
- local balance=tonumber(redis.call('GET',KEYS[i]) or '0')
- if not balance or balance<0 or balance~=math.floor(balance) or balance+tonumber(ARGV[2])>9007199254740991 then return -2 end
- local kind=redis.call('TYPE',KEYS[i+1]).ok
- if kind~='none' and kind~='list' then return -2 end
-end
-for i=2,#KEYS,2 do
- redis.call('INCRBY',KEYS[i],ARGV[2])
- redis.call('LPUSH',KEYS[i+1],ARGV[i/2+2])
-end
-redis.call('SET',KEYS[1],ARGV[1])
-return 1
-`;
-export const transferScript=`
--- account-credit-transfer
-local old=redis.call('GET',KEYS[1])
-if old then
- if old~=ARGV[1] then return -1 end
- return 2
-end
-local total=tonumber(ARGV[2])
-local balance=tonumber(redis.call('GET',KEYS[2]) or '0')
-if not balance or balance<0 or balance~=math.floor(balance) then return -2 end
-if balance<total then return 0 end
-for i=3,#KEYS,2 do
- local kind=redis.call('TYPE',KEYS[i]).ok
- if kind~='none' and kind~='list' then return -2 end
-end
-for i=4,#KEYS,2 do
- local n=tonumber(redis.call('GET',KEYS[i]) or '0')
- if not n or n<0 or n~=math.floor(n) or n+tonumber(ARGV[3])>9007199254740991 then return -2 end
-end
-redis.call('DECRBY',KEYS[2],total)
-redis.call('LPUSH',KEYS[3],ARGV[4])
-for i=4,#KEYS,2 do
- redis.call('INCRBY',KEYS[i],ARGV[3])
- redis.call('LPUSH',KEYS[i+1],ARGV[i/2+3])
-end
-redis.call('SET',KEYS[1],ARGV[1])
-return 1
-`;
-
-export function createAccountCredits({env=process.env,redis,teachingPool}={}){
+export function createAccountCredits({env=process.env,redis,teachingPool,automation}={}){
  return async function handle(req,body){
   if(!env.PLATFORM_ORIGIN||req.headers.origin&&req.headers.origin!==new URL(env.PLATFORM_ORIGIN).origin||
    req.method==='POST'&&!req.headers.origin&&!req.headers.authorization)throw fail(403,'请求来源无效。');
@@ -120,6 +24,11 @@ export function createAccountCredits({env=process.env,redis,teachingPool}={}){
   if(req.method!=='POST'||!body)throw fail(405,'请求方式无效。');
   if(body.actorId!==actor.sub)throw fail(403,'登录账户与当前页面不一致，请重新登录。');
   const manage=actor.role==='管理端'&&Array.isArray(actor.permissions)&&actor.permissions.some(p=>p==='credits:manage'||p==='*');
+  if(typeof body.action==='string'&&body.action.startsWith('automation-')){
+   if(!manage)throw fail(403,'无积分调度权限。');
+   if(!automation)throw fail(503,'未配置服务端积分调度。');
+   return automation.handle(actor,body);
+  }
   if(['code-create','code-toggle','code-status','code-lookup','code-redeem'].includes(body.action)){
    const code=typeof body.code==='string'?body.code.trim().toUpperCase():'';
    if(!/^[A-Z0-9-]{6,40}$/.test(code)||code.startsWith('DEMO-'))throw fail(400,'兑换码无效。');
@@ -156,10 +65,10 @@ export function createAccountCredits({env=process.env,redis,teachingPool}={}){
    const sources=['account:ledger:','skill:usage:','voice:usage:','payment:ledger:'];
    const lists=await Promise.all(sources.map(prefix=>db(['LRANGE',prefix+id,0,999])));
    const entries=lists.flatMap((rows,index)=>(rows||[]).map(raw=>{
-    const row=JSON.parse(raw),amount=index===0?row.units/10000:index===3?row.amount:-row.units/10000;
+    const row=JSON.parse(raw),amount=index===0?row.units/10000:index===3?row.amount:row.account==='平台'?0:-row.units/10000;
     return {id:String(row.id||row.orderId||''),amount,time:row.time,
      reason:index===0?({initialize:'余额初始化',grant:'管理员发放',redeem:'兑换码兑换','transfer-in':'教师发放','transfer-out':'课程积分发放'}[row.kind]||'积分变动'):
-      index===3?'充值到账':index===2?'语音服务':row.kind==='qwen-speech'?'语音服务':'智能服务',
+      index===3?(row.amount<0?'充值退款':'充值到账'):row.account==='平台'?'平台承担':index===2?'语音服务':row.kind==='qwen-speech'?'语音服务':'智能服务',
      ...(Number.isSafeInteger(row.courseId)?{courseId:row.courseId}:{})};
    }));
    if(entries.some(e=>!Number.isFinite(e.amount)||!Number.isFinite(Date.parse(e.time))))throw fail(503,'账户流水异常，请联系管理员。');
@@ -192,7 +101,7 @@ export function createAccountCredits({env=process.env,redis,teachingPool}={}){
   const transfer=(body.action==='transfer'||check)&&actor.role==='教师端';
   const school=transfer&&!!env.SCHOOL_OIDC_ISSUER;
   if(!(body.action==='grant'&&manage)&&!transfer)throw fail(403,'无积分发放权限。');
-  if(!validId(body.id)||!Array.isArray(body.ids)||!body.ids.length||body.ids.length>1000||
+  if(!validId(body.id)||body.id.startsWith('auto:')||actor.sub==='wallet-automation'||!Array.isArray(body.ids)||!body.ids.length||body.ids.length>1000||
    !body.ids.every(validId)||new Set(body.ids).size!==body.ids.length||
    typeof body.amount!=='number'||!Number.isFinite(body.amount)||body.amount<=0||body.amount>1000000||
    Math.round(body.amount*10000)/10000!==body.amount||

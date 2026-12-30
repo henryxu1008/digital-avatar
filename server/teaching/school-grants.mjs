@@ -42,6 +42,10 @@ export function schoolGrants(key,login){
   tables('SELECT','migrations','migration_conversions','schools','accounts','classes','courses','course_teachers',
    'class_members','school_identities','ai_limits','resources','faqs','learning_events','practice_events',
    'question_uses','protected_questions','past_question_uses','prior_course_groups','studio_batches','graph_revocations');
+  tables('SELECT','wallet_audits','wallet_shadow_entries');
+  tables('SELECT,INSERT','wallet_heads','wallet_intents','wallet_confirmations','wallet_entries','wallet_automation_awards');
+  grant('UPDATE','teaching.wallet_heads',['available','held','version']);
+  tables('SELECT,INSERT,UPDATE','wallet_automation');
   tables('SELECT,INSERT,DELETE','school_sessions');
   // Only the live pointer can change. The proposal, decision and published
   // annotations are immutable, like the corresponding graph revision.

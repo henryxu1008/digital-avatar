@@ -44,36 +44,7 @@ export async function rewardsFor(client:PoolClient,actor:Actor,courseId:number,r
 type Redis=(command:(string|number)[])=>Promise<unknown>;
 type Delivery={id:string;course_id:number;recipient_id:string;payer_id:string|null;units:number};
 
-// The marker has no expiry. If Redis committed but its response was lost,
-// another process can acknowledge that same obligation without paying twice.
-// Validate all key types and both balances before the first write: Redis
-// scripts serialize execution but do not roll back a failed command.
-const settle=`
--- experiment-reward
-local prior=redis.call('GET',KEYS[1])
-if prior then
- if prior==ARGV[1] then return 1 end
- return -1
-end
-local units=tonumber(ARGV[2])
-for i=2,#KEYS,2 do
- local ledger=redis.call('TYPE',KEYS[i+1]).ok
- if ledger~='none' and ledger~='list' then return -1 end
- local raw=redis.call('GET',KEYS[i]) or '0'
- if raw~='0' and not string.match(raw,'^[1-9][0-9]*$') then return -1 end
- local balance=tonumber(raw)
- if not balance or balance>9007199254740991 then return -1 end
- if i==2 and balance>9007199254740991-units then return -1 end
- if i==4 and balance<units then return 0 end
-end
-if #KEYS==5 then
- redis.call('DECRBY',KEYS[4],ARGV[2])
- redis.call('LPUSH',KEYS[5],ARGV[4])
-end
-redis.call('INCRBY',KEYS[2],ARGV[2])
-redis.call('LPUSH',KEYS[3],ARGV[3])
-redis.call('SET',KEYS[1],ARGV[1])
-return 1`;
+import {rewardScript as settle} from '../wallet-scripts.mjs';
 
 export function experimentRewards(pool:Pool,issuer:string,redis:Redis,context?:RecoveryContext){
  const prefix='teaching:reward:'+createHash('sha256').update(issuer).digest('hex')+':';

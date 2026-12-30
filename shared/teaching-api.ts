@@ -57,6 +57,7 @@ const course=z.strictObject({
 });
 export const meSchema=z.strictObject({
  knowledgeManager:z.literal(true).optional(),
+ creditManager:z.literal(true).optional(),
  school:z.string(),userId:z.string(),name:z.string(),role:z.enum(['教师端','学生端','管理端']),courses:z.array(course),
 }).openapi('Me');
 const work=z.strictObject({
