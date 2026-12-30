@@ -443,7 +443,10 @@ export const studyInsightPromptSeparator='\n\n匿名课程学情数据：';
 export const isCurrentStudyInsightText=(text:string)=>typeof text==='string'&&text.startsWith(studyInsightPromptPrefix)&&text.includes(studyInsightPromptSeparator);
 function verifiedStudyInsightReadback(s:Store,actor:User,courseId:number,m:CourseChat){
  const usage=m.modelUsage,result=m.teachingResult,time=new Date(m.time);
- return actor.role==='教师端'&&m.mode==='学情分析'&&Array.isArray(m.sources)&&m.sources.length===0&&isCurrentStudyInsightText(m.q)&&
+ const target=m.studyInsightTarget,hasValidTarget=target?.type==='student'
+  ?typeof target.studentId==='string'&&!!target.studentId.trim()&&typeof target.studentName==='string'&&!!target.studentName.trim()&&typeof target.className==='string'&&!!target.className.trim()&&Number.isSafeInteger(target.courseId)&&courseIds(s,actor).includes(target.courseId)
+  :target?.type==='class'&&Array.isArray(target.classNames)&&target.classNames.length>0&&target.classNames.every(name=>typeof name==='string'&&!!name.trim())&&(!target.classIds||Array.isArray(target.classIds)&&target.classIds.every(id=>typeof id==='string'&&!!id.trim()));
+ return actor.role==='教师端'&&m.mode==='学情分析'&&Array.isArray(m.sources)&&m.sources.length===0&&(isCurrentStudyInsightText(m.q)||hasValidTarget)&&
   !Object.keys(m.sourceVersions||{}).length&&!m.documentRef&&!m.qaRef&&!m.qaRequest&&!m.aiSources?.length&&!m.aiCitationKeys?.length&&
   !!result&&typeof result.answer==='string'&&!!result.answer.trim()&&result.answer===m.a&&Array.isArray(result.citations)&&result.citations.length===0&&
   !!usage&&!!usage.model&&Number.isFinite(usage.points)&&usage.points>=0&&Number.isSafeInteger(usage.inputTokens)&&usage.inputTokens>=0&&Number.isSafeInteger(usage.outputTokens)&&usage.outputTokens>=0&&Number.isFinite(time.getTime())&&
