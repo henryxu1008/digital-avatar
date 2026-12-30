@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import {catalogueDigest,catalogueSources,validatePublication} from '../shared/graph-review.ts';
 import {courseGraphSchema,graphPath} from '../shared/knowledge-api.ts';
 import {textId} from '../shared/text-id.ts';
+import {anchor,edgeId} from '../src/studio-review-draft.ts';
+import {publishedSample} from '../src/studio-publication.ts';
 import {replaceRoster} from '../server/teaching/roster.ts';
 import {teachingSnapshot} from './teaching-fixture.ts';
 import {teachingTestServer} from './teaching-test-server.mjs';
@@ -112,4 +114,51 @@ test('only teachers see file declarations and live text matches, including acros
  const remaining=await read('S001');
  assert.equal(remaining.studio.origins,undefined);
  assert.deepEqual(remaining.studio.catalogue.map(c=>c.material),[second]);
+});
+
+test('withdrawing one book retires its reviewed edge even when both points survive on another book',async t=>{
+ const {request,courseId,pool}=await teachingTestServer(t,{browser:false});
+ const base=graphPath(courseId),roster=teachingSnapshot(2),course=roster.courses[0];
+ course.materials.push(second);
+ await replaceRoster(pool,roster);
+ async function call(user,body,path=base,status=200){
+  const res=await request(user,path,{body});
+  assert.equal(res.status,status,JSON.stringify(res.data).slice(0,180));
+  return res.data;
+ }
+ const data=revision(courseId),[point]=data.review.points;
+ const [target]=point.sources.splice(1,1);
+ data.review.points.push({...point,id:'compare',sources:[target]});
+ const nodes=[...entities,{id:'compare',name:'指标对比',description:''},{id:'extra',name:'拓展',description:''}];
+ const reviewed={source:'accuracy',target:'compare',relation:'先修',
+  id:edgeId(anchor(courseId,point.id,point.sources[1]),anchor(courseId,'compare',target))};
+ const manual={id:'manual',source:'compare',target:'extra',relation:'先修'};
+ const draft={expectedRevision:0,entities:nodes,relations:[reviewed,manual]};
+ const {materialsDigest}=await call('T001');
+ const studio={action:'propose',note:'',materialsDigest,data};
+ const reversed={...reviewed,source:reviewed.target,target:reviewed.source};
+ await call('T001',{...draft,relations:[reversed,manual],studio},base,400);
+ await call('T001',{...draft,studio});
+ const {pending}=await call('T002');
+ await call('T002',{expectedRevision:0,entities:[],relations:[],studio:{action:'approve',id:pending.id,note:''}});
+ assert.deepEqual((await call('S001')).model.relations,draft.relations);
+ // A normal edit may not turn a reviewed prerequisite into a manual one.
+ await call('T002',{...draft,expectedRevision:1,relations:[{...reviewed,id:'relabelled'},manual]},base,409);
+ course.materials.pop();
+ roster.revision++;
+ await replaceRoster(pool,roster);
+ const student=await call('S001');
+ assert.deepEqual(student.studio.review.points.map(p=>p.sources.length),[1,1]);
+ assert.deepEqual(publishedSample(student).courseIndex.reviewed.prerequisites,[]);
+ for(const view of [student,await call('T002'),await call('T001',undefined,base+'/versions/1')]){
+  assert.deepEqual(view.model.relations,[manual]);
+ }
+ await call('T002',{...draft,expectedRevision:1},base,409);
+ await call('T002',{...draft,expectedRevision:1,relations:[manual]});
+ await call('T001',{expectedRevision:2,revision:1},base+'/restore');
+ const restored=await call('S001');
+ assert.equal(restored.model.revision,3);
+ assert.deepEqual(restored.model.relations,[manual]);
+ const {rows}=await pool.query('SELECT id FROM teaching.graph_relations WHERE course_id=$1 AND revision=3',[courseId]);
+ assert.deepEqual(rows,[{id:manual.id}]);
 });

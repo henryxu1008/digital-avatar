@@ -1,4 +1,5 @@
 import type {Pool,PoolClient} from 'pg';
+import {projectReviewModel} from '../../shared/graph-review.ts';
 import type {CourseGraph,GraphCommand,GraphVersions} from '../../shared/knowledge-api.ts';
 import {parseModel,type KnowledgeModel,type KnowledgeRelation} from '../../shared/knowledge-model.ts';
 import type {Receipt} from '../../shared/teaching-api.ts';
@@ -69,7 +70,7 @@ export function getCourseGraph(pool:Pool,actor:Actor,courseId:number,revision?:n
    WHERE course_id=$1 AND enabled AND practice ORDER BY id`,[courseId]);
   const questions=rows.map(({id,version,point,material})=>({id,version,point,...(material?{material}:{})}));
   const annotations=await graphAnnotations(client,actor,course,model,revision===undefined);
-  return {courseId,model,questions,materials:course.materials,...annotations,
+  return {courseId,model:projectReviewModel(model,annotations.studio?.review),questions,materials:course.materials,...annotations,
    canEdit:actor.role==='教师端'&&course.phase!=='已结束'&&revision===undefined};
  });
 }
@@ -125,7 +126,10 @@ export async function recordGraph(client:PoolClient,actor:Actor,course:CourseRow
  const prepared=await prepareGraphWrite(client,actor,course,command,source,
   async()=>(await loadGraph(client,courseId,current)).model);
  if(!prepared)return [{courseId,revision:current}];
- const {entities,relations,bindings}=validateGraph(prepared.model,prepared.questionVersions);
+ const visible=projectReviewModel(prepared.model,prepared.publication?.data.review);
+ if(command.kind!=='restoreGraph'&&visible.relations.length!==prepared.model.relations.length)
+  fail(409,'资料已变更，请重新核对章节。');
+ const {entities,relations,bindings}=validateGraph(visible,prepared.questionVersions);
  const inserted=await client.query(`
   INSERT INTO teaching.graph_versions
    (course_id,revision,iss,teacher_id,author,entity_count,relation_count,restored_from)

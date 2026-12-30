@@ -7,16 +7,28 @@ import type {CourseRow} from './db.ts';
 
 export type Task={
  owner:Actor;plan:StudioPlan;digest:string;context?:StudioRecord['context'];
+ publicationRoster?:number;
  steps:StudioReceipt[];events:StudioEvent[];pendingSince?:number;error?:string;
  failedAttempt?:number;busyUntil?:number;attemptBase?:number;
 };
 export type BatchRow={
  data:Task;state:StudioBatchView['state'];attempt:number;output?:StudioBatchOutput;
+ withdrawn?:boolean;
  created_at:Date;updated_at:Date;
 };
+// A published artifact contains the original excerpts, including in its
+// progress receipts. Keep the accounting row for reconciliation, but filter
+// withdrawn sources before pagination and before returning any content.
+// A 031 publication predates every recorded withdrawal. Private uploads use v4.
+export const publishedRecord=`(substr(b.task_id,15,1)='5' AND b.data#>>'{plan,document,coverage,course,version}'='2')`;
+export const withdrawnPublication=`(${publishedRecord} IS TRUE AND EXISTS (
+ SELECT 1 FROM teaching.graph_revocations r WHERE r.course_id=b.course_id
+  AND r.kind='material' AND r.subject=ANY(b.materials)
+  AND r.revision>coalesce((b.data->>'publicationRoster')::integer,0)
+))`;
 export async function findBatch(client:PoolClient,key:string,lock=false){
- const {rows}=await client.query<BatchRow>(`SELECT data,state,attempt,created_at,updated_at,output
-  FROM teaching.studio_batches WHERE batch_key=$1${lock?' FOR UPDATE':''}`,[key]);
+ const {rows}=await client.query<BatchRow>(`SELECT data,state,attempt,created_at,updated_at,output,
+  ${withdrawnPublication} AS withdrawn FROM teaching.studio_batches b WHERE batch_key=$1${lock?' FOR UPDATE':''}`,[key]);
  return rows[0] as BatchRow|undefined;
 }
 
@@ -44,7 +56,7 @@ export async function insertBatch(client:PoolClient,key:string,data:Task,
 
 export function assertBatchAccess(row:BatchRow,actor:Actor,course:CourseRow,digest?:string){
  const {owner,plan}=row.data;
- if(owner.iss!==actor.iss||owner.sub!==actor.sub||owner.role!==actor.role||plan.courseId!==course.course_id||
+ if(row.withdrawn||owner.iss!==actor.iss||owner.sub!==actor.sub||owner.role!==actor.role||plan.courseId!==course.course_id||
   !studioMaterials(plan).every(name=>course.materials.includes(name)))fail(404,'未找到该生成任务。');
  if(digest&&row.data.digest!==digest)fail(409,'生成任务编号已用于其他内容。');
 }
@@ -75,8 +87,9 @@ export async function listBatches(client:PoolClient,actor:Actor,course:CourseRow
    (data->'plan'->>'count')::int AS count,data->'plan'->>'goal' AS goal,
    data#>'{plan,document,coverage,selection}' AS selection,
    created_at AS "createdAt",updated_at AS "updatedAt",state,jsonb_array_length(data->'steps') AS saved
-  FROM teaching.studio_batches
+  FROM teaching.studio_batches b
   WHERE iss=$1 AND owner_id=$2 AND owner_role=$3 AND course_id=$4 AND materials <@ $5::text[]
+   AND NOT ${withdrawnPublication}
    AND ($6::text IS NULL OR (created_at,task_id)<(
     SELECT created_at,task_id FROM teaching.studio_batches
     WHERE iss=$1 AND owner_id=$2 AND owner_role=$3 AND course_id=$4 AND task_id=$6))

@@ -1,7 +1,7 @@
 import type {CourseGraph} from '../shared/knowledge-api.ts';
 import {alignChapters} from '../shared/chapter-alignment.ts';
 import type {KnowledgeModel} from '../shared/knowledge-model.ts';
-import {books,catalogueDigest,catalogueSources,chapterKey,publicationAsset,validatePublication,
+import {books,catalogueDigest,catalogueSources,chapterKey,publicationAsset,projectReviewModel,validatePublication,
  type StudioPublication,type Catalogue,type ReviewSource,type MaterialOrigin} from '../shared/graph-review.ts';
 import {sha256} from '@noble/hashes/sha2.js';
 import {bytesToHex} from '@noble/hashes/utils.js';
@@ -11,7 +11,6 @@ import type {ChapterSection} from './course-file-chapters.ts';
 import {fileKind} from './course-file-meta.ts';
 import {outlineChapters} from './studio-chapters.ts';
 import {createOutlineSampler,chapterLabel,chunks} from './studio-outline-sources.ts';
-import {anchor,authoredEdge,edgeId} from './studio-review-draft.ts';
 import {applyReviewedCourse} from './studio-reviewed-course.ts';
 type Material={material:string;sections:ChapterSection[];origin?:Omit<MaterialOrigin,'material'|'catalogueDigest'>};
 export type PublicationChanges={added:string[];changed:string[];removed:string[];kept:string[];affected:string[];renamed:string[];moved:string[]};
@@ -49,14 +48,12 @@ function rebind(source:CourseGraph,catalogue:Catalogue){
   mapped.set(chapterKey(before.catalogue[from-1]),bindings.get(chapterKey(catalogue[to-1]))!);
  }
  const surviving=(s:ReviewSource)=>mapped.get(chapterKey(s));
- const anchors=new Map<string,string>();
  for(const p of before.review.points){
   const sources:ReviewSource[]=[];
   for(const s of p.sources){
    const current=surviving(s);
    if(!current)continue;
    sources.push(current);
-   anchors.set(anchor(courseId,p.id,s),anchor(courseId,p.id,current));
   }
   if(sources.length)data.review.points.push({...p,sources});
  }
@@ -64,14 +61,7 @@ function rebind(source:CourseGraph,catalogue:Catalogue){
   const from=surviving(row.from),to=surviving(row.to);
   if(from&&to)data.review.declined.push({from,to,kind:row.kind});
  }
- // A review-created dependency names its exact two passages. An unrelated
- // manual edge belongs to the course graph and has its own editing rules.
- const relations=model.relations.flatMap(edge=>{
-  if(!authoredEdge(edge.id)||edge.relation!=='先修')return [edge];
-  const [,a,b]=edge.id.split(':'),from=anchors.get(a),to=anchors.get(b);
-  return from&&to?[{...edge,id:edgeId(from,to)}]:[];
- });
- return {data,model:{...model,relations}};
+ return {data,model:projectReviewModel(model,before.review,surviving)};
 }
 
 function courseFor(source:CourseGraph,data:StudioPublication,model:KnowledgeModel):Course{

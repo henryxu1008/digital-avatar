@@ -24,6 +24,15 @@ const current={view:'current'} as const;
 const empty={nodes:[],edges:[]};
 type Snapshot={latest:CourseGraph;preview?:CourseGraph;versions?:GraphVersions;practice?:{questions:Map<string,number>;data:Learning};quizHistory?:QuizHistory};
 
+// Remove server excerpts when the proposal is no longer visible or campus
+// material rights change. Replacing a file need not change its name or the
+// graph revision. A new competing proposal alone leaves local work intact.
+function reviewExpired(source:CourseGraph,latest:CourseGraph){
+ return !latest.canEdit||source.materialsDigest!==latest.materialsDigest||
+  JSON.stringify(source.materials)!==JSON.stringify(latest.materials)||
+  !!source.pending&&(source.pending.id!==latest.pending?.id||source.pending.mine!==latest.pending?.mine);
+}
+
 export default function RemoteGraph({course,me,sync,target,tick,close,refresh}:GraphProps){
  const [mode,setMode]=useState<Mode>(current);
  const [paths,setPaths]=useState(false),[dirty,setDirty]=useState(false);
@@ -47,8 +56,7 @@ export default function RemoteGraph({course,me,sync,target,tick,close,refresh}:G
  const locked=busy||!!sync.storageError||!sync.ready;
  const stale=!!editing&&latest?.model.revision!==editing.source.model.revision;
  const reviewStale=!!reviewing&&(!latest||latest.model.revision!==reviewing.model.revision||
-  latest.materialsDigest!==reviewing.materialsDigest||
-  latest.pending?.id!==reviewing.pending?.id||latest.pending?.mine!==reviewing.pending?.mine||
+  reviewExpired(reviewing,latest)||!reviewing.pending&&!!latest.pending||
   JSON.stringify(latest.questions)!==JSON.stringify(reviewing.questions));
  useManagementLeaveGuard(dirty,undefined,{busy:false,notify:()=>{}});
 
@@ -82,8 +90,7 @@ export default function RemoteGraph({course,me,sync,target,tick,close,refresh}:G
     return next;
    });
    setError('');
-   if(!latest.canEdit&&mode.view==='edit'||mode.view==='review'&&(!latest.canEdit||
-    JSON.stringify(mode.source.materials)!==JSON.stringify(latest.materials))){
+   if(mode.view==='edit'&&!latest.canEdit||mode.view==='review'&&reviewExpired(mode.source,latest)){
     setDirty(false);setMode(current);
    }
   }

@@ -1,10 +1,10 @@
 import type {CourseIndex,SemanticPair} from '../shared/studio-course.mjs';
 import {parseModel,type KnowledgeModel} from '../shared/knowledge-model.ts';
 import type {Course} from './identity.ts';
-import {textId} from '../shared/text-id.ts';
 import {randomId} from './random-id.ts';
-import {canonical,key,rejectionKey,reviewSchema as schema,sourceSchema,kind,checkBindings,type StudioReview,type ReviewSource} from '../shared/graph-review.ts';
-export type {StudioReview,ReviewSource};
+import {anchor,authoredEdge,edgeId,canonical,key,rejectionKey,reviewSchema as schema,sourceSchema,kind,
+ checkBindings,type StudioReview,type ReviewSource} from '../shared/graph-review.ts';
+export {anchor,authoredEdge,edgeId,type StudioReview,type ReviewSource};
 export type ReviewDraft={model:KnowledgeModel;review:StudioReview};
 type Chapter=CourseIndex['chapters'][number];
 type Pair=Pick<SemanticPair,'from'|'to'|'kind'>;
@@ -77,11 +77,6 @@ export function isReviewDeclined(course:Course,draft:ReviewDraft,index:CourseInd
  return draft.review.declined.some(d=>rejectionKey(d)===id);
 }
 
-// An opaque ID ties a review-created prerequisite to the exact two bindings.
-// Rejecting one suggestion must not remove a teacher's own graph edge.
-export const anchor=(courseId:number,id:string,s:ReviewSource)=>textId(JSON.stringify([courseId,id,key(s)])).slice(0,32);
-export const edgeId=(a:string,b:string)=>'studio-review:'+a+':'+b;
-export const authoredEdge=(id:string)=>/^studio-review:[\da-f]{32}:[\da-f]{32}$/u.test(id);
 export function disposable(entity:KnowledgeModel['entities'][number],model:KnowledgeModel){
  return /^studio-point:[\da-f-]{36}$/u.test(entity.id)&&!entity.quiz&&!entity.description&&
   !model.relations.some(r=>r.source===entity.id||r.target===entity.id);
