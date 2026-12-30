@@ -147,6 +147,14 @@ export async function purgeSchoolSessions(pool:Pool,iss:string){
 export async function schoolSessionsReady(pool:Pool,iss:string){
  return snapshot(pool,async client=>{
   const grants=await client.query(`SELECT 1 WHERE has_any_column_privilege('teaching.schools','UPDATE')
+   AND NOT EXISTS (
+    SELECT FROM (VALUES ('school_sessions','session_change'),('school_audit','identity_change'),
+     ('graph_pending','proposal_change'),('graph_revocations','grant_change'),('graph_versions','publication_change')
+    ) signals(rel,trigger_name)
+    WHERE NOT EXISTS (SELECT FROM pg_trigger WHERE tgrelid=to_regclass('teaching.'||rel)
+     AND tgname=trigger_name AND tgfoid=to_regprocedure('teaching.signal_school_change()')
+     AND tgenabled IN ('O','A') AND NOT tgisinternal)
+   )
    AND has_table_privilege(to_regclass('teaching.school_identities'),'SELECT')
    AND has_column_privilege(to_regclass('teaching.school_holds'),'iss','SELECT')
    AND has_column_privilege(to_regclass('teaching.school_holds'),'target','SELECT')

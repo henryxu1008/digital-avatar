@@ -54,6 +54,7 @@ test('independent observer publishes failures even without teaching, file or web
  const metrics=await readFile(file,'utf8');
  assert.match(metrics,/digital_avatar_watch_ok\{check="database"\} 0/);
  assert.match(metrics,/digital_avatar_watch_timestamp_seconds \d+/);
+ assert.doesNotMatch(metrics,/check="(budget|ledger|studio|source)"/);
  assert.doesNotMatch(JSON.stringify(report)+metrics,/synthetic-private|https:|token/);
  await assert.rejects(observe({...config,TEACHING_DATABASE_URL:'inherited'},{pool,transport}));
  await assert.rejects(observe({...config,PILOT_MAX_SYNC_GAP_SECONDS:'600'},{pool,transport}));
@@ -86,6 +87,10 @@ test('read-only monitor checks scheduled freshness, SLA, audit progress, effecti
  assert.equal(pending.status.database,true);
  assert.equal(pending.status.source,false);
  assert.equal(pending.status.archive,false);
+ assert.equal(pending.status.budget,false);
+ await pool.query("INSERT INTO teaching.ai_limits(iss,scope,subject,concurrency) VALUES ($1,'school','*',0)",[iss]);
+ assert.equal((await read()).status.budget,false);
+ await pool.query("UPDATE teaching.ai_limits SET daily_calls=0,daily_nano_usd=0 WHERE iss=$1",[iss]);
  const file=join(dir,'delivery.json');
  const issuedAt=new Date(Date.now()-3000).toISOString();
  const snapshot={kind:'snapshot',iss,revision:2,issuedAt,accounts,classes,
@@ -101,6 +106,28 @@ test('read-only monitor checks scheduled freshness, SLA, audit progress, effecti
  assert.ok(healthy.metrics.source_age_ms>=3000);
  assert.equal(healthy.latestRevocation,null);
  assert.equal(healthy.metrics.audit_current,1);
+ assert.equal(healthy.metrics.roster_revision,2);
+ assert.equal(healthy.metrics.dispatch_stopped,1);
+ await pool.query(`INSERT INTO teaching.studio_batches(batch_key,iss,owner_id,owner_role,course_id,task_id,materials,data,state,attempt,updated_at)
+  SELECT repeat('c',64),iss,'T001','教师端',course_id,'private-task','{}','{}','waiting',0,now()-interval '16 minutes'
+  FROM teaching.courses WHERE iss=$1 LIMIT 1`,[iss]);
+ await pool.query("INSERT INTO teaching.ai_settlements(invocation_id,iss,request_key,units) VALUES(gen_random_uuid(),$1,repeat('b',64),3)",[iss]);
+ const stuck=await read();
+ assert.equal(stuck.status.studio,false);
+ assert.equal(stuck.status.ledger,false);
+ assert.equal(stuck.metrics.studio_overdue,1);
+ assert.equal(stuck.metrics.studio_waiting,1);
+ assert.equal(stuck.metrics.ai_pending,1);
+ assert.equal(stuck.metrics.ai_unconfirmed,1);
+ assert.doesNotMatch(JSON.stringify(stuck),/private-task|T001|bbbbbbbb/);
+ await pool.query("UPDATE teaching.studio_batches SET state='failed'");
+ await pool.query("UPDATE teaching.ai_settlements SET state='mismatch'");
+ assert.equal((await read()).metrics.ai_mismatch,1);
+ await pool.query("UPDATE teaching.ai_settlements SET state='declined'");
+ const cleared=await read();
+ assert.equal(cleared.status.studio,true);
+ assert.equal(cleared.status.ledger,true);
+ assert.equal(cleared.metrics.studio_failed,1);
  await pool.query(`INSERT INTO teaching.school_audit(iss,occurred_at,actor,action,revision,affected_count,changes)
   VALUES($1,clock_timestamp(),current_user,'sync.revoked',3,2,$2)`,[iss,['issued.'+Date.parse(issuedAt)]]);
  const observed=await read();
@@ -130,6 +157,7 @@ test('read-only monitor checks scheduled freshness, SLA, audit progress, effecti
  await pool.query("INSERT INTO teaching.school_holds (iss,target,active,ticket) VALUES ($1,'',true,'INC-01')",[iss]);
  assert.equal((await read()).status.school,false);
  for(const grant of ['SELECT(account_id) ON teaching.school_audit','UPDATE(enabled) ON teaching.accounts',
+  'SELECT(data) ON teaching.studio_batches','SELECT(units) ON teaching.ai_settlements',
   'EXECUTE ON FUNCTION teaching.control_school(text,text,boolean,text,text)']){
   await pool.query('GRANT '+grant+' TO school_monitor');
   assert.equal((await read()).status.database,false,grant);

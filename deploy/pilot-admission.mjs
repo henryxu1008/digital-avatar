@@ -4,8 +4,9 @@ import {isDeepStrictEqual} from 'node:util';
 import {z} from 'zod';
 import {capacityStatus,capacityTarget} from '../server/pilot-capacity.mjs';
 import {verifyRecoveryEvidence,archiveDigest,recoveryLabel} from './pilot-recovery-evidence.mjs';
-import {scope,stamp,fresh,limits,readReport,prepareManifest} from './pilot-evidence.mjs';
-import {checks} from './pilot-watch.mjs';
+import {scope,stamp,fresh,limits,readReport,prepareManifest,deviceProofs} from './pilot-evidence.mjs';
+import {checks,drained} from './pilot-watch.mjs';
+import {tickets} from './pilot-alert-drill.mjs';
 import {pilotReleaseTag} from '../server/deployment-config.mjs';
 
 const positive=z.int().positive(),ms=z.number().nonnegative();
@@ -34,7 +35,8 @@ const field=stamp.extend({
  evidence:archiveDigest,capacityDigest:archiveDigest,capacityAt:z.iso.datetime(),devices:positive.min(2),
  decidedAt:z.iso.datetime(),issuedAt:z.iso.datetime(),revision:positive,
  deniedAt:z.array(z.iso.datetime()).min(2),loginPeak:positive,
- alerts:z.strictObject({source:recoveryLabel,database:recoveryLabel,observer:recoveryLabel,recovery:recoveryLabel}),
+ deviceProofs:deviceProofs.optional(),historySource:archiveDigest.optional(),historyPlan:archiveDigest.optional(),
+ alerts:tickets,
  schoolApproval:recoveryLabel,operatorApproval:recoveryLabel,roleReview:recoveryLabel,
  nginxCheck:recoveryLabel,rollbackReview:recoveryLabel,holdsReconciled:recoveryLabel,
  paidDispatchDisabled:recoveryLabel
@@ -111,7 +113,8 @@ export async function admission(directory,approvedDigest,now=Date.now(),requireD
      requireMatch(m.oldest_order_ms===null||ms.parse(m.oldest_order_ms)+since<=300000);
      requireMatch(m.running_ms===null||ms.parse(m.running_ms)+since<=90000);
      requireMatch(positive.parse(m.revocations)&&ms.parse(m.revocation_max_ms)<=plan.limits.maxRevocationSeconds*1000);
-     requireMatch(positive.parse(m.revoked_sessions)>=2);
+     requireMatch(positive.parse(m.revoked_sessions)>=2&&drained(m));
+     requireMatch(positive.parse(m.roster_revision)>=report.latestRevocation.revision);
     }
     if(key==='field'){
      requireMatch(report.capacityDigest===plan.reports.capacity&&fresh(report.capacityAt,Date.parse(report.checkedAt),86400));
@@ -151,7 +154,7 @@ export async function admission(directory,approvedDigest,now=Date.now(),requireD
   }catch{blocked.push('delivery')}
  }
  if(plan.environment!=='target')blocked.push('simulation');
- if(!blocked.length)result.decision='eligible-for-school-review';
+ if(!blocked.length)result.decision=plan.delivery?'eligible-for-school-review':'diagnostic-only';
  return {...result,release:plan.release,target:plan.target,ticket:plan.ticket};
 }
 
@@ -160,5 +163,5 @@ if(process.argv[1]&&pathToFileURL(process.argv[1]).href===import.meta.url){
   await prepare(process.argv[3],process.argv[4]).catch(()=>({decision:'blocked',blocked:['preparation']})):
   await admission(process.argv[2],process.argv.length===4?process.argv[3]:undefined);
  console.log(JSON.stringify(result));
- if(result.blocked?.length)process.exitCode=1;
+ if(result.blocked?.length||result.decision==='diagnostic-only')process.exitCode=1;
 }

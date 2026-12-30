@@ -7,7 +7,8 @@ import {join} from 'node:path';
 import test from 'node:test';
 import {promisify} from 'node:util';
 import {migrate} from '../server/teaching/db.ts';
-import {aiHealth,aiReport,studioCalls,studioReport} from '../server/teaching/studio-report.ts';
+import {aiHealth,aiOpenWork,aiReport,studioCalls,studioReport} from '../server/teaching/studio-report.ts';
+import {studioWorkAccess} from '../server/teaching/exit-access.ts';
 import {teachingDatabase} from './teaching-postgres.mjs';
 
 const issuer='report-school',other='another-school',batch='b'.repeat(64),account='a'.repeat(64);
@@ -117,6 +118,59 @@ test('AI report counts attempts, reservations and wallet decisions independently
   assert.ok(!(out.stdout+detail.stdout).includes(secret));
  await assert.rejects(cli('','ai-report'),/SKILL_SESSION_ISSUER/);
  await assert.rejects(cli(issuer,'ai-report','--issuer',other),/AI report failed/);
+
+ await t.test('open work locates only unresolved invocations across all years on a bounded read-only page',async()=>{
+  const iss='old-school',old={iss,age:400*24};
+  const ids=[];
+  for(let i=0;i<50;i++)ids.push(await attempt(old));
+  const document={...old,kind:'课件PPT'};
+  const mixed=await attempt({...document,outcome:'received'});
+  await attempt({...document,id:mixed,phase:'continuation',outcome:'dispatched',lease:'5 minutes'});
+  await settle(mixed,'mismatch',iss);
+  // An unmatched wallet decision must not borrow details from another school.
+  const orphan=await attempt({iss:other});
+  await settle(orphan,'pending',iss);
+  ids.push(mixed,orphan);
+  await settle(await attempt(old),'declined',iss);
+  await settle(await attempt({...old,confirmed:true}),'confirmed',iss);
+  await attempt({...old,outcome:'rejected'});
+  await pool.query("UPDATE teaching.ai_settlements SET created_at=now()-interval '400 days' WHERE iss=$1",[iss]);
+  assert.deepEqual((await aiReport(pool,iss,{days:365,exceptions:true})).rows,[]);
+  const run=(...args)=>cli(iss,'ai-report','--open-work',...args);
+  const page=JSON.parse((await run()).stdout);
+  assert.equal(page.rows.length,50);
+  assert.equal(page.nextAfter,page.rows.at(-1).invocation_id);
+  const last=JSON.parse((await run('--after',page.nextAfter)).stdout);
+  assert.equal(last.nextAfter,null);
+  const all=[...page.rows,...last.rows];
+  assert.deepEqual(all.map(r=>r.invocation_id),ids.sort());
+  assert.equal(all.find(r=>r.invocation_id===mixed).studio_batch,batch);
+  assert.equal(all.find(r=>r.invocation_id===orphan).call_id,null);
+  assert.equal(all.filter(r=>r.unconfirmed&&r.state===null).length,50);
+  const health=await aiHealth(pool,iss,true);
+  for(const key of ['active','stale','unconfirmed','pending','mismatch'])
+   assert.equal(all.reduce((n,r)=>n+Number(r[key]??(r.state===key)),0),health[key]);
+  for(const secret of [account,'account_key','request_key','units','private-text',connectionString])
+   assert.ok(!JSON.stringify(all).includes(secret));
+  for(const args of [['--days','1'],['--exceptions'],['--after','invalid']])
+   await assert.rejects(run(...args),/AI report failed/);
+  await assert.rejects(cli(iss,'ai-report','--after',page.nextAfter),/AI report failed/);
+  const client=await pool.connect();
+  try{
+   await client.query(`CREATE ROLE open_report; CREATE ROLE open_monitor;
+    GRANT USAGE ON SCHEMA teaching TO open_report,open_monitor;
+    GRANT SELECT ON teaching.ai_settlements,teaching.studio_provider_calls TO open_report`);
+   for(const [table,columns] of Object.entries(studioWorkAccess))
+    await client.query('GRANT SELECT ('+columns.join(',')+') ON '+table+' TO open_monitor');
+   await client.query('BEGIN READ ONLY; SET LOCAL ROLE open_report');
+   assert.deepEqual(JSON.parse(JSON.stringify(await aiOpenWork(client,iss))),page);
+   await client.query('SET LOCAL ROLE open_monitor');
+   await assert.rejects(aiOpenWork(client,iss),{code:'42501'});
+  }finally{
+   await client.query('ROLLBACK');
+   client.release();
+  }
+ });
 
  await t.test('ai-limit reads just one scoped server file and never prints account subjects',async t=>{
   const dir=await mkdtemp(join(tmpdir(),'ai-report-'));

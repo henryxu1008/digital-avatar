@@ -1,6 +1,6 @@
 # 单校试点自动验收与独立监控
 
-使用 R 交付清单的站点按[单校交付手册](pilot-delivery.md)收集下列六份证据，再通过 `pilot:delivery prepare` 和 `pilot:delivery review` 一并核对现场版本、授权和告警。R 的进程和巡检报告还包含 `deliveryId`，巡检核对实际截止时间。不要手动删改报告或用早期的六份材料单独放行。
+使用 R 交付清单的站点按[单校交付手册](pilot-delivery.md)收集下列六份证据，再通过 `pilot:delivery prepare` 和 `pilot:delivery review` 一并核对现场版本、授权和告警。R 的进程和巡检报告还包含 `deliveryId`，巡检核对实际截止时间。未绑定完整交付的六份材料只能用于诊断，检查通过仍返回 `diagnostic-only`，命令以非零状态退出。开放审批仅接受完整交付复核结果。
 
 学校批准的第一批范围为准。工具核验材料后最多输出 `eligible-for-school-review`，交由学校决定是否开放。模拟、缺项、错校、版本不一致、过期和未授权的清单均返回 `blocked` 并以非零状态退出。审核范围只含关闭付费派发的教学流程。需要付费服务时，另行执行[预算](ai-production-budgets.md)与[独立核账](ai-accounting.md)。
 
@@ -48,6 +48,12 @@ PILOT_METRICS_FILE=/var/lib/digital-avatar-watch/school.prom
 
 ## 3. 收集六份独立证据
 
+巡检通过同一只读事务核对目录、审计、学校预算、模型账本和 Studio 任务。迁移后按[岗位清单](pilot-grants.md)重新生成并核验 `monitor` 与 `exit` 的列授权。不要为方便查询授予整表权限。
+
+- `budget` 要求学校级每日次数、金额和并发都为零。核对 `dispatch_stopped=1`。缺项、非零值或额度被撤回时，检查预算变更工单并由额度管理员重新停派。
+- `ledger` 检查未结束、已超期和未确认的模型调用。进入复核前，`ai_active`、`ai_stale`、`ai_pending`、`ai_mismatch`、`ai_unconfirmed` 都应为零。待核账和凭证不符包含在未确认项中，不能把这些数字相加计费。
+- `studio` 在排队或运行中超过 15 分钟无进度时告警。准入还要求 `studio_waiting`、`studio_running` 和 `studio_overdue` 均为零。核对 `studio_failed` 留存任务，按[恢复手册](studio-pilot-operations.md)逐项登记，不自动重发。
+
 每轮使用新的空目录，限制写入主体。报告不包含数据库地址、凭据或师生名单。使用单独会话分别运行以下三个命令，输出各自的 JSON 并核对退出码。使用 `--silent` 避免把 npm 说明行混入文件。不要在同一进程汇集服务凭据。
 
 ```sh
@@ -66,8 +72,10 @@ npm run --silent pilot:watch > watch.json
 | --- | --- |
 | `checkedAt`、`evidence` | 在恢复演练、容量测试和撤权验证均结束后填写复核完成时间和受控原始记录的 SHA-256 |
 | `capacityAt`、`capacityDigest`、`loginPeak` | 报告的 `checkedAt`、`capacity.json` 原始文件 SHA-256、独立测得的登录峰值人数 |
+| `historySource`、`historyPlan` | 分别取独立批准的授权来源、补录计划 SHA-256。与[历史授权复验](graph-history.md)的 `history.json` 比对，核实 `rosterRevision` 与巡检 `roster_revision` 相同 |
+| `deviceProofs` | 按 `deniedAt` 的顺序逐台填写对象数组。每项含本轮唯一正整数 `device`、独立脱敏凭证的 SHA-256 `evidence`、`signal` 固定为 `notification`、旧内容遮蔽时间 `hiddenAt` 和首次拒绝时间 `deniedAt`。遮蔽发生在服务端记录撤权后、首次拒绝前或同一时刻。仅心跳、刷新或切换窗口的结果不能证明主动失效 |
 | `devices`、`revision`、`decidedAt`、`issuedAt`、`deniedAt` | 两台以上实际设备、本次停用的正整数目录版本、校方批准停用时间、源签发时间、按设备列出撤权写入后首次被服务器拒绝的时间数组。总耗时从批准时刻计算 |
-| `alerts` | 包含 `source`、`database`、`observer`、`recovery` 四个实际告警或恢复工单编号的对象 |
+| `alerts` | 包含 `source`、`database`、`budget`、`ledger`、`studio`、`observer`、`recovery` 七个实际告警或恢复工单编号的对象 |
 | `schoolApproval`、`operatorApproval` | 分别填写校方、运维的不同工单编号 |
 | `roleReview`、`nginxCheck`、`rollbackReview`、`holdsReconciled`、`paidDispatchDisabled` | 具名权限核准、实际 Nginx 配置与代理限制验证、回退复核、停用清单补齐、付费派发关闭的工单编号 |
 

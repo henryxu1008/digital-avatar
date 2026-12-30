@@ -44,11 +44,17 @@ test('exit reads the frozen source with independent grants and refuses individua
  await setLimit(pool,iss,{scope:'school',subject:'*',dailyNanoUSD:0});
  assert.equal((await exitSnapshot(env)).dispatchStopped,false);
  await setLimit(pool,iss,{scope:'school',subject:'*',concurrency:0});
+ assert.equal((await exitSnapshot(env)).dispatchStopped,false);
+ await setLimit(pool,iss,{scope:'school',subject:'*',dailyCalls:0,dailyNanoUSD:0,concurrency:0});
  await pool.query("INSERT INTO teaching.ai_settlements(invocation_id,iss,request_key,units) VALUES(gen_random_uuid(),$1,repeat('b',64),3)",[iss]);
  const state=await exitSnapshot(env);
  assert.equal(state.dispatchStopped,true);
  assert.equal(state.sessions,0);
+ assert.equal(state.revokedSessions,2);
  assert.equal(state.unconfirmed,1);
+ assert.equal(state.pending,1);
+ assert.equal(state.mismatch,0);
+ assert.equal(state.failed,0);
  assert.equal(state.ticket,ticket);
  assert.equal(state.activeHolds,2);
  assert.ok(!JSON.stringify(state).includes(actor.oidcSubject));
@@ -67,16 +73,23 @@ test('independent exit review matches freeze, school, checkpoint, audit and hand
   const policy={...site,ticket,archive,maxRestoreSeconds:30,maxRecoveryAgeSeconds:600};
   const positions={issuer:'test',count:3,highWater:'6'};
   const checkpoint={tables:[{relation:'teaching.school_sessions',count:0},{relation:'teaching.school_audit',count:3},
-   {relation:'teaching.school_holds',count:2}]};
+   {relation:'teaching.school_holds',count:2},{relation:'teaching.studio_batches',count:3}]};
   const evidence={snapshot:{...site,...positions,checkedAt:ago(1000),heldAt:ago(12000),ticket,dispatchStopped:true,
-   activeHolds:1,sessions:0,grants:0,orders:0,feed:0,batches:0,rewards:0,active:0,stale:0,unconfirmed:0},
+   activeHolds:1,sessions:0,grants:0,orders:0,feed:0,batches:0,rewards:0,active:0,stale:0,unconfirmed:0,
+   waiting:0,running:0,overdue:0,pending:0,mismatch:0,failed:1,revokedSessions:2},
    audit:{...positions,schoolId:site.schoolId,verifiedAt:ago(4000),digest:'d'.repeat(64)},
    recovery:{...recoveryFixture({...site,digest:archive},now-6000),rollbackCheckpoint:sha256(JSON.stringify(checkpoint)),
     rollbackRelease:site.release,rollbackConfigVersion:site.configVersion},
    checkpoint,
    handover:{...site,ticket,archive,checkedAt:ago(2000),auditDigest:'d'.repeat(64),inventoryDigest:'e'.repeat(64),
     schoolApproval:'SCH-1',operatorApproval:'OPS-1',received:'D-1',ingressClosed:'D-2',credentialsRevoked:'D-3',
-    queueDrained:'D-4',ledgerClosed:'D-5',retentionOwner:'OPS',retentionUntil:ago(-86400000),devicesDenied:2}};
+    queueDrained:'D-4',ledgerClosed:'D-5',retentionOwner:'OPS',retentionUntil:ago(-86400000),devicesDenied:2,
+    reloginDeniedAt:ago(8000),deviceProofs:[1,2].map(device=>({device,signal:'notification',hiddenAt:ago(11000),
+     deniedAt:ago(10000),evidence:sha256(String(device))}))}};
+  evidence.inventory={...site,ticket,archive,checkedAt:ago(3000),auditDigest:evidence.audit.digest,sqliteCount:1,fileSets:1,
+   checkpointDigest:evidence.recovery.rollbackCheckpoint,retainedFailed:1,retentionOwner:'OPS',retentionUntil:ago(-86400000),
+   tables:Object.fromEntries(checkpoint.tables.map(t=>[t.relation,t.count]))};
+  evidence.handover.inventoryDigest=sha256(JSON.stringify(evidence.inventory));
   edit(evidence);
   await rm(join(dir,'exit-plan.json'),{force:true});
   for(const [name,value] of Object.entries({...evidence,policy}))await writeFile(join(dir,name+'.json'),JSON.stringify(value));
@@ -93,6 +106,16 @@ test('independent exit review matches freeze, school, checkpoint, audit and hand
   e=>e.snapshot.ticket='OTHER',e=>e.snapshot.heldAt=ago(1500),e=>e.snapshot.dispatchStopped=false,
   ...['sessions','grants','orders','feed','batches','rewards','active','stale','unconfirmed'].map(key=>e=>e.snapshot[key]++),
   e=>e.audit.issuer='other',e=>e.audit.highWater='5',e=>e.audit.verifiedAt=ago(9000),
+  ...['pending','mismatch','waiting','running','overdue','failed'].map(key=>e=>e.snapshot[key]++),
+  e=>e.handover.inventoryDigest='e'.repeat(64),e=>e.handover.retentionOwner='OTHER',
+  e=>e.snapshot.revokedSessions=1,
+  e=>{e.handover.devicesDenied=3;e.handover.deviceProofs.push({...e.handover.deviceProofs[0],device:3,evidence:sha256('3')})},
+  e=>e.handover.reloginDeniedAt=ago(5000),e=>e.handover.deviceProofs[1].device=1,
+  e=>e.handover.deviceProofs[1].hiddenAt=ago(13000),e=>e.handover.deviceProofs[1].deniedAt=ago(1000),
+  e=>e.handover.deviceProofs[1].evidence=e.handover.deviceProofs[0].evidence,
+  ...[i=>i.tables['teaching.school_holds']++,i=>i.fileSets++,i=>i.sqliteCount++,i=>i.checkedAt=ago(5000),
+   i=>i.ticket='OTHER',i=>i.retainedFailed++,i=>i.checkpointDigest='a'.repeat(64),i=>i.auditDigest='a'.repeat(64)]
+   .map(change=>e=>{change(e.inventory);e.handover.inventoryDigest=sha256(JSON.stringify(e.inventory))}),
   e=>e.recovery.activeHolds=0,e=>e.recovery.validModelGrants=1,e=>e.recovery.digest='a'.repeat(64),
   e=>e.recovery.rollbackRelease='b'.repeat(40),e=>delete e.recovery.rollbackConfigVersion,
   e=>e.checkpoint.tables[0].count=1,e=>e.handover.checkedAt=ago(7000),e=>e.handover.retentionUntil=ago(1),

@@ -1,4 +1,5 @@
 import {strict as assert} from 'node:assert';
+import {EventEmitter} from 'node:events';
 import {test} from 'node:test';
 import {randomUUID} from 'node:crypto';
 import {promisify} from 'node:util';
@@ -45,7 +46,7 @@ test('school configuration, signed-in navigation and disabled legacy site stay s
 
 function simulate(login,env){
  return async(path,{id,tag,method='GET',headers={},dispatch}={})=>{
-  const res={headers:{},setHeader(k,v){this.headers[k]=v},writeHead(status,headers){this.status=status;Object.assign(this.headers,headers)},end(){}};
+  const res=Object.assign(new EventEmitter(),{headers:{},setHeader(k,v){this.headers[k]=v},writeHead(status,headers){this.status=status;Object.assign(this.headers,headers)},end(){}});
   const req={method,headers:{...(method==='POST'?{origin:env.PLATFORM_ORIGIN}:{}),
    ...(id?{cookie:'__Host-school-session='+id}:{}),...(tag?{'x-school-session':tag}:{}),...headers}};
   await login.handle(req,res,new URL(path,env.PLATFORM_ORIGIN),(_,status,data)=>Object.assign(res,{status,data}),
@@ -73,6 +74,7 @@ test('OIDC metadata, temporary sign-in state, account projection and operator si
  });
  const make=()=>schoolLogin(env,redis,async()=>pool);
  const login=make();
+ t.after(()=>login.close());
  assert.equal(await login.ready(),false);
  await replaceRoster(pool,data);
  assert.equal(await login.ready(),true);
@@ -132,9 +134,18 @@ test('OIDC metadata, temporary sign-in state, account projection and operator si
  const run=(config,account)=>promisify(execFile)(process.execPath,
   ['--experimental-strip-types','server/teaching/manage.ts','signout',account],{env:{...process.env,...config}});
  await assert.rejects(run({...env,PILOT_SCHOOL_ID:'different'},'S001'));
+ const path='/api/school/changes';
+ await assert.rejects(invoke(path,{id:first.id,tag:teacher.tag}),{status:401});
+ const pending=[invoke(path,first),invoke(path,second)];
  const result=await run(env,'S001');
+ for(const response of await Promise.all(pending)){
+  assert.equal(response.status,200);
+  assert.deepEqual(response.data,{changed:true});
+  assert.equal(response.headers['Cache-Control'],'no-store');
+ }
  assert.deepEqual(JSON.parse(result.stdout),{revoked:2});
  for(const credentials of [first,second]){
+  await assert.rejects(invoke(path,credentials),{status:401});
   assert.deepEqual((await invoke('/api/school/session',credentials)).data,{authenticated:false});
   await assert.rejects(protectedRequest(credentials),{status:401});
  }

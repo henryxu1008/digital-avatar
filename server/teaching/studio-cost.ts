@@ -173,13 +173,4 @@ export function studioMeter(pool:Pool,scope:Scope,previous:Item[],id=randomUUID(
  return {id,start,observe,decide,verdict,reviewer,billing:{pool,iss:scope.iss,requestKey:scope.batchKey,step:scope.step,id}};
 }
 
-// A Redis response can be lost after commit. The private marker in the
-// recovered receipt binds both generation and repair to that exact charge.
-export async function confirmStudioCalls(pool:Pool,scope:Scope,id:string){
- await pool.query(`WITH recovered AS (
-  UPDATE teaching.ai_settlements SET state='confirmed',updated_at=clock_timestamp()
-  WHERE iss=$1 AND request_key=$2 AND step=$3 AND invocation_id=$4 AND state='pending'
- ) UPDATE teaching.studio_provider_calls SET receipt_confirmed=true
-  WHERE iss=$1 AND channel='studio' AND batch_key=$2 AND step=$3 AND invocation_id=$4 AND NOT receipt_confirmed
-   AND outcome IN ('validated','rejected')`,[scope.iss,scope.batchKey,scope.step,id]);
-}
+export {confirmStudioCalls} from './ai-settlements.ts';

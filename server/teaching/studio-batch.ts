@@ -247,7 +247,7 @@ export async function studioBatches(pool:Pool,connectionString:string,issuer:str
     }
     const {studioInvocation}=result,receipt=publicReceipt(result);
     append(receipt);
-    if(studioInvocation)await confirmStudioCalls(pool,scope,studioInvocation);
+    if(studioInvocation)await confirmStudioCalls(pool,scope,studioInvocation,receipt.points);
     if(recovered)event(data,'recovered',index);
     steps.push(receipt);
     delete data.pendingSince;

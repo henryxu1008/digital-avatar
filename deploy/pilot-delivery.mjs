@@ -2,7 +2,7 @@ import {join} from 'node:path';
 import {pathToFileURL} from 'node:url';
 import {isDeepStrictEqual} from 'node:util';
 import {z} from 'zod';
-import {readReport,reportBytes,sha256,fresh,stamp} from './pilot-evidence.mjs';
+import {readReport,reportBytes,sha256,fresh,stamp,verifiedDevices} from './pilot-evidence.mjs';
 import {archiveDigest,releaseId,recoveryLabel} from './pilot-recovery-evidence.mjs';
 import {admission,admissionRecords,preparePolicy} from './pilot-admission.mjs';
 import {sitePlan,requireCondition as check,renderFiles,writeNewDirectory} from './pilot-site.mjs';
@@ -17,7 +17,7 @@ const installation=stamp.extend({
  prior:z.strictObject({release:releaseId,configVersion:recoveryLabel,assets:archiveDigest,
   deliveryId:archiveDigest,profiles:archiveDigest}).nullable()
 });
-const keys=['site','installation','alerts','roles',...schoolDuties.map(k=>'grant-'+k)];
+const keys=['site','installation','history','alerts','roles',...schoolDuties.map(k=>'grant-'+k)];
 const pinned=z.strictObject(Object.fromEntries(keys.map(key=>[key,archiveDigest])));
 const path=(root,key)=>join(root,key+'.json');
 
@@ -53,7 +53,14 @@ export async function verifyDelivery(root,plan,values,now){
  for(const [key,value] of Object.entries({...identity,...site.criteria}))check(isDeepStrictEqual(plan[key],value));
  const {web,execution,watch,field,recovery}=values;
  const end=Date.parse(field.checkedAt);
+ check(verifiedDevices(field.deviceProofs,field.devices,Date.parse(watch.latestRevocation.recordedAt),end,field.deniedAt));
  const installed=installation.parse(await read('installation'));
+ const {graphHistoryEvidence}=await import('./pilot-graph-history.mjs');
+ const history=graphHistoryEvidence.parse(await read('history'));
+ for(const [key,value] of Object.entries(identity))check(history[key]===value);
+ check(history.deliveryId===id&&history.ticket===plan.ticket&&history.rosterRevision===watch.metrics.roster_revision);
+ check(fresh(history.checkedAt,end,86400)&&Date.parse(history.checkedAt)>=Date.parse(installed.checkedAt));
+ check(history.sourceDigest===field.historySource&&history.planDigest===field.historyPlan);
  const roles=await read('roles');
  const results=await Promise.all(schoolDuties.map(async duty=>{
   const grant=await read('grant-'+duty);

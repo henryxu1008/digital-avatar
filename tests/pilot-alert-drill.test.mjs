@@ -12,7 +12,7 @@ import {alertDrillFixture} from './pilot-alert-drill-fixture.mjs';
 const now=Date.now();
 const field={environment:'simulation',schoolId:'north',release:'a'.repeat(40),binding:'b'.repeat(64),
  configVersion:'test-1',target:'internal',checkedAt:new Date(now).toISOString(),
- alerts:{source:'I-1',database:'I-2',observer:'I-3',recovery:'I-4'},schoolApproval:'approval'};
+ alerts:{source:'I-1',database:'I-2',observer:'I-3',recovery:'I-4',budget:'I-5',ledger:'I-6',studio:'I-7'},schoolApproval:'approval'};
 const fixture=()=>alertDrillFixture(field);
 
 test('delivery and recovery evidence is paired, scoped, timely and independently reviewable',()=>{
@@ -22,6 +22,7 @@ test('delivery and recovery evidence is paired, scoped, timely and independently
   r=>r.environment='target',r=>r.target='other',r=>r.alerts.recovery='other',r=>r.instance='another',
   r=>r.checkedAt=new Date(now+1).toISOString(),r=>r.maxDeliverySeconds=19,
   r=>delete r.cases.database,r=>r.cases.source=r.cases.database,r=>r.cases.observer.resolved=null,
+  r=>delete r.cases.budget,r=>r.cases.ledger=r.cases.database,r=>r.cases.studio.resolved=null,
   r=>r.cases.observer.firing.alertname='SchoolCheckFailed',r=>r.cases.observer.resolved.check='source',
   r=>r.cases.source.firing.startsAt=r.cases.source.restoredAt,r=>r.cases.source.firing.endsAt=r.checkedAt,
   r=>r.cases.source.resolved.endsAt=r.cases.source.faultAt,r=>r.cases.source.resolved.digest=r.cases.source.firing.digest,
@@ -35,6 +36,20 @@ test('delivery and recovery evidence is paired, scoped, timely and independently
  }
  assert.throws(()=>verifyAlertDrill(proof,field,now+86341000));
  assert.throws(()=>verifyAlertDrill(proof,{...field,environment:'target'},now));
+ const same=fixture();
+ same.alerts.budget=same.alerts.database;
+ assert.throws(()=>verifyAlertDrill(same,{...field,alerts:same.alerts},now));
+ const concurrent=fixture();
+ const {database,ledger}=concurrent.cases;
+ Object.assign(ledger,{faultAt:database.faultAt,restoredAt:database.restoredAt});
+ for(const phase of ['firing','resolved']){
+  const {startsAt,endsAt,receivedAt}=database[phase];
+  Object.assign(ledger[phase],{startsAt,endsAt,receivedAt});
+ }
+ assert.throws(()=>verifyAlertDrill(concurrent,field,now));
+ const copied=fixture();
+ copied.cases.ledger.firing.digest=copied.cases.database.firing.digest;
+ assert.throws(()=>verifyAlertDrill(copied,field,now));
 });
 
 test('source and observer drills must exhaust the deployed lifetimes before the alert fires',async()=>{

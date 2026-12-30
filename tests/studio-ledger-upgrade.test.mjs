@@ -4,6 +4,7 @@ import test from 'node:test';
 import {migrate,teachingDatabaseReady,verifyTeachingRelease} from '../server/teaching/db.ts';
 import {databaseCheckpoint,verifyCheckpoint} from '../server/teaching/recovery.ts';
 import * as ledger from '../server/teaching/studio-cost.ts';
+import {prepareSettlement} from '../server/teaching/ai-settlements.ts';
 import {studioReport} from '../server/teaching/studio-report.ts';
 import {installTeachingRelease,teachingDatabase} from './teaching-postgres.mjs';
 import {seedTeaching,teachingSnapshot} from './teaching-fixture.ts';
@@ -104,7 +105,8 @@ test('033 gates the first layered dispatch and permits just one PPT repair per i
  await ordinary.start(generation);
  await receive(ordinary);
  await ordinary.verdict(true,[]);
- await ledger.confirmStudioCalls(pool,scope,ordinary.id);
+ await prepareSettlement(pool,{...ordinary.billing,units:0});
+ await ledger.confirmStudioCalls(pool,scope,ordinary.id,0);
  const reports=async()=>(await studioReport(pool,iss,{byBatch:true})).rows;
  const before=await reports();
  assert.deepEqual(before.map(r=>[r.batch_key,r.confirmed_items]),[[scope.batchKey,1]]);
@@ -112,7 +114,7 @@ test('033 gates the first layered dispatch and permits just one PPT repair per i
  const definition=async()=>(await pool.query(`SELECT pg_get_constraintdef(oid) AS rule FROM pg_constraint
   WHERE conrelid='teaching.studio_provider_calls'::regclass AND conname=$1`,[name])).rows[0].rule;
  const previous=await definition();
- await migrate(pool);
+ const release033=await installTeachingRelease(t,pool,33);
  assert.deepEqual(await reports(),before);
  await ledger.requireDocumentLedger(pool,true);
  const current=await definition();
@@ -135,9 +137,18 @@ test('033 gates the first layered dispatch and permits just one PPT repair per i
  for(const assignment of ["kind='思维导图'","phase='review'"])
   await assert.rejects(pool.query(`UPDATE teaching.studio_provider_calls SET ${assignment} WHERE phase='repair'`),
    {code:'23514',constraint:name});
- await ledger.confirmStudioCalls(pool,layered,step.id);
- const result=(await reports()).find(r=>r.batch_key===layered.batchKey);
+ await prepareSettlement(pool,{...step.billing,units:123});
+ await assert.rejects(ledger.confirmStudioCalls(pool,layered,step.id,0),{status:409});
+ await ledger.confirmStudioCalls(pool,layered,step.id,0.0123);
+ const settled=await reports();
+ const result=settled.find(r=>r.batch_key===layered.batchKey);
  assert.deepEqual([result.attempts,result.repairs,result.rejected,result.confirmed_items],[2,1,1,1]);
+ await verifyTeachingRelease(pool,release033);
+ await migrate(pool);
+ await assert.rejects(verifyTeachingRelease(pool,release033),/Rollback release/);
+ await ledger.requireDocumentLedger(pool,true);
+ await ledger.confirmStudioCalls(pool,layered,step.id,0.0123);
+ assert.deepEqual(await reports(),settled);
 });
 
 test('a restored 021 kind constraint with the 029 name cannot admit documents',async t=>{
@@ -165,7 +176,8 @@ test('upgrade preserves old Studio receipts and checks the live document ledger 
    await meter.observe({outcome:'received',input:42,output:14,cached:0});
   }
   await meter.verdict(true,[]);
-  await ledger.confirmStudioCalls(pool,scope,meter.id);
+  await prepareSettlement(pool,{...meter.billing,units:0});
+  await ledger.confirmStudioCalls(pool,scope,meter.id,0);
  };
  await record('自测题','a',['generation']);
  await verifyTeachingRelease(pool,old);

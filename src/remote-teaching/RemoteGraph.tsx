@@ -1,4 +1,4 @@
-import {lazy,Suspense,useEffect,useMemo,useState} from 'react';
+import {Activity,lazy,Suspense,useEffect,useMemo,useRef,useState} from 'react';
 import {History as HistoryIcon,Settings2,Undo2} from 'lucide-react';
 import {courseGraphSchema,graphPath,graphVersionsSchema,type CourseGraph,type GraphVersions} from '../../shared/knowledge-api';
 import {validateRemoteGraph,type KnowledgeModel} from '../../shared/knowledge-model';
@@ -6,6 +6,7 @@ import {learningSchema,quizHistorySchema,type Learning,type QuizHistory} from '.
 import {GraphWorkspace,useCompactGraph} from '../knowledge-graph-view';
 import {KnowledgeEditor} from '../knowledge-editor';
 import {useManagementLeaveGuard} from '../use-management-leave-guard';
+import {schoolSession} from '../school-session';
 import {errorMessage,learningPath,request,TeachingError} from './client';
 import {GraphHistory} from './GraphHistory';
 import {Practice,History} from './Learning';
@@ -22,7 +23,7 @@ type Mode={view:'current'}|{view:'history';page:number}|{view:'preview';page:num
  |{view:'practice';questions:Map<string,number>;page:number};
 const current={view:'current'} as const;
 const empty={nodes:[],edges:[]};
-type Snapshot={latest:CourseGraph;preview?:CourseGraph;versions?:GraphVersions;practice?:{questions:Map<string,number>;data:Learning};quizHistory?:QuizHistory};
+type Snapshot={me:GraphProps['me'];latest:CourseGraph;preview?:CourseGraph;versions?:GraphVersions;practice?:{questions:Map<string,number>;data:Learning};quizHistory?:QuizHistory};
 
 // Remove server excerpts when the proposal is no longer visible or campus
 // material rights change. Replacing a file need not change its name or the
@@ -60,12 +61,17 @@ export default function RemoteGraph({course,me,sync,target,tick,close,refresh}:G
   JSON.stringify(latest.questions)!==JSON.stringify(reviewing.questions));
  useManagementLeaveGuard(dirty,undefined,{busy:false,notify:()=>{}});
 
+ // A quiet heartbeat may arrive while a graph read is still in flight.
+ // Coalesce these pulses instead of cancelling a slow reply on every tick.
+ // A new identity snapshot, command or route still supersedes the old read.
+ const pulse=useRef<{tick:number;read:()=>void}|null>(null);
+ const immediate=schoolSession?undefined:tick;
  useEffect(()=>{
-  const controller=new AbortController(),signal=controller.signal;
-  async function load(){
+  const controller=new AbortController();
+  async function load(signal:AbortSignal){
    const latest=await request(path,courseGraphSchema,me,signal);
    if(latest.courseId!==courseId)throw new TeachingError(404,'教学班已变化。');
-   const next:Snapshot={latest};
+   const next:Snapshot={me,latest};
    if(mode.view==='history'){
     next.versions=await request(path+'/versions?page='+mode.page+'&pageSize=12',graphVersionsSchema,me,signal);
     if(next.versions.courseId!==courseId)throw new TeachingError(404,'教学班已变化。');
@@ -94,15 +100,28 @@ export default function RemoteGraph({course,me,sync,target,tick,close,refresh}:G
     setDirty(false);setMode(current);
    }
   }
-  void load().catch(e=>{
-   if(signal.aborted)return;
+  function failure(e:unknown){
    if(e instanceof TeachingError&&[401,403,404].includes(e.status)){
     setSnapshot(undefined);setDirty(false);setMode(current);
    }
    setError(errorMessage(e));
-  });
+  }
+  let running=false,queued=false;
+  function read(){
+   if(running){queued=true;return}
+   const signal=schoolSession?.guardRead(controller.signal)??controller.signal;
+   if(signal.aborted)return;
+   running=true;
+   void load(signal).catch(e=>{if(!signal.aborted)failure(e)}).finally(()=>{
+    running=false;
+    if(!controller.signal.aborted&&queued){queued=false;read()}
+   });
+  }
+  pulse.current={tick,read};
+  read();
   return ()=>controller.abort();
- },[me,courseId,path,mode,reload,tick]);
+ },[me,courseId,path,mode,reload,immediate]);
+ useEffect(()=>{if(pulse.current&&pulse.current.tick!==tick)pulse.current.read()},[tick]);
 
  const [receipt,setReceipt]=useState(sync.receipt);
  useEffect(()=>{
@@ -189,7 +208,14 @@ export default function RemoteGraph({course,me,sync,target,tick,close,refresh}:G
  const title=course.name+' · '+course.className+(preview?' · 预览版本 '+preview.model.revision:
   latest?' · 版本 '+(editing?.source.model.revision??latest.model.revision):'');
  const loading=<div className="kg-empty" role="status">{error?'暂时无法显示图谱':'正在读取图谱…'}</div>;
- return <GraphWorkspace course remote compact={compact} title={title} saved={saved} paths={paths} setPaths={setPaths}
+ // School notifications re-identify first. The old graph and its portaled
+ // reader must stay hidden until the matching course read also succeeds.
+ // Activity pauses the subtree without discarding an authorized local draft.
+ const hidden=schoolSession&&snapshot&&(snapshot.me!==me||!!error);
+ return <>
+  {hidden&&error&&<p role="alert">{error}<button onClick={refresh}>重新加载</button></p>}
+  <Activity mode={hidden?'hidden':'visible'}>
+  <GraphWorkspace course remote compact={compact} title={title} saved={saved} paths={paths} setPaths={setPaths}
   graph={graph} actions={actions} banner={banner} onClose={()=>{if(discard())close()}}
   onQuiz={me.role==='学生端'&&latest?ids=>{
    const wanted=new Set(ids);
@@ -212,5 +238,7 @@ export default function RemoteGraph({course,me,sync,target,tick,close,refresh}:G
     {mode.page?snapshot?.quizHistory?.page===mode.page?<History data={snapshot.quizHistory} change={page=>setMode({...mode,page})} back={()=>setMode({...mode,page:0})}/>:loading:
      snapshot?.practice?.questions===mode.questions?<Practice data={snapshot.practice.data} course={course} sync={sync} history={()=>setMode({...mode,page:1})}/>:loading}
    </div>:null}
- </GraphWorkspace>;
+  </GraphWorkspace>
+  </Activity>
+ </>;
 }

@@ -27,6 +27,7 @@ import {StudyPage} from './Study';
 import './remote.css';
 
 const Campus=lazy(()=>import('./Campus'));
+const heartbeat=15000;
 const campusFor=(me:Me)=>mode==='campus'&&me.role!=='管理端';
 const campusPreview=import.meta.env.VITE_TEACHING_MODE!=='campus';
 function readView(me:Me){
@@ -352,6 +353,7 @@ export default function App(){
  const lastActor=useRef('');
  const [login,setLogin]=useState<LoginState>('checking');
  const channel=useRef<BroadcastChannel|null>(null);
+ const waiting=useRef<AbortController|null>(null),rapidHints=useRef(0);
  const signingOut=useRef<boolean|null>(null);
  async function logout(all:boolean){
   if(!schoolSession)return;
@@ -372,7 +374,7 @@ export default function App(){
   preserveIdentity=preserveIdentity&&(current.current?.preserveIdentity??true);
   current.current?.controller.abort();
   const controller=new AbortController();current.current={controller,preserveIdentity};
-  if(!quiet){setChecking(true);setError('')}
+  if(!quiet){schoolSession?.invalidateReads();setChecking(true);setError('')}
   const load=async()=>{
    if(schoolSession){
     const active=schoolSession.active;
@@ -396,6 +398,7 @@ export default function App(){
    }
    const next=await identify(controller.signal);
    if(controller.signal.aborted)return;
+   schoolSession?.confirmReads();
    // A new document can open a bookmark. In a running tab, switch accounts
    // at the new actor's home before Board reads the previous actor's URL.
    const actor=actorKey(next);
@@ -409,17 +412,41 @@ export default function App(){
   void load().catch(e=>{
    if(controller.signal.aborted)return;
    if(quiet&&!schoolSession&&(!(e instanceof TeachingError)||e.status>=500)){setDisconnected(true);return}
-   if(schoolSession)setLogin('checking');
+   if(schoolSession){schoolSession.suspend();setLogin('checking')}
    setMe(undefined);setError(errorMessage(e));
   }).finally(()=>{if(!controller.signal.aborted){current.current=null;setChecking(false)}});
  },[]);
  const refresh=useCallback(()=>reload(false,false),[reload]);
+ useEffect(()=>{
+  if(!schoolSession?.active||!me||checking||!online||document.visibilityState!=='visible')return;
+  // A change hint never conveys authority. Recheck the session and /me,
+  // then refresh the active teaching scope before showing protected content.
+  // If a proxy repeatedly answers immediately, yield to the existing timer.
+  if(rapidHints.current>=2){rapidHints.current=0;return}
+  const started=performance.now();
+  const controller=new AbortController(),{signal}=controller;
+  waiting.current=controller;
+  void schoolSession.changes(signal).catch(()=>'unavailable').then(result=>{
+   if(signal.aborted)return;
+   if(result==='changed'){
+    rapidHints.current=performance.now()-started<1000?rapidHints.current+1:0;
+    refresh();
+   }else{
+    rapidHints.current=0;
+    // If an interval elapsed during a slow or failed long poll, perform the
+    // missed check now. Early and unsupported replies wait for the timer.
+    if(performance.now()-started>=heartbeat)reload(true);
+   }
+  }).finally(()=>{if(waiting.current===controller)waiting.current=null});
+  return ()=>{controller.abort();if(waiting.current===controller)waiting.current=null};
+ },[checking,me,online,tick,refresh,reload]);
  useEffect(()=>{
   document.title=mode==='campus'?'作业与测验':'教学工作台';
   const offline=()=>{
    setOnline(false);
    if(schoolSession&&signingOut.current===null){
     current.current?.controller.abort();current.current=null;
+    schoolSession.suspend();
     setMe(undefined);setChecking(false);setLogin('checking');setError('网络未连接，请联网后重新确认校园身份。');
    }
   };
@@ -438,8 +465,8 @@ export default function App(){
   }
   refresh();
   const timer=window.setInterval(()=>{
-   if(navigator.onLine&&document.visibilityState==='visible')reload(true);
-  },15000);
+   if(!waiting.current&&navigator.onLine&&document.visibilityState==='visible')reload(true);
+  },heartbeat);
   window.addEventListener('online',refresh);window.addEventListener('offline',offline);
   window.addEventListener('focus',focus);document.addEventListener('visibilitychange',visibility);
   return ()=>{

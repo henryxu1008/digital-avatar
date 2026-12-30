@@ -40,6 +40,8 @@ async function fixture(t){
    watch:{...stamp,limits:{...limits},status:Object.fromEntries(checks.map(k=>[k,true])),
     latestRevocation:{revision:7,issuedAt:ago(40000),recordedAt:ago(39000),sessions:2},
     metrics:{source_age_ms:12000,remaining_ms:588000,sync_gap_ms:10000,audit_age_ms:3000,audit_current:1,failures:0,
+     roster_revision:7,dispatch_stopped:1,ai_active:0,ai_pending:0,ai_stale:0,ai_mismatch:0,ai_unconfirmed:0,
+     studio_waiting:0,studio_running:0,studio_overdue:0,studio_failed:2,
      oldest_order_ms:null,running_ms:null,revocations:1,revoked_sessions:2,revocation_max_ms:1100}},
    recovery:recoveryFixture({...site,digest},now-3000),
    capacity:{status:'passed',target:capacityTarget(args),schoolSessions:5,schoolDirectory:'current',
@@ -49,7 +51,7 @@ async function fixture(t){
   };
   data.field={...stamp,evidence:'c'.repeat(64),capacityAt:ago(4000),capacityDigest:hash(data.capacity),
    devices:2,revision:7,decidedAt:ago(41000),issuedAt:ago(40000),deniedAt:[ago(30000),ago(28000)],loginPeak:50,
-   alerts:{source:'I-1',database:'I-2',observer:'I-3',recovery:'I-4'},
+   alerts:{source:'I-1',database:'I-2',observer:'I-3',recovery:'I-4',budget:'I-5',ledger:'I-6',studio:'I-7'},
    schoolApproval:'S-1',operatorApproval:'O-1',roleReview:'S-2',nginxCheck:'O-2',rollbackReview:'O-3',
    holdsReconciled:'O-4',paidDispatchDisabled:'O-5'};
   await edit(data,plan);
@@ -68,7 +70,10 @@ test('the controlled manifest binds every artifact and simulations can never aut
  const {root,bundle}=await fixture(t);
  const approved=await bundle();
  const success=await admission(root,approved,now);
- assert.equal(success.decision,'eligible-for-school-review');
+ assert.equal(success.decision,'diagnostic-only');
+ const legacy=spawnSync(process.execPath,['--experimental-strip-types','deploy/pilot-admission.mjs',root,approved],{encoding:'utf8'});
+ assert.equal(legacy.status,1);
+ assert.equal(JSON.parse(legacy.stdout).decision,'diagnostic-only');
  assert.equal(success.paidModels,'not-approved');
  await rm(join(root,'plan.json'));
  const assembled=await prepare(root,join(root,'policy.json'),now);
@@ -98,6 +103,11 @@ test('an approved digest cannot override failed checks or stale measurements',as
   ['watch',d=>d.watch.metrics.remaining_ms=1000],
   ['watch',d=>d.watch.metrics.revocations=0],
   ['watch',d=>d.watch.metrics.audit_current=0],
+  ['watch',d=>d.watch.metrics.roster_revision=6],
+  ['watch',d=>d.watch.metrics.dispatch_stopped=0],
+  ['watch',d=>delete d.watch.metrics.studio_failed],
+  ...['ai_active','ai_pending','ai_stale','ai_mismatch','ai_unconfirmed','studio_waiting','studio_running','studio_overdue']
+   .map(key=>['watch',d=>d.watch.metrics[key]++]),
   ['watch',d=>d.watch.latestRevocation=null],
   ['revocation-batch',d=>d.watch.latestRevocation.sessions=1],
   ['revocation-batch',d=>d.field.revision++],
@@ -133,19 +143,20 @@ test('field inventory reports filenames only and cannot approve or prepare evide
  const root=await mkdtemp(join(tmpdir(),'pilot-inventory-'));
  t.after(()=>rm(root,{recursive:true,force:true}));
  const missing=await deliveryInventory(root);
- assert.equal(missing.required,23);
+ assert.equal(missing.required,24);
+ assert.ok(missing.blocked.includes('history.json'));
  assert.equal(missing.collected,0);
  assert.equal(missing.blocked.length,new Set(missing.blocked).size);
  assert.ok(missing.blocked.includes('grant-exit.json')&&missing.blocked.includes('watch.json'));
  assert.deepEqual(await readdir(root),[]);
  for(const name of missing.blocked)await writeFile(join(root,name),'{"note":"never echo this"}');
  const complete=await deliveryInventory(root);
- assert.deepEqual(complete,{decision:'collected',paidModels:'not-approved',required:23,collected:23,blocked:[]});
+ assert.deepEqual(complete,{decision:'collected',paidModels:'not-approved',required:24,collected:24,blocked:[]});
  assert.deepEqual((await admission(root,digest,now,true)).blocked,['approval']);
  for(const value of ['{','[]','null','{}','false','"never echo this"']){
   await writeFile(join(root,'watch.json'),value);
   const partial=await deliveryInventory(root);
-  assert.deepEqual(partial,{...complete,decision:'blocked',blocked:['watch.json'],collected:22});
+  assert.deepEqual(partial,{...complete,decision:'blocked',blocked:['watch.json'],collected:23});
  }
  assert.deepEqual((await readdir(root)).sort(),missing.blocked.sort());
 });
@@ -170,8 +181,13 @@ test('delivery pins Q evidence, matching release, access, independent notificati
    data.execution.deliveryId=profile.id;
    data.watch.deliveryId=profile.id;
    data.watch.endsAt=site.governance.endsAt;
-   edit({site,data,roles,reports,installation,alerts});
-   for(const [key,value] of Object.entries({site,roles,installation,alerts}))await save(key,value);
+   const history={...profile.identity,checkedAt:ago(3100),decision:'verified',deliveryId:profile.id,
+    ticket:site.criteria.ticket,rosterRevision:7,checkedSections:1,withdrawals:2,sourceDigest:hash('source'),planDigest:hash('plan')};
+   Object.assign(data.field,{historySource:history.sourceDigest,historyPlan:history.planDigest,
+    deviceProofs:data.field.deniedAt.map((deniedAt,i)=>({device:i+1,evidence:hash(i),signal:'notification',
+     hiddenAt:ago(35000),deniedAt}))});
+   edit({site,data,roles,reports,installation,alerts,history});
+   for(const [key,value] of Object.entries({site,roles,installation,alerts,history}))await save(key,value);
    for(const report of reports)await save('grant-'+report.duty,report);
   },environment);
   await rm(join(root,'plan.json'));
@@ -187,6 +203,21 @@ test('delivery pins Q evidence, matching release, access, independent notificati
  assert.equal((await deliveryInventory(root)).decision,'collected');
  for(const edit of [
   x=>x.installation.prior.release='d'.repeat(40),
+  x=>x.history.rosterRevision--,
+  x=>x.history.deliveryId=digest,
+  x=>x.history.ticket='unrelated',
+  x=>x.history.checkedAt=ago(5100),
+  x=>x.history.checkedSections=0,
+  x=>x.history.decision='preview',
+  x=>x.history.binding=digest,
+  x=>delete x.data.field.historySource,
+  x=>x.data.field.historyPlan=digest,
+  x=>delete x.data.field.deviceProofs,
+  x=>x.data.field.deviceProofs[1].device=1,
+  x=>x.data.field.deviceProofs[1].evidence=x.data.field.deviceProofs[0].evidence,
+  x=>x.data.field.deviceProofs[1].signal='heartbeat',
+  x=>x.data.field.deviceProofs[1].hiddenAt=ago(40000),
+  x=>x.data.field.deviceProofs[1].deniedAt=ago(29000),
   x=>delete x.installation.prior.profiles,
   x=>x.installation.prior.profiles=x.installation.profiles,
   x=>x.installation.prior.deliveryId=x.installation.deliveryId,

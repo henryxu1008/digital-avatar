@@ -8,19 +8,22 @@ import {account,authorizedCourses,type CourseRow} from './db.ts';
 import {fail,type Actor} from './context.ts';
 
 type Resource={title:string;id?:string;version?:number;withdrawn?:number};
-type Publication={data:StudioPublication;resources:Resource[]};
+type Publication={data:StudioPublication;resources:Resource[];revision?:number;id?:string};
+type Edition={revision:number;blocked:boolean;row?:Publication;allowed:string[]};
 type GraphSource={model:KnowledgeModel;questionVersions:{id:string;version:number}[]};
 type Proposal=Publication&GraphSource&{id:string;author_id:string;author:string;created_at:Date;note:string};
 type Decision=NonNullable<CourseGraph['decisions']>[number];
 type Write=GraphSource&{publication?:Publication};
-type Annotations=Pick<CourseGraph,'studio'|'pending'|'decisions'|'exclusions'|'materialsDigest'|'materialEvidence'>;
+type Annotations=Pick<CourseGraph,'studio'|'pending'|'decisions'|'exclusions'|'materialsDigest'|'materialEvidence'>&{blocked?:true};
 
 // A site may still run the pre-review schema. Keep ordinary graph reads and
 // saves available there, but never admit a proposal without its audit tables.
 async function installed(client:PoolClient){
- const {rowCount}=await client.query('SELECT 1 FROM teaching.migrations WHERE version IN (31,32)');
- if(rowCount===1)fail(503,'请先升级教学数据库再使用图谱复核。');
- return rowCount===2;
+ // 033 added Studio repairs only. It cannot authorize historical graph reads.
+ const {rowCount}=await client.query(`SELECT 1 FROM teaching.migrations
+  WHERE version IN (31,32) OR (version=34 AND filename='034_graph_history.sql')`);
+ if(rowCount&&rowCount!==3)fail(503,'请先升级教学数据库再使用图谱复核。');
+ return rowCount===3;
 }
 
 // Some course materials are just titles. Where the campus also manages a
@@ -46,33 +49,76 @@ function materialsDigest(course:CourseRow,rows:Resource[]){
  });
  return textId(JSON.stringify([course.iss,course.course_id,versions]));
 }
+// A late 031 withdrawal must not invalidate work reviewed again afterwards.
+// Follow a restore back to the restored version, and an ordinary edit back
+// to its parent. Neither operation constitutes a new two-teacher review.
+export const approvalLineage=`WITH RECURSIVE approvals AS (
+ SELECT p.base_revision+1 AS revision,p.base_revision+1 AS origin,p.created_at,p.author_id,d.created_at AS decided_at
+ FROM teaching.graph_proposals p
+ JOIN teaching.graph_decisions d ON d.proposal_id=p.id AND d.action='approve'
+ WHERE p.course_id=$1
+), lineage AS (
+ SELECT * FROM approvals
+ UNION ALL
+ SELECT v.revision,l.origin,l.created_at,l.author_id,l.decided_at FROM lineage l
+ JOIN teaching.graph_versions v ON v.course_id=$1 AND coalesce(v.restored_from,v.revision-1)=l.revision
+ WHERE NOT EXISTS (SELECT FROM approvals a WHERE a.revision=v.revision)
+)`;
+// A departure after approval leaves the published work intact. Reinstating
+// the author before the decision cannot revive a withdrawn proposal.
+export const withdrawnDuringReview='l.author_id=r.subject AND r.historical_at BETWEEN l.created_at AND l.decided_at';
+async function invalidReview(client:PoolClient,courseId:number,revision:number){
+ if(!revision)return false;
+ const {rowCount}=await client.query(`${approvalLineage}
+  SELECT 1 FROM teaching.graph_revocations r
+  WHERE r.course_id=$1 AND r.kind='teacher' AND r.historical_at IS NOT NULL
+   AND EXISTS(SELECT FROM lineage l WHERE l.revision=$2 AND ${withdrawnDuringReview}) LIMIT 1`,[courseId,revision]);
+ return !!rowCount;
+}
+async function laterReview(client:PoolClient,courseId:number,publication:Publication){
+ const {rows}=await client.query<{subject:string;revision:number}>(`
+  ${approvalLineage}, origin AS (
+   SELECT created_at FROM lineage WHERE revision=$2
+   UNION ALL SELECT created_at FROM teaching.graph_proposals WHERE course_id=$1 AND id=$3)
+  SELECT subject,max(revision) AS revision FROM teaching.graph_revocations
+  WHERE course_id=$1 AND kind='material' AND historical_at<(SELECT created_at FROM origin)
+  GROUP BY subject`,[courseId,publication.revision,publication.id]);
+ return new Map(rows.map(row=>[row.subject,row.revision]));
+}
 async function allowedMaterials(client:PoolClient,course:CourseRow,publication:Publication){
  const saved=new Map(publication.resources.map(r=>[r.title,r]));
  const names=[...new Set(publication.data.catalogue.map(c=>c.material))];
  const live=new Map((await resources(client,course.course_id,names)).map(r=>[r.title,r]));
+ const later=names.some(name=>!saved.get(name)?.withdrawn&&live.get(name)?.withdrawn)?
+  await laterReview(client,course.course_id,publication):undefined;
  return course.materials.filter(name=>saved.get(name)?.id===live.get(name)?.id&&
-  saved.get(name)?.version===live.get(name)?.version&&saved.get(name)?.withdrawn===live.get(name)?.withdrawn);
+  saved.get(name)?.version===live.get(name)?.version&&
+  (saved.get(name)?.withdrawn??later?.get(name))===live.get(name)?.withdrawn);
 }
-async function publicationAt(client:PoolClient,course:CourseRow,revision:number){
- if(!revision)return;
- return (await client.query<Publication>(`SELECT data,resources FROM teaching.graph_publications
-  WHERE course_id=$1 AND revision=$2`,[course.course_id,revision])).rows[0];
+// Read the approval boundary and material grants once per edition in the
+// caller's snapshot. A blocked edition has no usable catalogue, including
+// for lesson admission, proposal retention, and partial regeneration.
+async function reviewEdition(client:PoolClient,course:CourseRow,revision:number):Promise<Edition|undefined>{
+ if(!await installed(client))return;
+ const blocked=await invalidReview(client,course.course_id,revision);
+ if(blocked||!revision)return {revision,blocked,allowed:[]};
+ const {rows:[row]}=await client.query<Publication>(`SELECT revision,data,resources FROM teaching.graph_publications
+  WHERE course_id=$1 AND revision=$2`,[course.course_id,revision]);
+ return {revision,blocked,row,allowed:row?await allowedMaterials(client,course,row):[]};
 }
 // Internal to the teaching service. Never forward an older catalogue to a
 // student. A caller may disclose only excerpts in that user's own record.
 export async function accessibleCatalogue(client:PoolClient,course:CourseRow,revision:number):Promise<Catalogue>{
- if(!await installed(client))return [];
- const row=await publicationAt(client,course,revision);
- if(!row)return [];
- const allowed=new Set(await allowedMaterials(client,course,row));
- return row.data.catalogue.filter(c=>allowed.has(c.material));
+ const edition=await reviewEdition(client,course,revision);
+ if(!edition?.row)return [];
+ const allowed=new Set(edition.allowed);
+ return edition.row.data.catalogue.filter(c=>allowed.has(c.material));
 }
 // A client editing one book can omit the unchanged file metadata of another
 // book. A different catalogue must provide a new file identity instead.
-async function retainPublished(client:PoolClient,course:CourseRow,revision:number,next:StudioPublication){
- const row=await publicationAt(client,course,revision);
+function retainPublished({row,allowed:materials}:Edition,next:StudioPublication){
  if(!row)return next;
- const allowed=new Set(await allowedMaterials(client,course,row));
+ const allowed=new Set(materials);
  const included=books(next.catalogue);
  if(row.data.catalogue.some(c=>allowed.has(c.material)&&!included.has(c.material)))return;
  if(!row.data.origins?.length)return next;
@@ -90,13 +136,11 @@ async function retainPublished(client:PoolClient,course:CourseRow,revision:numbe
  return origins.size?{...next,origins:[...origins.values()]}:next;
 }
 export async function currentTeachingReview(client:PoolClient,course:CourseRow,model:KnowledgeModel){
- if(!await installed(client))return;
- return (await published(client,course,model.revision,model))?.data;
+ const edition=await reviewEdition(client,course,model.revision);
+ if(edition)return (await published(edition,model))?.data;
 }
-async function published(client:PoolClient,course:CourseRow,revision:number,model:KnowledgeModel,previous?:()=>Promise<KnowledgeModel>){
- const row=await publicationAt(client,course,revision);
+async function published({row,allowed}:Edition,model:KnowledgeModel,previous?:()=>Promise<KnowledgeModel>){
  if(!row)return;
- const allowed=await allowedMaterials(client,course,row);
  if(previous){
   const old=await previous();
   const original=projectPublication(row.data,allowed,old);
@@ -116,20 +160,21 @@ async function currentQuestions(client:PoolClient,courseId:number,source:GraphSo
   source.model.entities.every(e=>!e.quiz||e.quiz.questionIds.every(id=>live.get(id)?.point===e.quiz!.point));
 }
 
-async function pending(client:PoolClient,course:CourseRow,revision:number){
+async function pending(client:PoolClient,course:CourseRow,edition:Edition){
  const {rows:[p]}=await client.query<Proposal>(`
   SELECT p.id,p.author_id,p.author,p.created_at,p.note,p.model,p.data,p.resources,p.question_versions AS "questionVersions"
   FROM teaching.graph_pending q JOIN teaching.graph_proposals p ON p.id=q.proposal_id AND p.course_id=q.course_id
   WHERE q.course_id=$1 AND p.base_revision=$2 AND NOT EXISTS (
    SELECT 1 FROM teaching.graph_revocations r WHERE r.course_id=q.course_id AND r.kind='teacher'
    AND r.subject=p.author_id AND r.revision>p.roster_revision
-  )`,[course.course_id,revision]);
+   AND (r.historical_at IS NULL OR p.roster_revision>0 OR p.created_at<=r.historical_at)
+  )`,[course.course_id,edition.revision]);
  if(!p)return;
  const author:Actor={iss:course.iss,sub:p.author_id,role:'教师端',courseIds:[course.course_id]};
  if(!(await authorizedCourses(client,author,course.course_id)).length)return;
  const allowed=await allowedMaterials(client,course,p);
  if(!p.data.catalogue.every(c=>allowed.includes(c.material))||!await currentQuestions(client,course.course_id,p)||
-    !await retainPublished(client,course,revision,p.data))return;
+    !retainPublished(edition,p.data))return;
  return p;
 }
 
@@ -171,8 +216,10 @@ async function attachEvidence(client:PoolClient,courseId:number,view:Annotations
 
 export async function graphAnnotations(client:PoolClient,actor:Actor,course:CourseRow,model:KnowledgeModel,latest:boolean){
  const result:Annotations={};
- if(!await installed(client))return result;
- const publication=await published(client,course,model.revision,model);
+ const edition=await reviewEdition(client,course,model.revision);
+ if(!edition)return result;
+ if(edition.blocked)result.blocked=true;
+ const publication=await published(edition,model);
  if(publication){
   const {data}=publication;
   result.studio=actor.role==='教师端'?data:{catalogue:data.catalogue,review:{...data.review,declined:[]}};
@@ -184,7 +231,7 @@ export async function graphAnnotations(client:PoolClient,actor:Actor,course:Cour
  if(actor.role!=='教师端')return result;
  const editable=latest&&course.phase!=='已结束';
  if(editable)result.materialsDigest=materialsDigest(course,await resources(client,course.course_id,course.materials));
- const p=editable&&await pending(client,course,model.revision);
+ const p=editable&&await pending(client,course,edition);
  if(p)result.pending={id:p.id,author:p.author,mine:p.author_id===actor.sub,createdAt:p.created_at.toISOString(),
   note:p.note,data:p.data,model:p.model};
  await attachEvidence(client,course.course_id,result);
@@ -216,19 +263,22 @@ export async function prepareGraphWrite(client:PoolClient,actor:Actor,course:Cou
  source:GraphSource,previous:()=>Promise<KnowledgeModel>):Promise<Write|undefined>{
  const {courseId,body:{expectedRevision:current}}=command;
  const request=command.kind==='graph'?command.body.studio:undefined;
- if(!await installed(client)){
+ const history=command.kind==='restoreGraph'?command.body.revision:current;
+ const edition=await reviewEdition(client,course,history);
+ if(!edition){
   if(request)fail(503,'请先升级教学数据库再提交教师复核。');
   return source;
  }
  const next={...source.model,revision:current+1};
  if(!request){
-  const history=command.kind==='restoreGraph'?command.body.revision:current;
-  const publication=await published(client,course,history,next,command.kind==='graph'?previous:undefined);
+  if(edition.blocked||history!==current&&await invalidReview(client,courseId,current))
+   fail(409,'该图谱的提案已失效，请提交新提案并由另一位教师复核。');
+  const publication=await published(edition,next,command.kind==='graph'?previous:undefined);
   await client.query('DELETE FROM teaching.graph_pending WHERE course_id=$1',[courseId]);
   return {...source,publication};
  }
  const {name}=await account(client,actor);
- const p=await pending(client,course,current);
+ const p=await pending(client,course,edition);
  if(request.action==='propose'){
   if(p)fail(409,'当前版本已有待复核提案。');
   const {note}=request;
@@ -236,7 +286,7 @@ export async function prepareGraphWrite(client:PoolClient,actor:Actor,course:Cou
   if(request.materialsDigest!==materialsDigest(course,active))fail(409,'资料已变更，请重新核对章节。');
   try{validatePublication(request.data,courseId,course.materials,source.model)}
   catch{fail(400,'复核标注与课程资料或图谱不匹配。')}
-  const data=await retainPublished(client,course,current,request.data);
+  const data=retainPublished(edition,request.data);
   if(!data)fail(409,'请保留当前版本仍可访问的已复核教材。');
   if(!await currentQuestions(client,courseId,source))fail(409,'自测题已变更、停用或知识点不匹配，请重新选择。');
   const selected=new Set(data.catalogue.map(c=>c.material));

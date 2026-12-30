@@ -1,4 +1,5 @@
 import type {Pool,PoolClient} from 'pg';
+import {z} from 'zod';
 import {snapshot} from './db.ts';
 
 // Server-side operator report only. Monetary amounts are fixed-point USD
@@ -71,12 +72,16 @@ export async function studioCalls(pool:Pool,issuer:string,batchKey:string){
 // on the indexed columns, including for the once-per-minute 24h health check.
 const period=`BETWEEN now()-$2::int*interval '24 hours' AND now()`;
 const blocked=`SELECT count(*)::int FROM teaching.ai_denials WHERE iss=$1 AND created_at ${period}`;
+// A Studio worker may stop between receiving a billable answer and
+// recording the item verdict. Keep that gap visible after lease expiry.
+// Provider concurrency still ends when the HTTP response is recorded.
+const inProgress=`(outcome='dispatched' OR (channel='studio' AND outcome='received'))`;
 const recentCalls=`
  SELECT c.channel,c.provider,c.model,c.call_id,c.invocation_id,c.phase,c.started_at,c.outcome,c.provider_request_id,
   c.input_tokens,c.output_tokens,c.cached_tokens,c.reasoning_tokens,c.pricing,c.price_version,
   c.cost_nano_usd,c.reserve_nano_usd,s.state,s.units,s.created_at,s.updated_at,
-  c.outcome='dispatched' AND (c.lease_until>now()) IS TRUE AS active,
-  c.outcome='dispatched' AND (c.lease_until>now()) IS NOT TRUE AS stale,
+  ${inProgress} AND (c.lease_until>now()) IS TRUE AS active,
+  ${inProgress} AND (c.lease_until>now()) IS NOT TRUE AS stale,
   c.outcome IN ('network','http-error','invalid-response','rejected') AS failed,
   COALESCE(s.state IN ('pending','mismatch'),
    c.channel='studio' AND c.phase<>'review' AND c.outcome='validated' AND NOT c.receipt_confirmed) AS unconfirmed
@@ -91,25 +96,65 @@ const inFlight=`
 // The operator report has a strict rolling window. The periodic monitor
 // keeps open work visible until resolved, even if the last attempt is older.
 // These probes use the partial indexes for dispatches and unresolved items.
+const openDispatches=`SELECT invocation_id,lease_until FROM teaching.studio_provider_calls
+ WHERE iss=$1 AND ${inProgress}`;
+const leaseCounts=`count(*) FILTER (WHERE lease_until>now())::int AS active,
+ count(*) FILTER (WHERE (lease_until>now()) IS NOT TRUE)::int AS stale`;
+const openDecisions=`
+ SELECT invocation_id,state FROM teaching.ai_settlements WHERE iss=$1 AND state IN ('pending','mismatch')
+ UNION ALL
+ SELECT c.invocation_id,NULL AS state FROM teaching.studio_provider_calls c
+ WHERE c.iss=$1 AND c.channel='studio' AND c.phase<>'review' AND c.outcome='validated'
+  AND NOT c.receipt_confirmed AND NOT EXISTS (
+   SELECT 1 FROM teaching.ai_settlements s WHERE s.iss=c.iss AND s.invocation_id=c.invocation_id)
+ GROUP BY c.invocation_id`;
 export const openWork=`
  SELECT * FROM (
-  SELECT count(*) FILTER (WHERE lease_until>now())::int AS active,
-   count(*) FILTER (WHERE (lease_until>now()) IS NOT TRUE)::int AS stale
-  FROM teaching.studio_provider_calls WHERE iss=$1 AND outcome='dispatched'
+  SELECT ${leaseCounts} FROM (${openDispatches}) attempts
  ) dispatches CROSS JOIN (
   SELECT count(*) FILTER (WHERE state='pending')::int AS pending,
    count(*) FILTER (WHERE state='mismatch')::int AS mismatch,
    count(*)::int AS unconfirmed
-  FROM (
-   SELECT state FROM teaching.ai_settlements WHERE iss=$1 AND state IN ('pending','mismatch')
-   UNION ALL
-   SELECT NULL AS state FROM teaching.studio_provider_calls c
-   WHERE c.iss=$1 AND c.channel='studio' AND c.phase<>'review' AND c.outcome='validated'
-    AND NOT c.receipt_confirmed AND NOT EXISTS (
-     SELECT 1 FROM teaching.ai_settlements s WHERE s.iss=c.iss AND s.invocation_id=c.invocation_id)
-   GROUP BY c.invocation_id
-  ) decisions
+  FROM (${openDecisions}) decisions
  ) outstanding`;
+
+// Only the reporting login can read these locators. Bound the output by
+// invocation, even for a document with many continuations. Retain a pending
+// wallet decision even if the matching provider record is unavailable.
+export async function aiOpenWork(pool:Pool|PoolClient,issuer:string,after?:string){
+ if(!issuer?.trim()||after!==undefined&&!z.guid().safeParse(after).success)throw Error('Invalid AI report scope');
+ const limit=50;
+ const {rows}=await pool.query(`
+  WITH leases AS (
+   SELECT invocation_id,${leaseCounts} FROM (${openDispatches}) attempts GROUP BY invocation_id
+  ), decisions AS (${openDecisions}), page AS (
+   SELECT invocation_id,coalesce(active,0) AS active,coalesce(stale,0) AS stale,
+    decisions.invocation_id IS NOT NULL AS unconfirmed,state
+   FROM leases FULL JOIN decisions USING(invocation_id)
+   WHERE $2::uuid IS NULL OR invocation_id>$2
+   ORDER BY invocation_id LIMIT $3
+  )
+  SELECT p.*,sample.* FROM page p LEFT JOIN LATERAL (
+   SELECT channel,call_id,provider_request_id,started_at,phase,step,
+    CASE WHEN channel='studio' AND batch_key ~ '^[0-9a-f]{64}$' THEN batch_key END AS studio_batch
+   FROM teaching.studio_provider_calls WHERE iss=$1 AND invocation_id=p.invocation_id
+   ORDER BY ${inProgress} DESC,phase='review',started_at,call_id LIMIT 1
+  ) sample ON true ORDER BY p.invocation_id`,[issuer,after,limit+1]);
+ return {rows:rows.slice(0,limit),nextAfter:rows.length>limit?rows[limit-1].invocation_id:null};
+}
+
+// The restricted pilot runs no Studio consumer. Inspect durable queue
+// checkpoints even when there is no worker to publish BullMQ counters.
+// A retained failure is not a waiting job or proof of an unpaid operation.
+export const pilotOpenWork=`
+ SELECT * FROM (${openWork}) work CROSS JOIN (
+  SELECT count(*) FILTER (WHERE state IN ('waiting','running'))::int AS batches,
+   count(*) FILTER (WHERE state IN ('waiting','running') AND updated_at<now()-interval '15 minutes')::int AS overdue,
+   count(*) FILTER (WHERE state='waiting')::int AS waiting,
+   count(*) FILTER (WHERE state='running')::int AS running,
+   count(*) FILTER (WHERE state='failed')::int AS failed
+  FROM teaching.studio_batches WHERE iss=$1 AND state<>'completed'
+ ) queue`;
 const windowWork=`SELECT ${inFlight},
  count(DISTINCT invocation_id) FILTER (WHERE unconfirmed)::int AS unconfirmed FROM calls`;
 

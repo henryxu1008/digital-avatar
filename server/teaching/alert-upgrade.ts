@@ -31,11 +31,19 @@ export async function checkAlertHistory(client:PoolClient,fromPilot:boolean,conv
  if(rows.length!==1||!rows[0].valid||rows[0].definition.replace(' ON alert_decisions ',' ON teaching.alert_decisions ')!==expected)
   throw Error('Unexpected teaching alert index for migration 010');
 
- // No business rows are read. Resolve the columns affected by 010 and check
- // that the receipt link and the intervention/action invariant are enforced.
- await client.query(`SELECT a.id,a.course_id,a.student_id,a.teacher_id,a.revision,a.action,a.created_at,
-  a.evidence,a.basis,a.note,a.watch_until,a.item_id,r.alert_decision_id
-  FROM teaching.alert_decisions a,teaching.receipts r LIMIT 0`);
+ // A release verifier need not have access to student alerts or receipts.
+ // Check the original 010 column list even when a dropped column still has
+ // a catalogue entry. Application access is checked by web readiness.
+ const columns=await client.query(`SELECT 1 WHERE
+  ARRAY['id','course_id','student_id','teacher_id','revision','action','created_at',
+        'evidence','basis','note','watch_until','item_id']::name[] <@ ARRAY(
+   SELECT attname FROM pg_attribute WHERE attrelid='teaching.alert_decisions'::regclass
+    AND attnum>0 AND NOT attisdropped
+  ) AND EXISTS (
+   SELECT 1 FROM pg_attribute WHERE attrelid='teaching.receipts'::regclass
+    AND attnum>0 AND NOT attisdropped AND attname='alert_decision_id'
+  )`);
+ if(!columns.rowCount)throw Error('Missing teaching alert columns for migration 010');
  const constraints=await client.query(`SELECT 1 WHERE EXISTS (
   SELECT 1 FROM pg_constraint c
   JOIN pg_attribute src ON src.attrelid=c.conrelid AND c.conkey=ARRAY[src.attnum]

@@ -5,23 +5,28 @@ import {z} from 'zod';
 import {operatorDatabase} from '../server/deployment-config.mjs';
 import {snapshot} from '../server/teaching/db.ts';
 import {schoolOperator} from '../server/teaching/school-operator.ts';
-import {openWork} from '../server/teaching/studio-report.ts';
+import {pilotOpenWork} from '../server/teaching/studio-report.ts';
 import {schoolDispatchStopped} from '../server/teaching/ai-limits.ts';
-import {scope,stamp,context,readReport,prepareManifest,fresh,sha256} from './pilot-evidence.mjs';
+import {scope,stamp,context,readReport,prepareManifest,fresh,sha256,deviceProofs,verifiedDevices} from './pilot-evidence.mjs';
 import {archiveDigest,recoveryLabel,verifyRecoveryEvidence} from './pilot-recovery-evidence.mjs';
 
 const positive=z.int().positive(),time=z.iso.datetime();
 const ticket=z.string().regex(/^[A-Za-z0-9][A-Za-z0-9._:-]{0,63}$/);
 const auditPosition={issuer:z.string().min(1),count:positive,highWater:z.string().regex(/^[1-9]\d{0,18}$/)};
 const receipt=z.strictObject({...auditPosition,schoolId:scope.shape.schoolId,verifiedAt:time,digest:archiveDigest});
-const pending=['sessions','grants','orders','feed','batches','rewards','active','stale','unconfirmed'];
+const pending=['sessions','grants','orders','feed','batches','waiting','running','overdue','rewards',
+ 'active','stale','pending','mismatch','unconfirmed'];
 const frozen=stamp.extend({...auditPosition,ticket,heldAt:time,activeHolds:positive,dispatchStopped:z.literal(true),
- ...Object.fromEntries(pending.map(key=>[key,z.literal(0)]))});
+ revokedSessions:positive.min(2),failed:z.int().nonnegative(),...Object.fromEntries(pending.map(key=>[key,z.literal(0)]))});
+const retention={retentionOwner:recoveryLabel,retentionUntil:time};
+const inventory=stamp.extend({ticket,archive:archiveDigest,checkpointDigest:archiveDigest,auditDigest:archiveDigest,
+ ...retention,retainedFailed:z.int().nonnegative(),sqliteCount:z.int().nonnegative(),fileSets:z.int().nonnegative(),
+ tables:z.record(z.string(),z.int().nonnegative())});
 const handover=stamp.extend({ticket,archive:archiveDigest,auditDigest:archiveDigest,inventoryDigest:archiveDigest,
  schoolApproval:recoveryLabel,operatorApproval:recoveryLabel,received:recoveryLabel,ingressClosed:recoveryLabel,
  credentialsRevoked:recoveryLabel,queueDrained:recoveryLabel,ledgerClosed:recoveryLabel,
- retentionOwner:recoveryLabel,retentionUntil:time,devicesDenied:positive.min(2)});
-const files=['snapshot','audit','checkpoint','recovery','handover'];
+ ...retention,devicesDenied:positive.min(2),deviceProofs,reloginDeniedAt:time});
+const files=['snapshot','audit','checkpoint','recovery','inventory','handover'];
 const policy=scope.extend({ticket,archive:archiveDigest,maxRestoreSeconds:positive,maxRecoveryAgeSeconds:positive});
 const manifest=policy.extend({preparedAt:time,reports:z.strictObject(Object.fromEntries(files.map(k=>[k,archiveDigest])))});
 
@@ -41,7 +46,7 @@ export async function exitSnapshot(env){
    const issuer=await schoolOperator(client,env,'exit');
    const dispatchStopped=await schoolDispatchStopped(client,issuer);
    const {rows:[row]}=await client.query(`
-    SELECT transaction_timestamp() AS "checkedAt",h.ticket,a.occurred_at AS "heldAt",
+    SELECT transaction_timestamp() AS "checkedAt",h.ticket,a.occurred_at AS "heldAt",a.affected_count AS "revokedSessions",
      (SELECT count(*)::int FROM teaching.school_holds WHERE active) AS "activeHolds",
      (SELECT count(*)::int FROM teaching.school_audit WHERE iss=$1) AS count,
      (SELECT max(event_id)::text FROM teaching.school_audit WHERE iss=$1) AS "highWater",
@@ -49,12 +54,11 @@ export async function exitSnapshot(env){
      (SELECT count(*)::int FROM teaching.model_duties WHERE revoked_at IS NULL) AS grants,
      (SELECT count(*)::int FROM teaching.model_orders WHERE completed_at IS NULL) AS orders,
      (SELECT count(*)::int FROM teaching.school_feed WHERE running) AS feed,
-     (SELECT count(*)::int FROM teaching.studio_batches WHERE state IN ('waiting','running')) AS batches,
      (SELECT count(*)::int FROM teaching.experiment_rewards WHERE credited_at IS NULL) AS rewards,
-     work.active,work.stale,work.unconfirmed
+     work.*
     FROM teaching.school_holds h JOIN teaching.school_audit a ON a.iss=h.iss AND a.ticket=h.ticket
      AND a.action='emergency.suspend' AND a.account_id IS NULL
-    CROSS JOIN (${openWork}) work
+    CROSS JOIN (${pilotOpenWork}) work
     WHERE h.iss=$1 AND h.target='' AND h.active AND NOT EXISTS(SELECT FROM teaching.schools WHERE iss<>$1)
     `,[issuer]);
    if(!row)throw Error('Missing school hold');
@@ -98,6 +102,19 @@ export async function reviewExit(dir,digest,now=Date.now()){
   check(matches(record)&&record.archive===archive&&record.auditDigest===audit.digest&&
    record.schoolApproval!==record.operatorApproval&&Date.parse(record.retentionUntil)>now,'transfer');
   const verified=Date.parse(audit.verifiedAt),accepted=Date.parse(record.checkedAt);
+  const held=Date.parse(state.heldAt),frozenAt=Date.parse(drill.frozenAt);
+  check(state.revokedSessions>=record.devicesDenied&&verifiedDevices(record.deviceProofs,record.devicesDenied,held,frozenAt)&&
+   held<=Date.parse(record.reloginDeniedAt)&&Date.parse(record.reloginDeniedAt)<=frozenAt,'devices');
+  const list=inventory.parse(await read('inventory'));
+  check(matches(list)&&record.inventoryDigest===plan.reports.inventory&&list.archive===archive&&
+   list.checkpointDigest===drill.rollbackCheckpoint&&list.auditDigest===audit.digest&&
+   list.retainedFailed===state.failed&&state.failed<=count('studio_batches')&&
+   list.sqliteCount===drill.sqliteCount&&list.fileSets===drill.fileSets&&
+   list.retentionOwner===record.retentionOwner&&list.retentionUntil===record.retentionUntil&&
+   Object.keys(list.tables).length===checkpoint.tables.length&&
+   new Set(checkpoint.tables.map(t=>t.relation)).size===checkpoint.tables.length&&
+   checkpoint.tables.every(t=>list.tables[t.relation]===t.count)&&
+   Math.max(verified,Date.parse(drill.completedAt))<=Date.parse(list.checkedAt)&&Date.parse(list.checkedAt)<=accepted,'inventory');
   check(Date.parse(drill.frozenAt)<=verified&&verified<=accepted&&Date.parse(drill.completedAt)<=accepted&&
    accepted<=Date.parse(state.checkedAt),'sequence');
  }catch{blocked.push(stage)}

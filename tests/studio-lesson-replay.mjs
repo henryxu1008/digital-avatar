@@ -55,7 +55,7 @@ export async function lessonFixture(file=archive,version=1){
   inputRate:config.inputRate,outputRate:config.outputRate,inputTokens,outputTokens,points};
  const record=await checkStudioRecord({id,plan,digest:await studioHash(studioPlanInput(plan)),state:'completed',attempt:1,
   steps:[step],events:[],artifact:{id,output}},id,source.courseId);
- return {...data,record,output,provenance,evidence,promptVersion};
+ return {...data,record,output,model,provenance,evidence,promptVersion};
 }
 
 const compact=text=>plain(text).normalize('NFKC').replace(/\s/gu,'');
@@ -106,13 +106,13 @@ async function runReplay(){
  const report={...context,claimIssues,baselineModel:prior.cases.at(-1).model,
   baseline:lessonMetrics(results.at(-1).output),teaching:lessonMetrics(output),matched:quotes.length,
   review:quotes.filter(q=>q.flags.length).map(({source,flags})=>({source,flags})),findings};
- mkdirSync(dest);
  const files={'report.json':report};
  if(!claimIssues.length){
   files[qualityOnly?'preview.json':'accepted.json']=accepted;
   const note=qualityOnly?'本次线上任务原为拒收。以下为修复校验后使用原始响应生成的离线预览，未重新结算。\n\n':'';
   files['lesson.md']=note+lessonsMarkdown(output,quotes,source.model.revision,sample.coverage.course.part,model,plan.goal);
  }
+ mkdirSync(dest);
  for(const [name,body] of Object.entries(files))
   writeFileSync(join(dest,name),typeof body==='string'?body:JSON.stringify(body,null,2)+'\n',{flag:'wx'});
  console.log(JSON.stringify(report,null,2));

@@ -1,5 +1,9 @@
 import assert from 'node:assert/strict';
 import {existsSync} from 'node:fs';
+import {execFileSync} from 'node:child_process';
+import {mkdtemp,readFile,rm} from 'node:fs/promises';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
 import test from 'node:test';
 import captures from './fixtures/studio-lesson-online.json' with {type:'json'};
 import {lessonCase} from './studio-lesson-cases.mjs';
@@ -16,6 +20,23 @@ import {screenStudioDocument} from '../shared/studio-quality.mjs';
 import {auditPublication} from '../src/studio-evidence-audit.ts';
 
 const response=v=>JSON.parse(captures.find(c=>c.promptVersion===v).events[1].text);
+
+test('offline lesson replay exports Markdown with the original model and no live receipt',{
+ skip:!existsSync('local-data/studio-semantic-books/paired.json')&&'Requires the local paired textbooks'
+},async t=>{
+ const dir=await mkdtemp(join(tmpdir(),'lesson-replay-'));
+ t.after(()=>rm(dir,{recursive:true,force:true}));
+ const dest=join(dir,'preview');
+ execFileSync(process.execPath,['--experimental-strip-types','tests/studio-lesson-replay.mjs',dest],
+  {stdio:'pipe',windowsHide:true});
+ const report=JSON.parse(await readFile(join(dest,'report.json'),'utf8'));
+ assert.equal(report.evidence.simulatedReceipt,true);
+ assert.equal(report.claimIssues.length,0);
+ const md=await readFile(join(dest,'lesson.md'),'utf8');
+ assert.match(md,/待教师审核 · Codex/);
+ assert.doesNotMatch(md,/undefined/);
+ assert.ok(JSON.parse(await readFile(join(dest,'accepted.json'),'utf8')).length>0);
+});
 const excerpt='平方误差会令把甲（1）误判为乙（10）的损失，是误判成丙（2）的81倍。';
 
 test('a named matrix product in a residual expression is valid only with both operands defined and cited',()=>{

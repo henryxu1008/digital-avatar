@@ -4,6 +4,7 @@ import {createHash,randomUUID} from 'node:crypto';
 import test from 'node:test';
 import {promisify} from 'node:util';
 import {migrate} from '../server/teaching/db.ts';
+import {prepareSettlement} from '../server/teaching/ai-settlements.ts';
 import {studioDocumentsReady,studioMeter,confirmStudioCalls} from '../server/teaching/studio-cost.ts';
 import {studioReport,studioCalls} from '../server/teaching/studio-report.ts';
 import {studioItem} from '../shared/studio-batch.mjs';
@@ -29,14 +30,19 @@ test('Studio upgrades a 019 ledger without losing old receipts or counting docum
  };
  assert.equal(await studioDocumentsReady(pool),false);
  // Exercise the actual 019 schema, before the dispatch budget columns existed.
+ const interrupted=randomUUID();
  await pool.query(`INSERT INTO teaching.studio_provider_calls
   (call_id,invocation_id,iss,batch_key,course_id,model_id,revision,kind,step,phase,provider,model,
    receipt_confirmed,input_tokens,output_tokens,outcome)
-  VALUES ($1,$2,$3,$4,42,9,1,'自测题',1,'generation','local-compatible','fixture',true,42,14,'validated')`,
- [id,invocation,iss,quiz.batchKey]);
+  VALUES ($1,$2,$3,$4,42,9,1,'自测题',1,'generation','local-compatible','fixture',true,42,14,'validated'),
+         (gen_random_uuid(),$5,$3,$4,42,9,1,'自测题',2,'generation','local-compatible','fixture',false,42,14,'validated')`,
+ [id,invocation,iss,quiz.batchKey,interrupted]);
  await migrate(pool);
  assert.equal(await studioDocumentsReady(pool),true);
- const [receipt]=(await studioCalls(pool,iss,quiz.batchKey)).rows;
+ await confirmStudioCalls(pool,{...quiz,step:2},interrupted,0);
+ const history=(await studioCalls(pool,iss,quiz.batchKey)).rows;
+ assert.equal(history.find(r=>r.invocation_id===interrupted).receipt_confirmed,true);
+ const receipt=history.find(r=>r.call_id===id);
  assert.deepEqual([receipt.call_id,receipt.invocation_id,receipt.receipt_confirmed],[id,invocation,true]);
  const legacy=studioMeter(pool,quiz,[],invocation);
  await pool.query('ALTER INDEX teaching.studio_provider_calls_single_phase RENAME TO missing_phase_guard');
@@ -55,7 +61,8 @@ test('Studio upgrades a 019 ledger without losing old receipts or counting docum
   const report=async()=>(await studioReport(pool,iss,{byBatch:true})).rows.find(r=>r.kind===kind);
   const pending=await report();
   assert.deepEqual([pending.attempts,pending.validated,pending.unconfirmed_items],[3,3,1]);
-  await confirmStudioCalls(pool,task,meter.id);
+  await prepareSettlement(pool,{...meter.billing,units:0});
+  await confirmStudioCalls(pool,task,meter.id,0);
   const paid=await report();
   assert.deepEqual([paid.confirmed_items,paid.unconfirmed_items],[1,0]);
   const {rows}=await studioCalls(pool,iss,task.batchKey);
@@ -91,7 +98,8 @@ test('Studio PostgreSQL operator report reconciles all 61 historic calls without
    assert.ok(item);
    await meter.decide(item);
    items.push(item);previous.set(key.batchKey,items);
-   await Promise.all([confirmStudioCalls(pool,key,meter.id),confirmStudioCalls(pool,key,meter.id)]);
+   await prepareSettlement(pool,{...meter.billing,units:10000});
+   await Promise.all([confirmStudioCalls(pool,key,meter.id,1),confirmStudioCalls(pool,key,meter.id,1)]);
   }
  }
  const report=await studioReport(pool,iss);
@@ -156,9 +164,11 @@ test('Studio PostgreSQL operator report reconciles all 61 historic calls without
   await pending.observe(returned);
   assert.equal((await studioReport(pool,ctx.iss)).rows[0].awaiting_validation,1);
   await pending.decide(studioItem({sources},JSON.stringify(savedOutput(live.openai.calls[0]))));
+  await assert.rejects(confirmStudioCalls(pool,ctx,pending.id,1),{status:409});
+  await prepareSettlement(pool,{...pending.billing,units:10000});
   for(const other of [{...ctx,batchKey:hash('other')},{...ctx,step:2},{...ctx,iss}])
-   await confirmStudioCalls(pool,other,pending.id);
-  await confirmStudioCalls(pool,ctx,randomUUID());
+   await assert.rejects(confirmStudioCalls(pool,other,pending.id,1),{status:409});
+  await assert.rejects(confirmStudioCalls(pool,ctx,randomUUID(),1),{status:409});
   const last=(await studioReport(pool,ctx.iss)).rows[0];
   assert.equal(last.confirmed_items,0);
   assert.equal(last.unconfirmed_items,1);

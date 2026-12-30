@@ -1,10 +1,10 @@
 import equal from 'fast-deep-equal';
 import {validate as isUUID,version as uuidVersion} from 'uuid';
 import type {PoolClient} from 'pg';
-import {chapterKey,reviewedPrerequisites,reviewedRecaps,type Catalogue,type StudioPublication} from '../../shared/graph-review.ts';
+import {chapterKey,projectReviewModel,reviewedPrerequisites,reviewedRecaps,type Catalogue,type StudioPublication} from '../../shared/graph-review.ts';
 import type {KnowledgeModel} from '../../shared/knowledge-model.ts';
 import type {CourseWindow} from '../../shared/studio-course.mjs';
-import {publishedId} from '../../shared/published-id.ts';
+import {publishedId,publishedKind} from '../../shared/published-id.ts';
 import {buildPatch} from '../../shared/studio-patch.mjs';
 import {isDocumentPlan,type StudioBatchOutput,type StudioPlan,type StudioRecord} from '../../shared/studio-batch.mjs';
 import {fail,TeachingError,type Actor} from './context.ts';
@@ -19,8 +19,8 @@ type Match={record:StudioRecord;chapters:Catalogue;catalogue:Catalogue};
 
 function matches(actor:Actor,revision:number,plan:StudioPlan,catalogue:Catalogue){
  const window=plan.document?.coverage.course;
- const kind=plan.document?.layered?'分层讲解':plan.document?.teaching?'教学讲解':plan.kind;
- if(!window||window.version!==2||window.total!==catalogue.length||window.ids.length!==plan.sources.length||
+ const kind=publishedKind(plan.kind,plan.document?.teaching,plan.document?.layered);
+ if(!kind||!window||window.version!==2||window.total!==catalogue.length||window.ids.length!==plan.sources.length||
     plan.id!==publishedId(actor.iss,actor.sub,actor.role,plan.courseId,revision,window.digest,window.part,kind))return;
  const selected=window.ids.map(id=>catalogue[id-1]);
  if(selected.every((row,i)=>{
@@ -40,7 +40,8 @@ export function preservesReview(window:CourseWindow,data:StudioPublication,model
  if(!equal(window.revisit??[],revisit))return false;
  const required=new Set(window.links.filter(([, ,kind])=>kind==='requires').map(([a,b])=>a+'/'+b));
  // The window can truncate links to other volumes, never local links.
- for(const [a,b] of [...recaps,...reviewedPrerequisites(points,model.relations)])
+ const {relations}=projectReviewModel(model,data.review);
+ for(const [a,b] of [...recaps,...reviewedPrerequisites(points,relations)])
   if(selected.has(a)&&selected.has(b)&&!required.has(a+'/'+b))return false;
  for(const {from,to,kind} of data.review.declined){
   const a=ids.get(chapterKey(from)),b=ids.get(chapterKey(to));
@@ -66,7 +67,7 @@ export async function previousDocument(client:PoolClient,actor:Actor,course:Cour
   SELECT task_id,data,state,attempt,created_at,updated_at,output FROM teaching.studio_batches b
   WHERE iss=$1 AND owner_id=$2 AND owner_role=$3 AND course_id=$4 AND materials <@ $5::text[]
    AND ${publishedRecord} AND NOT ${withdrawnPublication} AND state='completed' AND data#>>'{plan,kind}'=$6
-   AND data#>'{plan,document,teaching}' IS NULL
+   AND data#>'{plan,document,teaching}' IS NULL AND data#>'{plan,document,layered}' IS NULL
    AND data#>>'{plan,document,coverage,course,part}'=$7
    AND ($8::text IS NULL OR task_id=$8)
   ORDER BY created_at DESC,task_id DESC LIMIT 20`,

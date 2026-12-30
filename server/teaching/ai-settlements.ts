@@ -1,5 +1,5 @@
 import {createHash} from 'node:crypto';
-import type {Pool} from 'pg';
+import type {Pool,PoolClient} from 'pg';
 import {fail} from './context.ts';
 import {inTransaction} from './db.ts';
 
@@ -26,17 +26,46 @@ export async function prepareSettlement(pool:Pool,intent:Intent){
 }
 
 export async function finishSettlement(pool:Pool,intent:Intent,state:State){
+ await inTransaction(pool,client=>applyDecision(client,intent,state));
+}
+
+async function applyDecision(client:PoolClient,intent:Intent,state:State){
+ const {id,iss,requestKey,units,step=1}=intent;
+ const {rowCount}=await client.query(`UPDATE teaching.ai_settlements SET state=$3,updated_at=clock_timestamp()
+  WHERE invocation_id=$1 AND iss=$2 AND state='pending' AND request_key=$4 AND units=$5 AND step=$6`,
+ [id,iss,state,requestKey,units,step]);
+ if(!rowCount||state!=='confirmed')return;
+ // A wallet proof can confirm payment, but cannot supply a missing Studio verdict.
+ await client.query(`UPDATE teaching.studio_provider_calls
+  SET receipt_confirmed=true,outcome=CASE WHEN outcome='received' THEN 'validated' ELSE outcome END
+  WHERE invocation_id=$1 AND iss=$2 AND batch_key=$3 AND step=$4 AND NOT receipt_confirmed
+   AND (outcome IN ('validated','rejected') OR (channel<>'studio' AND outcome='received'))`,
+ [id,iss,requestKey,step]);
+}
+
+// A queue worker can receive the original wallet receipt after a transport
+// failure. Serialize it with proof reconciliation and never supersede a
+// conflicting decision, another step, or a different points amount.
+export async function confirmStudioCalls(pool:Pool,scope:{iss:string;batchKey:string;step:number},id:string,points:number){
+ const {iss,batchKey,step}=scope;
+ const conflict='已结算内容与当前步骤不匹配，请核对积分用量。';
  await inTransaction(pool,async client=>{
-  const {rowCount}=await client.query(`UPDATE teaching.ai_settlements SET state=$3,updated_at=clock_timestamp()
-   WHERE invocation_id=$1 AND iss=$2 AND state='pending' AND request_key=$4 AND units=$5`,
-  [intent.id,intent.iss,state,intent.requestKey,intent.units]);
-  if(!rowCount||state!=='confirmed')return;
-  // Studio also confirms its own receipt after the worker reads it back.
-  // Preserve item verdicts and never label network errors as valid content.
-  await client.query(`UPDATE teaching.studio_provider_calls
-   SET receipt_confirmed=true,outcome=CASE WHEN outcome='received' THEN 'validated' ELSE outcome END
-   WHERE invocation_id=$1 AND iss=$2 AND NOT receipt_confirmed AND outcome IN ('received','validated','rejected')`,
-  [intent.id,intent.iss]);
+  const {rows:[intent]}=await client.query<{state:State;units:string;request_key:string;step:number}>(`
+   SELECT state,units,request_key,step FROM teaching.ai_settlements
+   WHERE invocation_id=$1 AND iss=$2 FOR UPDATE`,[id,iss]);
+  if(intent){
+   const units=Number(intent.units);
+   if(intent.request_key!==batchKey||intent.step!==step||!Number.isSafeInteger(units)||units/10000!==points||
+    (intent.state!=='pending'&&intent.state!=='confirmed'))fail(409,conflict);
+   if(intent.state==='pending')await applyDecision(client,{id,iss,requestKey:batchKey,step,units},'confirmed');
+   return;
+  }
+  // Before migration 021 there was no settlement table and no lease.
+  // A modern receipt without an intent requires manual reconciliation.
+  const {rowCount}=await client.query(`UPDATE teaching.studio_provider_calls SET receipt_confirmed=true
+   WHERE iss=$1 AND channel='studio' AND batch_key=$2 AND step=$3 AND invocation_id=$4
+    AND lease_until IS NULL AND outcome IN ('validated','rejected')`,[iss,batchKey,step,id]);
+  if(!rowCount)fail(409,conflict);
  });
 }
 

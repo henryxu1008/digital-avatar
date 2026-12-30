@@ -19,12 +19,15 @@ export type BatchRow={
 // A published artifact contains the original excerpts, including in its
 // progress receipts. Keep the accounting row for reconciliation, but filter
 // withdrawn sources before pagination and before returning any content.
-// A 031 publication predates every recorded withdrawal. Private uploads use v4.
+// A 031 task can postdate a historical withdrawal while still using the
+// withdrawn edition. The controlled import checks its exact published ID.
 export const publishedRecord=`(substr(b.task_id,15,1)='5' AND b.data#>>'{plan,document,coverage,course,version}'='2')`;
 export const withdrawnPublication=`(${publishedRecord} IS TRUE AND EXISTS (
  SELECT 1 FROM teaching.graph_revocations r WHERE r.course_id=b.course_id
-  AND r.kind='material' AND r.subject=ANY(b.materials)
-  AND r.revision>coalesce((b.data->>'publicationRoster')::integer,0)
+  AND (b.batch_key=ANY(r.stale_batches) OR
+   (r.kind='material' AND r.subject=ANY(b.materials)
+    AND r.revision>coalesce((b.data->>'publicationRoster')::integer,0)
+    AND (r.historical_at IS NULL OR b.created_at<=r.historical_at)))
 ))`;
 export async function findBatch(client:PoolClient,key:string,lock=false){
  const {rows}=await client.query<BatchRow>(`SELECT data,state,attempt,created_at,updated_at,output,

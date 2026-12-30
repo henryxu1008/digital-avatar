@@ -5,6 +5,8 @@ import {Pool} from 'pg';
 import {z} from 'zod';
 import {snapshot} from '../server/teaching/db.ts';
 import {schoolOperator} from '../server/teaching/school-operator.ts';
+import {pilotOpenWork} from '../server/teaching/studio-report.ts';
+import {schoolDispatchStopped} from '../server/teaching/ai-limits.ts';
 import {schoolGrants} from '../server/teaching/school-grants.mjs';
 import {schoolFeedStatus} from '../server/teaching/school-feed.ts';
 import {schoolSyncStatus,schoolRevocationStatus} from '../server/teaching/school-directory.ts';
@@ -16,7 +18,17 @@ const archive=z.strictObject({schoolId:z.string(),issuer:z.string(),verifiedAt:z
  count:z.int().positive(),highWater:z.string().regex(/^[1-9]\d{0,18}$/),digest:archiveDigest});
 const age=(time,now)=>time==null?null:now-new Date(time).getTime();
 const within=(ms,s)=>Number.isFinite(ms)&&ms>=0&&ms<=s*1000;
-export const checks=['live','ready','database','clock','source','scheduler','notification','revocation','archive','orders','school'];
+export const checks=['live','ready','database','clock','source','scheduler','notification','revocation','archive','orders','school',
+ 'budget','ledger','studio'];
+const counts={ai:['active','stale','pending','mismatch','unconfirmed'],studio:['waiting','running','overdue','failed']};
+const workKeys=Object.entries(counts).flatMap(([group,keys])=>keys.map(key=>[group+'_'+key,key]));
+
+// A failed task retained for follow-up is not an outstanding charge or a
+// live worker. A tagged delivery must be drained before field admission.
+export function drained(metrics){
+ return metrics?.dispatch_stopped===1&&workKeys.every(([metric,key])=>key==='failed'?
+  Number.isSafeInteger(metrics[metric])&&metrics[metric]>=0:metrics[metric]===0);
+}
 
 async function health(env,route,transport){
  const result=await transport(new URL(route,env.PLATFORM_ORIGIN),{signal:AbortSignal.timeout(7500),redirect:'error',cache:'no-store'});
@@ -36,13 +48,15 @@ async function readState(pool,env){
   const policy=await schoolSyncStatus(client,issuer);
   const feed=await schoolFeedStatus(client,issuer);
   const revocations=await schoolRevocationStatus(client,issuer);
+  const stopped=await schoolDispatchStopped(client,issuer);
+  const {rows:[work]}=await client.query(pilotOpenWork,[issuer]);
   const {rows:[summary]}=await client.query(`SELECT clock_timestamp() AS now,
     (SELECT count(*) FROM teaching.school_audit WHERE iss=$1) AS records,
     (SELECT max(event_id) FROM teaching.school_audit WHERE iss=$1) AS last,
     (SELECT min(o.created_at) FROM teaching.model_orders o JOIN teaching.model_duties d USING(duty)
       WHERE d.iss=$1 AND o.completed_at IS NULL) AS oldest,
     EXISTS(SELECT FROM teaching.school_holds WHERE iss=$1 AND target='' AND active) AS held`,[issuer]);
-  return {policy,feed,revocations,summary};
+  return {policy,feed,revocations,summary,work,stopped};
  });
 }
 
@@ -72,12 +86,18 @@ export async function observe(env,{transport=fetch,pool}={}){
   status.live=live.status==='fulfilled'&&live.value===true;
   status.ready=ready.status==='fulfilled'&&ready.value===true;
   if(state.status==='fulfilled'){
-   const {policy,feed,revocations,summary}=state.value;
+   const {policy,feed,revocations,summary,work,stopped}=state.value;
    latestRevocation=revocations.latest;
    const now=summary.now.getTime(),lag=age(feed?.last_success_at,now);
    status.database=true;
    status.clock=Math.abs(now-Date.now())<30000;
    status.school=!summary.held;
+   status.budget=stopped;
+   status.ledger=work.stale===0&&work.unconfirmed===0&&work.active===0;
+   status.studio=work.overdue===0;
+   metrics.roster_revision=policy.revision;
+   metrics.dispatch_stopped=Number(stopped);
+   for(const [metric,key] of workKeys)metrics[metric]=work[key];
    status.source=policy.mode==='current'&&policy.remainingMs>0&&policy.ageMs>=0&&
     policy.maxAgeSeconds<=policyLimits.maxRevocationSeconds&&policy.maxAgeSeconds>policyLimits.maxSyncGapSeconds;
    status.scheduler=!!feed&&feed.failures===0&&feed.last_revision===policy.revision&&
@@ -107,7 +127,12 @@ export async function observe(env,{transport=fetch,pool}={}){
 
 export function exposition(report){
  const lines=['digital_avatar_watch_timestamp_seconds '+Math.floor(Date.parse(report.checkedAt)/1000)];
- for(const key of checks)lines.push('digital_avatar_watch_ok{check="'+key+'"} '+Number(report.status[key]));
+ for(const key of checks){
+  // The database incident already pages the operator. No measured zero
+  // exists for the dependent probes when their snapshot failed.
+  if(!report.status.database&&!['live','ready','database'].includes(key))continue;
+  lines.push('digital_avatar_watch_ok{check="'+key+'"} '+Number(report.status[key]));
+ }
  for(const [key,value] of Object.entries(report.metrics)){
   if(Number.isFinite(value))lines.push('digital_avatar_watch_'+key+' '+value);
  }

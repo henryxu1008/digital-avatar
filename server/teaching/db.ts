@@ -170,6 +170,10 @@ export async function teachingDatabaseReady(pool:Pool,issuer:string,studioEnable
     teaching.class_members m,teaching.course_teachers t,teaching.courses k LIMIT 0;
    SELECT a.id,w.revision,r.result,e.request_id,q.work_revision FROM teaching.assignments a,teaching.works w,
     teaching.receipts r,teaching.events e,teaching.assignment_review_requests q LIMIT 0;
+   SELECT a.id,a.course_id,a.student_id,a.teacher_id,a.revision,a.action,a.created_at,
+    a.evidence,a.basis,a.note,a.watch_until,a.item_id,r.alert_decision_id
+    FROM teaching.alert_decisions a,teaching.receipts r LIMIT 0;
+   SELECT historical_at,stale_batches FROM teaching.graph_revocations LIMIT 0;
    SELECT q.id,v.definition,d.groups,a.graded_correct,c.homework_item FROM teaching.questions q,
     teaching.question_versions v,teaching.question_disclosures d,teaching.quiz_attempts a,teaching.discussions c LIMIT 0`);
   if(studioEnabled)await client.query(`SELECT batch_key FROM teaching.studio_batches LIMIT 0;

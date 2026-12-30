@@ -4,6 +4,7 @@ import * as oidc from 'openid-client';
 import {schoolLoginConfig} from './deployment-config.mjs';
 import {createSchoolSession,readSchoolSession,endSchoolSession,purgeSchoolSessions,schoolSessionsReady} from './teaching/school-sessions.ts';
 import {inSchoolRequest} from './school-request.mjs';
+import {schoolChanges} from './school-changes.mjs';
 
 const flowPrefix='__Host-school-flow-',sessionCookie='__Host-school-session';
 const lifetime=300;
@@ -118,6 +119,7 @@ export function schoolLogin(env,redis,pool){
   }
   redirect(res,'/?schoolError='+reason,done);
  }
+ const stream=schoolChanges();
  let cleanupAfter=0;
  async function handle(req,res,url,json,dispatch){
   const path=url.pathname;
@@ -129,8 +131,9 @@ export function schoolLogin(env,redis,pool){
   if(req.method!=='GET'&&req.method!=='HEAD'&&req.headers.origin!==origin)throw forbidden();
   const login=path==='/api/school/login',complete=path==='/api/school/callback',probe=path==='/api/school/session';
   const all=path==='/api/school/logout-all',logout=all||path==='/api/school/logout';
+  const changes=path==='/api/school/changes';
   if(path.startsWith('/api/school/')){
-   if(!login&&!complete&&!probe&&!logout)return json(res,404,{error:'接口不存在'});
+   if(!login&&!complete&&!probe&&!logout&&!changes)return json(res,404,{error:'接口不存在'});
    if(req.method!==(logout?'POST':'GET'))return json(res,405,{error:'请求方式无效'});
   }
   const flows=Object.keys(cookies).filter(name=>name.startsWith(flowPrefix)&&/^[a-zA-Z0-9_-]{43}$/.test(name.slice(flowPrefix.length)));
@@ -145,6 +148,13 @@ export function schoolLogin(env,redis,pool){
   try{
    if(!id)throw unauthorized();
    db=await pool();
+   if(changes){
+    const changed=await stream.wait(db,res,id,()=>readSchoolSession(db,iss,id));
+    if(res.destroyed)return;
+    if(changed)return json(res,200,{changed:true});
+    res.writeHead(204);
+    return res.end();
+   }
    actor=await readSchoolSession(db,iss,id);
   }catch(error){
    if(error.status!==401)throw unavailable();
@@ -163,5 +173,5 @@ export function schoolLogin(env,redis,pool){
   }
   return inSchoolRequest(env,actor,dispatch);
  }
- return {handle,ready};
+ return {handle,ready,close:stream.close};
 }

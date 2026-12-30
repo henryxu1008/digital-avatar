@@ -83,6 +83,80 @@ test('business permission errors keep the session, a 401 retires the document on
  await assert.rejects(client.request(work));
 });
 
+test('a disconnected school page cancels reads and waits for confirmation of its own session',async()=>{
+ let session='one';
+ const held=Promise.withResolvers();
+ let first;
+ const client=new SchoolSession(origin,async(url,options)=>{
+  if(url==='/api/school/session')return Response.json(account(session));
+  if(!first){first=options.signal;return held.promise}
+  return Response.json({ok:true});
+ });
+ await check(client);
+ const late=client.request(work);
+ client.suspend();
+ assert.ok(first.aborted&&!client.active);
+ await assert.rejects(client.request(work));
+ assert.equal(await check(client),'active');
+ held.resolve(Response.json({old:true}));
+ await assert.rejects(late);
+ assert.deepEqual(await (await client.request(work)).json(),{ok:true});
+ client.suspend();
+ session='two';
+ assert.equal(await check(client),'changed');
+ await assert.rejects(client.request(work));
+});
+
+test('identity rechecks retire old authorizations without interrupting an accepted write',async()=>{
+ const held=Promise.withResolvers();
+ let writing;
+ const client=new SchoolSession(origin,async(url,options)=>{
+  if(url==='/api/school/session')return Response.json(account('one'));
+  writing=options.signal;
+  return held.promise;
+ });
+ await check(client);
+ const local=new AbortController();
+ const old=client.guardRead(local.signal);
+ const save=client.request(work,{method:'POST'});
+ client.invalidateReads();
+ assert.ok(old.aborted&&client.guardRead(local.signal).aborted);
+ assert.ok(!writing.aborted&&client.active);
+ await check(client);
+ assert.ok(client.guardRead(local.signal).aborted,'wait for the teaching identity too');
+ client.confirmReads();
+ const resumed=client.guardRead(local.signal);
+ assert.ok(!resumed.aborted&&old.aborted);
+ held.resolve(Response.json({saved:true}));
+ assert.deepEqual(await (await save).json(),{saved:true});
+ local.abort();
+ assert.ok(resumed.aborted);
+ const next=client.guardRead(new AbortController().signal);
+ client.suspend();
+ assert.ok(next.aborted);
+});
+
+test('school change hints are bound to the document and can only request a fresh check',async()=>{
+ const client=new SchoolSession(origin,async(url,options)=>{
+  if(url==='/api/school/session')return Response.json(account('first'));
+  assert.equal(url.href,origin+'/api/school/changes');
+  assert.equal(options.headers.get('X-School-Session'),'first');
+  assert.equal(options.cache,'no-store');
+  return replies.shift();
+ });
+ const replies=[new Response(null,{status:204}),Response.json({changed:'true'}),
+  Response.json({changed:true}),new Response(null,{status:401})];
+ const changes=()=>client.changes(new AbortController().signal);
+ await check(client);
+ assert.equal(await changes(),'heartbeat');
+ assert.equal(await changes(),'unavailable');
+ assert.equal(await changes(),'changed');
+ assert.equal(client.active,true);
+ await changes();
+ assert.equal(client.active,false);
+ await assert.rejects(changes());
+});
+
 test('logout retires writes before confirmation and retries only with the original tag',async()=>{
  for(const all of [true,false]){
   const replies=[503,204];
