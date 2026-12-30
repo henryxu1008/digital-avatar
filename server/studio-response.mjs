@@ -1,6 +1,7 @@
 import {randomInt} from 'node:crypto';
 import {studioChapterResponse} from './studio-chapters.mjs';
 import {lessonResponse} from './studio-lesson.mjs';
+import {layeredResponse} from './studio-layered.mjs';
 import {z} from 'zod';
 
 // Number the immutable paragraphs in this step. Model output contains only
@@ -115,6 +116,7 @@ export function studioDocumentResponse(env,modelId,input,lessonProtocol){
  if(input.outlineVersion!==2||!env.STUDIO_DOCUMENT_SCHEMA_MODEL_IDS?.split(',').some(id=>id.trim()===String(modelId)))return;
  const deck=input.kind==='课件PPT',pinned=!!input.outline;
  if(!deck&&pinned)return;
+ if(input.teaching&&input.layer)return layeredResponse(input,responseFormatFor,lessonProtocol?.feedback);
  if(input.teaching)return lessonResponse(input,responseFormatFor,lessonProtocol);
  const chapters=studioChapterResponse(input,sentences,responseFormatFor);
  if(chapters||input.patch)return chapters;

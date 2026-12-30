@@ -1,5 +1,5 @@
 import equal from 'fast-deep-equal';
-import {documentOutput,documentPlanIssue,isDocumentPlan,studioDigestInput,studioMaterials,studioPlanInput,
+import {verifyDocumentStep,documentPlanIssue,isDocumentPlan,studioDigestInput,studioMaterials,studioPlanInput,
  studioRequest,type StudioRecord} from '../shared/studio-batch.mjs';
 import {matchesTokenReceipt} from '../shared/token-points.mjs';
 import {validModelPointRates} from './model-point-rates.ts';
@@ -18,17 +18,20 @@ async function checkDocumentRecord({plan,context,steps,artifact}:StudioRecord){
  if(!steps.length)return;
  // A worker may already have saved the receipt when the final artifact
  // transaction is still pending. Verify that receipt on every import.
- const step=steps[0];
- if(!step||step.digest!==await studioHash(studioDigestInput(studioRequest(plan,[])))||
-  typeof step.model!=='string'||!step.model.trim()||
-  ![step.inputTokens,step.outputTokens].every(n=>Number.isSafeInteger(n)&&n>=0)||
-  !step.inputTokens&&!step.outputTokens||!validModelPointRates(step)||
-  !matchesTokenReceipt(step,step.inputTokens,step.outputTokens,step.points))
-  throw Error('生成回执与原任务不匹配，请核对积分用量。');
- const expected=documentOutput(plan,step.text);
- // JSONB preserves array positions, but can reorder every object's keys.
- if(!expected||artifact&&!equal(expected,artifact.output))
-  throw Error('云端学习产物不完整，请稍后重新找回。');
+ const prior:string[]=[];
+ for(const step of steps){
+  if(!step||step.digest!==await studioHash(studioDigestInput(studioRequest(plan,prior)))||
+   typeof step.model!=='string'||!step.model.trim()||
+   ![step.inputTokens,step.outputTokens].every(n=>Number.isSafeInteger(n)&&n>=0)||
+   !step.inputTokens&&!step.outputTokens||!validModelPointRates(step)||
+   !matchesTokenReceipt(step,step.inputTokens,step.outputTokens,step.points))
+   throw Error('生成回执与原任务不匹配，请核对积分用量。');
+  const part=verifyDocumentStep(plan,prior,step.text);
+  // JSONB preserves array positions, but can reorder every object's keys.
+  if(part.issue||(artifact&&part.output&&!equal(part.output,artifact.output)))
+   throw Error('云端学习产物不完整，请稍后重新找回。');
+  prior.push(step.text);
+ }
 }
 
 // Verify the authenticated snapshot before changing any local records. Neither

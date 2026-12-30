@@ -19,7 +19,7 @@ type Match={record:StudioRecord;chapters:Catalogue;catalogue:Catalogue};
 
 function matches(actor:Actor,revision:number,plan:StudioPlan,catalogue:Catalogue){
  const window=plan.document?.coverage.course;
- const kind=plan.document?.teaching?'教学讲解':plan.kind;
+ const kind=plan.document?.layered?'分层讲解':plan.document?.teaching?'教学讲解':plan.kind;
  if(!window||window.version!==2||window.total!==catalogue.length||window.ids.length!==plan.sources.length||
     plan.id!==publishedId(actor.iss,actor.sub,actor.role,plan.courseId,revision,window.digest,window.part,kind))return;
  const selected=window.ids.map(id=>catalogue[id-1]);

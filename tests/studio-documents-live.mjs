@@ -27,15 +27,21 @@ export function documentFetcher({current,book,log,readKey,transport=fetch}){
   assert.equal(url,endpoint);
   assert.equal(method,'POST');
   const data=JSON.parse(body),{id,plan}=pending;
-  const input=studioRequest(plan,[]).input;
+  const input=studioRequest(plan,pending.prior??[]).input;
   const payload=JSON.parse(input);
-  const expected=book.sampling?.legacy?{system:outlinePrompt(payload),input}:studioDocumentResponse({STUDIO_DOCUMENT_SCHEMA_MODEL_IDS:'9'},9,payload);
+  const expected=book.sampling?.legacy?{system:outlinePrompt(payload),input}:
+   studioDocumentResponse({STUDIO_DOCUMENT_SCHEMA_MODEL_IDS:'9'},9,payload,{feedback:pending.feedback});
+  const limit=payload.layer?(payload.layer.index===plan.count-1?2048:1200):studioOutputTokens(plan.kind);
+  if(payload.layer){
+   assert.ok(expected?.responseFormat?.json_schema?.name?.startsWith('studio_layered_'));
+   assert.doesNotMatch(body,/内部复核|教师甲|教师乙|T001|T002|S001|fileDigest|studio-review:/u);
+  }
   assert.ok(expected,'Review requires structured output');
   // Reject additional parameters (including n) before any credential read.
-  assert.deepEqual(data,{model,stream:false,service_tier:'default',max_completion_tokens:studioOutputTokens(plan.kind),
+  assert.deepEqual(data,{model,stream:false,service_tier:'default',max_completion_tokens:limit,
    messages:[{role:'system',content:expected.system},{role:'user',content:expected.input}],
    ...(expected.responseFormat?{response_format:expected.responseFormat}:{})},'Unexpected provider request');
-  if(Buffer.byteLength(body)>(book.sampling?49152:28778)||data.max_completion_tokens>6144){
+  if(Buffer.byteLength(body)>(book.sampling||payload.layer?49152:28778)||data.max_completion_tokens>6144){
    log({stage:'preflight-limit',id,bytes:Buffer.byteLength(body),maxTokens:data.max_completion_tokens});
    throw Error('Request exceeds live review budget');
   }

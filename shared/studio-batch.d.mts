@@ -8,7 +8,7 @@ export type OutlineCoverage={
  selection?:{available:number;part:number};
  files:{material:string;totalChunks:number;sentChunks:number;sections:string[]}[];
 };
-export type StudioDocument={version:2;teaching?:1;patch?:OutlineInput['patch'];semantic?:OutlineInput['semantic'];mode:string;difficulty:OutlineInput['difficulty'];outline?:OutlineTopic[];coverage:OutlineCoverage};
+export type StudioDocument={version:2;teaching?:1;layered?:1;patch?:OutlineInput['patch'];semantic?:OutlineInput['semantic'];mode:string;difficulty:OutlineInput['difficulty'];outline?:OutlineTopic[];coverage:OutlineCoverage};
 export type StudioPlan={
  id:string;courseId:number;modelId:number;revision:number;kind:'自测题'|'记忆闪卡'|OutlineKind;
  count:number;goal:string;avoidQuestion:string;sources:StudioSource[];document?:StudioDocument;
@@ -17,6 +17,8 @@ export function isDocumentPlan(plan:StudioPlan):plan is StudioPlan&{kind:Outline
 export function studioMaterials(plan:StudioPlan):string[];
 export function documentPlanIssue(plan:StudioPlan):string|null;
 export function documentOutput(plan:StudioPlan,raw:string):StudioBatchOutput|undefined;
+export function readDocumentStep(input:OutlineInput,raw:string):{issue:string;output?:never}|{issue:null;text?:string;output?:Omit<StudioBatchOutput,'coverage'>};
+export function verifyDocumentStep(plan:StudioPlan,prior:string[],raw:string):{issue:string;output?:never}|{issue:null;output?:StudioBatchOutput};
 export type StudioQuestion={question:string;options:string[];answer:string;explanation:string;evidence:string;source:string;label:string};
 export type StudioCard={heading:string;text:string;evidence:string;source:string;label:string};
 export type StudioInput={question:string;kind?:'记忆闪卡';previous:string[];sources:StudioSource[];avoidQuestion?:string;count?:number;cardCount?:number};

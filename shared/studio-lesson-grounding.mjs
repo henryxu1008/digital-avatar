@@ -24,7 +24,11 @@ export function calculationIssue(d,evidence){
  if(!example||!d)return;
  const {base,a,b,factor,first,second}=example;
  const invalid='平方误差示例需列出两次计算并据此推出原文的倍数';
- const work=[d.start,d.step,d.result].join('\n').replace(/²/gu,'^2').normalize('NFKC')
+ // Fold e₁ and e₂ as labels before NFKC. Otherwise e₁=81 is read as
+ // the numeric assertion 1=81. Keep every equality on the right intact.
+ const work=[d.start,d.step,d.result].join('\n')
+  .replace(/(?<![a-z0-9])([a-z])(?:_[12]|[₁₂])(?=\s*[=＝])/giu,'$1')
+  .replace(/²/gu,'^2').normalize('NFKC')
   .replace(/[−–]/gu,'-').replace(/[ \t]/gu,'').replace(/\^\{2\}/gu,'^2')
   .replace(/\\frac\{([^{}]+)\}\{([^{}]+)\}/gu,'$1/$2').replace(/\\div|÷|除以|∶/gu,'/');
  const deltas=[a,b].map(x=>new BigNumber(x).minus(base).abs().toFixed());

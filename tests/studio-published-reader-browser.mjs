@@ -6,9 +6,11 @@ import {chromium} from 'playwright';
 import {createServer} from 'vite';
 import {studioBrowserCache,studioReactDeps} from './studio-browser-cache.mjs';
 import {graphPath} from '../shared/knowledge-api.ts';
+import {courseOrder} from '../shared/studio-course.mjs';
 import {teachingBase} from '../shared/request-limits.mjs';
 import {me,config,fixtures} from './studio-revision-cases.mjs';
 import {lessonBrowserCase} from './studio-lesson-browser-case.mjs';
+import {layeredBrowserCase} from './studio-layered-cases.mjs';
 import {planId} from '../src/remote-teaching/published-record.ts';
 import {publishedSample} from '../src/studio-publication.ts';
 import {markdownInline} from '../src/studio-course-markdown.ts';
@@ -142,7 +144,7 @@ async function navigateOutline(dialog,output,select){
  await original.locator(':scope > summary').click();
 }
 
-async function openReader(page,origin,source,unexpected,reply){
+async function openReader(page,origin,source,unexpected,reply,configs=[config]){
  await page.route('**/*',route=>{
   const req=route.request(),url=new URL(req.url()),path=url.pathname;
   if(url.origin!==origin)return route.abort();
@@ -156,7 +158,7 @@ async function openReader(page,origin,source,unexpected,reply){
   if(path==='/api/skill-gateway'&&req.method()==='POST'){
    const {action,op,ownerId,courseId}=req.postDataJSON();
    if(action==='course-ai-available')return route.fulfill({json:{
-    managed:true,configs:[config],studioBatch:true,studioLibrary:true,studioOutlineBatch:true}});
+    managed:true,configs,studioBatch:true,studioLibrary:true,studioOutlineBatch:true}});
    if(action==='course-ai-studio-batch'&&ownerId===me.userId&&courseId===source.courseId)return reply(route,req.postDataJSON());
    unexpected.push({action,op});
   }else unexpected.push(path);
@@ -267,48 +269,125 @@ async function run(page,origin,{source,records,changed}){
  console.log('Published reader: 12 passages each, five flagged, five downloads, stale versions blocked, C7 preview and cancellation without submit');
 }
 
+async function unpublished(dialog){
+ for(const selector of ['.ps-lessons','.ps-original'])assert.equal(await dialog.locator(selector).count(),0);
+ for(const name of ['下载 PPTX','下载讲解 Markdown'])assert.equal(await button(dialog,name).count(),0);
+}
+
 async function runLesson(page,origin,{source,record,single},prior=[]){
  const unexpected=[],requests=[],files=[],confirmations=[],sample=publishedSample(source);
- const mapId=planId(me,source,sample,'思维导图'),deckId=planId(me,source,sample,'课件PPT');
- assert.equal(new Set([mapId,deckId,record.id]).size,3);
- assert.equal(planId(me,source,sample,'教学讲解'),record.id);
- let checks=0,latest=source,submitted=false;
+ const layered=record.plan.document.layered===1,kind=layered?'分层讲解':'教学讲解';
+ assert.equal(new Set(['思维导图','课件PPT','教学讲解','分层讲解'].map(k=>planId(me,source,sample,k))).size,4);
+ assert.equal(planId(me,source,sample,kind),record.id);
+ let checks=0,latest=source,submitted=false,saved;
+ const fail=Promise.withResolvers(),finish=Promise.withResolvers();
+ const partial=(state,n,attempt=1)=>({...record,artifact:undefined,steps:record.steps.slice(0,n),state,attempt});
+ const writes=layered?2:1;
  page.on('download',file=>files.push(file.suggestedFilename()));
  page.on('dialog',async d=>{
   confirmations.push(d.message());
-  if(d.type()==='confirm'&&d.message().includes('一次生成教学讲解'))await d.accept();
+  if(d.type()==='confirm'&&/一次生成教学讲解|分层生成教学计划|仅重试失败步骤/u.test(d.message()))await d.accept();
   else await d.dismiss();
  });
- const dialog=await openReader(page,origin,source,unexpected,(route,body)=>{
+ const dialog=await openReader(page,origin,source,unexpected,async(route,body)=>{
   if(!body){checks++;return route.fulfill({json:latest})}
   requests.push(body);
   if(body.op==='restore'){
-   const existing=body.id===record.id&&submitted?record:prior.find(r=>r.id===body.id);
+   const existing=body.id===record.id?saved:prior.find(r=>r.id===body.id);
    return existing?route.fulfill({json:existing}):route.fulfill({status:404,json:{error:'未找到记录'}});
   }
   if(body.op==='submit'&&body.id===record.id&&!submitted){
    submitted=true;
+   saved=layered?partial('waiting',1):record;
    return route.fulfill({json:{}});
+  }
+  if(layered&&body.id===record.id&&body.digest===record.digest){
+   if(body.op==='resume'&&saved.state==='failed'&&body.attempt===1){
+    saved=partial('waiting',2,2);
+    return route.abort('failed'); // Accepted, but the acknowledgement is lost.
+   }
+   if(body.op==='read'){
+    const {id,digest,steps}=record,from=body.from;
+    const view=(state,to)=>({id,digest,state,from,steps:steps.slice(from,to),events:[],attempt:saved.attempt});
+    if(from===1&&saved.attempt===1){
+     saved=partial('running',2);
+     // Drop the SSE connection after the first chapter. Reconnect by
+     // restoring the saved steps. A progress frame cannot publish an artifact.
+     const data={...view('running',2),artifact:record.artifact};
+     return route.fulfill({contentType:'text/event-stream',body:'event: progress\ndata: '+JSON.stringify(data)+'\n\n'});
+    }
+    if(from===2&&saved.attempt===1){
+     await fail.promise;
+     saved={...partial('failed',2),error:'本章讲解和各步骤要点不能重复'};
+     return route.fulfill({json:view('failed',2)});
+    }
+    if(from===2&&saved.attempt===2){
+     saved=partial('running',steps.length-1,2);
+     return route.fulfill({json:view('running',steps.length-1)});
+    }
+    if(from===steps.length-1&&saved.attempt===2){
+     await finish.promise;
+     saved={...record,attempt:2};
+     return route.fulfill({json:view('completed',steps.length)});
+    }
+   }
   }
   unexpected.push(body.op);
   return route.fulfill({status:400,json:{error:'Unexpected request'}});
  });
  const ready=()=>button(dialog,'刷新记录').and(page.locator(':enabled')).waitFor();
  const goal=dialog.getByLabel('学习目标（可选）');
- if(prior.length)await dialog.locator('svg.studio-map').waitFor();
+ if(prior.some(r=>r.plan.kind==='思维导图'))await dialog.locator('svg.studio-map').waitFor();
  else await goal.fill('仅用于普通导图的目标');
- await button(dialog,'教学讲解').click();
+ await button(dialog,kind).click();
  await ready();
  assert.equal(await button(dialog,'对比上一版').count(),0);
  assert.equal(requests.at(-1).id,record.id);
  assert.equal(submitted,false);
  assert.equal(await goal.inputValue(),'');
+ const progress=dialog.locator('.ps-layered');
+ if(layered){
+  assert.equal(record.plan.count,record.plan.sources.length+2);
+  assert.match(await progress.textContent(),/教学计划.*仅自动修复当前步骤一次.*合计两次用量.*本步不扣积分.*不会重复扣除已通过步骤的积分/u);
+  assert.equal(await progress.locator('progress').getAttribute('max'),String(record.plan.count));
+ }
  await goal.fill(record.plan.goal);
  await button(dialog,'确认生成').click();
  const reader=dialog.locator('.ps-lessons'),lesson=reader.locator('article'),notes=record.artifact.output;
+ if(layered){
+  await progress.locator('progress[value="2"]').waitFor();
+  await progress.locator('summary').click();
+  const rows=progress.locator('li');
+  await rows.nth(1).filter({hasText:'积分'}).waitFor();
+  assert.match(await rows.nth(2).textContent(),/乙册\.docx · 检验/u);
+  assert.equal(await rows.nth(2).getAttribute('aria-current'),'step');
+  assert.equal(await button(dialog,'重试失败步骤').count(),0);
+  await unpublished(dialog);
+  fail.resolve();
+  await button(dialog,'重试失败步骤').and(page.locator(':enabled')).waitFor();
+  await unpublished(dialog);
+  assert.equal(await rows.filter({hasText:'积分'}).count(),2);
+  await button(dialog,'教学讲解').click();
+  await lesson.waitFor();
+  await button(dialog,kind).click();
+  await ready();
+  await unpublished(dialog);
+  assert.equal(requests.filter(r=>r.op==='resume').length,0);
+  await button(dialog,'重试失败步骤').click();
+  await progress.locator('progress[value="'+(record.plan.count-1)+'"]').waitFor();
+  assert.match(await progress.getByRole('status').textContent(),/综合对照与问答/u);
+  await unpublished(dialog);
+  finish.resolve();
+ }
  await lesson.waitFor();
- assert.equal(confirmations.length,1);
- assert.equal(checks,1);
+ assert.equal(confirmations.length,writes);
+ assert.equal(checks,writes);
+ if(layered){
+  assert.match(confirmations[1],/已通过的步骤不会重复扣费/u);
+  assert.deepEqual(requests.filter(r=>r.op==='read').map(r=>r.from),[1,2,2,record.plan.count-1]);
+  assert.equal(await progress.locator('li').filter({hasText:'积分'}).count(),record.plan.count);
+  assert.equal(await progress.locator('progress').getAttribute('value'),String(record.plan.count));
+ }
  const submit=requests.find(b=>b.op==='submit');
  assert.equal(submit.digest,record.digest);
  assert.equal(submit.plan.kind,'课件PPT');
@@ -398,7 +477,8 @@ async function runLesson(page,origin,{source,record,single},prior=[]){
   }
  }
  const pptx=await download(page,'下载 PPTX'),md=await download(page,'下载讲解 Markdown');
- assert.equal(pptx.name,'教学讲解-v'+source.model.revision+'.pptx');
+ assert.equal(pptx.name,kind+'-v'+source.model.revision+'.pptx');
+ assert.equal(md.name,kind+'-v'+source.model.revision+'.md');
  assert.ok(Object.keys(unzipSync(pptx.bytes)).filter(k=>/^ppt\/slides\/slide\d+\.xml$/.test(k)).length>=notes.slides.length);
  const content=md.bytes.toString();
  assert.match(content,/模型草稿 · 待教师审核/u);
@@ -411,28 +491,104 @@ async function runLesson(page,origin,{source,record,single},prior=[]){
  assert.ok(content.includes(markdownInline(record.plan.goal)));
  assert.match(content,/\[第\d+讲\]\(#第\d+讲\)/u);
  assert.equal(requests.length,count,'the three views must use one receipt');
- assert.equal(checks,5);
+ assert.equal(checks,writes+4);
  await button(dialog,'关闭').click();
  await button(page,'已发布教材').click();
- await button(dialog,'教学讲解').click();
+ await button(dialog,kind).click();
  await lesson.waitFor();
  assert.equal(requests.at(-1).op,'restore');
  assert.equal(requests.at(-1).id,record.id);
- assert.equal(requests.filter(r=>r.op!=='restore').length,1);
- assert.equal(confirmations.length,1);
+ assert.deepEqual(requests.filter(r=>!['restore','read'].includes(r.op)).map(r=>r.op),layered?['submit','resume']:['submit']);
+ assert.equal(confirmations.length,writes);
  latest=structuredClone(source);latest.model.revision++;latest.studio.review.revision++;
  await button(dialog,'下载讲解 Markdown').click();
  await dialog.getByRole('alert').filter({hasText:'知识图谱已更新'}).waitFor();
- assert.equal(checks,6);
+ assert.equal(checks,writes+5);
  assert.deepEqual(files,[svg.name,mapText.name,pptx.name,md.name]);
  if(single){
   await page.reload();
   await page.evaluate(async({entry,props})=>(await import(entry)).show(props),{entry,props:{source:single,me}});
   await button(page,'已发布教材').click();
   assert.equal(await button(dialog,'教学讲解').isDisabled(),true);
+  assert.equal(await button(dialog,'分层讲解').isDisabled(),true);
  }
  assert.deepEqual(unexpected,[]);
- console.log('Guided lessons:',lessons.length,'chapters, one submit, linked derivations, comparisons, map and slides, four downloads, stale Markdown blocked');
+ console.log(kind,lessons.length,'chapters, one submit,',writes-1,'resume, linked derivations, comparisons, map and slides, four downloads, stale Markdown blocked');
+}
+
+async function runLayeredArchive(page,origin,{source,record}){
+ const {id,digest,plan,steps}=record,unexpected=[],writes=[],prompts=[];
+ const {course}=plan.document.coverage,order=courseOrder(course),archive=Promise.withResolvers();
+ assert.equal(steps.length,14);
+ assert.ok(order.indexOf(6)<order.indexOf(3),'the reviewed prerequisite must be taught first');
+ let saved={...record,state:'failed',artifact:undefined},observed;
+ page.on('dialog',async d=>{
+  prompts.push(d.message());
+  if(d.type()==='confirm'&&d.message().includes('继续保存成品'))await d.accept();
+  else await d.dismiss();
+ });
+ const dialog=await openReader(page,origin,source,unexpected,async(route,body)=>{
+  if(!body)return route.fulfill({json:source});
+  if(body.op==='restore')return body.id===id?route.fulfill({json:saved}):
+   route.fulfill({status:404,json:{error:'未找到记录'}});
+  if(body.id===id&&body.digest===digest&&body.op==='read'){
+   observed=body.from;
+   await archive.promise;
+   saved={...record,attempt:2};
+   return route.fulfill({json:{id,digest,state:'completed',steps:[],events:[],attempt:2}});
+  }
+  writes.push(body.op);
+  if(body.id===id&&body.digest===digest&&body.op==='resume'&&body.attempt===1){
+   saved={...saved,state:'running',attempt:2};
+   return route.fulfill({json:{}});
+  }
+  unexpected.push(body.op);
+  return route.fulfill({status:400,json:{error:'Unexpected request'}});
+ },[]); // The original model has been retired.
+ await button(dialog,'分层讲解').click();
+ const status=dialog.locator('.ps-layered'),receipts=status.locator('li');
+ await button(dialog,'继续保存成品').and(page.locator(':enabled')).waitFor();
+ await status.locator('summary').click();
+ assert.equal(await receipts.count(),steps.length);
+ for(const [i,chapter] of order.entries()){
+  const {material,section}=plan.sources[course.ids.indexOf(chapter)];
+  assert.ok((await receipts.nth(i+1).textContent()).startsWith('章节 '+chapter+' · '+material+' · '+section));
+ }
+ assert.equal(await receipts.filter({hasText:'积分'}).count(),steps.length);
+ await page.setViewportSize({width:390,height:820});
+ assert.ok(await status.evaluate(el=>el.scrollWidth<=el.clientWidth+1));
+ await unpublished(dialog);
+ // A missing receipt would require a model dispatch. A save-only
+ // confirmation must never authorize that work.
+ saved={...saved,steps:steps.slice(0,-1)};
+ await button(dialog,'继续保存成品').click();
+ await dialog.getByRole('alert').filter({hasText:'云端生成记录与原任务不匹配'}).waitFor();
+ assert.deepEqual(writes,[]);
+ await button(dialog,'刷新记录').click();
+ await dialog.getByText('原任务的模型版本已变更，请核对生成记录。').waitFor();
+ assert.equal(await button(dialog,'继续保存成品').count(),0);
+ assert.equal(await button(dialog,'重试失败步骤').count(),0);
+ saved={...saved,steps};
+ await button(dialog,'刷新记录').click();
+ await button(dialog,'继续保存成品').click();
+ await dialog.getByRole('status').filter({hasText:'生成中'}).waitFor();
+ await unpublished(dialog);
+ archive.resolve();
+ await dialog.locator('.ps-lessons article').waitFor();
+ assert.equal(observed,steps.length);
+ assert.equal(prompts.length,2);
+ for(const prompt of prompts)assert.match(prompt,/不重复扣费/u);
+ // A subsequent incomplete restore must also hide an already cached deck.
+ saved={...saved,steps:steps.slice(0,-1)};
+ await button(dialog,'刷新记录').click();
+ await dialog.getByRole('alert').filter({hasText:'云端学习产物不完整'}).waitFor();
+ await unpublished(dialog);
+ saved=record;
+ await button(dialog,'刷新记录').click();
+ await dialog.locator('.ps-lessons article').waitFor();
+ assert.deepEqual(writes,['resume']);
+ assert.deepEqual(unexpected,[]);
+ console.log('Layered archive: 12 reviewed chapters in prerequisite order, 14 receipts, save-only resume and incomplete restore blocked');
 }
 
 async function testReader(){
@@ -465,12 +621,16 @@ async function testReader(){
    try{await Promise.race([fatal.promise,flow(page,origin,...args)])}
    finally{await page.close()}
   }
-  await exercise(runLesson,await lessonBrowserCase());
+  const original=await lessonBrowserCase();
+  await exercise(runLesson,original);
+  await exercise(runLesson,await layeredBrowserCase(),[original.record]);
   if(existsSync('local-data/studio-semantic-books/paired.json')){
    const data=await fixtures();
    await exercise(run,data);
    const {lessonFixture}=await import('./studio-lesson-replay.mjs');
-   await exercise(runLesson,await lessonFixture(),data.records);
+   const prior=await lessonFixture();
+   await exercise(runLesson,prior,data.records);
+   await exercise(runLayeredArchive,await layeredBrowserCase(prior));
    if(process.argv[2]){
     const live=await lessonFixture(process.argv[2]);
     assert.equal(live.evidence?.gateway.state,'completed');

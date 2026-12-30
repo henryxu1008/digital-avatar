@@ -8,7 +8,7 @@ import {reviewFixture} from './studio-review-fixture.mjs';
 
 // The same temporary database, two reviewers, approved material version and
 // student task are used for both provider evaluation and queue recovery.
-export async function lessonClassroom(t,book,fetcher){
+export async function lessonClassroom(t,book,fetcher,kind='教学讲解'){
  const files=filesFor(book);
  const f=await reviewFixture(t,{fetcher,documentSchema:true,credential:randomUUID(),course:book.course,
   sources:files.map(({material,sections})=>({material,text:sections.map(s=>s.text).join('\n')}))});
@@ -34,8 +34,12 @@ export async function lessonClassroom(t,book,fetcher){
  const source=await graph(me.userId);
  assert.deepEqual(publicationRecord(source),capture.record);
  const {sample}=studentMaterials(book,source);
- const plan=publicationPlan(me,source,sample,'教学讲解',model,undefined,book.goal);
+ const plan=publicationPlan(me,source,sample,kind,model,undefined,book.goal);
  assert.equal(plan.kind,'课件PPT');
  assert.equal(plan.document.teaching,1);
+ if(kind==='分层讲解'){
+  assert.equal(plan.document.layered,1);
+  assert.equal(plan.count,plan.sources.length+2);
+ }else assert.equal(plan.count,1);
  return {f,me,model,graph,source,sample,plan};
 }
