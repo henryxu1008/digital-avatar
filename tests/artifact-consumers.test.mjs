@@ -56,7 +56,7 @@ test('knowledge snapshots compare trimmed artifact text without importing empty 
 
 test('the evidence picker renders one page without reading bodies and honors selections on other pages',async()=>{
  const server=await createServer({configFile:false,optimizeDeps:{noDiscovery:true,include:[]},
-  server:{middlewareMode:true,hmr:false},appType:'custom'});
+  server:{middlewareMode:true,hmr:false,ws:false,watch:null},appType:'custom'});
  try{
   const {ExperimentSubmissionFields}=await server.ssrLoadModule('/src/experiment-submission-fields.tsx');
   const {MANAGEMENT_PAGE_SIZE}=await server.ssrLoadModule('/src/management-pagination.tsx');

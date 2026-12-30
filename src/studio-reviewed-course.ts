@@ -1,4 +1,5 @@
 import {Graph,alg} from '@dagrejs/graphlib';
+import {reviewedPrerequisites,reviewedRecaps} from '../shared/graph-review.ts';
 import type {CourseIndex,CourseWindow,SemanticPair,SemanticTerm} from '../shared/studio-course.mjs';
 import type {Course} from './identity.ts';
 import {reviewDraft,type ReviewSource} from './studio-review-draft.ts';
@@ -29,12 +30,7 @@ function resolveReview(course:Course,index:CourseIndex,base:string):Reviewed|und
   points.push({id:p.id,name:entity.name,description:entity.description,conditions:p.conditions,
    counterexample:p.counterexample,aliases:p.aliases,chapters:ids});
  }
- const byId=new Map(points.map(p=>[p.id,p.chapters]));
- const prerequisites:Reviewed['prerequisites']=[],declined:Reviewed['declined']=[];
- for(const {source,target} of model.relations){
-  const from=byId.get(source)?.[0];
-  if(from)for(const to of byId.get(target)??[])if(from!==to)prerequisites.push([from,to]);
- }
+ const prerequisites=reviewedPrerequisites(points,model.relations),declined:Reviewed['declined']=[];
  for(const row of review.declined){
   const from=locate(row.from),to=locate(row.to);
   if(from&&to&&from!==to)declined.push([from,to,row.kind]);
@@ -70,7 +66,7 @@ export function applyReviewedCourse<T extends Sample>(course:Course,sample:T,pin
  const links:CourseIndex['links']=[];
  // A recap may be placed by the model in a different theme. Enforce the
  // introduction before it, without adding a self-dependency to the graph.
- const recaps=points.flatMap(p=>p.chapters.slice(1).map(to=>[p.chapters[0],to] as const));
+ const recaps=reviewedRecaps(points);
  const recapPairs=new Set(recaps.map(([from,to])=>from+'/'+to));
  const graph=new Graph();
  for(const [from,to] of recaps)graph.setEdge(String(from),String(to));

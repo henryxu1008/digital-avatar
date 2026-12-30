@@ -27,5 +27,6 @@ export type CourseWindow={
 export function courseWindowIssue(window:CourseWindow,sources:StudioSource[]):string|null;
 export function orderedCourse(window:CourseWindow):CourseWindow;
 export function courseOrder(window:CourseWindow):number[];
+export function arrangeCourse<T extends {theme:string}>(window:CourseWindow|undefined,chapters:unknown[],keys:string[],members:T[]):{keys:string[];members:T[];interleave?:boolean};
 export function courseGuidance(window:CourseWindow):string;
 export function courseBridge(window:CourseWindow,members:{ordinal:number;heading:string}[],evidence:string):{text:string;ordinals:number[]}|undefined;

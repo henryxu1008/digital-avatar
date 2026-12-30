@@ -19,7 +19,7 @@ import type {GrsaiResult} from './grsai-client';
 import type {LearningArtifact} from './learning-artifacts.ts';
 export const studioKinds=['自测题','记忆闪卡','思维导图','课件PPT','音频播客','知识信息图','知识卡片与学习笔记'] as const;
 export type StudioKind=typeof studioKinds[number];
-export type StudioOutput={kind:StudioKind;semantic?:import('../shared/studio-course.mjs').SemanticPair[];focus?:string;
+export type StudioOutput={kind:StudioKind;teaching?:import('../shared/studio-lesson.mjs').LessonNotes;semantic?:import('../shared/studio-course.mjs').SemanticPair[];focus?:string;
  outline?:OutlineTopic[];nodes?:OutlineNode[];slides?:OutlineSlide[];coverage?:OutlineCoverage;sourceDigest?:string;
  cards:{heading:string;text:string;source:string;label:string;evidence?:string;parent?:number|null}[];quiz?:{question:string;answer:string;options:string[];source:string;label:string;explanation?:string;evidence?:string}[]};
 export type StudioRun={

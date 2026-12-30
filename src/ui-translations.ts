@@ -36,6 +36,39 @@ export const extraTranslations=`
 本次仅更新教材。|Only the textbooks have changed.
 思维导图|Mind map
 课件PPT|PowerPoint slides
+教学讲解|Guided lessons
+讲解路径|Lesson sequence
+教学课件|Lesson slides
+教学导图|Lesson map
+讲解视图|Lesson views
+教学讲解不支持局部修订。|Guided lessons cannot be updated one chapter at a time.
+教学讲解需要至少两个不同章节的已发布原文。|Guided lessons require published excerpts from at least two different chapters.
+教学讲解需要至少两个不同章节的已发布原文|Guided lessons require published excerpts from at least two different chapters.
+一次生成教学讲解、课件和导图，按本次模型实际用量扣除积分？|Generate the lessons, slides and map together and charge points based on model usage?
+一次生成讲解、课件和导图，共用同一份大纲与原文依据。切换视图无需再次生成。|The lessons, slides and map are generated together from one outline and set of excerpts. You can switch views without generating again.
+下载讲解 Markdown|Download lessons as Markdown
+定位讲解|Go to lesson
+定位课件|Go to lesson slide
+模型草稿 · 待教师审核|AI draft · Awaiting teacher review
+上一讲|Previous lesson
+下一讲|Next lesson
+选择讲解|Choose a lesson
+· 含推导|· Derivation
+· 含比较|· Comparison
+分步推导|Step-by-step derivation
+符号说明|Notation
+起始关系|Starting relation
+推导步骤|Reasoning
+推导结果|Result
+核对推导原文|Check the source for this derivation
+如何应用|How to apply it
+对照阅读 ·|Compare passages ·
+共同点|In common
+差异|Differences
+查看该讲|Open this lesson
+查看对比课件|View comparison slide
+学习检查|Check your understanding
+查看参考答案|Show suggested answer
 排队中|Queued
 生成中|Generating
 生成失败|Generation failed
@@ -77,6 +110,8 @@ export const extraTranslations=`
 数值或单位与引文不一致。|A value or unit differs from the quotation.
 公式、符号或范数与引文不一致。|A formula, symbol or norm differs from the quotation.
 适用条件、否定或限定语与引文不一致。|A condition, negation or qualifier differs from the quotation.
+引文含运算，请核对推导步骤。|The quotation contains a calculation. Check the derivation steps.
+请核对讲解中的适用条件、否定或限定语。|Check the conditions, negations and qualifiers in the explanation.
 具体方法与上位概念的范围可能不同。|The specific method and the broader concept may differ in scope.
 首尾填空与答案无法还原本节原句。|The opening exercise and closing answer do not reconstruct the original sentence in this section.
 先修方向为甲章到乙章。完成标注后请提交提案，由另一位教师审核。|Chapter A precedes chapter B. Submit your annotations for another teacher to review.

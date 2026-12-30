@@ -1,5 +1,5 @@
 import {lazy,Suspense,useEffect,useId,useMemo,useRef,useState} from 'react';
-import type {StudioRecord} from '../../shared/studio-batch.mjs';
+import type {StudioBatchOutput,StudioRecord} from '../../shared/studio-batch.mjs';
 import {publishedSample} from '../studio-publication';
 import {auditPublication} from '../studio-evidence-audit';
 import {coursePartSize} from '../../shared/studio-course.mjs';
@@ -9,11 +9,13 @@ import {downloadStudioFile} from '../studio-download';
 import {translate} from '../i18n';
 import {currentPublication,previewChanges,watchPublication,type DocumentKind,type PatchPreview} from './published-record';
 import type {PublishedProps} from './PublishedStudio';
+import {PublishedLessons,type LessonTarget} from './PublishedLessons';
+import {lessonsMarkdown} from './lessons-markdown';
 import {validModelPointRates} from '../model-point-rates';
 
 const StudioMap=lazy(()=>import('../studio-map').then(m=>({default:m.StudioMap})));
 const StudioDeck=lazy(()=>import('../studio-deck'));
-const modes:DocumentKind[]=['思维导图','课件PPT'];
+const modes:DocumentKind[]=['思维导图','课件PPT','教学讲解'];
 const states={waiting:'排队中',running:'生成中',failed:'生成失败',completed:'已完成'};
 const message=(e:unknown)=>translate(e instanceof Error?e.message:'请重新加载。');
 export default function PublishedReader({source,me}:PublishedProps){
@@ -45,9 +47,9 @@ type ReaderProps=PublishedProps&{sample:ReturnType<typeof publishedSample>;part:
  models?:CourseAIConfig[];modelId:number;setModel:(id:number)=>void};
 function Reader({source,me,part,sample,models,modelId,setModel,setPart}:ReaderProps){
  const [kind,select]=useState<DocumentKind>('思维导图');
- const [goal,setGoal]=useState('');
+ const [goals,setGoals]=useState({documents:'',lessons:''});
  const [preview,setPreview]=useState<PatchPreview>();
- const [jumpTo,setJump]=useState<{index:number}>();
+ const [jumpTo,setJump]=useState<LessonTarget>();
  const outlineId=useId(),[target,showChapter]=useState<{chapter:number}>();
  const output=useRef<HTMLDivElement>(null),panel=useRef<HTMLDetailsElement>(null);
  const [records,setRecords]=useState<Partial<Record<DocumentKind,StudioRecord>>>({});
@@ -55,14 +57,16 @@ function Reader({source,me,part,sample,models,modelId,setModel,setPart}:ReaderPr
  const controller=useRef<AbortController|null>(null),active=useRef(true);
  const access=useRef<AbortController|null>(null);
  const current=records[kind],result=current?.artifact?.output;
+ const teaching=kind==='教学讲解',single=sample.coverage.course!.ids.length<2;
+ const goalKey=teaching?'lessons':'documents',goal=goals[goalKey];
  const reuse=kind==='课件PPT'&&records['思维导图']?.state==='completed'?records['思维导图']:undefined;
  const retry=current?.state==='failed'?current.plan:undefined;
  const model=models?.find(m=>retry?m.modelId===retry.modelId&&m.revision===retry.revision:m.modelId===modelId);
  const quotes=useMemo(()=>result?auditPublication(sample,result):[],[sample,result]);
  const patch=current?current.plan.document?.patch:preview?.patch;
  const changed=patch?.slots.flatMap((slot,i)=>slot.keep?[]:[sample.sources[i]]);
- const locate=(index:number)=>{
-  setJump({index});
+ const locate=(target:LessonTarget)=>{
+  setJump(target);
   output.current?.scrollIntoView({block:'start'});
   output.current?.focus({preventScroll:true});
  };
@@ -79,9 +83,17 @@ function Reader({source,me,part,sample,models,modelId,setModel,setPart}:ReaderPr
    {book} · {label} · 核对原文</button>;
  };
  const documentLinks=(q:typeof quotes[number])=>{
+  if(result?.teaching){
+   const index=result.teaching.lessons.findIndex(l=>l.topic===q.topic);
+   return index>=0&&<>
+    <button type="button" onClick={()=>locate({index})}>定位讲解</button>
+    <button type="button" onClick={()=>locate({index,view:'教学课件'})}>定位课件</button>
+    <button type="button" onClick={()=>locate({index,view:'教学导图'})}>定位导图节点</button>
+   </>;
+  }
   const node=result?.nodes?.findIndex(n=>n.topic===q.topic)??-1;
-  if(node>=0)return <button type="button" onClick={()=>locate(node)}>定位导图节点</button>;
-  return q.pages.map(page=><button type="button" key={page} onClick={()=>locate(page-1)}>课件页 {page}</button>);
+  if(node>=0)return <button type="button" onClick={()=>locate({index:node})}>定位导图节点</button>;
+  return q.pages.map(page=><button type="button" key={page} onClick={()=>locate({index:page-1})}>课件页 {page}</button>);
  };
  // The same reviewed name may appear both at first use and in a recap.
  // Bind actions to the chapter in this artifact, never to that name.
@@ -106,7 +118,8 @@ function Reader({source,me,part,sample,models,modelId,setModel,setPart}:ReaderPr
  }
  async function load(action=false){
   if(controller.current||action&&!model)return;
-  if(action&&!window.confirm(translate(patch?'只修订列出的章节并按实际用量扣除积分？':'使用所选模型生成本册内容并按实际用量扣除积分？')))return;
+  if(action&&!window.confirm(translate(teaching?'一次生成教学讲解、课件和导图，按本次模型实际用量扣除积分？':
+   patch?'只修订列出的章节并按实际用量扣除积分？':'使用所选模型生成本册内容并按实际用量扣除积分？')))return;
   const job=new AbortController();controller.current=job;
   setBusy(true);notify('');setError('');
   try{
@@ -117,7 +130,6 @@ function Reader({source,me,part,sample,models,modelId,setModel,setPart}:ReaderPr
  }
  useEffect(()=>{
   active.current=true;access.current=new AbortController();
-  setPreview(undefined);setJump(undefined);
   void load();
   return ()=>{active.current=false;access.current?.abort();controller.current?.abort();controller.current=null};
  },[kind]);
@@ -132,34 +144,47 @@ function Reader({source,me,part,sample,models,modelId,setModel,setPart}:ReaderPr
    return false;
   }
  };
- async function download(){
+ async function download(notes=false){
   if(!result)return;
   const request=access.current;
   try{
+   if(notes&&result.teaching&&current){
+    const md=lessonsMarkdown(result,quotes,source.model.revision,part,current.steps[0].model,current.plan.goal);
+    if(await beforeDownload())downloadStudioFile(new Blob([md],{type:'text/markdown;charset=utf-8'}),kind+'-v'+source.model.revision+'.md');
+    return;
+   }
    const [{default:PptxGenJS},{deckPages},{buildPresentation,presentationBlob}]=await Promise.all([
     import('pptxgenjs'),import('../studio-deck-layout'),import('../studio-deck-pptx')
    ]);
    const file=await presentationBlob(buildPresentation(PptxGenJS,kind,deckPages(result)));
    if(request===access.current&&await beforeDownload())downloadStudioFile(file,kind+'-v'+source.model.revision+'.pptx');
-  }catch(e){if(allowed())setError(message(e))}
+  }catch(e){if(request===access.current&&allowed())setError(message(e))}
  }
+ const renderDocument=(doc:StudioBatchOutput,title:string,jump?:{index:number})=>doc.kind==='思维导图'?
+  <StudioMap title={title} output={doc} allowed={allowed} beforeDownload={beforeDownload} jumpTo={jump}
+   evidenceAllowed={name=>source.materials.includes(name)&&allowed()} source={cite} notify={notify}/>:
+  <StudioDeck output={doc} source={cite} jumpTo={jump}/>;
  return <>
   <StudioCourseView index={sample.courseIndex} window={sample.coverage.course} available={sample.courseIndex.chapters.length} beforeDownload={beforeDownload}
    navigation={{id:outlineId,target,actions}}
    part={part} selectPart={sample.courseIndex.chapters.length>coursePartSize?setPart:undefined} allowed={allowed} semantic={result?.semantic}/>
   <div className="ps-row">
    {modes.map(k=><button key={k} type="button" className={kind===k?'primary':''} aria-pressed={kind===k}
-    onClick={()=>select(k)}>{translate(k)}</button>)}
+    disabled={k==='教学讲解'&&single}
+    onClick={()=>{if(k!==kind){setPreview(undefined);setJump(undefined);select(k)}}}>{translate(k)}</button>)}
    {models?.length&&!current?<label>生成模型<select value={modelId} onChange={e=>setModel(Number(e.target.value))} disabled={busy}>
     {models.map(m=><option key={m.modelId} value={m.modelId}>{m.model}</option>)}
    </select></label>:null}
    <button type="button" onClick={()=>void load()} disabled={busy}>刷新记录</button>
-   {!current&&model&&source.model.revision>1&&<button type="button" disabled={busy||!!error}
+   {!teaching&&!current&&model&&source.model.revision>1&&<button type="button" disabled={busy||!!error}
     onClick={()=>preview?setPreview(undefined):void compare()}>{preview?'取消局部修订':'对比上一版'}</button>}
    {(!current||current.state==='failed')&&model&&<button type="button" className="primary" disabled={busy||!!error}
     onClick={()=>void load(true)}>{current?'重试生成':preview?'确认局部修订':'确认生成'}</button>}
    {result?.kind==='课件PPT'&&<button type="button" onClick={()=>void download()}>下载 PPTX</button>}
+   {result?.teaching&&<button type="button" onClick={()=>void download(true)}>下载讲解 Markdown</button>}
   </div>
+  {single&&<p className="ps-note">教学讲解需要至少两个不同章节的已发布原文。</p>}
+  {teaching&&!current&&<p className="ps-note">一次生成讲解、课件和导图，共用同一份大纲与原文依据。切换视图无需再次生成。</p>}
   {patch&&changed&&<div className="ps-patch">
    <b>局部修订 · 版本 {patch.revision-1} → {patch.revision}</b>
    <p>保留 {patch.slots.length-changed.length} 章 · 修订 {changed.length} 章</p>
@@ -168,7 +193,7 @@ function Reader({source,me,part,sample,models,modelId,setModel,setPart}:ReaderPr
    {!current&&!reuse&&preview?.goal&&<p>学习目标 · {preview.goal}</p>}
   </div>}
   {model&&!current&&!reuse&&!preview&&<label className="ps-goal">学习目标（可选）
-   <input value={goal} maxLength={300} disabled={busy} onChange={e=>setGoal(e.target.value)}/>
+   <input value={goal} maxLength={300} disabled={busy} onChange={e=>setGoals({...goals,[goalKey]:e.target.value})}/>
   </label>}
   {reuse&&!current&&<p className="ps-note">课件将沿用本册导图的大纲与学习目标。</p>}
   {(current??reuse)?.plan.goal&&<p className="ps-note">学习目标 · {(current??reuse)?.plan.goal}</p>}
@@ -195,9 +220,8 @@ function Reader({source,me,part,sample,models,modelId,setModel,setPart}:ReaderPr
    </details>)}
   </details>}
   {result&&<div tabIndex={-1} ref={output}><Suspense fallback={<p role="status">正在读取图谱…</p>}>
-   {result.kind==='思维导图'?<StudioMap title={kind} output={result} allowed={allowed} beforeDownload={beforeDownload} jumpTo={jumpTo}
-    evidenceAllowed={name=>source.materials.includes(name)&&allowed()} source={cite} notify={notify}/>:
-    <StudioDeck output={result} source={cite} jumpTo={jumpTo}/>}
+   {result.teaching?<PublishedLessons output={result} quotes={quotes} target={jumpTo} locate={locate}
+    showQuote={showQuote} renderDocument={renderDocument}/>:renderDocument(result,kind,jumpTo)}
   </Suspense></div>}
  </>;
 }

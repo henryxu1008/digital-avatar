@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import {existsSync} from 'node:fs';
 import test from 'node:test';
+import {lessonLines} from '../shared/studio-lesson.mjs';
 import {auditPublication} from '../src/studio-evidence-audit.ts';
 import {prepareCatalogue,publishedSample} from '../src/studio-publication.ts';
 
@@ -18,6 +19,19 @@ function lesson(evidence,{text=evidence,heading='基本概念',passage=evidence}
   outline:[{...leaf,id:'K1',parent:null,heading:'课程'},leaf],nodes:[{topic:leaf.id,heading,text}]};
  return {sample,output,row:()=>auditPublication(sample,output)[0]};
 }
+
+test('a correct but incomplete explanation surfaces the missing bound or combined metric for review',()=>{
+ for(const [source,brief,extended,warning] of [
+  ['The penalty strength \\(\\alpha \\geq 0\\) controls shrinkage.','α越大系数收缩越明显。','α≥0，α越大系数收缩越明显。',/惩罚强度/],
+  ['The F-measure is a weighted harmonic mean of precision and recall.','精确率关注误报，召回率关注漏检。','F值用加权调和平均综合精确率和召回率。',/F 度量/]
+ ]){
+  const {output,row}=lesson(source,{text:brief});
+  output.teaching={lessons:[{topic:'K2',explain:brief,application:'核对实际预测的样本。'}],comparisons:[]};
+  assert.match(row().flags.join(''),warning);
+  output.teaching.lessons[0].explain=extended;
+  assert.doesNotMatch(row().flags.join(''),warning);
+ }
+});
 
 test('published passages must be unique contiguous spans of the exact book, chapter and version',()=>{
  const first='操作期间请关闭电源。',second='操作期间请保持供电。';
@@ -104,6 +118,57 @@ test('display-only formula changes are allowed while powers, indices, signs and 
  assert.match(lesson('使用 \\(K - 1\\) 折。',{text:'使用 K + 1 折。'}).row().flags.join(''),/公式/u);
  assert.match(lesson('模型采用 L1 惩罚。',{text:'模型采用 L2 惩罚。'}).row().flags.join(''),/范数/u);
  assert.deepEqual(lesson('使用 \\(K - 1\\) 折。',{text:'使用 K - 1 折。'}).row().flags,[]);
+});
+
+test('a teaching map checks the complete derivation without requiring the explanation to restate the equation',()=>{
+ const evidence='如果采用 K 折交叉验证，每轮使用 \\(K - 1\\) 折训练，留一折用于验证。';
+ const heading='交叉验证的训练划分',text='交叉验证按轮留出不同部分，以估计模型在新样本上的表现。';
+ const {output,row}=lesson(evidence,{text,heading});
+ const note={topic:'K2',explain:text,application:'每一轮有几折数据未参与训练？',
+  derivation:{condition:'如果采用 K 折交叉验证',symbols:'K 是总折数',start:'现有 K 折数据',
+   step:'为留出独立的验证集，从总数扣除一折',result:'余下 K − 1 折用于训练'}};
+ output.teaching={lessons:[note],comparisons:[]};
+ const result=note.derivation.result;
+ assert.deepEqual(row().flags,[]);
+ note.derivation.result='扣除验证集后，其余各折均用于训练';
+ assert.deepEqual(row().flags,[]);
+ note.derivation.result='用 K + 1 折进行训练';
+ assert.match(row().flags.join(''),/公式/u);
+ note.derivation.result=result;
+ output.kind='课件PPT';
+ delete output.nodes;
+ output.slides=[{type:'concept',topic:'K2',heading,bullets:lessonLines(note)}];
+ assert.deepEqual(row().flags,[]);
+ output.slides[0].bullets[3]='训练数据一共 K - 2 折';
+ assert.match(row().flags.join(''),/公式/u);
+ delete note.derivation;
+ assert.match(row().flags.join(''),/推导/u);
+});
+
+test('evidence review still reports wrong scope, measurements and metric bindings in teaching fields',()=>{
+ const heading='分类评估',text='阈值决定哪些待检样本被标成正例。';
+ for(const [source,application,expected] of [
+  ['课程共 64 学时。','课程共 640 学时。',/数值/u],
+  ['仅当温度高于 10 度时允许启动。','仅当温度低于 10 度时允许启动。',/条件/u],
+  ['如果样本独立，可以估计误差。','可以估计误差。',/条件/u],
+  ['该操作不可跳过。','该操作可跳过。',/否定/u],
+  ['该操作可以跳过。','该操作必须跳过。',/限定语/u],
+  ['多项逻辑回归又称 Softmax 回归。','逻辑回归又称 Softmax 回归。',/范围/u],
+  ['精确率为 TP/(TP+FP)，召回率为 TP/(TP+FN)。','精确率为 TP/(TP+FN)。',/公式/u],
+  ['惩罚项使用 L2 范数。','惩罚项使用 L1 范数。',/范数/u]
+ ]){
+  const {output,row}=lesson(source,{heading,text});
+  output.teaching={lessons:[{topic:'K2',explain:text,application}],comparisons:[]};
+  assert.match(row().flags.join(''),expected,source);
+ }
+});
+
+test('a denial in an unrelated sentence does not reverse the teaching claim',()=>{
+ const evidence='预测目标不是训练集上的高分。在验证集上检查泛化能力。';
+ const text='在验证集上检查泛化能力，可以衡量模型面对未见样本时的误差。';
+ const {output,row}=lesson(evidence,{heading:'验证集与泛化',text});
+ output.teaching={lessons:[{topic:'K2',explain:text,application:'如何划分训练集和验证集？'}],comparisons:[]};
+ assert.deepEqual(row().flags,[]);
 });
 
 test('a shorter quote never suppresses the complete conditional sentence or invents support',()=>{

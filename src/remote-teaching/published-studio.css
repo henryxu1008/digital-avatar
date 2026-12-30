@@ -22,3 +22,28 @@
 .published-reader .ps-original details{border-top:1px solid #dbe1ed}
 .published-reader .ps-original strong{color:#874700}
 .published-reader .ps-original blockquote{white-space:pre-wrap;line-height:1.65;margin:8px 0 16px;padding-inline-start:10px;border-inline-start:3px solid #b3bfd8}
+.ps-lessons{margin:0;border:0;border-top:1px solid #dbe1ed;border-radius:0;padding:4px 0;box-shadow:none}
+.ps-views strong{margin-inline-start:auto;color:#814708;font-size:13px}
+.published-reader .ps-steps{max-width:48rem;margin-inline:auto}
+.ps-steps select{flex:1;min-width:0;text-overflow:ellipsis}
+.ps-lessons article{margin:20px auto 0;max-width:48rem;padding:0;border:0;box-shadow:none;font-size:16px;line-height:1.7}
+.ps-lessons article h3,.ps-lessons article h4{margin:0;color:#202946}
+.ps-lessons article h3{font-size:20px}
+.ps-lessons article h4{font-size:15px}
+.ps-lessons article p{margin:4px 0 16px;font:inherit;color:inherit}
+.ps-lessons article section{margin:16px 0;padding:14px 18px;border:0;border-radius:10px;background:#f6f8ff}
+.ps-lessons article section p:last-child{margin-bottom:0}
+.ps-lessons article .ps-derivation{background:#eef7f6}
+.ps-derivation ol{padding-inline-start:22px;margin:6px 0}
+.ps-derivation li{padding:3px 0}
+.ps-derivation li::marker,.ps-derivation li strong{color:#146158}
+.ps-comparison>div{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,225px),1fr));gap:12px;margin:8px 0}
+.ps-comparison [data-endpoint]{display:flex;flex-direction:column;align-items:flex-start;padding:10px 12px;background:white;border-radius:8px}
+.ps-review summary{color:#3735ac;cursor:pointer;font-size:14px}
+.ps-lessons .ps-citation:hover,.ps-review summary:hover{text-decoration:underline}
+@media(max-width:570px){
+ .published-reader .ps-lessons .ps-row{gap:6px}
+ .published-reader .ps-lessons .ps-row button{padding:8px 7px}
+ .ps-views strong{width:100%;margin:0}
+ .ps-lessons article{font-size:15px}
+}

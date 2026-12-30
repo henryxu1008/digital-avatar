@@ -1,5 +1,6 @@
 import {diceCoefficient} from 'dice-coefficient';
 import {trigram} from 'n-gram';
+import {comparisonLines,comparisonTopics} from './studio-lesson.mjs';
 
 // Advisory checks only. A supported quotation does not establish a unique
 // answer, and a lexical match is not a semantic or grading decision.
@@ -186,7 +187,12 @@ export function screenStudioDocument(output){
   }
   const ids=map?undefined:row.bulletTopics;
   const nav=navigation.get(row.topic);
-  const branch=!ids&&nav&&row.heading===nav.topic.heading&&lines.length===1&&lines[0]===nav.topic.text?nav:undefined;
+  let branch=!ids&&nav&&row.heading===nav.topic.heading&&lines.length===1&&lines[0]===nav.topic.text?nav:undefined;
+  const comparison=output.teaching?.comparisons?.find(c=>c.topic===row.topic);
+  if(comparison&&!ids&&lines.join(' ')===comparisonLines(comparison).join(' ')){
+   const pair=comparisonTopics(output.outline,comparison);
+   if(pair)branch={terms:new Set(pair.flatMap(t=>[...quotes.get(t.id)])),text:pair.map(t=>evidence.get(t.id)).join('\n')};
+  }
   // A multi-topic overview title can legitimately combine several concepts.
   const misplaced=lines.some((line,j)=>{
    if(!ids)return mismatch(line,row.topic,branch);

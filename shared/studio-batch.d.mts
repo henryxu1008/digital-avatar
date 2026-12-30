@@ -8,7 +8,7 @@ export type OutlineCoverage={
  selection?:{available:number;part:number};
  files:{material:string;totalChunks:number;sentChunks:number;sections:string[]}[];
 };
-export type StudioDocument={version:2;patch?:OutlineInput['patch'];semantic?:OutlineInput['semantic'];mode:string;difficulty:OutlineInput['difficulty'];outline?:OutlineTopic[];coverage:OutlineCoverage};
+export type StudioDocument={version:2;teaching?:1;patch?:OutlineInput['patch'];semantic?:OutlineInput['semantic'];mode:string;difficulty:OutlineInput['difficulty'];outline?:OutlineTopic[];coverage:OutlineCoverage};
 export type StudioPlan={
  id:string;courseId:number;modelId:number;revision:number;kind:'自测题'|'记忆闪卡'|OutlineKind;
  count:number;goal:string;avoidQuestion:string;sources:StudioSource[];document?:StudioDocument;
@@ -38,6 +38,7 @@ export type StudioBatchView={
  steps:StudioReceipt[];events:StudioEvent[];error?:string;
 };
 export type StudioBatchOutput={
+ teaching?:import('./studio-lesson.mjs').LessonNotes;
  kind:StudioPlan['kind'];focus?:string;
  cards:{heading:string;text:string;source:string;label:string;evidence?:string;review?:StudioReview;parent?:number|null}[];
  outline?:OutlineTopic[];nodes?:OutlineNode[];slides?:OutlineSlide[];coverage?:OutlineCoverage;semantic?:OutlineInput['semantic'];

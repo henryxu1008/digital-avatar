@@ -8,6 +8,11 @@ import {studioBrowserCache,studioReactDeps} from './studio-browser-cache.mjs';
 import {graphPath} from '../shared/knowledge-api.ts';
 import {teachingBase} from '../shared/request-limits.mjs';
 import {me,config,fixtures} from './studio-revision-cases.mjs';
+import {lessonBrowserCase} from './studio-lesson-browser-case.mjs';
+import {planId} from '../src/remote-teaching/published-record.ts';
+import {publishedSample} from '../src/studio-publication.ts';
+import {markdownInline} from '../src/studio-course-markdown.ts';
+import {displayFormula} from '../src/studio-lesson-text.ts';
 
 const entry='/student-reader.js';
 
@@ -137,15 +142,7 @@ async function navigateOutline(dialog,output,select){
  await original.locator(':scope > summary').click();
 }
 
-async function run(page,origin,{source,records,changed}){
- const reads=[],unexpected=[],files=[];
- let checks=0,latest=source,compared=0,confirmed=0;
- page.on('download',d=>files.push(d.suggestedFilename()));
- page.on('dialog',async d=>{
-  if(latest===changed.source&&d.type()==='confirm'&&d.message().includes('只修订列出的章节'))confirmed++;
-  else unexpected.push(d.type());
-  await d.dismiss();
- });
+async function openReader(page,origin,source,unexpected,reply){
  await page.route('**/*',route=>{
   const req=route.request(),url=new URL(req.url()),path=url.pathname;
   if(url.origin!==origin)return route.abort();
@@ -155,27 +152,12 @@ async function run(page,origin,{source,records,changed}){
   if(path==='/api/school/session')return route.fulfill({json:{
    authenticated:true,sessionTag:'student-browser-test',expiresAt:Math.floor(Date.now()/1000)+300}});
   if(req.headers()['x-school-session']!=='student-browser-test')unexpected.push('missing school session');
-  if(path===teachingBase+graphPath(source.courseId)&&req.method()==='GET'){
-   checks++;
-   return route.fulfill({json:latest});
-  }
+  if(path===teachingBase+graphPath(source.courseId)&&req.method()==='GET')return reply(route);
   if(path==='/api/skill-gateway'&&req.method()==='POST'){
-   const {action,op,id,ownerId,courseId}=req.postDataJSON();
+   const {action,op,ownerId,courseId}=req.postDataJSON();
    if(action==='course-ai-available')return route.fulfill({json:{
     managed:true,configs:[config],studioBatch:true,studioLibrary:true,studioOutlineBatch:true}});
-   const record=records.find(r=>r.id===id);
-   if(latest===changed.source&&action==='course-ai-studio-batch'&&ownerId===me.userId&&courseId===source.courseId){
-    if(op==='restore'&&!record)return route.fulfill({status:404,json:{error:'未找到记录'}});
-    const {kind,revision,part}=req.postDataJSON();
-    if(op==='previous'&&revision===latest.model.revision&&part===0&&kind==='思维导图'){
-     compared++;
-     return route.fulfill({json:{record:records[0],chapters:source.studio.catalogue}});
-    }
-   }
-   if(action==='course-ai-studio-batch'&&ownerId===me.userId&&courseId===source.courseId&&op==='restore'&&record){
-    reads.push(record.plan.kind);
-    return route.fulfill({json:record});
-   }
+   if(action==='course-ai-studio-batch'&&ownerId===me.userId&&courseId===source.courseId)return reply(route,req.postDataJSON());
    unexpected.push({action,op});
   }else unexpected.push(path);
   return route.fulfill({status:400,json:{error:'Unexpected request'}});
@@ -183,7 +165,39 @@ async function run(page,origin,{source,records,changed}){
  await page.goto(origin+'/reader');
  await page.evaluate(async({entry,props})=>(await import(entry)).show(props),{entry,props:{source,me}});
  await button(page,'已发布教材').click();
- const dialog=page.getByRole('dialog',{name:'已发布教材'});
+ return page.getByRole('dialog',{name:'已发布教材'});
+}
+
+async function run(page,origin,{source,records,changed}){
+ const reads=[],unexpected=[],files=[];
+ let checks=0,latest=source,compared=0,confirmed=0;
+ page.on('download',d=>files.push(d.suggestedFilename()));
+ page.on('dialog',async d=>{
+  if(latest===changed.source&&d.type()==='confirm'&&d.message().includes('只修订列出的章节'))confirmed++;
+  else unexpected.push(d.type());
+  await d.dismiss();
+ });
+ const dialog=await openReader(page,origin,source,unexpected,(route,body)=>{
+   if(!body){
+    checks++;
+    return route.fulfill({json:latest});
+   }
+   const {op,id,kind,revision,part}=body;
+   const record=records.find(r=>r.id===id);
+   if(latest===changed.source){
+    if(op==='restore'&&!record)return route.fulfill({status:404,json:{error:'未找到记录'}});
+    if(op==='previous'&&revision===latest.model.revision&&part===0&&kind==='思维导图'){
+     compared++;
+     return route.fulfill({json:{record:records[0],chapters:source.studio.catalogue}});
+    }
+   }
+   if(op==='restore'&&record){
+    reads.push(record.plan.kind);
+    return route.fulfill({json:record});
+   }
+   unexpected.push({op});
+   return route.fulfill({status:400,json:{error:'Unexpected request'}});
+ });
  await dialog.locator('svg.studio-map').waitFor();
  await inspectQuotes(dialog,records[0],source.studio.catalogue);
  await navigateQuotes(dialog,records[0]);
@@ -253,8 +267,176 @@ async function run(page,origin,{source,records,changed}){
  console.log('Published reader: 12 passages each, five flagged, five downloads, stale versions blocked, C7 preview and cancellation without submit');
 }
 
+async function runLesson(page,origin,{source,record,single},prior=[]){
+ const unexpected=[],requests=[],files=[],confirmations=[],sample=publishedSample(source);
+ const mapId=planId(me,source,sample,'思维导图'),deckId=planId(me,source,sample,'课件PPT');
+ assert.equal(new Set([mapId,deckId,record.id]).size,3);
+ assert.equal(planId(me,source,sample,'教学讲解'),record.id);
+ let checks=0,latest=source,submitted=false;
+ page.on('download',file=>files.push(file.suggestedFilename()));
+ page.on('dialog',async d=>{
+  confirmations.push(d.message());
+  if(d.type()==='confirm'&&d.message().includes('一次生成教学讲解'))await d.accept();
+  else await d.dismiss();
+ });
+ const dialog=await openReader(page,origin,source,unexpected,(route,body)=>{
+  if(!body){checks++;return route.fulfill({json:latest})}
+  requests.push(body);
+  if(body.op==='restore'){
+   const existing=body.id===record.id&&submitted?record:prior.find(r=>r.id===body.id);
+   return existing?route.fulfill({json:existing}):route.fulfill({status:404,json:{error:'未找到记录'}});
+  }
+  if(body.op==='submit'&&body.id===record.id&&!submitted){
+   submitted=true;
+   return route.fulfill({json:{}});
+  }
+  unexpected.push(body.op);
+  return route.fulfill({status:400,json:{error:'Unexpected request'}});
+ });
+ const ready=()=>button(dialog,'刷新记录').and(page.locator(':enabled')).waitFor();
+ const goal=dialog.getByLabel('学习目标（可选）');
+ if(prior.length)await dialog.locator('svg.studio-map').waitFor();
+ else await goal.fill('仅用于普通导图的目标');
+ await button(dialog,'教学讲解').click();
+ await ready();
+ assert.equal(await button(dialog,'对比上一版').count(),0);
+ assert.equal(requests.at(-1).id,record.id);
+ assert.equal(submitted,false);
+ assert.equal(await goal.inputValue(),'');
+ await goal.fill(record.plan.goal);
+ await button(dialog,'确认生成').click();
+ const reader=dialog.locator('.ps-lessons'),lesson=reader.locator('article'),notes=record.artifact.output;
+ await lesson.waitFor();
+ assert.equal(confirmations.length,1);
+ assert.equal(checks,1);
+ const submit=requests.find(b=>b.op==='submit');
+ assert.equal(submit.digest,record.digest);
+ assert.equal(submit.plan.kind,'课件PPT');
+ assert.equal(submit.plan.document.teaching,1);
+ assert.ok(!submit.plan.document.outline&&!submit.plan.document.semantic&&!submit.plan.document.patch);
+ assert.deepEqual(submit.plan,record.plan);
+ assert.match(await reader.textContent(),/模型草稿 · 待教师审核/u);
+ const {lessons,comparisons}=notes.teaching,choice=reader.getByRole('combobox',{name:'选择讲解'});
+ const select=async id=>{
+  await choice.selectOption(String(lessons.findIndex(l=>l.topic===id)));
+  await reader.locator('article[data-lesson="'+id+'"]').waitFor();
+ };
+ const topic=id=>notes.outline.find(t=>t.id===id);
+ const row=id=>dialog.locator('.ps-original > details[data-topic="'+id+'"]');
+ const verify=async id=>{
+  await row(id).locator('summary:focus').waitFor();
+  const t=topic(id),s=record.plan.sources.find(src=>src.id===t.source);
+  assert.equal(await row(id).locator('mark').textContent(),t.evidence);
+  assert.equal(await row(id).locator('small').textContent(),s.material+' · '+s.section);
+ };
+ const count=requests.length;
+ for(const l of lessons){
+  await select(l.topic);
+  assert.equal(await lesson.locator('h3').textContent(),topic(l.topic).heading);
+  const text=await lesson.textContent();
+  assert.ok(text.includes(displayFormula(l.explain))&&text.includes(displayFormula(l.application)));
+  if(!l.derivation)continue;
+  const steps=await lesson.locator('.ps-derivation li').allTextContents();
+  assert.equal(steps.length,5);
+  for(const [i,key] of ['condition','symbols','start','step','result'].entries())
+   assert.ok(steps[i].endsWith(displayFormula(l.derivation[key])));
+  await button(lesson,'核对推导原文').click();
+  await verify(l.topic);
+  await button(row(l.topic),'定位讲解').click();
+ }
+ assert.ok(lessons.some(l=>l.derivation)&&comparisons.length);
+ for(const [i,id] of notes.slides[0].bulletTopics.entries()){
+  await select(id);
+  await lesson.locator('.ps-review summary').click();
+  assert.equal(await lesson.locator('.ps-review details p').textContent(),displayFormula(notes.slides.at(-1).bullets[i]));
+ }
+ await page.setViewportSize({width:390,height:820});
+ const pair=comparisons[0];
+ await select(pair.left);
+ assert.equal(await reader.evaluate(e=>e.scrollWidth<=e.clientWidth+1),true);
+ assert.ok(await lesson.locator(':scope > p').first().evaluate(e=>parseFloat(getComputedStyle(e).fontSize)>=15));
+ const comparison=lesson.locator('.ps-comparison');
+ assert.ok((await comparison.textContent()).includes(displayFormula(pair.difference)));
+ for(const id of [pair.left,pair.right]){
+  await comparison.locator('[data-endpoint="'+id+'"] button').first().click();
+  await verify(id);
+ }
+ await button(comparison,'查看该讲').click();
+ assert.equal(await lesson.getAttribute('data-lesson'),pair.right);
+ await page.setViewportSize({width:1280,height:850});
+ await button(row(pair.right),'定位课件').click();
+ const deck=reader.locator('.studio-deck');
+ await deck.getByRole('img',{name:topic(pair.right).heading,exact:true}).waitFor();
+ await deck.locator('.ps-citation').click();
+ await verify(pair.right);
+ await button(row(pair.right),'定位导图节点').click();
+ const map=reader.locator('.studio-map-shell');
+ await map.getByRole('heading',{name:topic(pair.right).heading,exact:true}).waitFor();
+ await map.locator('.ps-citation').click();
+ await verify(pair.right);
+ assert.equal(await deck.count(),0);
+ const svg=await download(page,'导出 SVG'),mapText=await download(page,'导出 Markdown');
+ assert.match(svg.bytes.toString(),/<svg\b/u);
+ assert.match(mapText.bytes.toString(),/^# 教学导图/u);
+ for(const c of comparisons){
+  await button(reader,'讲解路径').click();
+  await select(c.right);
+  await button(lesson,'查看对比课件').click();
+  const name=topic(c.topic).heading;
+  await deck.getByRole('img',{name,exact:true}).waitFor();
+  for(const viewer of [deck,map]){
+   if(viewer===map){
+    await button(reader,'教学导图').click();
+    await map.getByRole('heading',{name,exact:true}).waitFor();
+   }
+   const links=viewer.locator('.ps-citation');
+   assert.equal(await links.count(),2);
+   for(const [i,id] of [c.left,c.right].entries()){
+    await links.nth(i).click();
+    await verify(id);
+   }
+  }
+ }
+ const pptx=await download(page,'下载 PPTX'),md=await download(page,'下载讲解 Markdown');
+ assert.equal(pptx.name,'教学讲解-v'+source.model.revision+'.pptx');
+ assert.ok(Object.keys(unzipSync(pptx.bytes)).filter(k=>/^ppt\/slides\/slide\d+\.xml$/.test(k)).length>=notes.slides.length);
+ const content=md.bytes.toString();
+ assert.match(content,/模型草稿 · 待教师审核/u);
+ for(const l of lessons){
+  const t=topic(l.topic),s=record.plan.sources.find(src=>src.id===t.source);
+  for(const value of [s.material,s.section,t.evidence,l.application,l.explain,...Object.values(l.derivation??{})])
+   assert.ok(content.includes(markdownInline(value)));
+ }
+ for(const c of comparisons)for(const value of [c.axis,c.common,c.difference])assert.ok(content.includes(markdownInline(value)));
+ assert.ok(content.includes(markdownInline(record.plan.goal)));
+ assert.match(content,/\[第\d+讲\]\(#第\d+讲\)/u);
+ assert.equal(requests.length,count,'the three views must use one receipt');
+ assert.equal(checks,5);
+ await button(dialog,'关闭').click();
+ await button(page,'已发布教材').click();
+ await button(dialog,'教学讲解').click();
+ await lesson.waitFor();
+ assert.equal(requests.at(-1).op,'restore');
+ assert.equal(requests.at(-1).id,record.id);
+ assert.equal(requests.filter(r=>r.op!=='restore').length,1);
+ assert.equal(confirmations.length,1);
+ latest=structuredClone(source);latest.model.revision++;latest.studio.review.revision++;
+ await button(dialog,'下载讲解 Markdown').click();
+ await dialog.getByRole('alert').filter({hasText:'知识图谱已更新'}).waitFor();
+ assert.equal(checks,6);
+ assert.deepEqual(files,[svg.name,mapText.name,pptx.name,md.name]);
+ if(single){
+  await page.reload();
+  await page.evaluate(async({entry,props})=>(await import(entry)).show(props),{entry,props:{source:single,me}});
+  await button(page,'已发布教材').click();
+  assert.equal(await button(dialog,'教学讲解').isDisabled(),true);
+ }
+ assert.deepEqual(unexpected,[]);
+ console.log('Guided lessons:',lessons.length,'chapters, one submit, linked derivations, comparisons, map and slides, four downloads, stale Markdown blocked');
+}
+
 async function testReader(){
- const data=await fixtures(),cache=await studioBrowserCache();
+ const cache=await studioBrowserCache();
  let vite,browser;
  try{
   vite=await createServer({configFile:false,envFile:false,cacheDir:cache.cacheDir,logLevel:'error',esbuild:{jsx:'automatic'},
@@ -276,9 +458,26 @@ async function testReader(){
    }}]});
   await vite.listen();
   browser=await chromium.launch({channel:process.env.DIGITAL_AVATAR_BROWSER_CHANNEL});
-  const page=await browser.newPage(),fatal=Promise.withResolvers();
-  page.on('pageerror',fatal.reject);
-  await Promise.race([fatal.promise,run(page,new URL(vite.resolvedUrls.local[0]).origin,data)]);
+  const origin=new URL(vite.resolvedUrls.local[0]).origin;
+  async function exercise(flow,...args){
+   const page=await browser.newPage(),fatal=Promise.withResolvers();
+   page.on('pageerror',fatal.reject);
+   try{await Promise.race([fatal.promise,flow(page,origin,...args)])}
+   finally{await page.close()}
+  }
+  await exercise(runLesson,await lessonBrowserCase());
+  if(existsSync('local-data/studio-semantic-books/paired.json')){
+   const data=await fixtures();
+   await exercise(run,data);
+   const {lessonFixture}=await import('./studio-lesson-replay.mjs');
+   await exercise(runLesson,await lessonFixture(),data.records);
+   if(process.argv[2]){
+    const live=await lessonFixture(process.argv[2]);
+    assert.equal(live.evidence?.gateway.state,'completed');
+    await exercise(runLesson,live,data.records);
+    console.log('Verified live lesson, references and exports:',live.requestHash);
+   }
+  }else console.log('SKIP paired textbook replays: local paired books unavailable');
  }finally{
   await browser?.close();
   await vite?.close();
@@ -286,5 +485,4 @@ async function testReader(){
  }
 }
 
-if(existsSync('local-data/studio-semantic-books/paired.json'))await testReader();
-else console.log('SKIP published student reader: local paired books unavailable');
+await testReader();

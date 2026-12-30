@@ -89,6 +89,10 @@ async function retainPublished(client:PoolClient,course:CourseRow,revision:numbe
  }
  return origins.size?{...next,origins:[...origins.values()]}:next;
 }
+export async function currentTeachingReview(client:PoolClient,course:CourseRow,model:KnowledgeModel){
+ if(!await installed(client))return;
+ return (await published(client,course,model.revision,model))?.data;
+}
 async function published(client:PoolClient,course:CourseRow,revision:number,model:KnowledgeModel,previous?:()=>Promise<KnowledgeModel>){
  const row=await publicationAt(client,course,revision);
  if(!row)return;
