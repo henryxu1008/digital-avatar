@@ -51,11 +51,15 @@ export function listAvatars(pool:Pool,actor:Actor,archived:boolean,page:number,p
  });
 }
 
+// Caller has checked the current school account in this transaction.
+export async function readPrivateAvatar(client:PoolClient,actor:Actor,avatarId:string):Promise<PrivateAvatar>{
+ const {rows}=await client.query<AvatarRow>(selectAvatar+' AND a.id=$4 AND NOT a.archived',[...owner(actor),avatarId]);
+ return project(rows[0]??missing());
+}
 export function getAvatar(pool:Pool,actor:Actor,avatarId:string):Promise<PrivateAvatar>{
  return inTransaction(pool,async client=>{
   await lockSchool(client,actor);
-  const {rows}=await client.query<AvatarRow>(selectAvatar+' AND a.id=$4 AND NOT a.archived',[...owner(actor),avatarId]);
-  return project(rows[0]??missing());
+  return readPrivateAvatar(client,actor,avatarId);
  });
 }
 

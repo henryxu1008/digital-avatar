@@ -1,10 +1,11 @@
 import {openDemoPage,startDemoServer} from './demo-vite.mjs';
 import {chromium} from 'playwright';
 import assert from 'node:assert/strict';
+import {readFile} from 'node:fs/promises';
 const {origin,close}=await startDemoServer('avatar-voice-playback');
 let browser;
 try{
- browser=await chromium.launch();const page=await browser.newPage();let previews=0,catalogs=0,lists=0;
+ browser=await chromium.launch({channel:process.env.DIGITAL_AVATAR_BROWSER_CHANNEL});const page=await browser.newPage();let previews=0,catalogs=0,lists=0;
  // Use the exact React instances that Vite loaded for this page. Their
  // optimized module cache and version query differ between test shards.
  const modules={};
@@ -35,5 +36,8 @@ try{
  await page.getByRole('button',{name:'停止朗读'}).waitFor();
  await page.getByRole('button',{name:'停止朗读'}).click();
  await page.getByRole('button',{name:'播放已生成音频'}).click();
+ const [download]=await Promise.all([page.waitForEvent('download'),page.locator('a[download="avatar-voice.wav"]').click()]);
+ assert.equal(download.suggestedFilename(),'avatar-voice.wav');
+ assert.deepEqual(await readFile(await download.path()),Buffer.from('RIFF0000WAVE'));
  assert.equal(previews,1);assert.equal(catalogs,1);assert.equal(lists,1);console.log('Playback replay and voice selection request deduplication passed');
 }finally{await browser?.close();await close()}

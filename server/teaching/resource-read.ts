@@ -150,11 +150,11 @@ async function searchable(client:PoolClient,actor:Actor,avatarId?:string,policy?
  }
  return (await visible(client,actor,policy,{indexed:true})).filter(r=>r.available);
 }
-export async function retrieve(pool:Pool,actor:Actor,query:string,mode:SearchMode,limit:number,
- avatarId?:string,policy?:PublicationPolicy):Promise<SearchResult>{
- const candidates=await inTransaction(pool,async client=>{
-  const items=await searchable(client,actor,avatarId,policy);
+// Callers pass only current resources authorized in this transaction. The
+// same cap and query apply to the workspace search and agent retrieval.
+export async function searchCandidates(client:PoolClient,actor:Actor,items:Resource[]){
   if(!items.length)return [];
+  if(items.some(item=>!item.available||!item.indexed))return missingResource();
   // Never send an entire school's collection to the ranker. Bound each
   // query's working set and report overload instead of truncating silently.
   if(items.reduce((n,item)=>n+item.fragmentCount,0)>20000)fail(413,'请指定分身缩小检索范围。');
@@ -164,6 +164,12 @@ export async function retrieve(pool:Pool,actor:Actor,query:string,mode:SearchMod
     JOIN unnest($2::uuid[],$3::int[]) AS pins(resource_id,revision) USING(resource_id,revision)
    WHERE f.iss=$1 ORDER BY f.resource_id,f.ordinal`,[actor.iss,items.map(i=>i.resourceId),items.map(i=>i.revision)]);
   return rows.map(({fragment,...meta})=>({...meta,...fragment}));
+}
+export async function retrieve(pool:Pool,actor:Actor,query:string,mode:SearchMode,limit:number,
+ avatarId?:string,policy?:PublicationPolicy):Promise<SearchResult>{
+ const candidates=await inTransaction(pool,async client=>{
+  const items=await searchable(client,actor,avatarId,policy);
+  return searchCandidates(client,actor,items);
  });
  const result=await searchResources(candidates,query,mode,limit);
  // Ranking can outlive a school session, unmount or publication. Recheck

@@ -12,6 +12,8 @@ export type StudioDocument={version:2;teaching?:1;layered?:1;patch?:OutlineInput
 export type StudioPlan={
  id:string;courseId:number;modelId:number;revision:number;kind:'自测题'|'记忆闪卡'|OutlineKind;
  count:number;goal:string;avoidQuestion:string;sources:StudioSource[];document?:StudioDocument;
+ /** Server-created only. The queue revalidates exact agent resources before every invocation. */
+ grounding?:string;
 };
 export function isDocumentPlan(plan:StudioPlan):plan is StudioPlan&{kind:OutlineKind;document:StudioDocument};
 export function studioMaterials(plan:StudioPlan):string[];

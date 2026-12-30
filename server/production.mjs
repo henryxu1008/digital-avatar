@@ -71,7 +71,9 @@ export function createProductionServer({env=process.env,dist=root,redis,gateway:
  const bootstrap=recoveryLog('teaching');
  const teachingService=()=>teaching??=import('./teaching/http.ts').then(({teachingHttp})=>
   teachingHttp(env.TEACHING_DATABASE_URL,publicOrigin,request=>authenticate(request,env),teachingWallet,publicationCheck,
-   pilot?client=>verifyPilotDatabase(env,client):undefined))
+   pilot?client=>verifyPilotDatabase(env,client):undefined,
+   gateway.conversation&&(teachingWallet||providedGateway)&&env.SKILL_SESSION_ISSUER?{issuer:env.SKILL_SESSION_ISSUER,gateway:gateway.conversation,
+    enabled:!restricted&&env.TEACHING_CONVERSATION_DISPATCH!=='false',allowed:canRecover}:undefined))
   .catch(error=>{teaching=undefined;bootstrap.failure('teaching',error);throw error});
  const teachingPool=async()=>(await teachingService()).accountingPool();
  const school=schoolLogin(env,redis,teachingPool);
@@ -296,7 +298,10 @@ export function createProductionServer({env=process.env,dist=root,redis,gateway:
  // Each drain owns its single-flight promise and records failures at the
  // dependency boundary. Keep independent recoveries running during outages.
  const recoverTeaching=async()=>{
-  if(!teachingWallet||!await canRecover())return;
+  if(!env.TEACHING_DATABASE_URL||!await canRecover())return;
+  if(teachingWallet||providedGateway?.conversation)
+   await teachingService().then(service=>service.recoverConversations()).catch(()=>{});
+  if(!teachingWallet)return;
   void Promise.allSettled([
    courseChat().then(service=>service.drain()),
    teachingService().then(service=>service.recoverRewards()),

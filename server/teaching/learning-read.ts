@@ -71,7 +71,7 @@ async function resourcesFor(client:PoolClient,courseId:number,studentId:string|n
  }));
 }
 
-async function questionsFor(client:PoolClient,courseId:number,studentId:string|null,page:number,pageSize:number,questionId?:string){
+export async function questionsFor(client:PoolClient,courseId:number,studentId:string|null,page:number,pageSize:number,questionId?:string){
  const params=[courseId,studentId,questionId??null];
  const count=await client.query<{total:number}>(`
   WITH roster AS (${roster}) SELECT count(*)::int AS total ${discussions}`,params);

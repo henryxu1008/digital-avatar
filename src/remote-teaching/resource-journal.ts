@@ -1,7 +1,5 @@
-import {useEffect,useRef,useState} from 'react';
-import {get,update} from 'idb-keyval';
 import {z} from 'zod';
-import {teachingDrafts} from './draft-store.ts';
+import {useCommandJournal} from './command-journal';
 import {actorKey,base,request} from './client.ts';
 import type {Me} from '../../shared/teaching-api.ts';
 import {resourceCommandSchema,resourceKindSchema,resourcePath,resourcePinSchema,resourceReceiptSchema,type ResourceCommand,type ResourceInput} from '../../shared/resource-api.ts';
@@ -35,44 +33,14 @@ export type EditDraft=z.infer<typeof editor>;
 export type MountDraft=z.infer<typeof mounting>;
 export type ResourceDraft=EditDraft|MountDraft;
 export type Attempt=z.infer<typeof attemptSchema>;
-type Entry=z.infer<typeof entrySchema>;
+const storedEntry=entrySchema.optional();
 
 export function blank(kind:ResourceInput['kind']):EditDraft{
  return {kind:'edit',body:{kind,title:'',text:'',indexed:kind==='knowledge',published:false,links:[],expectedRevision:0}};
 }
 
 export function useResourceJournal(me:Me){
- const key=location.origin+base+resourcePath+'/'+actorKey(me);
- const ref=useRef<Entry|undefined>(undefined),[entry,setEntry]=useState<Entry>();
- const [blocked,setBlocked]=useState(false),[ready,setReady]=useState(false),[saving,setSaving]=useState(false);
- useEffect(()=>{
-  let active=true;
-  void get(key,teachingDrafts).then(stored=>{
-   if(!active)return;
-   const recorded=entrySchema.optional().parse(stored);
-   ref.current=recorded;setEntry(recorded);setReady(true);
-  }).catch(()=>{if(active){setBlocked(true);setReady(true)}});
-  return ()=>{active=false};
- },[key]);
- async function persist(draft?:ResourceDraft,attempt?:Attempt){
-  if(!ready||blocked)return false;
-  const previous=ref.current,next=draft||attempt?{stamp:crypto.randomUUID(),draft,attempt}:undefined;
-  ref.current=next;setEntry(next);setSaving(true);
-  try{
-   await update<Entry|undefined>(key,stored=>{
-    if(stored?.stamp!==previous?.stamp)throw Error('Draft changed');
-    return entrySchema.optional().parse(next);
-   },teachingDrafts);
-   return true;
-  }catch{
-   setBlocked(true);
-   if(!next){ref.current=previous;setEntry(previous)}
-   return false;
-  }finally{
-   if(ref.current===next||ref.current===previous)setSaving(false);
-  }
- }
- return {ready,blocked,saving,entry,persist};
+ return useCommandJournal<ResourceDraft,Attempt>(location.origin+base+resourcePath+'/'+actorKey(me),storedEntry);
 }
 
 function path(command:ResourceCommand){

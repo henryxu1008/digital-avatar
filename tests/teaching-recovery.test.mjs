@@ -14,6 +14,8 @@ import {getWork} from '../server/teaching/read.ts';
 import {executeAvatar,getAvatar,getAvatarReceipt} from '../server/teaching/avatars.ts';
 import {executeResource,resourceReceipt} from '../server/teaching/resource-write.ts';
 import {avatarMounts,retrieve} from '../server/teaching/resource-read.ts';
+import {readRoom,writeRoom} from '../server/teaching/conversations.ts';
+import {readTask} from '../server/teaching/conversation-tasks.ts';
 import {inTransaction} from '../server/teaching/db.ts';
 import {databaseCheckpoint,verifyCheckpoint} from '../server/teaching/recovery.ts';
 import {replaceRoster} from '../server/teaching/roster.ts';
@@ -151,12 +153,19 @@ test('restore both generations without losing a published grade or rolling past 
   const links=[{resourceId:created.resourceId,revision:1}];
   const attach={kind:'mount',avatarId:saved.avatarId,body:{avatarRevision:2,expectedRevision:0,links}};
   const mounted=await executeResource(candidate,student,randomUUID(),attach);
+  const {conversationId}=await writeRoom(candidate,student,randomUUID(),{kind:'create',body:{title:'恢复的会话',courseId,participants:[]}});
+  const message={kind:'send',id:conversationId,body:{expectedRevision:1,text:'恢复后核对任务',
+   generate:{modelId:91,revision:1,selection:{avatar:{avatarId:saved.avatarId,avatarRevision:2,mountRevision:1},memory:true}}}};
+  const queued=await writeRoom(candidate,student,randomUUID(),message,undefined,true);
   await assert.rejects(verifyCheckpoint(candidate,cutover),/checkpoint mismatch/i);
   const after=await backup(candidate,'after');
   const retained=await restore(after,'retained');
   await verify(retained);
   assert.deepEqual(await getAvatarReceipt(retained,student,saved.requestId),saved);
   assert.deepEqual(await resourceReceipt(retained,student,mounted.requestId),mounted);
+  assert.deepEqual(await writeRoom(retained,student,queued.requestId,message),queued);
+  assert.equal((await readTask(retained,student,queued.taskId,0)).status,'queued');
+  assert.equal((await readRoom(retained,student,conversationId)).messages[0].text,message.body.text);
   assert.deepEqual(await executeResource(retained,student,created.requestId,note),created);
   assert.deepEqual(await executeResource(retained,student,mounted.requestId,attach),mounted);
   const pins=await inTransaction(retained,client=>avatarMounts(client,student,saved.avatarId));

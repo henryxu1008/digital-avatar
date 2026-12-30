@@ -1,0 +1,204 @@
+import {randomUUID} from 'node:crypto';
+import type {Pool,PoolClient} from 'pg';
+import type {ConversationModels,ConversationTask,SendMessage} from '../../shared/conversation-api.ts';
+import {fail,type Actor} from './context.ts';
+import {inTransaction} from './db.ts';
+import {digest} from './digest.ts';
+import {verifyTaskSession} from './school-sessions.ts';
+import {accessRoom,advance,permissionError,type Proof} from './conversations.ts';
+import {authorizeAgent,runAgent} from './agent-runtime.ts';
+import type {PublicationPolicy} from './library-graph.ts';
+
+type ModelReply={digest:string;text:string;points:number};
+type Call={id:string;courseId?:number;modelId:number;revision:number;input:string};
+export type ConversationGateway={
+ models:(a:Actor)=>Promise<ConversationModels['items']>;
+ invoke:(a:Actor,request:Call,callbacks:{signal:AbortSignal;begin:(digest:string)=>Promise<void>;
+  delta:(text:string)=>Promise<void>;verify:()=>Promise<void>})=>Promise<ModelReply>;
+ lookup:(a:Actor,id:string)=>Promise<ModelReply|undefined>;
+ ack:(a:Actor,id:string)=>Promise<void>;
+};
+export type ConversationConfig={issuer:string;gateway:ConversationGateway;enabled:boolean;allowed:()=>Promise<boolean>};
+type Job={
+ id:string;room_id:string;iss:string;author_id:string;author_role:Actor['role'];course_id:number|null;
+ plan:NonNullable<SendMessage['generate']>;message_seq:number;request_digest:string|null;lease:string;
+ references_used?:Proof;
+ session_ref:Buffer|null;expires_at:Date|null;status:ConversationTask['status'];points:string|null;
+};
+const missing=()=>fail(404,'任务不存在或已无权查看。');
+const owner=(j:Job):Actor=>({iss:j.iss,sub:j.author_id,role:j.author_role,courseIds:j.course_id?[j.course_id]:[]});
+async function authorize(c:PoolClient,j:Job,policy?:PublicationPolicy){
+ const actor=owner(j);
+ const current=await accessRoom(c,actor,j.room_id,true);
+ if(j.expires_at&&j.expires_at.getTime()<=Date.now())fail(401,'发起任务的会话已失效。');
+ await verifyTaskSession(c,actor,j.session_ref);
+ await authorizeAgent(c,actor,j.plan.selection,policy);
+ return current;
+}
+export function readTask(pool:Pool,a:Actor,id:string,after:number,policy?:PublicationPolicy):Promise<ConversationTask>{
+ return inTransaction(pool,async c=>{
+  const {rows:[j]}=await c.query<Job>('SELECT * FROM teaching.conversation_tasks WHERE iss=$1 AND id=$2',[a.iss,id]);
+  if(!j)return missing();
+  const {room}=await accessRoom(c,a,j.room_id,true);
+  if(!room.isGroup)await authorizeAgent(c,a,j.plan.selection,policy);
+  if(j.status==='revoked')return {taskId:id,status:'revoked',events:[],lastSeq:after};
+  const {rows:events}=await c.query<ConversationTask['events'][number]>(
+   'SELECT seq,kind,body AS text FROM teaching.conversation_events WHERE task_id=$1 AND seq>$2 ORDER BY seq LIMIT 128',[id,after]);
+  // The terminal event and the final message commit together. Keep paging
+  // while a final batch is buffered, even if generation has already ended.
+  const lastSeq=events.at(-1)?.seq??after;
+  const status=events.length===128&&events.at(-1)?.kind!==j.status?'running':j.status;
+  return {taskId:id,status,events,lastSeq,points:j.points===null?undefined:Number(j.points)};
+ });
+}
+
+async function append(c:PoolClient,id:string,kind:string,text:string){
+ await c.query(`INSERT INTO teaching.conversation_events(task_id,seq,kind,body)
+  SELECT $1,coalesce(max(seq),0)+1,$2,$3 FROM teaching.conversation_events WHERE task_id=$1`,[id,kind,text]);
+}
+async function claim(pool:Pool,config:ConversationConfig){
+ const {rows:[j]}=await pool.query<Job>(`UPDATE teaching.conversation_tasks SET lease=$2,
+  lease_until=now()+interval '4 minutes',status=CASE WHEN status='queued' THEN 'running' ELSE status END
+  WHERE id=(SELECT id FROM teaching.conversation_tasks WHERE iss=$1 AND status IN ('queued','running','uncertain')
+    AND ($3 OR dispatched_at IS NOT NULL) AND (lease_until IS NULL OR lease_until<=now())
+    ORDER BY lease_until NULLS FIRST,created_at FOR UPDATE SKIP LOCKED LIMIT 1)
+  RETURNING *`,[config.issuer,randomUUID(),config.enabled]);
+ return j;
+}
+async function locked(c:PoolClient,j:Job){
+ const result=await c.query(`SELECT id FROM teaching.conversation_tasks WHERE id=$1 AND lease=$2
+  AND status IN ('running','uncertain') FOR NO KEY UPDATE`,[j.id,j.lease]);
+ if(!result.rowCount)throw Error('Conversation ownership changed');
+}
+
+async function prepare(pool:Pool,j:Job,policy?:PublicationPolicy){
+ const current=await inTransaction(pool,async c=>{
+  const {discussion}=await authorize(c,j,policy);
+  await locked(c,j);
+  const {rows}=await c.query<{role:string;body:string;plan?:Job['plan']}>(`SELECT m.role,m.body,t.plan
+   FROM teaching.conversation_messages m LEFT JOIN teaching.conversation_tasks t ON m.task_id=t.id
+   WHERE m.iss=$1 AND m.room_id=$2 AND m.seq<=$3 ORDER BY m.seq DESC LIMIT 9`,[j.iss,j.room_id,j.message_seq]);
+  const question=rows.shift()!.body;
+  // Never carry a prior attachment, remembered note or agent response
+  // into a turn without the same explicit consent and current versions.
+  const history=rows.reverse().filter(m=>!m.plan||digest(m.plan.selection)===digest(j.plan.selection))
+   .map(m=>({role:m.role,text:m.body.slice(0,1200)}));
+  return {question,history,discussion};
+ });
+ const actor=owner(j);
+ const emit=(kind:string,text:string)=>inTransaction(pool,async c=>{
+  await authorize(c,j,policy);
+  await locked(c,j);
+  await append(c,j.id,kind,text);
+ });
+ const prepared=await runAgent(pool,actor,j.plan.selection,current.question,{policy,
+  emit:e=>emit(e.kind,e.tool+(e.phase==='start'?' · 开始':' · 完成'))});
+ const {context,citations,voice}=prepared;
+ const proof:Proof={citations:citations.map(({text:_,...link})=>link),voice};
+ const sources=citations.map((v,i)=>({id:'D'+(i+1),material:v.title,section:v.location,text:v.text}));
+ const input=JSON.stringify({...current,mode:'校园会话',agentContext:context,sources});
+ const request={id:j.id,courseId:j.course_id??undefined,modelId:j.plan.modelId,revision:j.plan.revision,input};
+ return {request,proof,emit};
+}
+
+// Ack is idempotent. Retry a lost ack without requiring a second call to
+// the provider, even when new dispatch is disabled.
+async function acknowledge(pool:Pool,gateway:ConversationGateway,j:Job){
+ await gateway.ack(owner(j),j.id);
+ await pool.query('UPDATE teaching.conversation_tasks SET delivery_pending=false WHERE id=$1 AND delivery_pending',[j.id]);
+}
+async function sweep(pool:Pool,config:ConversationConfig){
+ const {rows}=await pool.query<Job>('SELECT * FROM teaching.conversation_tasks WHERE iss=$1 AND delivery_pending ORDER BY created_at LIMIT 32',[config.issuer]);
+ for(const j of rows)await acknowledge(pool,config.gateway,j);
+}
+
+// Once dispatched_at commits, a lease handoff may only read the original
+// wallet delivery record. A missing proof is not permission to charge again.
+export async function runNextConversation(pool:Pool,config:ConversationConfig,policy?:PublicationPolicy,
+ signal:AbortSignal=new AbortController().signal){
+ if(signal.aborted||!await config.allowed())return false;
+ const j=await claim(pool,config);
+ if(!j)return false;
+ const actor=owner(j),gateway=config.gateway;
+ const check=async()=>{
+  signal.throwIfAborted();
+  if(!await config.allowed())fail(403,'当前站点已暂停。');
+ };
+ const verify=async()=>{
+  await check();
+  await inTransaction(pool,async c=>{await authorize(c,j,policy);await locked(c,j)});
+ };
+ let result:ModelReply|undefined;
+ try{
+  if(j.request_digest)result=await gateway.lookup(actor,j.id);
+  else{
+   const {request,proof,emit}=await prepare(pool,j,policy);
+   result=await gateway.invoke(actor,request,{signal,verify,delta:text=>emit('delta',text),
+    begin:async checksum=>{
+     await check();
+     await inTransaction(pool,async c=>{
+      await authorize(c,j,policy);
+      await locked(c,j);
+      const changed=await c.query(`UPDATE teaching.conversation_tasks SET dispatched_at=now(),request_digest=$2,
+       references_used=$3 WHERE id=$1 AND dispatched_at IS NULL`,[j.id,checksum,proof]);
+      if(!changed.rowCount)throw Error('Already dispatched');
+      await append(c,j.id,'dispatch','已提交模型');
+     });
+     j.request_digest=checksum;
+     j.references_used=proof;
+    }});
+  }
+  if(!result||!j.request_digest||result.digest!==j.request_digest||!Number.isFinite(result.points)||result.points<0)
+   throw Error('No matching receipt');
+  const {answer,citations}=JSON.parse(result.text);
+  if(typeof answer!=='string'||!answer.trim())throw Error('Invalid receipt');
+  const {points}=result;
+  const used=j.references_used!;
+  const references={...used,citations:used.citations.filter((_,i)=>citations?.includes('D'+(i+1)))};
+  await inTransaction(pool,async c=>{
+   await authorize(c,j,policy);
+   await locked(c,j);
+   const seq=await advance(c,j.iss,j.room_id);
+   await c.query(`INSERT INTO teaching.conversation_messages(iss,room_id,seq,role,author_id,body,task_id)
+    VALUES ($1,$2,$3,'assistant',$4,$5,$6)`,[j.iss,j.room_id,seq,j.author_id,answer,j.id]);
+   await c.query(`UPDATE teaching.conversation_tasks SET status='completed',points=$2,lease=NULL,lease_until=NULL,
+    delivery_pending=true,references_used=$3 WHERE id=$1`,[j.id,points,references]);
+   await append(c,j.id,'completed','回复已保存');
+  });
+  await acknowledge(pool,gateway,j).catch(()=>{});
+ }catch(error){
+  const revoked=permissionError(error);
+  const status=revoked?'revoked':j.request_digest?'uncertain':'failed';
+  const text=revoked?'授权或资源版本已变化，任务已停止。':status==='uncertain'?
+   '等待核对原任务的扣款回执，请勿重复提交。':'生成前检查未通过，请核对模型配置、额度和资料。';
+  const settled=revoked&&result&&result.digest===j.request_digest?result:undefined;
+  await inTransaction(pool,async c=>{
+   await locked(c,j);
+   await c.query(`UPDATE teaching.conversation_tasks SET status=$2,lease=NULL,delivery_pending=$3,points=$4,
+    lease_until=CASE WHEN $2='uncertain' THEN now()+interval '1 minute' END WHERE id=$1`,[j.id,status,!!settled,settled?.points]);
+   if(j.status!==status)await append(c,j.id,status,text);
+  });
+  if(settled)await acknowledge(pool,gateway,j).catch(()=>{});
+ }
+ return true;
+}
+
+// The authoritative PG task row doubles as the transactional outbox. Web
+// requests only wake this drain; their socket is not the lifetime of a job.
+export function conversationService(pool:Pool,config:ConversationConfig,policy:PublicationPolicy|undefined,signal:AbortSignal){
+ let work:Promise<void>|undefined,pending=false;
+ async function drain(){
+  pending=false;
+  if(!signal.aborted&&await config.allowed())await sweep(pool,config).catch(()=>{});
+  do{
+   pending=false;
+   while(!signal.aborted&&await runNextConversation(pool,config,policy,signal)){/* more work */}
+  }while(pending&&!signal.aborted);
+ }
+ function kick(){
+  pending=true;
+  if(!work)work=drain().catch(()=>console.warn('Conversation delivery pending')).finally(()=>{work=undefined;if(pending&&!signal.aborted)kick()});
+ }
+ return {config,kick,idle:()=>work};
+}
+export type Conversations=ReturnType<typeof conversationService>;

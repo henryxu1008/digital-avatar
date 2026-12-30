@@ -4,10 +4,12 @@ import type {StudioBatchOutput,StudioBatchView,StudioEvent,StudioPlan,StudioRece
  from '../../shared/studio-batch.mjs';
 import {fail,type Actor} from './context.ts';
 import type {CourseRow} from './db.ts';
+import type {AgentInput,AgentCitation,AgentEvent} from '../../shared/agent-api.ts';
 
 export type Task={
  owner:Actor;plan:StudioPlan;digest:string;context?:StudioRecord['context'];
  publicationRoster?:number;
+ agent?:{input:AgentInput;intent:string;citations:AgentCitation[];events:AgentEvent[]};
  steps:StudioReceipt[];events:StudioEvent[];pendingSince?:number;error?:string;
  failedAttempt?:number;busyUntil?:number;attemptBase?:number;
 };
@@ -92,6 +94,7 @@ export async function listBatches(client:PoolClient,actor:Actor,course:CourseRow
    created_at AS "createdAt",updated_at AS "updatedAt",state,jsonb_array_length(data->'steps') AS saved
   FROM teaching.studio_batches b
   WHERE iss=$1 AND owner_id=$2 AND owner_role=$3 AND course_id=$4 AND materials <@ $5::text[]
+   AND NOT (b.data ? 'agent')
    AND NOT ${withdrawnPublication}
    AND ($6::text IS NULL OR (created_at,task_id)<(
     SELECT created_at,task_id FROM teaching.studio_batches

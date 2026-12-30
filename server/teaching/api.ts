@@ -2,6 +2,9 @@ import {getCourseGraph,graphVersions} from './knowledge-graph.ts';
 import {capabilities,listAvatars,getAvatar,getAvatarReceipt,executeAvatar} from './avatars.ts';
 import {registerResourceFiles} from './resource-files.ts';
 import {registerResources} from './resource-routes.ts';
+import {registerStudioArchive} from './studio-archive.ts';
+import {registerConversations} from './conversation-routes.ts';
+import type {Conversations} from './conversation-tasks.ts';
 import {registerResourceReview} from './resource-review.ts';
 import {
  avatarPath,avatarSchema,avatarListSchema,avatarReceiptSchema,capabilitiesSchema,
@@ -61,7 +64,7 @@ const paperHeaders=headers.extend(formatHeader.shape);
 const structured=(query?:string,header?:string)=>(query??header)==='2';
 const pageQuery=z.object({page:integer.default(1),pageSize:integer.max(100).default(50)});
 
-export function createTeachingApp(pool:Pool,authenticate:Auth,publicOrigin:string,recoverRewards?:()=>void,publicationCheck?:PublicationPolicy){
+export function createTeachingApp(pool:Pool,authenticate:Auth,publicOrigin:string,recoverRewards?:()=>void,publicationCheck?:PublicationPolicy,conversations?:Conversations){
  const app=new OpenAPIHono<Env>({defaultHook:result=>{
   if(!result.success)fail(400,'请求参数无效，请核对后重试。');
  }}).basePath(prefix);
@@ -118,6 +121,8 @@ export function createTeachingApp(pool:Pool,authenticate:Auth,publicOrigin:strin
  app.use('*',(c,next)=>(limits.get(requestBytes(c.req.path))??workLimit)(c,next));
  registerResourceFiles(app,pool);
  registerResources(app,pool,publicationCheck);
+ registerStudioArchive(app,pool,publicationCheck);
+ registerConversations(app,pool,publicationCheck,conversations);
  registerResourceReview(app,pool);
  app.openapi(createRoute({method:'get',path:'/me',request:{headers:formatHeader,query:formatQuery},responses:response(meSchema)}),
   async c=>c.json(meSchema.parse(await me(pool,c.get('actor'),structured(c.req.query('format'),c.req.header('x-teaching-format')))),200));

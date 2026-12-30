@@ -36,7 +36,10 @@ test('036 upgrades in place, retaining the P0 teaching contracts, tables and mig
  for(const entry of baseline.operations)assert.ok(now.operations.includes(entry),entry);
  for(const table of [...baseline.tables,'teaching.avatars','teaching.avatar_revisions','teaching.avatar_receipts',
   'teaching.resource_files','teaching.resource_file_parts','teaching.asset_heads','teaching.asset_versions',
-  'teaching.asset_fragments','teaching.avatar_mounts','teaching.resource_receipts','teaching.resource_reviews'])
+  'teaching.asset_fragments','teaching.avatar_mounts','teaching.resource_receipts','teaching.resource_reviews',
+  'teaching.conversations','teaching.conversation_members','teaching.conversation_messages','teaching.conversation_tasks',
+  'teaching.conversation_receipts','teaching.conversation_events','teaching.studio_templates','teaching.studio_editions',
+  'teaching.studio_citations','teaching.studio_reviews','teaching.studio_receipts'])
   assert.ok(now.tables.includes(table),table);
  t.diagnostic(JSON.stringify({tables:now.tables.length,migrations:now.migrations.length,operations:now.operations.length,
   added:now.operations.filter(key=>!baseline.operations.includes(key)),dependencies:now.dependencies}));

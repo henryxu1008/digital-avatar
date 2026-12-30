@@ -11,7 +11,7 @@ export async function inventory(pool){
  const {paths}=app.getOpenAPI31Document({openapi:'3.1.0',info:{title:'Teaching',version:'1.0.0'}});
  const manifest=JSON.parse(await readFile(new URL('../package-lock.json',import.meta.url),'utf8'));
  const modules=['hono','@hono/zod-openapi','zod','pg','openid-client','bullmq','idb-keyval','@testcontainers/postgresql','playwright',
-  'minio','minisearch','@xmldom/xmldom','mp4box','pdfjs-dist','fflate','@noble/hashes'];
+  'minio','minisearch','@xmldom/xmldom','mp4box','pdfjs-dist','fflate','@noble/hashes','@dagrejs/graphlib','eventsource-parser'];
  const tables=await pool.query("SELECT schemaname||'.'||tablename AS name FROM pg_tables WHERE schemaname IN ('teaching','bullmq')");
  const history=await pool.query('SELECT filename FROM teaching.migrations ORDER BY version');
  return {

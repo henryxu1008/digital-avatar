@@ -105,6 +105,12 @@ async function parseSkill(pool:Pool,actor:Actor,file:FileInfo){
  }catch{fail(400,'技能包无效，请核对 SKILL.md 元数据、正文、文件路径与大小。')}
 }
 
+// Called only for an authorized current skill. A downloaded ZIP keeps all
+// its files, while a model task may consume just the validated instructions.
+export async function skillInstructions(pool:Pool,actor:Actor,file:FileInfo){
+ return readSkillMain(await parseSkill(pool,actor,file));
+}
+
 type Prepared=ParsedResource&{checks?:string[];skillPolicy?:string};
 async function prepare(pool:Pool,actor:Actor,input:ResourceInput,file?:FileInfo):Promise<Prepared>{
  let parsed:Prepared={status:'ready',parser:'plain-v1',fragments:[]};

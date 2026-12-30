@@ -25,7 +25,7 @@ import {openClassroom} from './teaching-test-server.mjs';
 
 // Only session issuance is synthetic. The two browser contexts use separate
 // cookies, the school middleware, the web role and real PostgreSQL notifications.
-for(const feature of ['我的分身','资源与挂载'])
+for(const feature of ['我的分身','资源与挂载','会话与智能体'])
 test('operator signout clears two stationary browser sessions before their next heartbeat · '+feature,{timeout:240000},async t=>{
  const cleanup=[],scope={after:close=>cleanup.unshift(close)};
  t.after(async()=>{for(const close of cleanup)await close()});
@@ -112,6 +112,16 @@ test('operator signout clears two stationary browser sessions before their next 
  const resource=feature==='资源与挂载';
  const label=resource?'资源标题':'分身名称';
  await button(desktop,feature).click();
+ if(feature==='会话与智能体'){
+  await button(avatars(desktop),'新建会话').click();
+  await avatars(desktop).getByLabel('会话名称').fill(avatarName);
+  await button(avatars(desktop),'创建会话').click();
+  await waitForAvatar(desktop);
+  await button(mobile,feature).click();
+  await avatars(mobile).getByText(avatarName,{exact:true}).click();
+  await waitForAvatar(mobile);
+  await avatars(mobile).getByLabel('消息内容').fill(avatarName+' 草稿');
+ }else{
  await button(avatars(desktop),resource?'新建资源':'新建分身').click();
  if(resource){
   await avatars(desktop).getByLabel('资源类型',{exact:true}).selectOption('note');
@@ -124,6 +134,7 @@ test('operator signout clears two stationary browser sessions before their next 
  await waitForAvatar(mobile);
  await button(avatars(mobile),'编辑').click();
  assert.equal(await avatars(mobile).getByLabel(label,{exact:true}).inputValue(),avatarName);
+ }
  await Promise.all(pages.map(page=>page.evaluate(()=>{
   window.wakeEvents=[];
   for(const name of ['focus','click','online','visibilitychange'])

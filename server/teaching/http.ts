@@ -1,6 +1,7 @@
 import {getRequestListener} from '@hono/node-server';
 import {Pool,type ClientBase} from 'pg';
 import {createTeachingApp} from './api.ts';
+import {conversationService,type ConversationConfig} from './conversation-tasks.ts';
 import {teachingDatabaseReady} from './db.ts';
 import type {PublicationPolicy} from './library-graph.ts';
 import {courseChat} from './course-chat.ts';
@@ -41,12 +42,13 @@ export function accountingRecovery(pool:Pool,{issuer,redis}:Wallet){
 }
 
 export function teachingHttp(connectionString:string,origin:string,verify:Verify,wallet?:Wallet,publicationCheck?:PublicationPolicy,
- onConnect?:(client:ClientBase)=>Promise<void>){
+ onConnect?:(client:ClientBase)=>Promise<void>,conversationConfig?:ConversationConfig){
  const pool=new Pool({connectionString,max:10,connectionTimeoutMillis:5000,statement_timeout:15000,onConnect});
  const database=recoveryLog('teaching'),studioLog=recoveryLog('studio');
  pool.on('error',error=>database.failure('postgres',error));
  pool.on('connect',()=>database.success({}));
  const lifetime=new AbortController();
+ const conversations=conversationConfig&&conversationService(pool,conversationConfig,publicationCheck,lifetime.signal);
  const context={signal:lifetime.signal,allowed:wallet?.allowRecovery};
  const chat=wallet&&courseChat(pool,wallet.issuer,wallet.redis,context);
  const rewards=wallet&&experimentRewards(pool,wallet.issuer,wallet.redis,context);
@@ -69,7 +71,7 @@ export function teachingHttp(connectionString:string,origin:string,verify:Verify
    }
    const {studioBatches}=await import('./studio-batch.ts');
    if(shutdown)throw Error('Teaching service closed');
-   const next=await studioBatches(pool,connectionString,issuer,invoke,review,studioLog,lifetime.signal);
+   const next=await studioBatches(pool,connectionString,issuer,invoke,review,studioLog,lifetime.signal,publicationCheck);
    if(shutdown){
     await next.close();
     throw Error('Teaching service closed');
@@ -87,7 +89,7 @@ export function teachingHttp(connectionString:string,origin:string,verify:Verify
     await starting?.catch(()=>{});
     await current?.close();
    }finally{
-    await Promise.allSettled([chat?.idle(),rewards?.idle(),accounting?.idle()]);
+    await Promise.allSettled([chat?.idle(),rewards?.idle(),accounting?.idle(),conversations?.idle()]);
     await pool.end();
    }
   })();
@@ -95,8 +97,9 @@ export function teachingHttp(connectionString:string,origin:string,verify:Verify
  const app=createTeachingApp(pool,request=>{
   try{return verify({headers:Object.fromEntries(request.headers)})}
   catch{fail(401,'请先登录校园账户。')}
- },origin,recoverRewards,publicationCheck);
+ },origin,recoverRewards,publicationCheck,conversations);
  return {
+  recoverConversations:()=>conversations?.kick(),
   handle:getRequestListener(app.fetch,{overrideGlobalObjects:false}),
   async ready(issuer:string,studioEnabled:boolean):Promise<boolean>{
    if(shutdown||!issuer?.trim()||pool.ending||wallet&&wallet.issuer!==issuer)return false;

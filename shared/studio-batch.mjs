@@ -44,6 +44,9 @@ export function courseQuizValidationIssue(data,count,sources,avoidQuestion){
 const ordered=sources=>sources.map(({id,material,section,text})=>({id,material,section,text}));
 export const isDocumentPlan=plan=>plan.kind==='思维导图'||plan.kind==='课件PPT';
 export function studioMaterials(plan){
+ // Grounded jobs are admitted by the server from authorized, pinned
+ // resources. Their source titles do not identify course roster materials.
+ if(plan.grounding)return [];
  return isDocumentPlan(plan)?plan.document.coverage.files.map(f=>f.material):
   [...new Set(plan.sources.map(s=>s.material))];
 }
@@ -92,7 +95,8 @@ export function studioPlanInput(plan){
    ...(selection?[[selection.available,selection.part]]:[]),
    ...(plan.document.layered?[['layered',plan.document.layered]]:[])]);
  }
- return JSON.stringify([id,courseId,modelId,revision,kind,count,goal,avoidQuestion,ordered(sources)]);
+ return JSON.stringify([id,courseId,modelId,revision,kind,count,goal,avoidQuestion,ordered(sources),
+  ...(plan.grounding?[plan.grounding]:[])]);
 }
 export function studioStep(plan, titles) {
  if(isDocumentPlan(plan)){
@@ -144,7 +148,7 @@ export function studioBatchOutput({kind,goal,sources},items){
 export function studioRequest(plan,titles){
  return {action:plan.kind==='自测题'?'course-ai-quiz':'course-ai-studio',
   id:plan.id+'-step-'+(titles.length+1),courseId:plan.courseId,modelId:plan.modelId,revision:plan.revision,
-  input:JSON.stringify(studioStep(plan,titles))};
+  input:JSON.stringify({...studioStep(plan,titles),...(plan.grounding?{agentContext:plan.grounding}: {})})};
 }
 export function studioDigestInput(b){
  return JSON.stringify([b.action,b.modelId,b.revision,b.courseId,b.input]);

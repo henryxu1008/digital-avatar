@@ -6,6 +6,8 @@
 
 ## 教学原件的备份范围
 
+041–042 起还应检查[会话与 Studio](unified-backend-p3.md)的未交付任务、事件、成品版本和计费证明。先禁止新派发，再让在途回执完成核对，记录所有待核对编号并停止消费者。恢复时保持 PostgreSQL、BullMQ 与 Redis 属于同一冻结点。消息交付记录在 Redis 的 `campus-conversations:` 命名空间，由网关结算事务写入，保存最终消息后才可确认清理。禁止按普通临时缓存清空。
+
 迁移 038 起，`teaching.resource_files` 的 `backend` 决定每份文件的实际存放位置。默认 PostgreSQL 保存原件分片。外部 S3 模式下，PostgreSQL 保存原件信息和逐片摘要，原始字节放入已配置的私有桶。切换存储设置不会搬迁已有原件。
 
 1. 停止发起新上传，暂停上传、分片回收、知识处理及其他写入者。检查是否有进行中的上传，保留原请求号。外部模式下，向备份进程注入可信的 `TEACHING_FILES_S3_ENDPOINT`、`TEACHING_FILES_S3_BUCKET`、`TEACHING_FILES_S3_ACCESS_KEY`、`TEACHING_FILES_S3_SECRET_KEY`，如需指定区域则提供 `TEACHING_FILES_S3_REGION`。凭证只供私有桶读取，不写入计划和清单。

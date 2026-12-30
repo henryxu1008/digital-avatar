@@ -22,7 +22,7 @@ type Observation={
 type Item=StudioQuestion|StudioCard;
 type Scope={iss:string;batchKey:string;plan:StudioPlan;step:number;sub?:string};
 type Dispatch={iss:string;batchKey:string;step:number;sub?:string;channel:string;kind:string;
- courseId?:number;modelId?:number;revision?:number;documentCall?:boolean;layered?:boolean};
+ courseId?:number;modelId?:number;revision?:number;documentCall?:boolean;layered?:boolean;grounded?:boolean};
 
 type Price={
  input:number|null;output:number|null;cached:number|null;reasoning:number|null;
@@ -90,6 +90,17 @@ export function providerMeter(pool:Pool,scope:Dispatch,id:string,ordinal:number)
   const lease=(count(call.timeoutMs)?call.timeoutMs:90000)+15000;
   try{
    await inTransaction(pool,async client=>{
+    if(scope.grounded){
+     // A disconnected supplier can have accepted a paid request even when
+     // no Redis receipt exists. Fence the outbound attempt itself, including
+     // a replacement worker racing a process whose BullMQ lease just expired.
+     await client.query('SELECT pg_advisory_xact_lock(hashtextextended($1,0))',
+      [JSON.stringify(['studio-dispatch',iss,batchKey,step])]);
+     const uncertain=await client.query(`SELECT 1 FROM teaching.studio_provider_calls
+      WHERE iss=$1 AND batch_key=$2 AND step=$3 AND channel='studio' AND phase<>'review'
+       AND invocation_id<>$4 AND (receipt_confirmed OR outcome<>'rejected') LIMIT 1`,[iss,batchKey,step,id]);
+     if(uncertain.rowCount)fail(409,'原供应商请求尚未核清，请核对原回执和用量，不能再次派发。');
+    }
     // A queued job may outlive a restore. Recheck each paid attempt, including
     // continuations, without blocking read-only receipt recovery.
     if(scope.documentCall){
@@ -138,7 +149,7 @@ export function providerMeter(pool:Pool,scope:Dispatch,id:string,ordinal:number)
 export function studioMeter(pool:Pool,scope:Scope,previous:Item[],id=randomUUID()){
  const {plan}=scope;
  const dispatch={...scope,channel:'studio',kind:plan.kind,documentCall:isDocumentPlan(plan),courseId:plan.courseId,
-  modelId:plan.modelId,revision:plan.revision,layered:plan.document?.layered===1};
+  modelId:plan.modelId,revision:plan.revision,layered:plan.document?.layered===1,grounded:!!plan.grounding};
  let ordinal=1,meter=providerMeter(pool,dispatch,id,ordinal);
  const awaitingValidation:string[]=[];
  // Continuations are separate supplier calls. Only the assembled document

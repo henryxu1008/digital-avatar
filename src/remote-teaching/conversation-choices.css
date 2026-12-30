@@ -1,0 +1,4 @@
+.rt .cv-choices{display:grid;gap:10px;padding-block:10px}
+.rt .cv-choices label:has(input[type=checkbox]){display:flex;align-items:center;gap:8px;font-weight:400;margin:0}
+.rt .cv-choices input[type=checkbox]{margin:0;min-height:auto;width:18px;height:18px;flex:none;accent-color:var(--accent)}
+.rt .cv-choices small+button{margin-top:8px}

@@ -1,4 +1,6 @@
 export const extraTranslations=`
+导出校园作品|Export for campus Studio
+此作品无法导出，请核对来源和文件大小。|Unable to export this work. Check its sources and size.
 工作区输入文件|Workspace input file
 持久工作区|Persistent workspace
 请选择本人保存的文件版本|Select a saved file version

@@ -13,7 +13,10 @@ const titleKey=text=>text.normalize('NFKC').trim().replace(/\s+/gu,' ').replace(
 export function topicKey(actor,plan){
  const sources=plan.sources.map(s=>JSON.stringify([s.material,s.section,s.text])).sort();
  return 'studio:topics:v1:'+hash(JSON.stringify([
-  actor.iss,actor.sub,actor.role,plan.courseId,plan.modelId,plan.revision,plan.kind,sources
+  actor.iss,actor.sub,actor.role,plan.courseId,plan.modelId,plan.revision,plan.kind,sources,
+  // Earlier titles can reflect private notes or a skill that has since
+  // been withdrawn. Keep grounded history local to its authorized job.
+  ...(plan.grounding?[plan.id]:[])
  ]));
 }
 

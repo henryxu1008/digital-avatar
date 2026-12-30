@@ -54,6 +54,11 @@ export function schoolGrants(key,login){
   tables('SELECT,INSERT','resource_files','asset_heads','asset_versions','avatar_mounts','resource_receipts','resource_reviews');
   grant('UPDATE','teaching.resource_files',['status','expires_at']);
   grant('UPDATE','teaching.asset_heads',['revision']);
+  tables('SELECT,INSERT','conversations','conversation_tasks','conversation_members','conversation_messages',
+   'conversation_events','conversation_receipts','studio_templates','studio_editions','studio_citations','studio_reviews','studio_receipts');
+  grant('UPDATE','teaching.conversations',['revision','updated_at']);
+  grant('UPDATE','teaching.conversation_members',['removed_at']);
+  grant('UPDATE','teaching.conversation_tasks',['lease','lease_until','dispatched_at','request_digest','status','points','references_used','delivery_pending']);
   tables('SELECT,INSERT,DELETE','resource_file_parts','asset_fragments');
   tables('SELECT,INSERT','events','batches','quiz_attempts','chat_receipts','resource_progress_history',
    'intervention_batches','alert_decisions','experiment_submissions','experiment_attachments','experiment_reviews',

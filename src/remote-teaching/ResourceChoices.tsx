@@ -12,17 +12,22 @@ export const kinds:Record<ResourceKind,string>={
  knowledge:'知识库原件',skill:'技能包',note:'私人笔记',voice:'音色别名',workspace:'工作区文件',officialAvatar:'官方分身',
 };
 export type Session={me:Me;tick:number};
-export function useAuthorized<T>({me,tick}:Session,path:string|undefined,schema:{parse:(data:unknown)=>T}){
- const [snapshot,sync]=useState<{me:Me;tick:number;path:string;data?:T;error?:string}>();
+export function useAuthorized<T>({me,tick}:Session,path:string|undefined,schema:{parse:(data:unknown)=>T},continuity?:number){
+ const [snapshot,sync]=useState<{me:Me;tick:number;path:string;data?:T;error?:string;continuity?:number;grant?:AbortSignal}>();
  useEffect(()=>{
   if(!path)return;
   const controller=new AbortController(),signal=schoolSession?.guardRead(controller.signal)??controller.signal;
   void request(path,schema,me,signal).then(data=>{
-   if(!signal.aborted)sync({me,tick,path,data});
+   // A running conversation can keep its composer, media and stream during
+   // routine heartbeats. Foreground revalidation or a session change aborts
+   // this separate grant immediately, even before the next read completes.
+   const grant=continuity===undefined?undefined:schoolSession?.guardRead(new AbortController().signal);
+   if(!signal.aborted)sync({me,tick,path,data,continuity,grant});
   }).catch(e=>{if(!signal.aborted)sync({me,tick,path,error:errorMessage(e)})});
   return ()=>controller.abort();
- },[me,tick,path,schema]);
- return snapshot?.me===me&&snapshot.tick===tick&&snapshot.path===path?snapshot:{data:undefined,error:undefined};
+ },[me,tick,path,schema,continuity]);
+ const retain=continuity!==undefined&&snapshot?.continuity===continuity&&!snapshot.grant?.aborted;
+ return snapshot?.me===me&&(snapshot.tick===tick||retain)&&snapshot.path===path?snapshot:{data:undefined,error:undefined};
 }
 
 export function LibraryChoice({session,selected,change}:{session:Session;selected?:ResourceInput['library'];

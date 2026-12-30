@@ -123,6 +123,19 @@ export function StudioArtifactView({item,store,user,setStore,notify,onNote,initi
  {citation&&authorizedCourse&&canPreview(citation.source)&&<CourseDocumentPreview course={authorizedCourse} name={citation.source} initialLabel={citation.label} locateChapter={locateStudioCitation} onClose={()=>setCitation(null)}/>}
  </div>
 }
+function TransferStudio({item,task,store,user,notify}:Pick<Props,'store'|'user'|'notify'>&{item:LearningArtifact;task:StudioTask}){
+ const current=useCurrentArtifact({item,store,user});
+ async function download(){
+  try{
+   const {studioTransfer}=await import('./studio-transfer');
+   const approved=current();
+   if(!approved||sessionStorage.getItem(SESSION_KEY)!==user.id)return;
+   const data=studioTransfer(approved,task);
+   downloadStudioFile(new Blob([JSON.stringify(data)],{type:'application/json'}),'studio-browser.json');
+  }catch{notify('此作品无法导出，请核对来源和文件大小。')}
+ }
+ return <button onClick={()=>void download()}>导出校园作品</button>;
+}
 export function StudioTaskList({store,user,setStore,notify,courseId,onNote}:Props&{courseId?:number}){
  const tasks=useMemo(()=>studioTasksFor(store,user).filter(t=>courseId===undefined||t.courseId===courseId),[store,user,courseId]);
  const artifacts=useMemo(()=>new Map(artifactsFor(store,user).map(a=>[a.id,a])),[store,user]);
@@ -132,6 +145,7 @@ export function StudioTaskList({store,user,setStore,notify,courseId,onNote}:Prop
  const history=useTaskPage(store,user,slice);
  const summary=detail?artifacts.get(detail):undefined;
  const body=useArtifactBody(store,user,summary),item=body.item;
+ const task=item&&tasks.find(t=>t.id===item.taskId&&t.artifactId===item.id);
  return <>
   <div className="studio-task-list">
    <ArtifactReadStatus {...history}/>
@@ -164,7 +178,9 @@ export function StudioTaskList({store,user,setStore,notify,courseId,onNote}:Prop
     <ArtifactReadStatus {...body}/>
     {item?.studio&&<>
      <StudioArtifactView key={item.id} onNote={onNote} item={item} store={store} user={user} setStore={setStore} notify={notify}/>
-     <div className="modal-actions"><ArtifactDownload item={item} store={store} user={user} notify={notify}/></div>
+     <div className="modal-actions"><ArtifactDownload item={item} store={store} user={user} notify={notify}/>
+      {task&&task.run?.backend!=='queue'&&<TransferStudio item={item} task={task} store={store} user={user} notify={notify}/>}
+     </div>
     </>}
    </div>
   </div>}

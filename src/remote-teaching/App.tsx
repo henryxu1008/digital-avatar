@@ -30,6 +30,8 @@ const Campus=lazy(()=>import('./Campus'));
 const CampusCredit=lazy(()=>import('./CampusCredit'));
 const PrivateAvatars=lazy(()=>import('./PrivateAvatars'));
 const ResourcePanel=lazy(()=>import('./Resources'));
+const Conversations=lazy(()=>import('./Conversations'));
+const StudioArchive=lazy(()=>import('./StudioArchive'));
 const ResourceReview=lazy(()=>import('./ResourceReview'));
 const heartbeat=15000;
 const campusFor=(me:Me)=>mode==='campus'&&me.role!=='管理端';
@@ -108,6 +110,8 @@ function Drafts({sync,course,work,learning,open,openQuestion,current,intervene,e
 function Board({me,refresh,online,tick,disconnected,account}:{me:Me;refresh:()=>void;online:boolean;tick:number;disconnected:boolean;account?:ReactNode}){
  const [avatarsOpen,setAvatarsOpen]=useState(false);
  const [resourcesOpen,setResourcesOpen]=useState(false);
+ const [chatsOpen,setChatsOpen]=useState(false);
+ const [studioOpen,setStudioOpen]=useState(false);
  const [view,setView]=useState(()=>readView(me));
  const {courseId,page}=view,course=me.courses.find(c=>c.id===courseId);
  const admin=me.role==='管理端',home=teachingHome(me),campus=campusFor(me);
@@ -257,6 +261,8 @@ function Board({me,refresh,online,tick,disconnected,account}:{me:Me;refresh:()=>
      {(!admin||me.knowledgeManager)&&<LibraryButton me={me} tick={tick}/>}
      {(!admin||me.knowledgeManager)&&<button aria-haspopup="dialog" onClick={()=>setResourcesOpen(true)}>资源与挂载</button>}
      {!admin&&<button aria-haspopup="dialog" onClick={()=>setAvatarsOpen(true)}>我的分身</button>}
+     {!admin&&<button aria-haspopup="dialog" onClick={()=>setChatsOpen(true)}>会话与智能体</button>}
+     {!admin&&course&&<button aria-haspopup="dialog" onClick={()=>setStudioOpen(true)}>Studio 任务与作品</button>}
      {campus&&course&&me.role==='教师端'&&<Suspense fallback={null}>
       <CampusCredit key={actorKey(me)+'/'+course.id} me={me} course={course}/>
      </Suspense>}
@@ -268,6 +274,12 @@ function Board({me,refresh,online,tick,disconnected,account}:{me:Me;refresh:()=>
    </div>
    {(!admin||me.knowledgeManager)&&resourcesOpen&&<Suspense fallback={<p role="status">正在读取资源…</p>}>
     <ResourcePanel me={me} tick={tick} close={()=>setResourcesOpen(false)} refresh={refresh}/>
+   </Suspense>}
+   {!admin&&chatsOpen&&<Suspense fallback={<p role="status">正在读取会话…</p>}>
+    <Conversations key={actorKey(me)} me={me} tick={tick} close={()=>setChatsOpen(false)} refresh={refresh}/>
+   </Suspense>}
+   {!admin&&course&&studioOpen&&<Suspense fallback={<p role="status">正在读取作品…</p>}>
+    <StudioArchive key={actorKey(me)+'/'+course.id} me={me} courseId={course.id} tick={tick} close={()=>setStudioOpen(false)}/>
    </Suspense>}
    {!admin&&avatarsOpen&&<Suspense fallback={<p role="status">正在打开我的分身…</p>}>
     <PrivateAvatars me={me} close={()=>setAvatarsOpen(false)} refresh={refresh}/>

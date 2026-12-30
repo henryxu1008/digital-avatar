@@ -160,7 +160,10 @@ export async function teachingDatabaseReady(pool:Pool,issuer:string,studioEnable
      ('teaching.avatar_revisions'),('teaching.avatar_receipts'),('teaching.resource_files'),
      ('teaching.resource_file_parts'),('teaching.asset_heads'),('teaching.asset_versions'),
      ('teaching.asset_fragments'),('teaching.avatar_mounts'),('teaching.resource_receipts'),
-     ('teaching.resource_reviews')) AS writable(rel)
+     ('teaching.resource_reviews'),('teaching.conversations'),('teaching.conversation_tasks'),
+     ('teaching.conversation_members'),('teaching.conversation_messages'),('teaching.conversation_events'),
+     ('teaching.conversation_receipts'),('teaching.studio_templates'),('teaching.studio_editions'),
+     ('teaching.studio_citations'),('teaching.studio_reviews'),('teaching.studio_receipts')) AS writable(rel)
     WHERE NOT has_table_privilege(rel,'SELECT') OR NOT has_table_privilege(rel,'INSERT')
    )
    AND has_column_privilege('teaching.avatars','revision','UPDATE')
@@ -168,6 +171,11 @@ export async function teachingDatabaseReady(pool:Pool,issuer:string,studioEnable
    AND has_column_privilege('teaching.resource_files','status','UPDATE')
    AND has_column_privilege('teaching.resource_files','expires_at','UPDATE')
    AND has_column_privilege('teaching.asset_heads','revision','UPDATE')
+   AND has_column_privilege('teaching.conversations','revision','UPDATE')
+   AND has_column_privilege('teaching.conversations','updated_at','UPDATE')
+   AND has_column_privilege('teaching.conversation_members','removed_at','UPDATE')
+   AND NOT EXISTS (SELECT 1 FROM unnest(ARRAY['status','lease','lease_until','points','references_used','dispatched_at','request_digest','delivery_pending']) col
+    WHERE NOT has_column_privilege('teaching.conversation_tasks',col,'UPDATE'))
    AND has_table_privilege('teaching.resource_file_parts','DELETE')
    AND has_table_privilege('teaching.asset_fragments','DELETE')
    AND has_table_privilege('teaching.graph_revocations','SELECT')
@@ -191,6 +199,11 @@ export async function teachingDatabaseReady(pool:Pool,issuer:string,studioEnable
     FROM teaching.resource_files f,teaching.resource_file_parts p,teaching.asset_heads h,teaching.asset_versions v,
      teaching.asset_fragments c,teaching.avatar_mounts m,teaching.resource_receipts r LIMIT 0;
    SELECT teacher_id,course_id,resource_id,revision,base_version,request_id,digest FROM teaching.resource_reviews LIMIT 0;
+   SELECT c.id,m.account_id,t.request_digest,n.task_id,e.seq,r.digest FROM teaching.conversations c,
+    teaching.conversation_members m,teaching.conversation_tasks t,teaching.conversation_messages n,
+    teaching.conversation_events e,teaching.conversation_receipts r LIMIT 0;
+   SELECT t.template_id,e.batch_key,c.ordinal,r.status,s.digest FROM teaching.studio_templates t,
+    teaching.studio_editions e,teaching.studio_citations c,teaching.studio_reviews r,teaching.studio_receipts s LIMIT 0;
    SELECT q.id,v.definition,d.groups,a.graded_correct,c.homework_item FROM teaching.questions q,
     teaching.question_versions v,teaching.question_disclosures d,teaching.quiz_attempts a,teaching.discussions c LIMIT 0`);
   if(studioEnabled)await client.query(`SELECT batch_key FROM teaching.studio_batches LIMIT 0;

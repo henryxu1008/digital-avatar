@@ -100,7 +100,7 @@ export async function upload(me:Me,file:File,purpose:FileStatus['purpose'],resum
 
 // A foreground identity recheck also cancels pending downloads. Never expose
 // a bucket URL or rely on the owner-only upload endpoint for a shared file.
-export async function downloadResource(me:Me,item:Resource,file:FileInfo,lifetime:AbortSignal){
+export async function readResourceBlob(me:Me,item:Resource,file:FileInfo,lifetime:AbortSignal){
  const signal=schoolSession?.guardRead(lifetime)??lifetime;
  const path=resourcePath+'/'+item.resourceId;
  const response=await checked(await schoolFetch(base+path+'/content?revision='+item.revision,{
@@ -114,5 +114,11 @@ export async function downloadResource(me:Me,item:Resource,file:FileInfo,lifetim
  if(current.revision!==item.revision||current.fileId!==file.fileId||!current.available&&!current.canEdit)
   throw new TeachingError(409,'资源已变化，已停止下载。请核对版本与授权。');
  signal.throwIfAborted();
+ return blob;
+}
+
+export async function downloadResource(me:Me,item:Resource,file:FileInfo,lifetime:AbortSignal){
+ const blob=await readResourceBlob(me,item,file,lifetime);
+ lifetime.throwIfAborted();
  downloadStudioFile(blob,file.name);
 }
