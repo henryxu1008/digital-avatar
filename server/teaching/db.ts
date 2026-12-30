@@ -159,6 +159,7 @@ export async function teachingDatabaseReady(pool:Pool,issuer:string,studioEnable
      ('teaching.graph_publications'),('teaching.graph_pending')) AS graph(rel)
     WHERE NOT has_table_privilege(rel,'SELECT') OR NOT has_table_privilege(rel,'INSERT')
    )
+   AND has_table_privilege('teaching.graph_revocations','SELECT')
    AND has_table_privilege('teaching.graph_pending','DELETE')
    AND has_column_privilege('teaching.graph_pending','proposal_id','UPDATE')`,[issuer]);
   if(!school.rowCount)return false;

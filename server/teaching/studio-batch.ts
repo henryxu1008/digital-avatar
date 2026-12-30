@@ -9,7 +9,7 @@ import {documentOutput,documentPlanIssue,isDocumentPlan,studioBatchOutput,studio
 import {fail,type Actor} from './context.ts';
 import {authorizeCourse,inTransaction,snapshot} from './db.ts';
 import {assertBatchAccess,batchRecord,batchView,findBatch,insertBatch,listBatches,publicReceipt,type Task} from './studio-records.ts';
-import {checkDocumentPatch,previousDocument} from './studio-previous.ts';
+import {checkPublicationPlan,isPublicationPlan,previousDocument} from './studio-previous.ts';
 import {confirmStudioCalls,requireDocumentLedger,studioMeter} from './studio-cost.ts';
 import {recoveryLog} from './recovery-log.ts';
 
@@ -199,10 +199,10 @@ export async function studioBatches(pool:Pool,connectionString:string,issuer:str
      // The graph can advance while a job waits in BullMQ. Only a fresh
      // dispatch needs this check. A settled receipt still belongs to the
      // original immutable request, even after another edition is published.
-     if(plan.document?.patch)await inTransaction(pool,async client=>{
+     if(isPublicationPlan(plan))await inTransaction(pool,async client=>{
       const course=await authorizeCourse(client,owner,plan.courseId);
       if(course.phase!=='进行中')fail(409,'仅进行中的课程可以生成学习资源。');
-      await checkDocumentPatch(client,owner,course,plan,verifiedOutput);
+      await checkPublicationPlan(client,owner,course,plan,verifiedOutput);
      });
      const firstDispatch=!data.pendingSince;
      data.pendingSince??=Date.now();
@@ -450,13 +450,19 @@ export async function studioBatches(pool:Pool,connectionString:string,issuer:str
     if(!row){
      if(!studioMaterials(plan).every(name=>course.materials.includes(name)))fail(404,'任务来源不可用。');
      if(course.phase!=='进行中')fail(409,'仅进行中的课程可以生成学习资源。');
-     await checkDocumentPatch(client,actor,course,plan,verifiedOutput);
+     await checkPublicationPlan(client,actor,course,plan,verifiedOutput);
      // A job already purged before this upgrade cannot be reconstructed.
      // Existing supplier calls still prohibit a second purchase under its ID.
      if((await client.query("SELECT 1 FROM teaching.studio_provider_calls WHERE channel='studio' AND iss=$1 AND batch_key=$2 LIMIT 1",
       [issuer,jobId])).rowCount)fail(409,'原任务已过期，请先核对积分用量。');
      const owner={iss:issuer,sub:actor.sub,role:actor.role,courseIds:[courseId]};
      const data:Task={owner,plan,digest,context,steps:[],events:[]};
+     if(isPublicationPlan(plan)){
+      // Same school lock as admission. A material-only import advances
+      // the school revision even when course membership does not change.
+      const {rows:[school]}=await client.query('SELECT revision FROM teaching.schools WHERE iss=$1',[issuer]);
+      data.publicationRoster=school.revision;
+     }
      event(data,'queued',0);
      const inserted=await insertBatch(client,jobId,data);
      row=await findBatch(client,jobId,true);
@@ -472,7 +478,7 @@ export async function studioBatches(pool:Pool,connectionString:string,issuer:str
    const view=batchView(row,from);
    if(op==='resume'&&row.state==='failed'&&attempt===row.attempt){
     if(course.phase!=='进行中')fail(409,'仅进行中的课程可以生成学习资源。');
-    await checkDocumentPatch(client,actor,course,row.data.plan,verifiedOutput);
+    await checkPublicationPlan(client,actor,course,row.data.plan,verifiedOutput);
     row.data.attemptBase=attempt;
     row.data.failedAttempt=attempt;
     await client.query(`UPDATE teaching.studio_batches SET state='waiting',data=$2,updated_at=clock_timestamp()

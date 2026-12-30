@@ -1,4 +1,5 @@
 import equal from 'fast-deep-equal';
+import {validate as isUUID,version as uuidVersion} from 'uuid';
 import type {PoolClient} from 'pg';
 import type {Catalogue} from '../../shared/graph-review.ts';
 import {publishedId} from '../../shared/published-id.ts';
@@ -8,7 +9,7 @@ import {fail,TeachingError,type Actor} from './context.ts';
 import type {CourseRow} from './db.ts';
 import {accessibleCatalogue} from './graph-review.ts';
 import {latestRevision} from './knowledge-graph.ts';
-import {assertBatchAccess,batchRecord,type BatchRow,type Task} from './studio-records.ts';
+import {assertBatchAccess,batchRecord,publishedRecord,withdrawnPublication,type BatchRow,type Task} from './studio-records.ts';
 
 type Search={revision:number;kind:'思维导图'|'课件PPT';part:number;previous?:string};
 type Verify=(data:Task)=>StudioBatchOutput;
@@ -36,10 +37,12 @@ export async function previousDocument(client:PoolClient,actor:Actor,course:Cour
  if(!catalogue.length)return;
  const before=await accessibleCatalogue(client,course,revision-1);
  if(!before.length)return;
+ // Filter out private v4 work before the 20-record window. The version
+ // nibble alone is not authoritative: matches checks the complete ID below.
  const {rows}=await client.query<BatchRow&{task_id:string}>(`
-  SELECT task_id,data,state,attempt,created_at,updated_at,output FROM teaching.studio_batches
+  SELECT task_id,data,state,attempt,created_at,updated_at,output FROM teaching.studio_batches b
   WHERE iss=$1 AND owner_id=$2 AND owner_role=$3 AND course_id=$4 AND materials <@ $5::text[]
-   AND state='completed' AND data#>>'{plan,kind}'=$6
+   AND ${publishedRecord} AND NOT ${withdrawnPublication} AND state='completed' AND data#>>'{plan,kind}'=$6
    AND data#>>'{plan,document,coverage,course,part}'=$7
    AND ($8::text IS NULL OR task_id=$8)
   ORDER BY created_at DESC,task_id DESC LIMIT 20`,
@@ -60,13 +63,29 @@ export async function previousDocument(client:PoolClient,actor:Actor,course:Cour
  }
 }
 
-export async function checkDocumentPatch(client:PoolClient,actor:Actor,course:CourseRow,
+// The workbench assigns random v4 IDs to private plans. The published
+// reader already binds the graph revision into its deterministic v5 ID.
+// Preserve that wire format for queued jobs and their original receipts.
+export function isPublicationPlan(plan:StudioPlan):plan is StudioPlan&{
+ kind:Search['kind'];document:NonNullable<StudioPlan['document']>
+}{
+ return isDocumentPlan(plan)&&(!!plan.document?.patch||
+  plan.document?.coverage?.course?.version===2&&isUUID(plan.id)&&uuidVersion(plan.id)===5);
+}
+
+export async function checkPublicationPlan(client:PoolClient,actor:Actor,course:CourseRow,
  plan:StudioPlan,verify:Verify){
- if(!isDocumentPlan(plan)||!plan.document.patch)return;
+ if(!isPublicationPlan(plan))return;
  const {patch,coverage:{course:window}}=plan.document;
  // Serialize the final version check with both graph writes and restores.
  // authorizeCourse has already locked the school against roster changes.
  await client.query('SELECT course_id FROM teaching.courses WHERE course_id=$1 FOR SHARE',[course.course_id]);
+ if(!patch){
+  const revision=await latestRevision(client,course.course_id);
+  if(!matches(actor,revision,plan,await accessibleCatalogue(client,course,revision)))
+   fail(409,'知识图谱已更新，请重新打开后编辑。');
+  return;
+ }
  const {revision,previous,digest}=patch;
  const prior=window&&await previousDocument(client,actor,course,{revision,previous,kind:plan.kind,part:window.part},verify);
  if(!prior||prior.record.digest!==digest||prior.record.plan.goal!==plan.goal||

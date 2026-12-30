@@ -41,7 +41,7 @@ export function schoolGrants(key,login){
   grant('UPDATE','teaching.courses',['course_id']);
   tables('SELECT','migrations','migration_conversions','schools','accounts','classes','courses','course_teachers',
    'class_members','school_identities','ai_limits','resources','faqs','learning_events','practice_events',
-   'question_uses','protected_questions','past_question_uses','prior_course_groups','studio_batches');
+   'question_uses','protected_questions','past_question_uses','prior_course_groups','studio_batches','graph_revocations');
   tables('SELECT,INSERT,DELETE','school_sessions');
   // Only the live pointer can change. The proposal, decision and published
   // annotations are immutable, like the corresponding graph revision.
@@ -65,6 +65,7 @@ export function schoolGrants(key,login){
   tables('SELECT,INSERT','school_identities');
   grant('UPDATE','teaching.school_identities',['active','permissions']);
   tables('SELECT,INSERT,DELETE','class_members','course_teachers');
+  grant('INSERT','teaching.graph_revocations',['course_id','subject','revision']);
   grant('SELECT','teaching.school_sessions',['iss','account_id','role','permissions']);
  }
  if(duty==='policy'){

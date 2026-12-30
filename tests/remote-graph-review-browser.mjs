@@ -4,6 +4,8 @@ import {createHash} from 'node:crypto';
 import getPort from 'get-port';
 import {chromium} from 'playwright';
 import {zipSync,strToU8} from 'fflate';
+import {replaceRoster} from '../server/teaching/roster.ts';
+import {teachingSnapshot} from './teaching-fixture.ts';
 import {openClassroom,teachingTestServer} from './teaching-test-server.mjs';
 
 const button=(root,name)=>root.getByRole('button',{name,exact:true});
@@ -21,7 +23,7 @@ function textbook(text=second,repacked=false){
 }
 
 test('two teachers review a real publication, recover a lost reply and keep proposals private',async t=>{
- const {origin,login,request,courseId}=await teachingTestServer(t,{port:await getPort({host:'127.0.0.1'})});
+ const {origin,login,request,courseId,pool}=await teachingTestServer(t,{port:await getPort({host:'127.0.0.1'})});
  const endpoint='/courses/'+courseId+'/knowledge-graph';
  const browser=await chromium.launch({channel:process.env.DIGITAL_AVATAR_BROWSER_CHANNEL});
  t.after(()=>browser.close());
@@ -72,6 +74,13 @@ test('two teachers review a real publication, recover a lost reply and keep prop
   await refresh(page);
   await button(graph,'查看待审提案').click();
   await graph.getByRole('heading',{name:'待审提案'}).waitFor();
+ }
+ async function invalidated({page,graph},note){
+  await refresh(page);
+  await button(graph,'协同复核').or(graph.getByText(/提案、教材、图谱或关联试题已更新/)).waitFor();
+  assert.equal(await graph.locator('.rgr').count(),0,'The invalidated proposal must leave the review pane');
+  assert.ok(!(await graph.textContent()).includes(note));
+  assert.equal(await button(graph,'查看待审提案').count(),0);
  }
  async function back({page,graph},discard=false){
   if(discard)page.once('dialog',d=>d.accept());
@@ -149,6 +158,8 @@ test('two teachers review a real publication, recover a lost reply and keep prop
   await b.graph.getByText(/提案、教材、图谱或关联试题已更新/).waitFor();
   assert.ok(await button(b.graph,'提交提案').isDisabled());
   await back(b,true);
+  await review(b);
+  await b.graph.getByText('初步检查',{exact:true}).waitFor();
   await review(a);
   assert.equal(await button(a.graph,'通过并发布').count(),0);
   assert.equal(await button(a.graph,'退回修改').count(),0);
@@ -157,8 +168,7 @@ test('two teachers review a real publication, recover a lost reply and keep prop
   await button(a.graph,'协同复核').waitFor();
   // A withdrawal and a replacement share revision zero. Observe the empty
   // state on the second device before opening the next proposal by its label.
-  await refresh(b.page);
-  await button(b.graph,'协同复核').waitFor();
+  await invalidated(b,'初步检查');
 
   await prepare(a);await propose(a,'调整章节顺序');
   await review(b);
@@ -260,7 +270,32 @@ test('two teachers review a real publication, recover a lost reply and keep prop
   assert.equal(await button(b.graph,'协同复核').count(),0);
   assert.equal(await b.graph.locator('.rgr-proof').count(),0);
   assert.doesNotMatch(await b.graph.innerText(),/更新实训示例|比较训练误差与验证误差|原件与校方文本核对/);
-  assert.deepEqual(writes.map(x=>x.body.studio.action),['propose','withdraw','propose','reject','propose','approve','propose']);
+  // A same-title resource replacement invalidates both the teacher's
+  // preview of published excerpts and the student's open reader.
+  await review(a);
+  await button(a.graph,'撤回提案').click();
+  await button(a.graph,'协同复核').click();
+  await button(a.graph,'沿用已发布教材').click();
+  await button(a.graph,'复核教材关系').waitFor();
+  assert.ok((await a.graph.locator('.rgr-compare').textContent()).includes(second));
+  await button(b.graph,'已发布教材').click();
+  await reader.locator('summary').filter({hasText:/全课程大纲.*2 章/}).waitFor();
+  const roster=teachingSnapshot(2);
+  Object.assign(roster.courses[0].resources[0],{version:2,content:'替换后的课程资源。'});
+  await replaceRoster(pool,roster);
+  const replaced=await read('T001');
+  assert.equal(replaced.model.revision,1);
+  assert.deepEqual(replaced.materials,approved.materials);
+  assert.notEqual(replaced.materialsDigest,approved.materialsDigest);
+  assert.ok(!replaced.pending&&!replaced.studio);
+  await invalidated(a,second);
+  await refresh(b.page);
+  // A foreground identity check temporarily hides both dialogs. Check the
+  // portal itself to distinguish a hidden reader from an unmounted reader.
+  await b.page.locator('.published-reader').waitFor({state:'detached'});
+  await b.graph.waitFor();
+  assert.equal(await button(b.graph,'已发布教材').count(),0);
+  assert.deepEqual(writes.map(x=>x.body.studio.action),['propose','withdraw','propose','reject','propose','approve','propose','withdraw']);
   assert.equal(new Set(writes.map(x=>x.key)).size,writes.length);
   for(const {body} of writes.filter(x=>x.body.studio.action!=='propose'))
    assert.deepEqual([body.entities,body.relations,body.questionVersions],[[],[],[]]);

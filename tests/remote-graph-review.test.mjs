@@ -11,6 +11,7 @@ import {migrate,teachingDatabaseReady} from '../server/teaching/db.ts';
 import {getCourseGraph} from '../server/teaching/knowledge-graph.ts';
 import {replaceRoster} from '../server/teaching/roster.ts';
 import {schoolGrants} from '../server/teaching/school-grants.mjs';
+import {applySchoolFeed,configureSchoolSync} from '../server/teaching/school-directory.ts';
 import {web} from './deployment-fixture.mjs';
 import {seedTeaching,teachingSnapshot} from './teaching-fixture.ts';
 import {contend,installTeachingRelease,teachingDatabase} from './teaching-postgres.mjs';
@@ -199,6 +200,12 @@ test('teacher review stays on the same locked graph revision across clients, res
   await send(actor,undefined,404);
   assert.equal((await get(colleague)).pending,undefined);
   await send(colleague,decide(id,'approve',3),409);
+  course.teacherIds=[actor,colleague];
+  await update();
+  assert.equal((await get(colleague)).pending?.id,undefined,'restoring the teacher must not restore the proposal');
+  await send(colleague,decide(id,'approve',3),409);
+  course.teacherIds=[colleague];
+  await update();
   const replacement=await submit(colleague,current);
   course.teacherIds=[actor,colleague];
   await update();
@@ -277,6 +284,14 @@ test('teacher review stays on the same locked graph revision across clients, res
    assert.doesNotMatch(JSON.stringify(graph),/新教材/);
    assert.equal(graph.studio.catalogue.length,2);
   }
+  course.materials.push('新教材.pdf');
+  await update();
+  assert.notEqual((await get()).materialsDigest,published.materialsDigest);
+  await send(actor,editing,409);
+  for(const graph of [await get(student),await get(),await get(actor,base+'/versions/4')]){
+   assert.equal(graph.studio.catalogue.length,2);
+   assert.equal(graph.studio.review.points[0].sources.length,1);
+  }
  });
 
  await t.test('recent decisions are limited to ten and closed courses remain readable',async()=>{
@@ -300,7 +315,117 @@ test('teacher review stays on the same locked graph revision across clients, res
  });
 });
 
-test('020 and 030 accept legacy graphs and upgrade to 031 without changing unannotated history',async t=>{
+test('a disabled and re-enabled resource needs fresh approval even at the same version',async t=>{
+ const {pool}=await teachingDatabase(t);
+ const roster=teachingSnapshot(),{iss}=roster;
+ await migrate(pool);
+ const {courseId}=await seedTeaching(pool);
+ const user={iss,role:'教师端',sub:actor,courseIds:[courseId]};
+ const get=revision=>getCourseGraph(pool,user,courseId,revision);
+ const send=(sub,body,kind='graph')=>execute(pool,{...user,sub},randomUUID(),{courseId,kind,body});
+ const original=(await get()).materialsDigest;
+ const approve=async revision=>{
+  await send(actor,proposal(courseId,(await get()).materialsDigest,revision));
+  await send(colleague,decide((await get()).pending.id,'approve',revision));
+ };
+ await approve(0);
+ const book=roster.courses[0].resources.find(r=>r.title==='第一章.pdf');
+ for(const enabled of [false,true]){
+  book.enabled=enabled;
+  roster.revision++;
+  await replaceRoster(pool,roster);
+  assert.equal((await get()).studio?.catalogue.length,undefined,'cannot resurrect a withdrawn book');
+ }
+ assert.notEqual((await get()).materialsDigest,original);
+ await send(actor,{expectedRevision:1,revision:1},'restoreGraph');
+ assert.equal((await get()).studio,undefined);
+ await approve(2);
+ assert.equal((await get()).studio.catalogue.length,2);
+ assert.equal((await get(1)).studio,undefined);
+});
+
+test('directory deltas revoke only the affected proposal and cannot read it or change material grants',async t=>{
+ const {pool,connectionString}=await teachingDatabase(t);
+ const snapshot=teachingSnapshot(),{iss,accounts,classes}=snapshot;
+ await migrate(pool);
+ await initializePilotDatabase({...web,PILOT_ISOLATION:'true',PILOT_SCHOOL_ID:'campus',SKILL_SESSION_ISSUER:iss,
+  PILOT_BINDING_KEY:randomUUID(),SKILL_SESSION_SECRET:randomUUID(),SKILL_CONFIG_ENCRYPTION_KEY:randomUUID()},pool);
+ const {courseId}=await seedTeaching(pool);
+ const url=new URL(connectionString);
+ url.username='school_feed_user';
+ url.password=randomUUID();
+ await pool.query("CREATE ROLE school_feed_user LOGIN PASSWORD '"+url.password+"'");
+ await pool.query(schoolGrants('directory',url.username).sql);
+ const sync=new Pool({connectionString:url.href,max:1});
+ try{
+  const {rows:[grants]}=await sync.query(`SELECT
+   has_table_privilege('teaching.graph_proposals','SELECT') AS proposals,
+   has_column_privilege('teaching.graph_revocations','kind','INSERT') AS materials`);
+  assert.deepEqual(grants,{proposals:false,materials:false});
+  await configureSchoolSync(pool,iss,{ticket:'GRAPH-1',maxAgeSeconds:600});
+  const courses=snapshot.courses.map(({materials,questions,resources,faqs,...section})=>section);
+  const submit=change=>applySchoolFeed(sync,iss,{iss,issuedAt:new Date().toISOString(),...change});
+  await submit({kind:'snapshot',revision:2,accounts,classes,courses});
+  const user={iss,role:'教师端',sub:actor,courseIds:[courseId]};
+  const get=()=>getCourseGraph(pool,user,courseId);
+  const send=(sub,body)=>execute(pool,{...user,sub},randomUUID(),{kind:'graph',courseId,body});
+  const draft=proposal(courseId,(await get()).materialsDigest);
+  await send(actor,draft);
+  const id=(await get()).pending.id;
+  const change=(revision,index,teacherIds)=>submit({kind:'delta',revision,baseRevision:revision-1,
+   accounts:[],classes:[],courses:[{...courses[index],teacherIds}],remove:{accounts:[],classes:[],courses:[]}});
+  await change(3,1,[]);
+  assert.equal((await get()).pending.id,id);
+  await change(4,0,[colleague]);
+  await change(5,0,[actor,colleague]);
+  assert.equal((await get()).pending,undefined);
+  await assert.rejects(send(colleague,decide(id)),{status:409});
+  await send(actor,draft);
+  await send(colleague,decide((await get()).pending.id));
+  assert.equal((await get()).model.revision,1);
+ }finally{await sync.end()}
+});
+
+test('032 retains an approved 031 book and pending proposal until the next actual withdrawal',async t=>{
+ const {pool}=await teachingDatabase(t);
+ await installTeachingRelease(t,pool,30);
+ const roster=teachingSnapshot(),{iss}=roster;
+ const {courseId}=await seedTeaching(pool);
+ const user={iss,role:'教师端',sub:actor,courseIds:[courseId]};
+ const get=()=>getCourseGraph(pool,user,courseId);
+ const {studio,...plain}=proposal(courseId);
+ await execute(pool,user,randomUUID(),{courseId,kind:'graph',body:plain});
+ const {model}=await get();
+ await installTeachingRelease(t,pool,31);
+ await assert.rejects(get(),{status:503});
+ const data=proposal(courseId,undefined,1).studio.data;
+ const resources=JSON.stringify([{id:'r1',title:'第一章.pdf',version:1}]);
+ await pool.query('INSERT INTO teaching.graph_publications(course_id,revision,data,resources) VALUES($1,1,$2,$3)',
+  [courseId,data,resources]);
+ const id=randomUUID();
+ await pool.query(`WITH p AS (
+  INSERT INTO teaching.graph_proposals(id,course_id,iss,author_id,author,base_revision,model,question_versions,data,resources,note)
+  VALUES ($1,$2,$3,$4,'教师甲',1,$5,$6,$7,$8,'旧版提案') RETURNING course_id,id)
+  INSERT INTO teaching.graph_pending(course_id,proposal_id) SELECT course_id,id FROM p`,
+ [id,courseId,iss,actor,model,JSON.stringify(plain.questionVersions),data,resources]);
+ await migrate(pool);
+ const upgraded=await get();
+ assert.equal(upgraded.pending.id,id);
+ assert.deepEqual(upgraded.studio,data);
+ await replaceRoster(pool,teachingSnapshot(2));
+ assert.equal((await get()).pending.id,id);
+ for(const enabled of [false,true]){
+  roster.courses[0].resources[0].enabled=enabled;
+  roster.revision=enabled?4:3;
+  await replaceRoster(pool,roster);
+ }
+ const after=await get();
+ assert.equal(after.studio,undefined);
+ assert.equal(after.pending,undefined);
+ assert.notEqual(after.materialsDigest,upgraded.materialsDigest);
+});
+
+test('020 and 030 accept legacy graphs and upgrade without changing unannotated history',async t=>{
  const {pool}=await teachingDatabase(t);
  await installTeachingRelease(t,pool,20);
  const {courseId}=await seedTeaching(pool);
@@ -353,7 +478,7 @@ test('the school web role can review and rebind a replaced book without permissi
   assert.equal(await ready(),true);
   for(const [permission,table] of [
    ['SELECT','graph_proposals'],['INSERT','graph_decisions'],['INSERT','graph_publications'],
-   ['DELETE','graph_pending'],['UPDATE(proposal_id)','graph_pending']
+   ['DELETE','graph_pending'],['UPDATE(proposal_id)','graph_pending'],['SELECT','graph_revocations']
   ]){
    await pool.query('REVOKE '+permission+' ON teaching.'+table+' FROM school_web');
    assert.equal(await ready(),false,permission+' on '+table);

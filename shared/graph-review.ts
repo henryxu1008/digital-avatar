@@ -22,6 +22,31 @@ export type ReviewSource=z.infer<typeof sourceSchema>;
 export type StudioReview=z.infer<typeof reviewSchema>;
 export const canonical=(s:string)=>s.normalize('NFKC').toLowerCase();
 export const key=({material,assetId,section,focus}:ReviewSource)=>JSON.stringify([material,assetId,section,focus]);
+
+// A reviewed prerequisite belongs to two exact chapter bindings. A manual
+// graph edge, even between the same points, has no such dependency.
+export const anchor=(courseId:number,id:string,s:ReviewSource)=>textId(JSON.stringify([courseId,id,key(s)])).slice(0,32);
+export const edgeId=(a:string,b:string)=>'studio-review:'+a+':'+b;
+export const authoredEdge=(id:string)=>/^studio-review:[\da-f]{32}:[\da-f]{32}$/u.test(id);
+export function projectReviewModel(model:KnowledgeModel,review?:StudioReview,
+ rebind?:(source:ReviewSource)=>ReviewSource|undefined):KnowledgeModel{
+ if(!model.relations.some(e=>e.relation==='先修'&&authoredEdge(e.id)))return model;
+ const anchors=new Map<string,{point:string;token:string}>();
+ if(review)for(const point of review.points)for(const source of point.sources){
+  const next=rebind?rebind(source):source;
+  if(!next)continue;
+  const token=anchor(review.courseId,point.id,source);
+  anchors.set(token,{point:point.id,token:next===source?token:anchor(review.courseId,point.id,next)});
+ }
+ const relations=model.relations.flatMap(edge=>{
+  if(edge.relation!=='先修'||!authoredEdge(edge.id))return [edge];
+  const [,a,b]=edge.id.split(':'),from=anchors.get(a),to=anchors.get(b);
+  if(from?.point!==edge.source||to?.point!==edge.target)return [];
+  return rebind?[{...edge,id:edgeId(from.token,to.token)}]:[edge];
+ });
+ return {...model,relations};
+}
+
 export function rejectionKey({from,to,kind}:StudioReview['declined'][number]){
  const ends=[key(from),key(to)];
  return JSON.stringify([kind,...(kind==='infer'?ends:ends.sort())]);
@@ -127,6 +152,8 @@ export function validatePublication(data:StudioPublication,courseId:number,mater
  }
  const bound=new Set([...catalogueSources(catalogue).values()].map(key));
  checkBindings(review,model,s=>bound.has(key(s)));
+ if(projectReviewModel(model,review).relations.length!==model.relations.length)
+  throw Error('资料已变更，请重新核对章节。');
 }
 
 // History and restores can only expose sources visible in today's roster.
@@ -139,7 +166,7 @@ export function projectPublication(data:StudioPublication,materials:string[],mod
  const review={...data.review,revision:model.revision,
   points:data.review.points.filter(p=>entities.has(p.id)).map(p=>({...p,sources:p.sources.filter(live)})).filter(p=>p.sources.length),
   declined:data.review.declined.filter(d=>live(d.from)&&live(d.to))};
- checkBindings(review,model,live,true);
+ checkBindings(review,projectReviewModel(model,review),live,true);
  const origins=data.origins?.filter(o=>allowed.has(o.material));
  return {catalogue,review,...(origins?.length?{origins}:{})};
 }

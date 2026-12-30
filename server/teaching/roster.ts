@@ -93,6 +93,24 @@ function validate(input:unknown){
  return {data,users,classes};
 }
 
+// Compare old and final identities before syncLearning temporarily disables
+// every resource. Title-only materials also have an authorization lifetime.
+async function withdrawMaterials(client:PoolClient,data:RosterSnapshot){
+ if(!(await client.query('SELECT 1 FROM teaching.migrations WHERE version=32')).rowCount)return;
+ const sections=data.courses.map(({externalId,materials,resources})=>({
+  section:externalId,materials,copies:resources?.filter(r=>r.enabled!==false).map(({id,title,version})=>({id,title,version}))??[]
+ }));
+ await client.query(`INSERT INTO teaching.graph_revocations(course_id,kind,subject,revision)
+  SELECT c.course_id,'material',book.title,$2
+  FROM jsonb_to_recordset($3::jsonb) AS s(section text,materials text[],copies jsonb)
+  JOIN teaching.courses c ON c.iss=$1 AND c.external_id=s.section
+  CROSS JOIN unnest(c.materials) AS book(title)
+  LEFT JOIN teaching.resources old ON old.course_id=c.course_id AND old.enabled AND old.title=book.title
+  LEFT JOIN LATERAL jsonb_to_recordset(s.copies) AS fresh(id text,title text,version integer) ON fresh.title=book.title
+  WHERE NOT book.title=ANY(s.materials) OR (old.id,old.version) IS DISTINCT FROM (fresh.id,fresh.version)`,
+ [data.iss,data.revision,JSON.stringify(sections)]);
+}
+
 // Version rows are append-only except for their availability flag. The
 // school lock is already exclusive, so an older version cannot replace a
 // newer one, even after an intervening import omitted the resource.
@@ -260,6 +278,7 @@ export async function replaceRoster(pool:Pool,input:unknown):Promise<Map<string,
   const checkSeparation=zone.rows[0].upgraded?await prepareBankSeparation(client,data,prior):undefined;
   await client.query('UPDATE teaching.schools SET timezone=$2,revision=$3,source_digest=$4 WHERE iss=$1',[iss,timeZone,revision,checksum]);
   await writeDirectoryPeople(client,data,installed);
+  await withdrawMaterials(client,data);
   const result=new Map<string,number>();
   for(const course of data.courses){
    const {questions,materials,resources,faqs,...section}=course;

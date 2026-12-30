@@ -60,11 +60,23 @@ function accountState(state:DirectoryState){
 // Both manual imports and the scheduler write the same redacted, transactional
 // history. Never store names, membership lists or identity-provider claims.
 export async function directoryAudit(client:PoolClient,iss:string,revision:number,before:DirectoryState,action:string){
- const old=accountState(before),after=accountState(await readDirectory(client,iss,action==='roster.delta'));
+ const current=await readDirectory(client,iss,action==='roster.delta');
+ const old=accountState(before),after=accountState(current);
+ const ended=new Set(current.courses.filter(c=>c.phase==='已结束').map(c=>c.externalId));
+ for(const c of before.courses)if(c.phase==='已结束')ended.delete(c.externalId);
+ const withdrawn:{teacher:string;section:string}[]=[];
  const events:SchoolAuditEvent[]=[];
  let narrowed=false;
  for(const [accountId,previous] of old){
   const next=after.get(accountId);
+  // Compare final grants under the school lock. A full import temporarily
+  // removes every teacher, even on an unchanged roster.
+  if(previous.enabled&&previous.role==='教师端'){
+   const granted=new Set(next?.enabled&&next.role==='教师端'&&(!previous.bound||next.bound)?next.courses:[]);
+   for(const section of previous.courses){
+    if(!granted.has(section)||ended.has(section))withdrawn.push({teacher:accountId,section});
+   }
+  }
   if(previous.enabled&&previous.bound&&!narrowed){
    const current=new Set(next?.courses);
    narrowed=!next?.enabled||!next.bound||next.role!==previous.role||
@@ -93,6 +105,11 @@ export async function directoryAudit(client:PoolClient,iss:string,revision:numbe
   if(changes.length)events.push({action:'identity.changed',revision,accountId,changes});
  }
  events.push({action,revision,count:events.length});
+ if(withdrawn.length&&(await client.query('SELECT 1 FROM teaching.migrations WHERE version=32')).rowCount){
+  await client.query(`INSERT INTO teaching.graph_revocations(course_id,subject,revision)
+   SELECT c.course_id,r.teacher,$2 FROM jsonb_to_recordset($3::jsonb) AS r(teacher text,section text)
+   JOIN teaching.courses c ON c.iss=$1 AND c.external_id=r.section`,[iss,revision,JSON.stringify(withdrawn)]);
+ }
  await auditSchoolBatch(client,iss,events);
  return narrowed;
 }

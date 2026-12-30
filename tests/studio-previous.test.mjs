@@ -14,6 +14,7 @@ import {getCourseGraph} from '../server/teaching/knowledge-graph.ts';
 import {migrate} from '../server/teaching/db.ts';
 import {replaceRoster} from '../server/teaching/roster.ts';
 import {migrateStudio,studioBatches} from '../server/teaching/studio-batch.ts';
+import {isPublicationPlan} from '../server/teaching/studio-previous.ts';
 import {seedTeaching,teachingSnapshot} from './teaching-fixture.ts';
 import {teachingDatabase} from './teaching-postgres.mjs';
 
@@ -85,11 +86,22 @@ test('previous records and partial regeneration are scoped to the owner, exact a
   source,publishedSample(source,2),kind,{modelId:3,revision:5},undefined,'比较训练集与验证集');
  const first=await publish('验证集帮助选择模型。');
  const old=planFor(caller,first);
+ assert.ok(isPublicationPlan(old));
+ assert.equal(isPublicationPlan({...old,id:randomUUID()}),false);
+ assert.equal(isPublicationPlan({...old,id:'legacy-id'}),false);
+ await assert.rejects(submit(caller,{...old,id:'legacy-id'}),{status:400});
  await generate(caller,old);
- await generate(caller,planFor(caller,first,'课件PPT'));
+ const oldDeck=planFor(caller,first,'课件PPT');
+ await generate(caller,oldDeck);
  await assert.rejects(previous(),{status:404});
+ const peerMap=planFor(peer,first);
+ await generate(peer,peerMap);
  const second=await publish('验证集用于调节超参数。');
- await assert.rejects(previous(peer),{status:404});
+ assert.equal((await previous(peer)).record.id,peerMap.id);
+ // A stale full plan is never a new purchase. Existing receipts stay readable.
+ assert.equal((await submit(caller,oldDeck)).state,'completed');
+ const staleDeck=planFor(peer,first,'课件PPT');
+ await assert.rejects(submit(peer,staleDeck),{status:409});
  await assert.rejects(previous(peer,{ownerId:caller.sub}),{status:403});
  await assert.rejects(previous(user('T001')),{status:404});
  await assert.rejects(previous(caller,{courseId:otherCourseId}),{status:403});
@@ -98,15 +110,16 @@ test('previous records and partial regeneration are scoped to the owner, exact a
  await assert.rejects(previous(caller,{revision:1}),{status:404});
  await assert.rejects(previous(caller,{kind:'自测题'}),{status:400});
  await assert.rejects(previous(caller,{id:old.id}),{status:400});
- // A more recent ordinary document and a forged publication ID with an
- // incorrect source must not conceal or replace the original record.
- await generate(caller,{...old,id:randomUUID()});
- const spoof=structuredClone(old);
+ // More than 20 private documents must not hide the adjacent publication.
+ for(let i=0;i<21;i++)await generate(caller,{...old,id:randomUUID()});
+ // A publication must match the owner, version and authorized excerpts.
+ const spoof=planFor(caller,second);
  const window=spoof.document.coverage.course;
  window.digest=textId('different index');
- spoof.id=publishedId(iss,caller.sub,caller.role,courseId,1,window.digest,2,old.kind);
+ spoof.id=publishedId(iss,caller.sub,caller.role,courseId,2,window.digest,2,old.kind);
  spoof.sources[1].text+='私有的非教材片段。';
- await generate(caller,spoof);
+ await assert.rejects(submit(caller,spoof),{status:409});
+ await assert.rejects(submit(peer,planFor(caller,second)),{status:409});
  const {record,chapters}=await previous();
  assert.deepEqual(record.plan,old);
  assert.deepEqual(chapters,first.studio.catalogue.slice(12));
@@ -135,7 +148,6 @@ test('previous records and partial regeneration are scoped to the owner, exact a
  await generate(caller,next);
  const deck=await patched(caller,'课件PPT');
  await generate(caller,deck);
- await generate(peer,planFor(peer,first));
  const retry=await patched(peer);
  const failed=await generate(peer,retry,'failed');
  const before=dispatches;
@@ -145,31 +157,60 @@ test('previous records and partial regeneration are scoped to the owner, exact a
  assert.equal((await submit(caller,next)).state,'completed');
  assert.equal((await previous(caller,{revision:3})).record.id,next.id);
  assert.equal(dispatches,before);
- // Hold both jobs in PostgreSQL while a teacher publishes another edition.
- // One has not dispatched. The other simulates a crash just after settlement.
+ // Hold a patch and full plan for each case through another publication.
+ // Maps have not dispatched. Decks simulate a crash after settlement.
  const stale=await patched(caller,'思维导图',third),paid=await patched(caller,'课件PPT',third);
  const {Queue}=withBackend(createPostgresBackend);
  const control=new Queue('studio-v1-'+textId(iss).slice(0,24),{connection:{connectionString}});
- let waiting,dispatched;
+ const full=planFor(peer,third),fullPaid=planFor(peer,third,'课件PPT');
+ let waiting,dispatched,fullWaiting,fullDispatched,fourth;
  try{
   await control.pause();
   waiting=await submit(caller,stale);
   dispatched=await submit(caller,paid);
-  const request=studioRequest(paid,[]);
-  settled.set(request.id,receipt(paid,request));
-  await pool.query("UPDATE teaching.studio_batches SET data=data||jsonb_build_object('pendingSince',$1::bigint) WHERE task_id=$2",
-   [Date.now(),paid.id]);
-  await publish('验证集有助于比较不同模型。');
+  fullWaiting=await submit(peer,full);
+  fullDispatched=await submit(peer,fullPaid);
+  for(const plan of [paid,fullPaid]){
+   const request=studioRequest(plan,[]);
+   settled.set(request.id,receipt(plan,request));
+   await pool.query("UPDATE teaching.studio_batches SET data=data||jsonb_build_object('pendingSince',$1::bigint) WHERE task_id=$2",
+    [Date.now(),plan.id]);
+  }
+  fourth=await publish('验证集有助于比较不同模型。');
   await control.resume();
  }finally{await control.close()}
  const stopped=await terminal(caller,stale,waiting,'failed');
  assert.ok(!stopped.events.some(e=>e.type==='dispatched'));
  const recovered=await terminal(caller,paid,dispatched,'completed');
  assert.ok(recovered.events.some(e=>e.type==='recovered'));
+ const fullStopped=await terminal(peer,full,fullWaiting,'failed');
+ assert.ok(!fullStopped.events.some(e=>e.type==='dispatched'));
+ await assert.rejects(queue.handle(peer,{...body(peer,full),op:'resume',attempt:fullStopped.attempt}),{status:409});
+ const fullRecovered=await terminal(peer,fullPaid,fullDispatched,'completed');
+ assert.ok(fullRecovered.events.some(e=>e.type==='recovered'));
  assert.equal(dispatches,before);
  assert.equal((await previous(caller,{revision:4,kind:'课件PPT'})).record.id,paid.id);
+ const reopen=plan=>queue.handle(caller,{...scope(caller),op:'restore',id:plan.id});
+ const list=()=>queue.handle(caller,{...scope(caller),op:'list'});
+ assert.equal((await reopen(oldDeck)).state,'completed');
+ assert.ok((await list()).rows.some(r=>r.id===paid.id));
  roster.courses[0].resources[0].version++;
  roster.courses[0].resources[0].content='同名资源替换';
  await replaceRoster(pool,roster);
  await assert.rejects(previous(caller,{revision:4,kind:'课件PPT'}),{status:404});
+ await assert.rejects(submit(peer,planFor(peer,fourth)),{status:409});
+ assert.equal(dispatches,before);
+ await assert.rejects(reopen(paid),{status:404});
+ await assert.rejects(queue.handle(caller,{...body(caller,paid),op:'read'}),{status:404});
+ await assert.rejects(submit(caller,oldDeck),{status:404});
+ const remaining=await list();
+ assert.equal(remaining.rows.length,20);
+ assert.ok(remaining.rows.every(row=>row.id[14]==='4'));
+ assert.equal(dispatches,before);
+ const replacement=await publish('重审后可以生成新的成果。');
+ const current=planFor(caller,replacement);
+ await generate(caller,current);
+ assert.equal((await reopen(current)).state,'completed');
+ assert.equal((await list()).rows[0].id,current.id);
+ await assert.rejects(reopen(paid),{status:404});
 });
