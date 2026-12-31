@@ -7,7 +7,7 @@ import {contentBlocked} from './content-safety.ts';
 import {classHasTeacher,classTeacherIds} from './class-teachers.ts';
 import {marketEntries} from './market-conversations.ts';
 export type RoomAgent={id:string;addedBy:string;directoryId:string};
-export type RoomMessage={id:string;senderId:string;q:string;time:string;mentions:string[];attachment?:ChatAttachment;serviceReply?:{name:string;image?:string;serviceKey?:string;text:string;usageId:string;points:number;courseSource?:import('./market-conversations.ts').MarketMessage['courseSource']}};
+export type RoomMessage={id:string;senderId:string;q:string;time:string;mentions:string[];attachment?:ChatAttachment;serviceReply?:{name:string;image?:string;serviceKey?:string;text:string;usageId?:string;points?:number;courseSource?:import('./market-conversations.ts').MarketMessage['courseSource']}};
 export type DiscussionRoom={id:string;name:string;ownerId:string;createdAt:string;studentIds:string[];agents:RoomAgent[];productKeys?:string[];roles:Record<string,string>;messages:RoomMessage[];courseId?:number;classGroupId?:string;closedAt?:string;origin:'personal'|'class'};
 const student=(s:Store,id:string)=>{const u=activeUser(s,id);return u&&['学生端','教师端'].includes(u.role)?u:undefined};
 export function eligibleRoomStudents(s:Store,u:User,courseId?:number){

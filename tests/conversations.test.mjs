@@ -122,8 +122,13 @@ test('group members, concurrent writers, receipts, historical discussion scope a
  assert.equal((await expect(200,peer,path)).messages[0].text,winner.body.text);
  await expect(403,peer,path+'/participants',{participants:[],expectedRevision:2});
  assert.equal((await expect(200,peer,path)).room.preferenceRevision,3);
+ assert.match((await expect(200,peer,path)).room.groupCapabilityNotice,/不支持调用付费市场商品/);
+ const taskCount=async()=>Number((await pool.query('SELECT count(*) AS n FROM teaching.conversation_tasks')).rows[0].n);
+ const before=await taskCount();
  await expect(403,user,path+'/messages',{expectedRevision:2,text:'私人附件',attachments:[{resourceId:randomUUID(),revision:1}]});
  await expect(403,user,path+'/messages',{expectedRevision:2,text:'记忆',generate:{...generate,selection:{memory:true}}});
+ await expect(400,user,path+'/messages',{expectedRevision:2,text:'代扣组员',generate:{...generate,payerId:peer,productId:'personal-'+randomUUID()}});
+ assert.equal(await taskCount(),before);
  const sent=await expect(200,peer,path+'/messages',{text:'同组问题',generate,expectedRevision:2});
  await expect(200,user,path+'/participants',{participants:[],expectedRevision:3});
  await expect(404,peer,pref,change,prefKey);

@@ -1,0 +1,9 @@
+.roster-proposals-dialog{width:min(630px,calc(100vw - 24px));max-height:90vh;overflow:auto;padding:24px;box-sizing:border-box;overflow-wrap:anywhere}
+.roster-proposals-dialog header,.roster-proposals-heading,.roster-proposal-actions{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.roster-proposals-dialog h2,.roster-proposals-dialog h3,.roster-proposals-dialog p{margin:0 0 10px}
+.roster-proposal-form,.roster-proposal-item{border:1px solid #e6e7f2;border-radius:10px;padding:14px;margin:10px 0}
+.roster-proposal-form label{display:grid;gap:8px;margin-bottom:10px}
+.roster-proposal-form textarea{resize:vertical;width:100%;border:1px solid #d9ddeb;border-radius:8px;padding:8px;box-sizing:border-box}
+.roster-proposal-actions{justify-content:flex-end}
+.roster-proposal-item strong{display:inline-block;background:#f1edff;color:#5840d0;border-radius:6px;padding:6px 8px;margin-bottom:8px}
+@media(max-width:480px){.roster-proposals-dialog{padding:16px}.roster-proposal-actions button{flex:1}}

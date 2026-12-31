@@ -1,4 +1,5 @@
 import {createHash} from 'node:crypto';
+import {observeRoster} from './roster-observation.ts';
 import {preserveEditions} from './teaching-editions.ts';
 import type {Pool,PoolClient} from 'pg';
 import {z} from 'zod';
@@ -35,7 +36,7 @@ export const directorySchema=z.strictObject({
   oidcSubject:oidcSubject.optional(),oidcPermissions:permissions.optional()
  }).refine(a=>a.oidcPermissions===undefined||!!a.oidcSubject&&(a.role==='管理端'?
    !a.oidcPermissions.includes('memory:use'):a.oidcPermissions.length===1&&a.oidcPermissions[0]==='memory:use'))),
- classes:z.array(z.strictObject({id:key,name:text(256),teacherIds:ids,studentIds:ids})),
+ classes:z.array(z.strictObject({id:key,name:text(256),teacherIds:ids,studentIds:ids,rosterCandidateIds:ids.optional()})),
  courses:z.array(z.strictObject({
   externalId:key,classId:key,courseCode:key,term:key,groupId:key,name:text(256),linked:z.boolean(),
   academicYear:text(9).transform(s=>s.replace(/[-—]/g,'–')).refine(s=>/^[0-9]{4}–[0-9]{4}$/.test(s)&&Number(s.slice(5))===Number(s.slice(0,4))+1).optional(),
@@ -69,7 +70,8 @@ export function directoryRelations(data:SchoolDirectory){
  if(!unique(data.accounts.flatMap(a=>a.oidcSubject?[a.oidcSubject]:[])))
   fail(400,'校方登录身份重复。');
  for(const c of data.classes){
-  if(c.teacherIds.some(id=>users.get(id)?.role!=='教师端')||c.studentIds.some(id=>users.get(id)?.role!=='学生端'))
+  if(c.teacherIds.some(id=>users.get(id)?.role!=='教师端')||c.studentIds.some(id=>users.get(id)?.role!=='学生端')||
+    c.rosterCandidateIds?.some(id=>users.get(id)?.role!=='学生端'||!users.get(id)?.enabled))
    fail(400,'班级成员与校方账号不匹配。');
  }
  for(const c of data.courses){
@@ -298,6 +300,7 @@ export async function replaceRoster(pool:Pool,input:unknown):Promise<Map<string,
    await syncLearning(client,courseId,resources,faqs);
   }
   if(zone.rows[0].directory)await markCurrent(client,data);
+  await observeRoster(client,data);
   await checkSeparation?.();
   if(previous)await directoryAudit(client,iss,revision,previous,'roster.manual',yearColumn);
   // A manual revision is not proof of an up-to-date automated feed.

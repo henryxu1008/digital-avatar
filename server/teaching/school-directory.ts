@@ -4,6 +4,7 @@ import {inTransaction,lockRoster} from './db.ts';
 import {digest} from './digest.ts';
 import {fail} from './context.ts';
 import {auditSchool} from './school-controls.ts';
+import {observeRoster} from './roster-observation.ts';
 import {syncMode} from './school-sessions.ts';
 import {readDirectory,markCurrent,directoryAudit,type DirectoryState} from './directory-state.ts';
 import {directorySchema,directoryRelations,writeDirectoryPeople,writeSection,type SchoolDirectory} from './roster.ts';
@@ -165,6 +166,7 @@ export async function applySchoolFeed(pool:Pool,school:string,input:unknown):Pro
    const revoked=await writeDirectoryPeople(client,changed,true,change.kind==='delta'?change.remove:undefined);
    for(const course of changed.courses)await writeSection(client,school,revision,course,relations);
    await markCurrent(client,change,change.kind==='delta'?change.remove:undefined);
+   await observeRoster(client,change,change.kind==='delta'?change.remove:undefined);
    await client.query('UPDATE teaching.schools SET revision=$2,source_digest=$3 WHERE iss=$1',[school,revision,checksum]);
    const narrowed=await directoryAudit(client,school,revision,before,'roster.'+kind);
    if(narrowed||revoked)await auditSchool(client,school,{action:'sync.revoked',revision,count:revoked,

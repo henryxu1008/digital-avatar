@@ -1,3 +1,5 @@
+import {rosterProposalInput,rosterProposalList,rosterProposalReceipt} from '../../shared/roster-proposals.ts';
+import {listRosterProposals,saveRosterProposal,rosterReviewer} from './roster-proposals.ts';
 import {getCourseGraph,graphVersions} from './knowledge-graph.ts';
 import {capabilities,listAvatars,getAvatar,getAvatarReceipt,executeAvatar} from './avatars.ts';
 import {teacherTaskInput,teacherTaskList,teacherTaskRow} from '../../shared/teacher-tasks.ts';
@@ -112,12 +114,13 @@ export function createTeachingApp(pool:Pool,authenticate:Auth,publicOrigin:strin
   const profile=c.req.method==='GET'&&c.req.path===prefix+'/me'&&c.req.query('workspace')==='upstream'&&workspaceAdmin(actor);
   const directory=c.req.method==='GET'&&(c.req.path===prefix+'/directory'&&directoryReader(actor)||
    c.req.path===prefix+'/directory/classes'&&coursesReader(actor));
+  const rosterReview=rosterReviewer(actor)&&/^\/classes\/[^/]+\/roster-proposals$/.test(c.req.path.slice(prefix.length));
   const toolManager=actor.role==='管理端'&&(
    (actor.permissions?.includes('skills:manage')||actor.permissions?.includes('mcp:manage'))&&c.req.path===prefix+toolsPath||
    actor.permissions?.includes('mcp:manage')&&c.req.path===prefix+schoolMcpPath||
    actor.permissions?.includes('sandbox:manage')&&c.req.path.startsWith(prefix+'/school-sandbox/')||
    actor.permissions?.includes('skills:manage')&&/^\/resource-files(?:\/|$)/.test(c.req.path.slice(prefix.length)));
-  if(!toolManager&&!directory&&!profile&&!['教师端','学生端'].includes(actor.role)&&!experimentAdmin(actor)&&!knowledgeAdmin(actor)&&!creditAdmin(actor)&&!marketAdmin(actor)||!Array.isArray(actor.courseIds)||
+  if(!rosterReview&&!toolManager&&!directory&&!profile&&!['教师端','学生端'].includes(actor.role)&&!experimentAdmin(actor)&&!knowledgeAdmin(actor)&&!creditAdmin(actor)&&!marketAdmin(actor)||!Array.isArray(actor.courseIds)||
     !actor.courseIds.every(n=>Number.isSafeInteger(n)&&n>=1&&n<=2147483647))
    fail(403,'缺少教学授权。');
   if(actor.role==='管理端'){
@@ -126,7 +129,7 @@ export function createTeachingApp(pool:Pool,authenticate:Auth,publicOrigin:strin
    const library=knowledgeAdmin(actor)&&(path===libraryPath||path.startsWith(libraryPath+'/')||
     /^\/(?:resources|resource-files)(?:\/|$)/.test(path));
    const experiments=experimentAdmin(actor)&&(path===selfPath||/^\/(?:receipts\/[^/]+|courses\/\d+\/experiments(?:\/.*)?)$/.test(path));
-   if(path!=='/me'&&path!=='/capabilities'&&path!=='/openapi.json'&&!library&&!experiments&&!directory&&!toolManager)fail(403,'没有此项教学操作的授权。');
+   if(path!=='/me'&&path!=='/capabilities'&&path!=='/openapi.json'&&!library&&!experiments&&!directory&&!toolManager&&!rosterReview)fail(403,'没有此项教学操作的授权。');
   }
   if(c.req.path!==prefix+'/me'&&c.req.header('x-teaching-actor')!==encodeURIComponent(JSON.stringify([actor.iss,actor.sub,actor.role])))
    fail(403,'登录身份已变化，请重新打开教学页面。');
@@ -149,6 +152,15 @@ export function createTeachingApp(pool:Pool,authenticate:Auth,publicOrigin:strin
  app.use('*',(c,next)=>(limits.get(requestBytes(c.req.path))??workLimit)(c,next));
  app.all('/school-sandbox/*',c=>schoolSandbox(pool,c.get('actor'),new URL(c.req.url),c.req.method,c.req.raw,schoolRunner));
  registerResourceFiles(app,pool);
+ const proposalClass=z.object({classId:z.string().min(1).max(128)}),proposalPage=z.object({after:z.uuid().optional()});
+ app.openapi(createRoute({method:'get',path:'/classes/{classId}/roster-proposals',request:{headers,params:proposalClass,query:proposalPage},responses:response(rosterProposalList)}),
+  async c=>c.json(await listRosterProposals(pool,c.get('actor'),c.req.valid('param'),c.req.valid('query').after),200));
+ app.openapi(createRoute({method:'get',path:'/courses/{courseId}/roster-proposals',request:{headers,params:courseParams,query:proposalPage},responses:response(rosterProposalList)}),
+  async c=>c.json(await listRosterProposals(pool,c.get('actor'),c.req.valid('param'),c.req.valid('query').after),200));
+ app.openapi(createRoute({method:'post',path:'/classes/{classId}/roster-proposals',request:{headers:write,params:proposalClass,body:payload(rosterProposalInput)},responses:response(rosterProposalReceipt)}),
+  async c=>c.json(await saveRosterProposal(pool,c.get('actor'),c.req.valid('param'),c.req.valid('header')['idempotency-key'],c.req.valid('json')),200));
+ app.openapi(createRoute({method:'post',path:'/courses/{courseId}/roster-proposals',request:{headers:write,params:courseParams,body:payload(rosterProposalInput)},responses:response(rosterProposalReceipt)}),
+  async c=>c.json(await saveRosterProposal(pool,c.get('actor'),c.req.valid('param'),c.req.valid('header')['idempotency-key'],c.req.valid('json')),200));
  registerResources(app,pool,publicationCheck);
  registerStudioArchive(app,pool,publicationCheck);
  registerConversations(app,pool,publicationCheck,conversations);

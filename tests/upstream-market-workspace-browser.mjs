@@ -14,7 +14,7 @@ try{
  browser=await chromium.launch({channel:process.env.DIGITAL_AVATAR_BROWSER_CHANNEL});
  const actor={sub:'visitor-'+randomUUID(),role:'访客端',permissions:['browse','invoke']};
  const product={id:'personal-'+randomUUID(),version:1,name:'原页测试服务',description:'答疑',state:'live',category:'高阶训练',
-  ownerId:'T001',ownerRole:'教师端',avatarName:'教师',inputRate:'1',outputRate:'2',audience:'public'};
+  capabilityNotice:'此版本仅支持文字输入与答复，图片、音频和视频生成暂不可用。',ownerId:'T001',ownerRole:'教师端',avatarName:'教师',inputRate:'1',outputRate:'2',audience:'public'};
  const events=[],requests=[],errors=[],probes=[],visits=new Set();
  const cutoff=new Date().toISOString(),historical=[];
  let interruptedId,priorReceipt;
@@ -147,6 +147,8 @@ try{
   assert.ok(interruptedId);
   await first.reload({waitUntil:'commit'});
   await open(first);
+  await first.getByRole('status').filter({hasText:'此版本仅支持文字输入与答复'}).waitFor();
+  assert.equal(await first.getByRole('button',{name:'上传文件',exact:true}).isDisabled(),true);
   await first.getByLabel('会话消息').fill('请制作一个视频：课堂介绍');
   await send(first);
   await first.getByText(/当前商品只提供文字答复/).waitFor();

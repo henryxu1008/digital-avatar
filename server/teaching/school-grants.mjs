@@ -46,6 +46,8 @@ export function schoolGrants(key,login){
   grant('UPDATE','teaching.school_execution_requests',['task_id','receipt','retryable']);
   tables('SELECT,INSERT','capability_versions','open_projects','open_runs','open_receipts');
   grant('UPDATE','teaching.open_runs',['revision','result','status','reviews','updated_at']);
+  tables('SELECT','roster_candidates','roster_observations');
+  tables('SELECT,INSERT','roster_proposals','roster_reviews','roster_proposal_receipts');
   tables('SELECT,INSERT','course_editions','edition_receipts','review_events','course_plans','course_qa_requests');
   for(const table of ['resources','faqs']){
    grant('INSERT','teaching.'+table);
@@ -115,7 +117,10 @@ export function schoolGrants(key,login){
   tables('SELECT,INSERT,UPDATE','school_feed','accounts','classes','courses');
   tables('SELECT,INSERT','school_identities');
   grant('UPDATE','teaching.school_identities',['active','permissions']);
-  tables('SELECT,INSERT,DELETE','class_members','course_teachers');
+  tables('SELECT,INSERT,DELETE','class_members','course_teachers','roster_candidates');
+  tables('SELECT','roster_proposals');
+  grant('SELECT','teaching.roster_reviews',['iss','id','approve']);
+  tables('SELECT,INSERT','roster_observations');
   grant('INSERT','teaching.graph_revocations',['course_id','subject','revision']);
   grant('SELECT','teaching.school_sessions',['iss','account_id','role','permissions']);
  }

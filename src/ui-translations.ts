@@ -1,4 +1,12 @@
 export const extraTranslations=`
+此版本仅支持文字输入与答复，图片、音频和视频生成暂不可用。|This version supports text input and replies only. Image, audio and video generation are unavailable.
+小组讨论不支持调用付费市场商品、代扣其他成员积分或使用成员私人挂载与附件。|Groups cannot invoke paid marketplace products, charge other members, or use members' private linked resources and attachments.
+小组仅发送文字消息，不调用付费市场商品。|Groups send text messages only and do not invoke paid marketplace products.
+输入小组讨论文字，输入 @ 可提及成员…|Enter a group message; use @ to mention a member…
+暂不可用|Unavailable
+最多邀请 20 位同课程学生。|Invite up to 20 students from the same course.
+校内小组不开放付费市场商品。|Paid marketplace products are unavailable in school groups.
+邀请有效课程成员加入文字讨论，小组不开放付费市场商品。|Invite authorized course members to a text discussion. Paid marketplace products are unavailable.
 当前商品只提供文字答复，不能生成图片、音频或视频。本次请求未扣费。|This service only answers in text. It cannot generate images, audio or video. No points were charged.
 资料暂时无法读取，请联网后重新打开。|Could not load these materials. Reconnect and reopen the page.
 当前任务需要平台生成队列和作品归档。|This task requires the platform generation queue and artifact archive.
@@ -3621,4 +3629,32 @@ CSV 名单预览|CSV roster preview
 教师可修改；完整填写并同步后才发布到学生端“试试这样问”|Instructors can edit these questions. Complete all fields and sync to publish them in the student portal under “Try asking”.
 整理后的内容保存为分身知识库条目，原对话保持不变。平台模型和积分规则沿用普通对话。|The edited content is saved as an avatar knowledge base entry. The original conversation is unchanged. Standard chat model and points rules apply.
 整理后的回复已保存到分身知识库，原聊天记录未修改。|The edited reply has been saved to the avatar knowledge base. The original chat history is unchanged.
+学生名单申请|Student roster requests
+新增学生申请|Request additional students
+学生账号（每行一个或用逗号分隔）|Student account IDs (one per line or comma-separated)
+提交新增学生申请|Submit student addition request
+提交或批准申请均不会直接增加班级成员，只有学校权威名单同步确认后才会显示生效。|Submitting or approving a request does not add class members directly. It becomes effective only after the official school roster confirms the change.
+该课程已结束，暂不能提交新增名单申请。|This course has ended. New roster requests cannot be submitted.
+学校申请记录|School request records
+正在核对或暂无法读取学校申请记录。|Checking school request records, or temporarily unable to read them.
+暂无名单申请。|No roster requests.
+申请学生账号：|Requested student account IDs:
+审核说明：|Review explanation:
+审核原因（必填）|Review reason (required)
+审核原因|Review reason
+驳回申请|Reject request
+批准申请|Approve request
+已提交 · 待审核|Submitted · Awaiting review
+已批准 · 等待学校名单同步|Approved · Awaiting school roster sync
+已生效 · 学校名单已确认|Effective · Confirmed by school roster
+已失效 · 名单或权限发生变化|Stale · Roster or permission changed
+请检查学生账号格式、名单数量或审核原因。|Check student account ID formatting, roster size or review reason.
+请求未发送，无法保存恢复记录。|Request not sent. Recovery record could not be saved.
+服务已确认，但无法清除恢复记录；请刷新核对。|The service confirmed the request, but its recovery record could not be cleared. Refresh to verify.
+服务已确认请求。请以下方学校记录为准；审核通过不会直接修改学生名单。|The service confirmed the request. Refer to the school records below; approval does not directly change the roster.
+请核对最新记录后重新操作。|Check the latest records before retrying.
+请求结果未确认；请使用原请求核对重试，不要重新提交。|The request result is unconfirmed. Retry the original request for verification; do not create a new one.
+无法读写请求恢复记录，请刷新页面后核对，暂不能提交。|Cannot read or write the request recovery record. Refresh to verify; submission is unavailable until then.
+存在结果未确认的请求。系统保留原请求编号，不会创建新的申请。|A request has an unconfirmed result. Its original identifier is preserved and no new request will be created.
+使用原请求核对重试|Verify and retry original request
 `;

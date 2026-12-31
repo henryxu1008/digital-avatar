@@ -14,9 +14,10 @@ import {useDialogKeyboard} from './use-dialog-keyboard';
 import {classTeacherIds,classTeacherNames} from './class-teachers';
 import {directoryClassesSchema} from '../shared/teaching-api';
 import {request,errorMessage} from './remote-teaching/client';
+import {SchoolRosterProposals,rosterPermission} from './class-roster-proposals';
 import {ProfilePhoto} from './profile-photo-field';
 
-type Dialog={type:'detail'|'roster'|'edit'|'delete';id:string}|{type:'create';id:string};
+type Dialog={type:'detail'|'roster'|'proposal'|'edit'|'delete';id:string}|{type:'create';id:string};
 function useSchoolClasses(base:Store,notify:(s:string)=>void){
  const [snapshot,set]=useState<Store>();
  const me=base.school;
@@ -64,6 +65,7 @@ export function ClassManagement({store:base,user,setStore,notify,page,initialCla
  const classCourses=(id:string)=>store.courses.filter(k=>k.classId===id&&!!k.courseGroupId&&!k.teachingCancellation&&visibleCourseIds.has(k.id));
  const scope=org==='全部组织'?null:new Set([org,...(includeChildren?organizationDescendants(store,org):[])]);
  const rows=allowed.filter(c=>(!scope||scope.has(c.orgId))&&[c.name,c.id,organizationPath(store,c.orgId)||orgName(c.orgId),...classTeacherNames(store,c),...classTeacherIds(c).flatMap(id=>[id,store.users.find(u=>u.id===id)?.employeeNumber||'']),...classCourses(c.id).map(k=>k.name)].join(' ').toLowerCase().includes(query.trim().toLowerCase()));
+ const proposalAvailable=(id:string)=>!!store.school&&rosterPermission(store.school)&&(store.school.role==='教师端'?store.school.courses.some(c=>'course:'+c.id===id):store!==base);
  const selected=dialog&&'id' in dialog?allowed.find(c=>c.id===dialog.id):undefined;
  function commit(next:Store,message:string){if(next===store){notify('操作未完成，请检查关联和权限');return false}setStore(next);notify(message);setDialog(null);return true}
  function create(){setDialog({type:'create',id:'C-'+crypto.randomUUID().slice(0,8).toUpperCase()})}
@@ -91,6 +93,7 @@ export function ClassManagement({store:base,user,setStore,notify,page,initialCla
  {!classTeacherIds(c).length&&store.courses.some(k=>k.classId===c.id&&!!k.courseGroupId&&!k.teachingCancellation)&&<p className="class-history-note">已有已关联课程，请分配教师后核对维护权限。</p>}
  <div className="class-card-stats"><div><ClassMetricIcon kind="book"/><span>已关联课程</span><strong>{classCourses(c.id).length}</strong></div><div><ClassMetricIcon kind="students"/><span>授权学生</span><strong>{c.studentIds.length}</strong></div></div>
  <div className="class-card-footer"><div className="class-card-actions">
+ {proposalAvailable(c.id)&&<button type="button" onClick={()=>setDialog({type:'proposal',id:c.id})}>学生名单申请</button>}
  {classRosterAccess(store,user,c.id)&&<button type="button" className="primary" onClick={()=>setDialog({type:'roster',id:c.id})}>管理学生</button>}
  <button type="button" className={!classRosterAccess(store,user,c.id)?'primary':''} onClick={()=>setDialog({type:'detail',id:c.id})}>查看详情</button>
  {admin&&<>
@@ -102,6 +105,7 @@ export function ClassManagement({store:base,user,setStore,notify,page,initialCla
  </article>)}</div>{!rows.length&&<section className="empty">{allowed.length?'没有匹配的班级':'当前账号没有授权班级'}</section>}
  {editor&&<ClassEditor key={editor.id} store={store} initial={editor} onClose={()=>setDialog(null)} onSave={c=>commit(saveClass(store,user,c),'班级已保存')}/>}
  {dialog?.type==='roster'&&selected&&<ClassRosterEditor key={selected.id} store={store} user={user} classId={selected.id} onClose={()=>setDialog(null)} onSave={s=>commit(s,'学生名单已保存')}/>}
+ {dialog?.type==='proposal'&&selected&&store.school&&proposalAvailable(selected.id)&&<SchoolRosterProposals key={store.school.school+':'+store.school.userId+':'+selected.id} me={store.school} classId={selected.id} className={selected.name} closed={classCourses(selected.id).length>0&&classCourses(selected.id).every(c=>c.teachingStatus==='已结束')} onClose={()=>setDialog(null)}/>}
  {dialog?.type==='detail'&&selected&&<ClassDetail store={store} user={user} cls={selected} onClose={()=>setDialog(null)}/>}
  {dialog?.type==='delete'&&selected&&<DeleteClass store={store} user={user} cls={selected} onClose={()=>setDialog(null)} onConfirm={()=>commit(removeClass(store,user,selected.id),'班级已删除')}/>}
  </div>;

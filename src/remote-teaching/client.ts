@@ -29,7 +29,7 @@ export async function request<T>(path:string,schema:{parse:(data:unknown)=>T},me
   {kind:'teacherTask';body:import('../../shared/teacher-tasks.ts').TeacherTaskInput}|{kind:'schoolTool';body:import('../../shared/school-tools.ts').ToolInput}|{kind:'selfExperiment';body:import('../../shared/self-experiment-api.ts').SelfInput}|
   {kind:'schoolMcpCall';body:import('../../shared/school-mcp-call.ts').SchoolMcpCall}|
   {kind:'qaRequest';body:import('../../shared/teaching-editions.ts').QARequestBody}|
-  {kind:'reviewProgress';body:import('../../shared/teaching-editions.ts').ReviewStep}|{kind:'edition';body:import('../../shared/teaching-editions.ts').EditionBody}|{kind:'conversation';body:ConversationCommandBody}|{kind:'reviewRequest';body:ReviewRequestInput}},current?:{tag:string;data:T},timeoutMs=20000):Promise<T>{
+  {kind:'reviewProgress';body:import('../../shared/teaching-editions.ts').ReviewStep}|{kind:'edition';body:import('../../shared/teaching-editions.ts').EditionBody}|{kind:'conversation';body:ConversationCommandBody}|{kind:'reviewRequest';body:ReviewRequestInput}|{kind:'rosterProposal';body:import('../../shared/roster-proposals.ts').RosterProposalInput}},current?:{tag:string;data:T},timeoutMs=20000):Promise<T>{
  const headers:Record<string,string>={Accept:'application/json'};
  if(!write)headers['X-Teaching-Format']='2';
  if(me)headers['X-Teaching-Actor']=actorKey(me);
