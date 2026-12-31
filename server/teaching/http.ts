@@ -115,7 +115,7 @@ export function teachingHttp(connectionString:string,origin:string,verify:Verify
   recoverRewards,
   accountingPool:()=>pool,
   recoverAccounting:()=>!shutdown?accounting?.drain():undefined,
-  teacherTask:(actor:Actor,target:Parameters<typeof verifyTeacherTask>[2])=>verifyTeacherTask(pool,actor,target),
+  teacherTask:(actor:Actor,target:Parameters<typeof verifyTeacherTask>[2],launch?:Parameters<typeof verifyTeacherTask>[3],commit?:Parameters<typeof verifyTeacherTask>[4])=>verifyTeacherTask(pool,actor,target,launch,commit),
   assignmentReview:(actor:Actor,input:unknown)=>assignmentReview(pool,actor,input),
   experimentReview:(actor:Actor,input:unknown)=>{
    const target=experimentReviewRequest.safeParse(input);

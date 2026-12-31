@@ -236,9 +236,11 @@ function teacherTaskAccess(b,actor,env,authorize,digest,input){
   !Array.isArray(actor.courseIds)||!actor.courseIds.includes(b.courseId)||actor.role!=='教师端'||
   !/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(b.id))throw fail(400,'教学任务范围无效。');
  checkReviewActor(b,actor);
- return async(settled=false)=>{
-  await authorize(actor,{id:b.id,courseId:b.courseId,modelId:b.modelId,revision:b.revision,digest,input,settled});
-  if(actor.exp<=Date.now()/1000)throw fail(401,'登录会话无效或已过期。');
+ return async(settledText,launch,commit)=>{
+  const check=()=>{if(actor.exp<=Date.now()/1000)throw fail(401,'登录会话无效或已过期。')};
+  check();
+  return authorize(actor,{id:b.id,courseId:b.courseId,modelId:b.modelId,revision:b.revision,digest,input,settledText},
+   launch?async()=>{check();return launch(check)}:undefined,commit?()=>{check();return commit()}:undefined);
  };
 }
 async function assignmentAccess(b,actor,env,assignmentReview,digest,question){
@@ -286,14 +288,19 @@ async function readTeachingReceipt(b,actor,db,env,readReview,assignmentReview,te
  if(actor.role!=='教师端'||!Array.isArray(actor.courseIds)||!actor.courseIds.includes(b.courseId))throw fail(403,'登录会话缺少该课程授权。');
  if(!Number.isSafeInteger(b.courseId)||!Number.isSafeInteger(b.modelId)||b.modelId<1||!Number.isSafeInteger(b.revision)||b.revision<1||
   typeof b.id!=='string'||!/^[-\w]{16,80}$/.test(b.id)||typeof b.digest!=='string'||!/^[a-f0-9]{64}$/.test(b.digest))throw fail(400,'教学回执参数无效。');
- const id=actor.sub+':'+b.id,scope=teachingRequestScope(b,actor);
+ const scope=teachingRequestScope(b,actor);
  const verify=b.teacherTask!==undefined?teacherTaskAccess(b,actor,env,teacherTask,b.digest):b.assignment!==undefined?await assignmentAccess(b,actor,env,assignmentReview,b.digest):
   b.experiment!==undefined||b.teachingActor!==undefined?await experimentAccess(b,actor,env,readReview):undefined;
+ const proof=await verify?.(),id=actor.sub+':'+(b.teacherTask&&proof?.legacyId||b.id);
  const [receipt,lock]=await db(['MGET','course-ai:receipt:'+id,'course-ai:lock:'+id]);
+ if(b.teacherTask&&!receipt&&!lock){
+  // The registry may have changed while the Redis read was in flight.
+  const state=await verify();return {state:state.dispatched?'unknown':'not-sent'};
+ }
  await verify?.();
  if(receipt){
   const result=teachingRecord(receipt,scope,b.digest);
-  if(result&&b.teacherTask)await verify(true);
+  if(result&&b.teacherTask)await verify(result.text);
   return result?{state:'complete',result}:{state:'unknown'};
  }
  return {state:lock&&teachingRecord(lock,scope,b.digest)?'pending':'unknown'};
@@ -415,7 +422,7 @@ async function courseAIAction(b,actor,env,db,fetcher,{deadline=Date.now()+gatewa
   new Set(input.sources.map(s=>s.id)).size!==input.sources.length)throw fail(400,'课程答疑输入格式无效。');
  const assignment=b.assignment!==undefined;
  const digest=courseDigest(b);
- let modelInput=b.input,verifyReview,tutor;
+ let modelInput=b.input,verifyReview,tutor,teacherProof;
  // Local workbench payloads contain unverified question text and local IDs.
  // They must never create a school discussion even when numeric IDs coincide.
  if(chat&&!input.tutoring&&(input.mode==='作业辅导'||input.homework!==undefined))
@@ -428,7 +435,15 @@ async function courseAIAction(b,actor,env,db,fetcher,{deadline=Date.now()+gatewa
  }
  if(b.teacherTask!==undefined){
   if(!teaching||!index||!config.managedIssuer||!['备课','出题','批阅','答疑'].includes(input.mode))throw fail(409,'此任务需要学校发布的教学模型。');
+  const {teacherTaskModelInput}=await import('../shared/teacher-tasks.ts');
+  const schema=teacherTaskModelInput.safeParse(input);
+  if(!schema.success||b.input!==JSON.stringify(input))throw fail(400,'教学任务必须使用唯一、已核对的原件字段。');
+  input=schema.data;
   verifyReview=teacherTaskAccess(b,actor,env,teacherTask,digest,input);
+  teacherProof=await verifyReview();
+  // Material headings supplied by the browser are navigation labels, not
+  // authenticated excerpts. Do not transmit arbitrary section labels.
+  modelInput=JSON.stringify({...input,sources:input.sources.map((s,i)=>({...s,section:'片段'+(i+1)}))});
  }else if(assignment){
   if(!review||input.mode!=='批阅'||input.sources.length||
    b.input!==JSON.stringify({question:input.question,mode:'批阅',sources:[]})||!parseAssignmentQuestion(input.question))
@@ -443,6 +458,8 @@ async function courseAIAction(b,actor,env,db,fetcher,{deadline=Date.now()+gatewa
   // Send exactly the validated values, even when the raw JSON repeats keys.
   modelInput=JSON.stringify({question:JSON.stringify(question),mode:input.mode,sources:[]});
  }else if(b.experiment!==undefined||b.teachingActor!==undefined)throw fail(400,'此请求不支持指定批阅对象。');
+ else if(teaching&&(config.managedIssuer||env.TEACHING_DATABASE_URL)&&['备课','出题','批阅','答疑'].includes(input.mode))
+  throw fail(400,'请先登记校园教学任务，不能直接提交课程原件。');
  if(input.teachingStyle!==undefined&&(!input.teachingStyle||typeof input.teachingStyle!=='object'||
   ['identity','values','style','boundaries'].some(k=>typeof input.teachingStyle[k]!=='string'||input.teachingStyle[k].length>1000)))
   throw fail(400,'课程分身设定无效。');
@@ -464,7 +481,7 @@ async function courseAIAction(b,actor,env,db,fetcher,{deadline=Date.now()+gatewa
  if(teaching&&!experiment&&!assignment&&(actor.role!=='教师端'||!['备课','出题','答疑','批阅','学情分析'].includes(input.mode)||!studyInsight&&!input.sources.length||input.sources.some(s=>typeof s.material!=='string'||s.material.length>250||typeof s.section!=='string'||s.section.length>150||typeof s.text!=='string'||!s.text.trim()||s.text.length>800)||input.currentLessonDraft!==undefined&&(input.mode!=='备课'||typeof input.currentLessonDraft!=='string'||input.currentLessonDraft.length>20000)||input.previousReview!==undefined&&(input.mode!=='备课'||typeof input.previousReview!=='string'||input.previousReview.length>8000)||invalidInsightData||invalidCoverageScope||invalidRecentContext))throw fail(400,'教学请求或资料无效。');
  if(teaching&&coverage){
   const coverageMaterialNames=[...new Set(input.sources.map(source=>source.material))];
-  modelInput=JSON.stringify({...input,sources:input.sources.map((source,index)=>({...source,id:index+1,material:'资料'+(coverageMaterialNames.indexOf(source.material)+1)}))});
+  modelInput=JSON.stringify({...input,sources:input.sources.map((source,index)=>({...source,id:index+1,material:'资料'+(coverageMaterialNames.indexOf(source.material)+1),...(b.teacherTask?{section:'片段'+(index+1)}:{})}))});
  }
  const outlineRequest=studio&&(input.outlineVersion!==undefined||input.outline!==undefined);
  const layeredStep=!!(verifyStudio&&outlineRequest&&studioContext?.plan?.document?.layered);
@@ -486,7 +503,7 @@ async function courseAIAction(b,actor,env,db,fetcher,{deadline=Date.now()+gatewa
    throw fail(400,'批量生成步骤无效。');
  }
  const sourceIds=new Set(input.sources.map(s=>s.id));
- const id=actor.sub+':'+b.id,scope=conversation?conversation.outbox+':':chat?chat.outbox+':':'course-ai:';
+ const id=actor.sub+':'+(teacherProof?.legacyId||b.id),scope=conversation?conversation.outbox+':':chat?chat.outbox+':':'course-ai:';
  const receiptKey=scope+'receipt:'+id,lockKey=scope+'lock:'+id;
  if(chat&&/[\u0000\ud800-\udfff]/u.test(input.question))throw fail(400,'课程问题格式无效。');
  const teachingScope=teaching?teachingRequestScope(b,actor):undefined;
@@ -501,7 +518,7 @@ async function courseAIAction(b,actor,env,db,fetcher,{deadline=Date.now()+gatewa
  }
  async function existing(previous){
   await verifyReview?.();
-  if(!chat){const result=savedResult(previous);if(b.teacherTask)await verifyReview(true);return result}
+  if(!chat){const result=savedResult(previous);if(b.teacherTask){if(!result)throw fail(409,'已有原任务回执，无法匹配新版登记；不会再次发送。');await verifyReview(result.text)}return result}
   const saved=await chat.open(actor,b.courseId,b.id,digest);
   if(saved)return saved;
   throw fail(503,'课程答复正在同步，请稍后查看答疑记录。');
@@ -518,7 +535,8 @@ async function courseAIAction(b,actor,env,db,fetcher,{deadline=Date.now()+gatewa
  let reserved=false;
  try{
   stream?.start(lockKey,lease);
-  await verifyReview?.();
+  const proof=await verifyReview?.();
+  if(b.teacherTask&&proof?.dispatched)throw fail(409,'原任务已提交或结果未知，只能核对回执。');
   if(chat){
    // Check membership and durable receipts under the request lease, before
    // reserving credits. This also covers retries after the Redis cache TTL.
@@ -591,7 +609,7 @@ async function courseAIAction(b,actor,env,db,fetcher,{deadline=Date.now()+gatewa
   // even when the browser requested SSE; only legacy requests store partials.
   // Tutoring history is reconstructed from the authorized snapshot. Never
   // splice a stored partial into another snapshot or silently send it again.
-  const continuable=!conversation&&!assignment&&!experiment&&!tutor&&!batchStep&&!layeredStep&&!providerStreaming(config,stream);
+  const continuable=!conversation&&!assignment&&!experiment&&!b.teacherTask&&!tutor&&!batchStep&&!layeredStep&&!providerStreaming(config,stream);
   // A queued document may continue within its lease. Across retries only
   // the settled receipt and worker checkpoint belong to this invocation.
   const resumable=continuable&&!stream&&!documentStep;
@@ -603,7 +621,16 @@ async function courseAIAction(b,actor,env,db,fetcher,{deadline=Date.now()+gatewa
   }
   if(!result)result=await callModel(config,modelInput,env,fetcher,undefined,system,undefined,
    {maxOutputTokens:maxTokens,timeoutMs:modelTimeout(deadline,gatewayProviderTimeoutMs),stage,quickCourseQuiz:quiz,meter,responseFormat,stream,course:true,
-    beforeDispatch:conversation?()=>conversation.begin(digest):undefined});
+    beforeDispatch:conversation?()=>conversation.begin(digest):undefined,
+    dispatch:b.teacherTask?async send=>{
+     const proof=await verifyReview(undefined,async check=>{
+      const latest=await db(['GET',slot]),catalog=await db(['GET','platform-models:v1:'+hash(actor.iss).toString('hex')]);
+      if(!latest||JSON.parse(latest).revision!==config.revision||!JSON.parse(latest).enabled||!catalog||!JSON.parse(catalog).ids.includes(b.modelId))
+       throw fail(409,'课程 AI 配置已更新，本次未发送。');
+      check();const response=send();response.catch(()=>{});return {response};
+     });
+     return proof.response;
+    }:undefined});
   if(continuable){
    const complete=text=>{
     if(teaching){
@@ -733,7 +760,7 @@ async function courseAIAction(b,actor,env,db,fetcher,{deadline=Date.now()+gatewa
    }
    result={...result,text:JSON.stringify(data)};
   }
-  if((assignment||experiment||tutor)&&isLengthStop(result.finishReason))throw fail(502,'模型回复被截断，本次不扣平台积分。');
+  if((assignment||experiment||b.teacherTask||tutor)&&isLengthStop(result.finishReason))throw fail(502,'模型回复被截断，本次不扣平台积分。');
   if(assignment||experiment){
    const advice=(assignment?parseAssignmentAdvice:parseExperimentAdvice)(result.text,input.question);
    if(!advice)throw fail(502,assignment?'模型未返回可核对的批阅建议，本次不扣平台积分。':'模型返回的验收建议格式或引用原文有误，本次不扣平台积分。');
@@ -741,7 +768,7 @@ async function courseAIAction(b,actor,env,db,fetcher,{deadline=Date.now()+gatewa
   }else if(teaching){
    let normalized=normalizeTeachingOutput(result.text,input.sources.length,input.mode,input.question);
    let issue=normalized?teachingOutputIssue(normalized,input.sources.length,input.mode,input.question):'empty-or-unparseable';
-   if(normalized&&issue==='lesson-dangling-amount'){
+   if(!b.teacherTask&&normalized&&issue==='lesson-dangling-amount'){
     const {repairSystem,repairInput,repairTokens,applyRepair}=lessonRepair(normalized,input.sources,input.mode,input.question);
     const repairEstimate=courseUnits(Buffer.byteLength(repairInput+repairSystem,'utf8')+256,repairTokens),extended=Number(await db(['EVAL',extendHoldScript,2,wallet,holdKey,holdId,repairEstimate,Date.now()]));
     if(extended!==1){await partial.clear();throw fail(extended===-1?402:409,extended===-1?'学生资料需要自动校对，但可用积分不足；本次未扣平台积分。':'自动校对暂存状态已失效，请重新生成。')}
@@ -844,12 +871,12 @@ async function courseAIAction(b,actor,env,db,fetcher,{deadline=Date.now()+gatewa
   stream?.signal.throwIfAborted();
   if(stream)keys.push('chat:cancel:'+holdId);
   const settle=()=>db(['EVAL',settleScript,keys.length,...keys,...args]);
-  const settled=await (conversation?.commit?conversation.commit(settle):settle());
+  const settled=await (b.teacherTask?verifyReview(undefined,undefined,settle):conversation?.commit?conversation.commit(settle):settle());
   if(settled[1]==='cancelled')throw fail(409,'生成已停止，本次不扣平台积分。');
   if(Number(settled[0])===0&&settled[1]==='changed')throw fail(409,'考点记录已更新，请核对原任务。本次不扣积分。');
   if(Number(settled[0])===0)throw fail(402,'结算时积分不足，请核对用量。');
   if(resumable)await partial.clear();
-  await verifyReview?.(b.teacherTask===true);
+  if(b.teacherTask)await verifyReview(receipt.text);else await verifyReview?.();
   if(chat){
    const saved=await chat.open(actor,b.courseId,b.id,digest);
    if(!saved)throw fail(503,'课程答复正在同步，请稍后查看答疑记录。');
@@ -1552,8 +1579,11 @@ async function callModel(c,request,env,fetcher,provider,systemOverride,turns,opt
   console.info('[model-gateway] request started',JSON.stringify({traceId,host,model:c.model,stage:options.stage||'generation'}));
   const timeout=AbortSignal.timeout(timeoutMs);
   const signal=options.stream?AbortSignal.any([timeout,options.stream.signal]):timeout;
-  try{signal.throwIfAborted();res=await fetcher(url,{method:'POST',headers,body:payload,redirect:'error',signal})}
-  catch(e){
+  try{
+   const send=()=>{signal.throwIfAborted();return fetcher(url,{method:'POST',headers,body:payload,redirect:'error',signal})};
+   res=await (options.dispatch?options.dispatch(send):send());
+  }catch(e){
+   if(options.dispatch&&e?.status)throw e;
    options.stream?.signal.throwIfAborted();
    const timedOut=e?.name==='TimeoutError';
    console.warn('[model-gateway] request failed',JSON.stringify({traceId,host,model:c.model,stage:options.stage||'generation',elapsedMs:Date.now()-startedAt,reason:timedOut?'TimeoutError':'network'}));

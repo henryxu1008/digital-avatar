@@ -331,7 +331,7 @@ async function teacherDraftRecovery(t,backend,office,qa,open){
    if(b.action==='course-ai-status')return route.fulfill({json:{config:{modelId:model.id,model:model.name,revision:1,enabled:true,...model.pointRates}}});
    if(b.action==='course-ai-teaching-receipt'){
     if(receipt){assert.equal(b.digest,receipt.digest);assert.equal(b.id,receipt.id)}
-    return route.fulfill({json:receipt?{state:'complete',result:receipt}:{state:'unknown'}});
+    return route.fulfill({json:receipt?{state:'complete',result:receipt}:{state:'not-sent'}});
    }
    if(b.action==='course-ai-teaching'){
     generations++;

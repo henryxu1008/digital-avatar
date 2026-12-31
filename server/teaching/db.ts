@@ -168,7 +168,9 @@ export async function teachingDatabaseReady(pool:Pool,issuer:string,studioEnable
      ('teaching.market_products'),('teaching.market_versions'),('teaching.market_decisions'),('teaching.market_receipts'),('teaching.market_deliveries'),('teaching.market_calls'),('teaching.market_accruals'),('teaching.market_visitors'),('teaching.market_visitor_sessions'),('teaching.market_cases'),('teaching.market_events'),('teaching.market_health'),
      ('teaching.market_settlements'),('teaching.market_settlement_lines'),('teaching.market_settlement_decisions'),
      ('teaching.market_settlement_claims'),('teaching.market_settlement_payments'),
-     ('teaching.wallet_automation'),('teaching.wallet_automation_awards')) AS writable(rel)
+     ('teaching.wallet_automation'),('teaching.wallet_automation_awards'),
+     ('teaching.teacher_task_refs'),('teaching.teacher_task_settlements'),('teaching.teacher_task_quiz_refs'),
+     ('teaching.teacher_task_dispatches'),('teaching.teacher_task_quiz_counts'),('teaching.teacher_task_qa')) AS writable(rel)
     WHERE NOT has_table_privilege(rel,'SELECT') OR NOT has_table_privilege(rel,'INSERT')
    )
    AND has_table_privilege('teaching.market_visitor_sessions','DELETE')

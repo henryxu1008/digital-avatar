@@ -28,7 +28,7 @@ export function SchoolTeacherReceipts({me,courseId}:{me:Me;courseId:number}){
    if(controller.signal.aborted)return;
    if(result.state==='complete')setRaw(result.result.text);
    setMessage(result.state==='complete'?answer(result.result.text)+'\n实际用量：'+result.result.points+' 积分':
-    result.state==='pending'?'原任务仍在处理中。':'还没有可核对的回执。本次没有重新发送。');
+    result.state==='pending'?'原任务仍在处理中。':result.state==='not-sent'?'原任务尚未提交给模型，可重新发起同一问题。':'原任务没有可核对的回执，不会重新发送。');
   }catch(e){if(!controller.signal.aborted)setMessage(errorMessage(e))}
  }
  useEffect(()=>{

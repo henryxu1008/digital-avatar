@@ -3,6 +3,7 @@ import {editionReceipt,type QARequestBody} from '../../shared/teaching-editions.
 import {fail,type Actor} from './context.ts';
 import {authorizedCourses,inTransaction,lockCourseActivity,lockSchool,normalizeCourseQAQuestion} from './db.ts';
 import {digest} from './digest.ts';
+import {createHash} from 'node:crypto';
 
 const stale=()=>fail(409,'学生疑问已处理、已撤回或授权已变更，请刷新核对。');
 async function scope(c:PoolClient,actor:Actor,id:number){
@@ -47,6 +48,14 @@ export async function readQARequests(pool:Pool,actor:Actor,courseId:number,after
   }));
   return {courseId,items,canShare,...(rows.length>100?{next:items.at(-1)!.id}:{})};
  });
+}
+
+// School teaching task already holds shared locks on all eligible courses.
+export async function verifyTaskQA(c:PoolClient,courses:number[],ids:string[],questionDigest:string){
+ const {rows}=await c.query<{question:string}>(`SELECT q.question ${current} AND r.id IS NULL AND q.id=ANY($2::uuid[])`,[courses,ids]);
+ const selected=rows.find(q=>createHash('sha256').update(q.question).digest('hex')===questionDigest)?.question;
+ if(!selected||rows.length!==ids.length||rows.some(q=>normalizeCourseQAQuestion(q.question)!==normalizeCourseQAQuestion(selected)))stale();
+ return selected!;
 }
 
 // Called under the same ordered course locks as edition publication.

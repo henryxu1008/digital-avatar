@@ -2,7 +2,10 @@ import type {Pool,PoolClient} from 'pg';
 import {teacherTaskDraftId} from '../../shared/teacher-task-draft-id.ts';
 import type {TeacherTask,TeacherTaskInput} from '../../shared/teacher-tasks.ts';
 import {type Actor,fail} from './context.ts';
-import {authorizeCourse,inTransaction,lockCourseActivity,lockSchool} from './db.ts';
+import {authorizeCourse,authorizedCourses,inTransaction,lockCourseActivity,lockSchool} from './db.ts';
+import {createHash} from 'node:crypto';
+import {teacherQAIdentity,teacherQAPrompt} from '../../shared/teacher-qa-draft.ts';
+import {verifyTaskQA} from './course-qa-requests.ts';
 
 const fields=`id,mode,model_id::float8 AS "modelId",model_revision::float8 AS revision,digest,sources,
  created_at AS "createdAt",created_at<=statement_timestamp()-interval '24 hours' AS expired`;
@@ -11,8 +14,10 @@ const view=(row:Row):TeacherTask=>({...row,createdAt:row.createdAt.toISOString()
 async function course(c:PoolClient,actor:Actor,id:number){
  if(actor.role!=='教师端'||!actor.courseIds?.includes(id))fail(403,'需要本课程的教师授权。');
  await lockSchool(c,actor);
- await lockCourseActivity(c,[id]);
+ const base=await authorizeCourse(c,actor,id,false),courses=(await authorizedCourses(c,actor)).filter(x=>x.group_id===base.group_id&&x.term===base.term).map(x=>x.course_id);
+ await lockCourseActivity(c,courses);
  await authorizeCourse(c,actor,id,false);
+ return courses;
 }
 async function editions(c:PoolClient,courseId:number,ids:string[],includeText=false){
  const {rows}=await c.query<{id:string;version:number;file:string;name:string;body:string|null}>(`
@@ -27,8 +32,13 @@ function available(sources:TeacherTaskInput['sources'],current:Awaited<ReturnTyp
 }
 export function registerTeacherTask(pool:Pool,actor:Actor,courseId:number,id:string,input:TeacherTaskInput){
  return inTransaction(pool,async c=>{
-  await course(c,actor,courseId);
+  const courses=await course(c,actor,courseId);
   const sources=input.sources;
+  const qa=input.qa,identity=qa&&await teacherQAIdentity(qa.ids);
+  if(qa){
+   if(input.mode!=='答疑'||identity!.id!==id)fail(409,'学生疑问与原拟答任务不匹配。');
+   await verifyTaskQA(c,courses,qa.ids,hashText(qa.question));
+  }
   if(!available(sources,await editions(c,courseId,sources.map(s=>s.edition))))fail(409,'原课程资料已更新或撤回，请重新核对。');
   const scope=[actor.iss,actor.sub,courseId];
   await c.query(`INSERT INTO teaching.teacher_task_refs(iss,teacher_id,course_id,id,mode,model_id,model_revision,digest,sources)
@@ -40,6 +50,10 @@ export function registerTeacherTask(pool:Pool,actor:Actor,courseId:number,id:str
   if(rows.length!==1||row.digest!==input.digest||row.mode!==input.mode||row.modelId!==input.modelId||row.revision!==input.revision||
    row.sources.length!==sources.length||!row.sources.every((s,i)=>s.edition===sources[i].edition&&s.revision===sources[i].revision&&s.fileId===sources[i].fileId))
    fail(409,'请求编号或课程资料与原登记不一致。');
+  if(qa&&row.id!==identity!.id)fail(409,'学生疑问与原任务编号不匹配。');
+  if(qa)await c.query('INSERT INTO teaching.teacher_task_qa(iss,teacher_id,id,request_ids,question_digest) VALUES($1,$2,$3,$4,$5) ON CONFLICT DO NOTHING',[actor.iss,actor.sub,row.id,[...qa.ids].sort(),hashText(qa.question)]);
+  const link=await taskQA(c,actor,row.id);
+  if(!!link!==!!qa||link&&qa&&(link.question_digest!==hashText(qa.question)||JSON.stringify(link.request_ids)!==JSON.stringify([...qa.ids].sort())))fail(409,'学生疑问与原登记不一致。');
   return view(row);
  });
 }
@@ -58,16 +72,19 @@ export async function attachTaskDraft(c:PoolClient,actor:Actor,ref:{courseId:num
  if(!targets.includes(ref.courseId)||quizId!==await teacherTaskDraftId(actor.iss,actor.sub,ref.operation,ref.index))fail(409,'题目与原任务不一致。');
  const {rows:[r]}=await c.query<Row>(`SELECT ${fields} FROM teaching.teacher_task_refs
   WHERE iss=$1 AND teacher_id=$2 AND course_id=$3 AND id=$4`,[actor.iss,actor.sub,ref.courseId,ref.operation]);
- if(!r||r.mode!=='出题'||r.expired||!(await c.query('SELECT FROM teaching.teacher_task_settlements WHERE iss=$1 AND teacher_id=$2 AND id=$3',[actor.iss,actor.sub,r.id])).rowCount)fail(409,'请核对原出题任务。');
+ if(!r||r.mode!=='出题'||r.expired||!(await c.query('SELECT FROM teaching.teacher_task_quiz_counts WHERE iss=$1 AND teacher_id=$2 AND id=$3 AND quiz_count>$4',[actor.iss,actor.sub,r.id,ref.index])).rowCount)fail(409,'原出题回执缺少对应题目，请核对。');
  for(const id of targets){
   if(!available(r.sources,await editions(c,id,r.sources.map(s=>s.edition))))fail(409,'原件并未授权给共享题库的所有教学班；未写入题库。');
  }
  await c.query('INSERT INTO teaching.teacher_task_quiz_refs(iss,teacher_id,task_id,quiz_id) VALUES($1,$2,$3,$4)',[actor.iss,actor.sub,ref.operation,quizId]);
 }
-type Target={id:string;courseId:number;modelId:number;revision:number;digest:string;settled?:boolean;input?:{mode:string;coverageScope?:unknown;recentContext?:unknown;currentLessonDraft?:unknown;previousReview?:unknown;sources:{material:string;text:string}[]}};
-export function verifyTeacherTask(pool:Pool,actor:Actor,t:Target){
- return inTransaction(pool,async c=>{
-  await course(c,actor,t.courseId);
+const hashText=(value:string)=>createHash('sha256').update(value).digest('hex');
+async function taskQA(c:PoolClient,actor:Actor,id:string){
+ const {rows:[r]}=await c.query<{request_ids:string[];question_digest:string}>('SELECT request_ids,question_digest FROM teaching.teacher_task_qa WHERE iss=$1 AND teacher_id=$2 AND id=$3',[actor.iss,actor.sub,id]);return r;
+}
+type Target={id:string;courseId:number;modelId:number;revision:number;digest:string;settledText?:string;input?:{question:string;mode:string;coverageScope?:unknown;recentContext?:unknown;currentLessonDraft?:unknown;previousReview?:unknown;sources:{material:string;text:string}[]}};
+async function check(c:PoolClient,actor:Actor,t:Target){
+  const courses=await course(c,actor,t.courseId);
   const {rows:[r]}=await c.query<Row>(`SELECT ${fields} FROM teaching.teacher_task_refs
    WHERE iss=$1 AND teacher_id=$2 AND course_id=$3 AND id=$4`,[actor.iss,actor.sub,t.courseId,t.id]);
   if(!r||r.digest!==t.digest||r.modelId!==t.modelId||r.revision!==t.revision||r.expired)fail(409,'未找到有效的原教学请求，请核对用量，不会重新生成。');
@@ -82,6 +99,41 @@ export function verifyTeacherTask(pool:Pool,actor:Actor,t:Target){
    }
    if(t.input.currentLessonDraft!==undefined||t.input.previousReview!==undefined||t.input.recentContext!==undefined||t.input.mode!==r.mode||names.length!==used.length||names.some((n,i)=>n!==used[i]))fail(409,'教学输入和登记原件不一致。');
   }
-  if(t.settled)await c.query('INSERT INTO teaching.teacher_task_settlements(iss,teacher_id,id) VALUES($1,$2,$3) ON CONFLICT DO NOTHING',[actor.iss,actor.sub,r.id]);
+  const qa=await taskQA(c,actor,r.id);
+  const identity=qa&&await teacherQAIdentity(qa.request_ids);
+  if(qa){
+   const question=await verifyTaskQA(c,courses,qa.request_ids,qa.question_digest);
+   if(identity!.id!==r.id||t.input&&t.input.question!==teacherQAPrompt(question))fail(409,'学生疑问与原拟答任务不匹配。');
+  }
+  return {mode:r.mode,legacyId:identity?.legacyId};
+}
+export async function verifyTeacherTask(pool:Pool,actor:Actor,t:Target,launch?:()=>Promise<{response:Promise<Response>}>,commit?:()=>Promise<unknown>){
+ if(commit)return inTransaction(pool,async c=>{await check(c,actor,t);return commit()});
+ const key=[actor.iss,actor.sub,t.id];
+ const proof=await inTransaction(pool,async c=>{
+  const {mode,legacyId}=await check(c,actor,t);
+  if(launch){
+   const claim=await c.query('INSERT INTO teaching.teacher_task_dispatches(iss,teacher_id,id) VALUES($1,$2,$3) ON CONFLICT DO NOTHING',key);
+   if(!claim.rowCount)fail(409,'原任务已提交或结果未知，只能核对回执。');
+  }
+  if(t.settledText!==undefined){
+   await c.query('INSERT INTO teaching.teacher_task_settlements(iss,teacher_id,id) VALUES($1,$2,$3) ON CONFLICT DO NOTHING',key);
+   if(mode==='出题'){
+    const parsed=JSON.parse(t.settledText),count=Array.isArray(parsed.quizzes)?parsed.quizzes.length:0;
+    if(count>10)fail(409,'原出题回执不符合结构。');
+    await c.query('INSERT INTO teaching.teacher_task_quiz_counts(iss,teacher_id,id,quiz_count) VALUES($1,$2,$3,$4) ON CONFLICT DO NOTHING',[...key,count]);
+   }
+  }
+  const dispatched=!!(await c.query('SELECT FROM teaching.teacher_task_dispatches WHERE iss=$1 AND teacher_id=$2 AND id=$3',key)).rowCount;
+  return {dispatched,legacyId};
+ });
+ if(!launch)return proof;
+ // A committed dispatch fence survives process death. Reacquire the same
+ // authoritative locks for actual synchronous transport start, not for the
+ // network wait. If revocation wins this gap no transport leaves the process.
+ return inTransaction(pool,async c=>{
+  await check(c,actor,t);
+  const {response}=await launch();
+  return {...proof,response};
  });
 }

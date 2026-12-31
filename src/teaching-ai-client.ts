@@ -53,20 +53,9 @@ export async function requestTeachingAI(store:Store,user:User,model:Model,reques
  if(store.school&&request.qaRequest){
   const me=store.school,{requestIds,question}=request.qaRequest;
   if(request.mode!=='答疑'||request.question!==question||id!==await qaDraftId(requestIds))throw Error('学生疑问与本次拟答不匹配。');
-  const pending={...request,revision:config.revision,startedAt:Date.now(),attempt:1};
-  const {digest}=await teachingReceiptQuery(pending);
-  const verify=async()=>{
-   await verifyQAQueue(me,courseId,requestIds,question,signal);
-   assertCurrent();
-  };
-  await verify();
-  const prior=await lookupTeachingReceipt(pending,signal);
-  if(prior.state==='complete')return prior.result;
-  if(prior.state==='pending')throw Error('相同疑问正在生成答案，请稍后核对。');
-  const result=await courseAIGateway<GrsaiResult&{digest:string}>('course-ai-teaching',
-   {modelId:model.id,revision:config.revision,courseId,id,input:teachingInput(pending)},signal,{beforeSend:verify});
-  if(result.digest!==digest||!result.text?.trim())throw Error('教学回执与原请求不匹配，请核对用量。');
-  return result;
+  await verifyQAQueue(me,courseId,requestIds,question,signal);
+  assertCurrent();
+  return schoolTeacherTurn(store,request,config.revision,signal,assertCurrent);
  }
  // Persist exactly the recent context approved for this turn. A receipt lookup
  // must reproduce the original digest even if course history has changed.

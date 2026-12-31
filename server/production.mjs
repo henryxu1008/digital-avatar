@@ -107,7 +107,7 @@ export function createProductionServer({env=process.env,dist=root,redis,gateway:
  const courseChat=env.TEACHING_DATABASE_URL?async()=>(await teachingService()).chat():undefined;
  const experimentReview=env.TEACHING_DATABASE_URL?async(actor,target)=>
   (await teachingService()).experimentReview(actor,target):undefined;
- const teacherTask=env.TEACHING_DATABASE_URL?async(actor,target)=>(await teachingService()).teacherTask(actor,target):undefined;
+ const teacherTask=env.TEACHING_DATABASE_URL?async(actor,target,launch,commit)=>(await teachingService()).teacherTask(actor,target,launch,commit):undefined;
  const assignmentReview=env.TEACHING_DATABASE_URL?async(actor,target)=>
   (await teachingService()).assignmentReview(actor,target):undefined;
  const enableStudio=env.STUDIO_BATCH_ENABLED==='true';
