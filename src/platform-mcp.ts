@@ -5,7 +5,7 @@ import {canManageAdminPage} from './admin-roles.ts';
 export type McpTool={name:string;description:string;inputSchema:Record<string,unknown>;enabled:boolean;roles:('教师端'|'学生端')[];readOnly:boolean};
 export type McpService={revision?:number;id:string;name:string;endpoint:string;enabled:boolean;tools:McpTool[];updatedAt:string};
 export type McpRef={serviceId:string;toolName:string};
-export type McpCallRecord={id:string;actorId:string;avatarId?:number;ref:McpRef;time:string;durationMs:number;status:'成功'|'失败'};
+export type McpCallRecord={id:string;actorId:string;origin?:'admin'|'avatar';avatarId?:number;ref:McpRef;time:string;durationMs:number;status:'成功'|'失败'};
 export function validMcpEndpoint(value:string){
  try{const u=new URL(value);return !u.username&&!u.password&&!u.search&&!u.hash&&(u.protocol==='https:'||u.protocol==='http:'&&['localhost','127.0.0.1','[::1]'].includes(u.hostname))}catch{return false}
 }
@@ -108,8 +108,9 @@ export function validateMcpInput(raw:string,schema:Record<string,unknown>){
 export function mcpResultFailed(value:unknown){return !!value&&typeof value==='object'&&(value as {isError?:boolean}).isError===true}
 export async function callAuthorizedMcp(s:Store,u:User,avatarId:number,ref:McpRef,raw:string){
  const match=mountedMcpTools(s,u,avatarId).find(x=>mcpRefKey(x.ref)===mcpRefKey(ref));if(!match)throw Error('工具未授权或未挂载。');
- const endpoint=s.school?await (await import('./school-tools.ts')).liveTool(s,ref,avatarId):match.service.endpoint;
- return requestMcp(endpoint,'tools/call',{name:match.tool.name,arguments:validateMcpInput(raw,match.tool.inputSchema)});
+ const args=validateMcpInput(raw,match.tool.inputSchema);
+ if(s.school)return (await import('./school-tools.ts')).invokeSchoolTool(s,ref,args,avatarId);
+ return requestMcp(match.service.endpoint,'tools/call',{name:match.tool.name,arguments:args});
 }
 export function recordMcpCall(s:Store,u:User,ref:McpRef,avatarId:number|undefined,status:McpCallRecord['status'],durationMs:number):Store{
  const actor=activeUser(s,u.id),service=s.mcpServices?.find(x=>x.id===ref.serviceId&&x.tools.some(t=>t.name===ref.toolName));

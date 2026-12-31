@@ -130,7 +130,7 @@ export function StudentSkillsPanel({store,user,setStore,notify,onAvatars,onNavig
   key={classifying} name={skills.find(k=>k.id===classifying)!.name} current={skills.find(k=>k.id===classifying)!.category||''} categories={personalCategories}
   onClose={()=>{const id=classifying;setClassifying('');if(skills.some(k=>k.id===id))open(id)}}
   onSave={async c=>{const next=classifyPersonalSkill(store,user,classifying,c);if(!await persist(next,'个人分类已更新'))return false;const id=classifying;setClassifying('');setPersonalCategory('全部');setPage(1);open(id);return true}}/>}
- {packageEdit&&<SkillPackageEditor key={packageEdit.id||'new'} principalId={user.id} categories={personalCategories} initial={packageEdit} onClose={closePackage} onSave={async input=>{
+ {packageEdit&&<SkillPackageEditor school={store.school} key={packageEdit.id||'new'} principalId={user.id} categories={personalCategories} initial={packageEdit} onClose={closePackage} onSave={async input=>{
   const issue=skillConfigError(store,user,input);if(issue)return issue;
   const next=await persist(saveSkill(store,user,input),'技能包已保存',importedOriginal.current);if(!next)return '技能包保存失败，请检查配置或存储空间。';
   if(!input.id){markCreated(next);setQuery('');setKind('全部');setScope('我创建的');setPersonalCategory('全部');setCategory('全部');setPage(1)}

@@ -7,6 +7,7 @@ import {persistResourceEdit} from './local-persistence';
 import {source as projectSource} from './account-records';
 import {textId} from './learning-summary';
 import type {StudioTask} from './studio-tasks';
+import {schoolSandboxTransport} from './school-sandbox-transport.ts';
 import {availableExecutionFiles,executionTransport} from './execution-service';
 import {useEffect,useState,useMemo,useRef,useCallback} from 'react';
 import {useExecutionService,ExecutionFileView,ExecutionReceiptView} from './execution-panel';
@@ -52,7 +53,7 @@ export function LearningArtifactPanel({store,user,setStore,notify,onReview,onExp
  const [tab,setTab]=useState<'成果'|'任务'>('成果'),[query,setQuery]=useState(''),[kind,setKind]=useState(''),[source,setSource]=useState(''),[status,setStatus]=useState(''),[page,setPage]=useState(1),[detail,setDetail]=useState<string|null>(initialDetail||null),[taskDetail,setTaskDetail]=useState<string|null>(null),[summaryDetail,setSummaryDetail]=useState<string|null>(null),[memoryDetail,setMemoryDetail]=useState<string|null>(null),[editArtifact,setEditArtifact]=useState<{id:string;title:string;content:string}|null>(null),[artifactDirty,setArtifactDirty]=useState(false);
  const [executionDetail,setExecutionDetail]=useState<string|null>(null),[fileDetail,setFileDetail]=useState<string|null>(null);
  const [secret,setSecret]=useState(''),[session,connect]=useState({id:'',value:''});
- const transport=useMemo(()=>session.id===user.id?executionTransport(session.value):fetch,[session,user.id]);
+ const transport=useMemo(()=>store.school?schoolSandboxTransport(store.school):session.id===user.id?executionTransport(session.value):fetch,[store.school,session,user.id]);
  const execution=useExecutionService(user.id,transport),receipts=execution.snapshot?.receipts||[],files=availableExecutionFiles(execution.snapshot),selectedExecution=receipts.find(t=>t.id===executionDetail),selectedFile=files.find(f=>f.id===fileDetail);
  const artifactEditorRef=useRef<HTMLDivElement>(null),liveDraft=useRef<string|undefined>(undefined);
  const mountArtifactEditor=useCallback((node:HTMLDivElement|null)=>{artifactEditorRef.current=node;if(node&&liveDraft.current!==undefined)node.innerHTML=markdownToEditableHtml(liveDraft.current)},[]);
@@ -150,7 +151,7 @@ export function LearningArtifactPanel({store,user,setStore,notify,onReview,onExp
  };
 
  return <div className="note-workspace artifact-workspace">
- <details><summary>沙盒执行服务连接</summary><label>本人执行服务令牌<input type="password" autoComplete="off" value={secret} onChange={e=>setSecret(e.target.value)}/></label><button disabled={!secret.trim()} onClick={()=>{connect({id:user.id,value:secret.trim()});setSecret('')}}>连接执行服务</button>{session.id===user.id&&<button onClick={()=>connect({id:'',value:''})}>断开连接</button>}<p>{execution.error|| (execution.snapshot?'已连接':'连接中…')}</p></details>
+ {store.school?<p className="muted">{execution.error||"使用当前校园身份读取执行产物。"}</p>:<details><summary>沙盒执行服务连接</summary><label>本人执行服务令牌<input type="password" autoComplete="off" value={secret} onChange={e=>setSecret(e.target.value)}/></label><button disabled={!secret.trim()} onClick={()=>{connect({id:user.id,value:secret.trim()});setSecret('')}}>连接执行服务</button>{session.id===user.id&&<button onClick={()=>connect({id:'',value:''})}>断开连接</button>}<p>{execution.error|| (execution.snapshot?'已连接':'连接中…')}</p></details>}
  {user.role==='教师端'&&<TeachingMediaArtifacts store={store} user={user} courses={courses} onWorkspace={()=>onNavigate('AI学习工作台')}/>}
  {execution.snapshot?.nextFileCursor&&<button disabled={execution.loading} onClick={execution.moreFiles}>加载更早的沙盒文件</button>}
  <StudioLibrary key={user.role+':'+user.id} store={store} user={user} setStore={setStore} notify={notify}/>

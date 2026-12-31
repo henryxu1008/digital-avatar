@@ -42,6 +42,8 @@ export function schoolGrants(key,login){
   grant('SELECT','teaching.school_holds',['iss','target','active']);
   grant('SELECT','teaching.school_sync_policy',readAccess.monitor['teaching.school_sync_policy']);
   grant('UPDATE','teaching.courses',['course_id']);
+  tables('SELECT,INSERT','school_execution_requests');
+  grant('UPDATE','teaching.school_execution_requests',['task_id','receipt','retryable']);
   tables('SELECT,INSERT','capability_versions','open_projects','open_runs','open_receipts');
   grant('UPDATE','teaching.open_runs',['revision','result','status','reviews','updated_at']);
   tables('SELECT,INSERT','course_editions','edition_receipts','review_events','course_plans','course_qa_requests');

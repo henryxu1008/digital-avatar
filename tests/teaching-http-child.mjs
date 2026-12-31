@@ -1,10 +1,11 @@
+import {schoolExecutionChannel} from '../server/school-execution-channel.mjs';
 import {createProductionServer} from '../server/production.mjs';
 import {setTimeout as delay} from 'node:timers/promises';
 import {createHash} from 'node:crypto';
 import {createSkillGateway} from '../server/skill-gateway.mjs';
 
 // Separate application process. Tests can crash it without restarting the DB.
-process.once('message',({env,port})=>{
+process.once('message',({env,port,execution})=>{
  // Only this test child can inject an offline model. No production flag.
  let gateway;
  if(env.P3_TEST_MODEL==='true'){
@@ -25,6 +26,10 @@ process.once('message',({env,port})=>{
    async lookup(){},async ack(){}
   };
  }
- const server=createProductionServer({env,gateway,dist:process.env.TEACHING_TEST_DIST});
+ const schoolSandboxChannel=execution&&schoolExecutionChannel({endpoint:execution.origin,origin:execution.origin,issuer:env.SKILL_SESSION_ISSUER,
+  site:'disposable-test',relay:execution.relay,verified:async()=>true,bindings:JSON.stringify(Object.entries(execution.tokens).map(([subject,token])=>({
+   subject,token,issuer:env.SKILL_SESSION_ISSUER,role:subject==='A001'?'管理端':'学生端'
+  })))});
+ const server=createProductionServer({env,gateway,schoolSandboxChannel,dist:process.env.TEACHING_TEST_DIST});
  server.listen(port,'127.0.0.1',()=>process.send(server.address().port));
 });

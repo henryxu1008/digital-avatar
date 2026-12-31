@@ -1,13 +1,16 @@
-import {existsSync} from 'node:fs';
+import {existsSync,mkdtempSync,rmSync} from 'node:fs';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
 import {chromium} from 'playwright';
 import {createServer} from 'vite';
 import {teachingTestServer} from './teaching-test-server.mjs';
 
 export async function withSchoolDevices(t,{failures,permissions,execution},run){
- const api=await teachingTestServer(t,{browser:false,experiments:true});
- const vite=await createServer({cacheDir:'node_modules/.vite-school-openpractices',server:{host:'127.0.0.1',port:0,hmr:false},logLevel:'error'});
+ const api=await teachingTestServer(t,{browser:false,experiments:true,execution});
+ const cacheDir=mkdtempSync(join(tmpdir(),'vite-school-openpractices-'));
+ const vite=await createServer({cacheDir,server:{host:'127.0.0.1',port:0,hmr:false},logLevel:'error'});
  await vite.listen();
- t.after(()=>vite.close());
+ t.after(async()=>{await vite.close();rmSync(cacheDir,{recursive:true,force:true})});
  const origin='http://127.0.0.1:'+vite.httpServer.address().port;
  const browser=await chromium.launch({channel:process.env.DIGITAL_AVATAR_BROWSER_CHANNEL||
   (!existsSync(chromium.executablePath())&&process.platform==='win32'?'msedge':undefined)});
@@ -27,7 +30,7 @@ export async function withSchoolDevices(t,{failures,permissions,execution},run){
     return route.fulfill({response,body:html.replace('<head>','<head><meta name="school-login" content="oidc">')});
    }
    if(!path.startsWith('/api/'))return route.continue();
-   if(execution&&path.startsWith('/api/learning-execution/'))return execution.route(route);
+   if(path.startsWith('/api/learning-execution/'))throw Error('unexpected standalone execution');
    if(path==='/api/school/session')return route.fulfill({json:{authenticated:true,sessionTag:'experiment-test',expiresAt:Math.floor(Date.now()/1000)+300}});
    if(path==='/api/school/changes')return route.fulfill({status:204});
    if(!path.startsWith('/api/teaching/'))return route.fulfill({status:503,json:{}});

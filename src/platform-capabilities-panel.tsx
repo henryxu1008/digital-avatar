@@ -4,7 +4,7 @@ import type {Store,User} from './identity';
 import {platformSkills,platformSkillIssue,savePlatformSkill,platformSkillUsage,platformSkillOfficialUsage,platformSkillDeletionIssue,removePlatformSkill} from './platform-skills';
 import type {PlatformSkill} from './platform-skills';
 import {isOfficialSkill,officialSkillExample} from './platform-skill-templates';
-import {saveStudio,saveMcp,useSchoolTools,liveTool,recordSchoolTest} from './school-tools';
+import {saveStudio,saveMcp,useSchoolTools,invokeSchoolTool,readTools} from './school-tools';
 import {discoverMcpTools,requestMcp,mcpInput,validateMcpInput,mcpResultFailed,saveMcpService,validMcpEndpoint,recordMcpCall} from './platform-mcp';
 import type {McpService,McpTool} from './platform-mcp';
 import {useDialogKeyboard} from './use-dialog-keyboard';
@@ -169,7 +169,7 @@ export function PlatformSkillsPanel({store,user,setStore,notify,leaveGuard,editI
     {reviewing&&!all.some(k=>k.id===draft.id)&&<button onClick={()=>{setAssistantSeed(draft.instruction);setReviewing(false);setAssistant({dirty:false,busy:false})}}>返回创建助手</button>}
     <button onClick={close}>取消</button>{(all.some(k=>k.id===draft.id)||reviewing)&&<button className="primary" disabled={assistant.busy||!!issue||JSON.stringify(draft)===original} onClick={save}>保存技能</button>}
    </div></Dialog>}
-  {draft&&packageOpen&&<SkillPackageEditor principalId={user.id} initial={{name:draft.name,description:draft.description,kind:'prompt',config:draft.instruction,skillPackage:draft.skillPackage,fields:draft.fields,outputSchema:draft.outputSchema,avatarIds:[],enabled:draft.enabled}} onClose={()=>setPackageOpen(false)} onSave={input=>{patch({name:input.name,description:input.description,instruction:input.config,skillPackage:input.skillPackage});setPackageOpen(false);return ''}}/>}
+  {draft&&packageOpen&&<SkillPackageEditor school={store.school} principalId={user.id} initial={{name:draft.name,description:draft.description,kind:'prompt',config:draft.instruction,skillPackage:draft.skillPackage,fields:draft.fields,outputSchema:draft.outputSchema,avatarIds:[],enabled:draft.enabled}} onClose={()=>setPackageOpen(false)} onSave={input=>{patch({name:input.name,description:input.description,instruction:input.config,skillPackage:input.skillPackage});setPackageOpen(false);return ''}}/>}
   {deleting&&<Dialog title="删除内置技能" onClose={()=>setDeleting(null)}><p>确认删除「{deleting.name}」？</p><p className="muted">删除后将从平台技能目录移除，师生无法再次选择。已有历史版本会保留。</p>
    {isOfficialSkill(deleting.id)&&<p className="cap-form-note">此技能为官方模板，删除后不会自动恢复。</p>}
    {(deleteIssue||deleteError)&&<p className="cap-error" role="alert">{deleteIssue||deleteError}</p>}
@@ -209,12 +209,11 @@ export function McpManagementPanel({store,user,setStore,notify}:Props){
   if(!window.confirm('将向该 MCP 服务发送输入并调用工具，是否继续？'))return;setBusy(true);setResult('');const start=Date.now();let status:'成功'|'失败'='失败';
   const ref={serviceId:test.service.id,toolName:test.tool.name};
   try{
-   const endpoint=store.school?await liveTool(store,ref):currentService.endpoint;
-   const value=await requestMcp(endpoint,'tools/call',{name:currentTool.name,arguments:input});setResult(JSON.stringify(value,null,2));status=mcpResultFailed(value)?'失败':'成功'}catch(e){setResult(e instanceof Error?e.message:'调用失败')}
+   const value=store.school?await invokeSchoolTool(store,ref,input):await requestMcp(currentService.endpoint,'tools/call',{name:currentTool.name,arguments:input});setResult(JSON.stringify(value,null,2));status=mcpResultFailed(value)?'失败':'成功'}catch(e){setResult(e instanceof Error?e.message:'调用失败')}
   finally{
    const current=latest.current;
    try{
-    const next=current.school?await recordSchoolTest(current,ref,status,Date.now()-start):recordMcpCall(current,user,ref,undefined,status,Date.now()-start);
+    const next=current.school?{...current,mcpCallRecords:(await readTools(current.school,'mcp')).records}:recordMcpCall(current,user,ref,undefined,status,Date.now()-start);
     if(next!==current)setStore(next);
    }catch{notify('调用记录未确认，请勿重复调用。')}finally{setBusy(false)}
   }
@@ -227,8 +226,8 @@ export function McpManagementPanel({store,user,setStore,notify}:Props){
     {s.tools.map(t=><div className="cap-tool-row" key={t.name}><span><b>{t.name}</b><small>{t.description||'暂无说明'} · {t.roles.join('、')||'未开放'}</small></span><span className={'cap-status '+(t.enabled?'on':'')}>{t.enabled?'启用':'停用'}</span><button disabled={!s.enabled} onClick={()=>{setTest({service:s,tool:t});setRaw('{}');setResult('')}}>测试调用</button></div>)}
     {!s.tools.length&&<p className="cap-empty">请在配置中连接并发现工具。</p>}</details></article>)}
    {!filtered.length&&<div className="mcp-empty"><span className="mcp-empty-icon">{query?<Search size={24}/>:<Plug size={24}/>}</span><strong>{query?'没有匹配的服务':'尚未接入服务'}</strong><p>{query?'试试其他服务名称或工具名称。':'接入 MCP 服务后，即可发现工具并设置角色授权。'}</p><button onClick={()=>query?setQuery(''):open(newService())}>{query?'清除搜索':'接入第一个服务'}</button></div>}</section>
-  <section className="cap-surface mcp-records"><div className="mcp-section-head"><div><span className="mcp-section-kicker">运行监控</span><h2><Activity size={19}/> 调用记录</h2><p>最近 500 条本地记录，包含调用状态和耗时。</p></div></div>
-   {(store.mcpCallRecords||[]).slice(0,logLimit).map(r=><div className="cap-tool-row" key={r.id}><span><b>{r.ref.toolName}</b><small>{store.users.find(u=>u.id===r.actorId)?.name||r.actorId} · {r.avatarId===undefined?'管理端测试':'分身 '+r.avatarId} · {new Date(r.time).toLocaleString('zh-CN')}</small></span><span>{r.durationMs} ms</span><span className={'cap-status '+(r.status==='成功'?'on':'')}>{r.status}</span></div>)}
+  <section className="cap-surface mcp-records"><div className="mcp-section-head"><div><span className="mcp-section-kicker">运行监控</span><h2><Activity size={19}/> 调用记录</h2><p>{store.school?'仅列出获得服务端核验回执的调用；不含浏览器自报结果。':'最近 500 条本地记录，包含调用状态和耗时。'}</p></div></div>
+   {(store.mcpCallRecords||[]).slice(0,logLimit).map(r=><div className="cap-tool-row" key={r.id}><span><b>{r.ref.toolName}</b><small>{store.users.find(u=>u.id===r.actorId)?.name||r.actorId} · {r.origin==='avatar'?'分身调用':r.origin==='admin'?'管理端测试':store.school?'历史来源未记录':r.avatarId===undefined?'管理端测试':'分身 '+r.avatarId} · {new Date(r.time).toLocaleString('zh-CN')}</small></span><span>{r.durationMs} ms</span><span className={'cap-status '+(r.status==='成功'?'on':'')}>{r.status}</span></div>)}
    {!store.mcpCallRecords?.length&&<div className="mcp-record-empty"><Activity size={16}/> 暂无调用记录</div>}{(store.mcpCallRecords?.length||0)>logLimit&&<button onClick={()=>setLogLimit(n=>n+20)}>显示更多</button>}</section>
   {draft&&<Dialog title="MCP 服务配置" onClose={close}><fieldset disabled={busy} className="cap-form cap-fieldset"><p className="cap-form-note cap-wide">先填写服务地址并发现工具，再逐项设置启用状态与角色授权。</p><label className="field">服务名称<input value={draft.name} maxLength={80} onChange={e=>patch({name:e.target.value})}/></label><label className="field">Streamable HTTP 地址<input value={draft.endpoint} placeholder="https://example.edu/mcp" onChange={e=>{if(draft.tools.length&&!window.confirm('修改地址将清除已发现工具及授权，继续？'))return;patch({endpoint:e.target.value,tools:[]})}}/></label>
    <div className="cap-wide cap-toolbar"><strong>工具授权</strong><button disabled={busy||!validMcpEndpoint(draft.endpoint)} onClick={()=>void discover()}>{busy?'连接中…':'连接并发现工具'}</button></div>

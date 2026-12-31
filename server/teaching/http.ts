@@ -1,5 +1,7 @@
 import {getRequestListener} from '@hono/node-server';
 import {Pool,type ClientBase} from 'pg';
+import type {SandboxChannel} from './school-sandbox.ts';
+import type {SchoolMcpProvider} from './school-mcp-calls.ts';
 import {createTeachingApp} from './api.ts';
 import {conversationService,drainConversations,type ConversationConfig} from './conversation-tasks.ts';
 import {teachingDatabaseReady} from './db.ts';
@@ -43,7 +45,7 @@ export function accountingRecovery(pool:Pool,{issuer,redis}:Wallet){
 }
 
 export function teachingHttp(connectionString:string,origin:string,verify:Verify,wallet?:Wallet,publicationCheck?:PublicationPolicy,
- onConnect?:(client:ClientBase)=>Promise<void>,conversationConfig?:ConversationConfig,poolMax=10){
+ onConnect?:(client:ClientBase)=>Promise<void>,conversationConfig?:ConversationConfig,poolMax=10,schoolMcp?:SchoolMcpProvider,schoolRunner?:SandboxChannel){
  const pool=new Pool({connectionString,max:poolMax,connectionTimeoutMillis:5000,statement_timeout:15000,onConnect});
  const database=recoveryLog('teaching'),studioLog=recoveryLog('studio');
  pool.on('error',error=>database.failure('postgres',error));
@@ -98,7 +100,7 @@ export function teachingHttp(connectionString:string,origin:string,verify:Verify
  const app=createTeachingApp(pool,request=>{
   try{return verify({headers:Object.fromEntries(request.headers)})}
   catch{fail(401,'请先登录校园账户。')}
- },origin,recoverRewards,publicationCheck,conversations);
+ },origin,recoverRewards,publicationCheck,conversations,schoolMcp,schoolRunner);
  return {
   recoverConversations:()=>conversations?.kick(),
   drainConversations:()=>drainConversations(conversations,lifetime),

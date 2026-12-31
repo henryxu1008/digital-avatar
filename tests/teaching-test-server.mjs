@@ -29,7 +29,7 @@ async function seedExperiments(pool){
  const ids=await replaceRoster(pool,snapshot);
  return {courseId:ids.get(snapshot.courses[0].externalId),otherCourseId:ids.get(snapshot.courses[1].externalId)};
 }
-export async function teachingTestServer(t,{browser=true,port:browserPort=4918,experiments=false}={}){
+export async function teachingTestServer(t,{browser=true,port:browserPort=4918,experiments=false,execution}={}){
  let child,vite,port=0;
  const stop=async()=>{
   if(child?.exitCode===null&&child.signalCode===null){
@@ -55,7 +55,7 @@ export async function teachingTestServer(t,{browser=true,port:browserPort=4918,e
    child.once('error',reject);
    child.once('exit',code=>reject(Error('Teaching server exited '+code)));
   });
-  child.send({port,env});
+  child.send({port,env,execution:execution?.configuration});
   port=await ready;
  }
  await start();

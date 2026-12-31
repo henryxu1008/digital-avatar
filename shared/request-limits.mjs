@@ -25,6 +25,7 @@ export const routeLimits=Object.freeze({
 export function requestBytes(path){
  const pathname=path.split('?',1)[0];
  if(Object.hasOwn(routeLimits,pathname))return routeLimits[pathname];
+ if(pathname.startsWith(teachingBase+'/school-sandbox/')||pathname===teachingBase+'/school-tools/call')return executionBodyBytes;
  if(pathname.startsWith(teachingBase+'/'))return submission.test(pathname)?teachingLimits.submission:teachingLimits.work;
  if(pathname.startsWith('/api/learning-execution/'))return executionBodyBytes;
  return defaultBodyBytes;

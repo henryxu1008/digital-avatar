@@ -39,16 +39,48 @@ test('existing knowledge, skill and MCP management pages recover authenticated c
   await server.getByLabel('Streamable HTTP 地址',{exact:true}).fill('https://tools.example.org/mcp');
   await button(server,'保存服务').click();
   await server.getByText('学校工具',{exact:true}).first().waitFor();
+  // Real IndexedDB journal, real browser transport. Simulate a dropped first
+  // response and recover the same client operation after object key reordering.
+  const attempts=[];
+  await server.route('**/api/teaching/v1/school-tools/call',async r=>{
+   const key=r.request().headers()['idempotency-key'];attempts.push(key);
+   if(attempts.length===1)return r.abort();
+   return r.fulfill({json:{requestId:key,state:'succeeded',providerReceipt:'offline-edge-receipt',charged:false,output:'fixture'}});
+  });
+  const call=(reverse)=>server.evaluate(async reverse=>{
+   const {invokeSchoolTool}=await import('/src/school-tools.ts');
+   const s={school:{school:'https://school.test',userId:'A001',role:'管理端'},mcpServices:[{id:'school-example',enabled:true,revision:1,tools:[{name:'fixture'}]}]};
+   return invokeSchoolTool(s,{serviceId:'school-example',toolName:'fixture'},reverse?{b:2,a:1}:{a:1,b:2});
+  },reverse);
+  await assert.rejects(call(false));await call(true);assert.equal(attempts.length,2);assert.equal(attempts[0],attempts[1]);assert.ok(attempts[0]);
   const sandbox=await open('沙盒与产物','A001','/me?workspace=upstream');
-  await sandbox.getByLabel('管理执行令牌').fill(execution.tokens.A001);
-  await button(sandbox,'连接服务').click();
-  await button(sandbox,'断开连接').waitFor();
+  assert.equal(await sandbox.getByLabel('管理执行令牌').count(),0);
   await button(sandbox,'执行环境').click();
   await button(sandbox,'配置').first().click();
   await sandbox.getByLabel('执行超时（秒）').fill('35');
-  const saved=sandbox.waitForResponse(r=>r.url().includes('/api/learning-execution/')&&r.request().method()==='POST');
+  const saved=sandbox.waitForResponse(r=>r.url().includes('/school-sandbox/admin/config')&&r.request().method()==='POST');
   await button(sandbox,'保存配置').click();
   assert.equal((await saved).status(),200);
+  // Two simultaneous school jobs: the user's actual cancel button works, the other job stays active.
+  const script='# wait for school cancel',path=id=>'/school-sandbox/tasks/'+id+'/cancel';
+  const peer=await api.request('S002','/school-sandbox/tasks',{body:{backend:'Python',workspace:'临时实例',script}});
+  assert.equal(peer.status,200);const peerId=peer.data.submittedTaskId;
+  const workspace=await open('沙盒工作区','S001','/school-sandbox/snapshot');
+  await workspace.getByLabel('脚本编辑器').fill(script);
+  const submission=workspace.waitForResponse(r=>r.url().endsWith('/school-sandbox/tasks')&&r.request().method()==='POST');
+  await button(workspace,'运行').click();
+  const taskId=(await (await submission).json()).submittedTaskId;assert.ok(taskId&&taskId!==peerId);
+  const cancelResult=workspace.waitForResponse(r=>r.url().endsWith(path(taskId))&&r.request().method()==='POST');
+  const [,denied]=await Promise.all([button(workspace,'取消执行').click(),api.request('S002',path(taskId),{body:{}})]);
+  assert.equal(denied.status,404);
+  const cancelled=await cancelResult;assert.equal(cancelled.status(),200);
+  assert.deepEqual(cancelled.request().postDataJSON(),{});assert.match(cancelled.request().headers()['content-type'],/application\/json/);
+  await workspace.getByText('本次执行已取消，记录已保留。',{exact:true}).waitFor();
+  const states=async sub=>(await api.request(sub,'/school-sandbox/snapshot')).data.receipts;
+  assert.equal((await states('S001')).find(t=>t.id===taskId)?.status,'已取消');
+  assert.equal((await states('S002')).find(t=>t.id===peerId)?.status,'执行中');
+  assert.equal((await api.request('A001',path(peerId),{overrides:{permissions:['sandbox:manage']},body:{}})).status,200);
+  assert.equal((await states('S002')).find(t=>t.id===peerId)?.status,'已取消');
   assert.equal(drops.size,0);
   assert.equal(posts.length,4);
   assert.equal(new Set(posts.map(r=>r[1])).size,2);

@@ -1,3 +1,6 @@
+import type {Me} from '../shared/teaching-api.ts'
+import {reserveOperation,fingerprintOf} from './operation-receipt.ts';
+import {schoolSandboxTransport} from './school-sandbox-transport.ts'
 import {requestBody} from '../shared/request-limits.mjs'
 import {useEffect,useState,useMemo,useRef,type ReactNode} from 'react'
 import {Activity,Boxes,CheckCircle2,HardDrive,Play,RefreshCw,X,FileText} from 'lucide-react'
@@ -63,10 +66,10 @@ function Settings({value,types,save,busy}:{value:Config;types:string[];save:(dat
  <p>临时实例固定禁止联网，结束后立即销毁。过期或回收满 7 天后清理文件。回收期间仍占用配额。</p></section></div>}
  <div className="oactions"><button className="opr" disabled={busy}>{'name'in draft?'保存配置':'保存策略'}</button></div></form>
 }
-export function SandboxAdmin({userId,notify}:{userId:string;notify:(s:string)=>void}){
+export function SandboxAdmin({userId,notify,school}:{school?:Me;userId:string;notify:(s:string)=>void}){
  const [secret,K]=useState(''),[token,connect]=useState(''),[data,set]=useState<State>(),[error,report]=useState(''),[busy,B]=useState(false)
  const [page,P]=useState(0),[modal,M]=useState(''),[id,I]=useState(''),[q,Q]=useState(''),[filter,F]=useState('全部'),[group,G]=useState(0),[why,Y]=useState('')
- const transport=useMemo(()=>executionTransport(token),[token]),seq=useRef(0)
+ const transport=useMemo(()=>school?schoolSandboxTransport(school):executionTransport(token),[token,school]),seq=useRef(0)
  const base='/api/learning-execution/'
  async function request(path:string,body?:unknown){
   const r=await transport(base+path,{method:body?'POST':'GET',cache:'no-store',redirect:'error',credentials:'omit',signal:AbortSignal.timeout(15000),
@@ -85,24 +88,24 @@ export function SandboxAdmin({userId,notify}:{userId:string;notify:(s:string)=>v
   }catch(e){if(n===seq.current){set(undefined);connect('');M('');report(e instanceof Error?e.message:'连接失败')}}
  }
  useEffect(()=>{
-  if(!token)return
+  if(!token&&!school)return
   void refresh()
   const timer=setInterval(()=>void refresh(),10000)
   return()=>{seq.current++;clearInterval(timer)}
- },[token])
+ },[token,school])
  useEffect(()=>{const esc=(e:KeyboardEvent)=>{if(e.key==='Escape'&&!busy)M('')};window.addEventListener('keydown',esc);return()=>window.removeEventListener('keydown',esc)},[busy])
  function go(n:number){P(n);M('');Q('');F('全部');G(0)}
  const show=(m:string,i:string)=>{M(m);I(i);Y('');report('')}
  const title=<div className="obar"><div className="oactions"><h1>沙盒与产物</h1>{tag(data?'已连接':'待连接')}</div>
  {data&&<div className="oactions"><small>更新于 {date(data.time)}</small><button onClick={()=>void refresh()}><RefreshCw/>刷新</button>
- <button disabled={busy} onClick={()=>{seq.current++;connect('');set(undefined);go(0)}}>断开连接</button>
+ {!school&&<button disabled={busy} onClick={()=>{seq.current++;connect('');set(undefined);go(0)}}>断开连接</button>}
  <button className="opr" disabled={!data.envs.some(e=>e.enabled)} onClick={()=>show('运行测试',data.envs.find(e=>e.enabled)!.name)}><Play/>运行测试</button></div>}</div>
  const nav=<div className="otabs">{tabs.map((t,i)=><button key={i} className={page===i?'chosen':''} onClick={()=>go(i)}>{t}</button>)}</div>
  if(!data)return <div className="odev sand">{title}{nav}<section className="oform"><h2>连接执行服务</h2>
- <p>{tabs[page]}需要同源执行服务。使用管理员 {userId} 的独立执行令牌，凭据仅保留在当前页面内存。</p>
+ {school?<p>使用当前校园身份访问沙盒，无需单独令牌。</p>:<><p>{tabs[page]}需要同源执行服务。使用管理员 {userId} 的独立执行令牌，凭据仅保留在当前页面内存。</p>
  {import.meta.env.VITE_STATIC_PREVIEW==='true'?<p>静态预览未部署执行服务，请使用已配置执行代理的站点。</p>:<>
  <label>管理执行令牌<input type="password" autoComplete="off" value={secret} onChange={e=>K(e.target.value)}/></label>
- <div><button className="opr" disabled={!secret.trim()||!!token} onClick={()=>{connect(secret.trim());K('')}}>{token?'连接中…':'连接服务'}</button></div></>}
+ <div><button className="opr" disabled={!secret.trim()||!!token} onClick={()=>{connect(secret.trim());K('')}}>{token?'连接中…':'连接服务'}</button></div></>}</>}
  {error&&<p role="alert">{error}</p>}</section></div>
  const s=data,env=s.envs.find(e=>e.name===id),task=s.tasks.find(t=>t.id===id),file=s.files.find(f=>f.id===id)
  const live=(f:Asset)=>f.trashed===null&&f.expires>s.time
@@ -125,8 +128,10 @@ export function SandboxAdmin({userId,notify}:{userId:string;notify:(s:string)=>v
  const notes=['已启用 / 已配置','当前服务进程','最近 '+ended.length+' 个已结束任务','含回收站共占用 '+size(s.storage)]
  const run=()=>void execute(async()=>{
   if(!env?.enabled)throw Error('环境未启用')
-  const result=await submitExecution(userId,{backend:env.name,workspace:'临时实例',idempotencyKey:crypto.randomUUID(),
-   script:env.name==='Python'?'with open("check.txt","w") as f: f.write("OK")':'require("node:fs").writeFileSync("check.txt","OK")'},transport)
+  const input={backend:env.name,workspace:'临时实例' as const,script:env.name==='Python'?'with open("check.txt","w") as f: f.write("OK")':'require("node:fs").writeFileSync("check.txt","OK")'};
+  const intent=school?await reserveOperation('school-admin-sandbox/'+JSON.stringify([school.school,school.role,userId])+'/'+await fingerprintOf(input)):undefined;
+  const result=await submitExecution(userId,{...input,idempotencyKey:intent?.id??crypto.randomUUID()},transport);
+  if(result.submittedTaskId)await intent?.confirm()
   go(2);Q(result.submittedTaskId||'');return '已提交，请查看任务结果'
  })
  return <div className="odev sand">{title}{nav}

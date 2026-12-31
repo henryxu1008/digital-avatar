@@ -1,10 +1,11 @@
+import {schoolExecutionChannel} from './school-execution-channel.mjs';
 import {sharedState,sharedReady,closeShared,requireSharedBinding} from './shared-state.mjs';
 import {walletRuntime} from './wallet-transactions.mjs';
 import {createWalletAutomation} from './wallet-automation.mjs';
 import {meteringPool,publicationPolicy} from './conversation-runtime.mjs';
 import {serveSkillGateway} from './chat-stream.mjs';
 import {parseExecutionUrl,parseWebConfig,teachingWebPoolMax,conversationOptions,pilotIdentity,pilotRelease,pilotExpired,restrictedDelivery} from './deployment-config.mjs';
-import {pilotRedis,executionSite,pilotStores,pilotStudioStep,verifyPilotDatabase} from './pilot-isolation.mjs';
+import {pilotRedis,executionSite,executionRelay,pilotReceiptStores,pilotStores,pilotStudioStep,verifyPilotDatabase} from './pilot-isolation.mjs';
 import {readBuildMode,studioVectorAsset} from './build-profile.mjs';
 import {webReadiness} from './readiness.mjs';
 import {schoolLogin} from './school-login.mjs';
@@ -45,7 +46,7 @@ const types={'.html':'text/html; charset=utf-8','.js':'text/javascript; charset=
  '.css':'text/css; charset=utf-8','.json':'application/json','.svg':'image/svg+xml','.png':'image/png','.jpg':'image/jpeg',
  '.jpeg':'image/jpeg','.webp':'image/webp','.wasm':'application/wasm','.woff2':'font/woff2','.ico':'image/x-icon','.pdf':'application/pdf'};
 const json=(res,status,data)=>{res.writeHead(status,{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff'});res.end(JSON.stringify(data))};
-export function createProductionServer({env=process.env,dist=root,redis,gateway:providedGateway,grsai=handleGrsai,verify=verification.fetch}={}){
+export function createProductionServer({env=process.env,dist=root,redis,gateway:providedGateway,schoolMcpProvider,schoolSandboxChannel,grsai=handleGrsai,verify=verification.fetch}={}){
  const shared=sharedState(env);
  if(shared)env={...env};
  const pilot=pilotIdentity(env,{service:true});
@@ -64,6 +65,8 @@ export function createProductionServer({env=process.env,dist=root,redis,gateway:
  const teachingWallet=env.TEACHING_DATABASE_URL&&env.SKILL_SESSION_ISSUER&&
   (redis||env.SKILL_REDIS_URL&&env.SKILL_REDIS_TOKEN)?
   {issuer:env.SKILL_SESSION_ISSUER,redis:redis??redisClient(env),allowRecovery:canRecover,meterPool}:undefined;
+ const schoolRunner=schoolSandboxChannel??schoolExecutionChannel({endpoint:execution?.href,issuer:pilot?.issuer,site,
+  relay:pilot&&executionRelay({...pilot,key:env.PILOT_BINDING_KEY}),bindings:env.SCHOOL_SANDBOX_BINDINGS_JSON,origin:publicOrigin,verified:()=>!pilotExpired(deployment)});
  const publicationCheck=publicationPolicy(env);
  const bootstrap=recoveryLog('teaching');
  const teachingService=()=>teaching??=import('./teaching/http.ts').then(({teachingHttp})=>
@@ -71,17 +74,18 @@ export function createProductionServer({env=process.env,dist=root,redis,gateway:
    onConnect,
    gateway.conversation&&(teachingWallet||providedGateway)&&env.SKILL_SESSION_ISSUER?{issuer:env.SKILL_SESSION_ISSUER,gateway:gateway.conversation,
     concurrency:consumers.external?0:consumers.concurrency,enabled:!restricted&&env.TEACHING_CONVERSATION_DISPATCH!=='false',
-    accepting:()=>server.listening,allowed:canDeliver,market:market?.authorize}:undefined,poolMax))
+    accepting:()=>server.listening,allowed:canDeliver,market:market?.authorize}:undefined,poolMax,schoolMcpProvider,schoolRunner))
   .catch(error=>{teaching=undefined;bootstrap.failure('teaching',error);throw error});
  const teachingPool=async()=>(await teachingService()).accountingPool();
  const school=schoolLogin(env,redis,teachingPool);
  // Share only simultaneous checks. A failed binding must also stop the
  // background drains when this factory runs without the CLI entry point.
  let verifying;
- async function checkPilot(){
+ async function checkPilot(receiptsOnly=false){
   if(pilotExpired(deployment))throw Object.assign(Error('Pilot ended'),{code:'PILOT_ENDED'});
   parseWebConfig(env,await readBuildMode(dist,true));
-  await pilotStores(env,{pool:await teachingPool(),redis,ready:false});
+  const pool=await teachingPool();
+  if(receiptsOnly)await pilotReceiptStores(env,{pool,redis});else await pilotStores(env,{pool,redis,ready:false});
  }
  const binding=recoveryLog('pilot');
  const isolated=()=>verifying??=checkPilot().then(()=>{
@@ -144,15 +148,21 @@ export function createProductionServer({env=process.env,dist=root,redis,gateway:
     if(pilotExpired(deployment))return json(res,503,{error:'试点已到期，请联系学校管理员。'});
     if(req.headers.host!==new URL(publicOrigin).host||req.headers.origin&&req.headers.origin!==publicOrigin)
      return json(res,403,{error:'试点站点来源不匹配。'});
-    if(url.pathname.startsWith('/api/')&&!await isolated())return json(res,503,{error:'试点隔离校验未通过。'});
+    if(url.pathname.startsWith('/api/')){
+     // This exception is only for immutable local terminal receipts, never an action,
+     // file download, request lookup that contacts a worker, or broad path prefix.
+     const history=req.method==='GET'&&url.pathname==='/api/teaching/v1/school-sandbox/history'&&!url.search;
+     const bound=history?await checkPilot(true).then(()=>true,()=>false):await isolated();
+     if(!bound)return json(res,503,{error:'试点隔离校验未通过。'});
+    }
+    if(url.pathname.startsWith('/api/learning-execution/'))return json(res,403,{error:'校园站点请从已登录的沙盒入口访问。'});
    }
    if(req.method==='GET'&&url.pathname==='/api/community-publications'&&
     (url.searchParams.get('view')==='public'||url.searchParams.has('comments')))return await dispatch(req,res,url);
    if(market&&['/api/market/public','/api/market/visitor','/api/market/payments'].includes(url.pathname))return await dispatch(req,res,url);
    if(school&&url.pathname.startsWith('/api/')){
     // Independent machine endpoints keep their own credential contracts.
-    // In particular never forward a login cookie to the execution server.
-    if(url.pathname.startsWith('/api/learning-execution/')||market&&url.pathname.startsWith('/api/v1/')||
+    if(market&&url.pathname.startsWith('/api/v1/')||
        ['/api/learning-source-registry','/api/credit-automation','/api/payments/notify/alipay','/api/payments/notify/wechat'].includes(url.pathname)){
      delete req.headers.cookie;
     }else return await school.handle(req,res,url,json,()=>dispatch(req,res,url));

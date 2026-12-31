@@ -14,6 +14,9 @@ import {Pool} from 'pg';
 import {parseExecutionConfig,parseWebConfig,pilotIdentity} from '../server/deployment-config.mjs';
 import {initializePilotDatabase,initializePilotFiles,initializePilotRedis,pilotStores,readPilotBinding,
  verifyPilotDatabase,verifyPilotFiles,verifyPilotRedis,pilotStudioStep} from '../server/pilot-isolation.mjs';
+import {teachingTestClient} from './teaching-test-client.mjs';
+import {executionSite,executionRelay} from '../server/pilot-isolation.mjs';
+import {schoolExecutionChannel} from '../server/school-execution-channel.mjs';
 import {createProductionServer} from '../server/production.mjs';
 import {createExecutionServer} from '../server/skill-execution-service.mjs';
 import {migrate} from '../server/teaching/db.ts';
@@ -321,7 +324,9 @@ test('same physical pilot stores cannot serve a second site, even through aliase
   mode:'campus',staticPreview:false,base:'/',entries:['assets/index.js'],
  }));
  initializePilotFiles(execution,'execution');
- const executor=createExecutionServer({...parseExecutionConfig(execution).options,runner:()=>assert.fail()});
+ let runnerCalls=0;
+ const executor=createExecutionServer({...parseExecutionConfig(execution).options,runner:(_input,done)=>{runnerCalls++;done({status:'已完成',logs:['fixture'],outputs:[{name:'report.txt',bytes:Buffer.from('report')}]})}});
+ env.SCHOOL_SANDBOX_BINDINGS_JSON=JSON.stringify([{issuer:env.SKILL_SESSION_ISSUER,role:'学生端',subject:'S001',token}]);
  env.SKILL_EXECUTION_URL=await listen(servers,executor);
  parseWebConfig(env,'campus');
  await pilotStores(env,{redis});
@@ -330,10 +335,32 @@ test('same physical pilot stores cannot serve a second site, even through aliase
  const headers={host:'school.test',origin:web.PLATFORM_ORIGIN,authorization:'Bearer '+token};
  const snapshot='/api/learning-execution/snapshot';
  assert.equal(await status(base,'/readyz'),200);
- assert.equal(await status(base,snapshot,headers),200);
+ assert.equal(await status(base,snapshot,headers),403); // pilot users must use campus authority
  assert.equal(await status(base,snapshot,{...headers,host:'south.test'}),403);
  assert.equal(await status(base,snapshot,{...headers,origin:'https://south.test'}),403);
  assert.equal(await status(env.SKILL_EXECUTION_URL,snapshot,headers),403);
+ const principal={iss:env.SKILL_SESSION_ISSUER,sub:'S001',role:'学生端'},pilot={...pilotIdentity(env),key:env.PILOT_BINDING_KEY};
+ const sign=teachingTestClient({courseId:1,otherCourseId:2,origin:env.PLATFORM_ORIGIN,env}).authorization;
+ const cHeaders={...headers,authorization:sign('S001'),'x-teaching-actor':encodeURIComponent(JSON.stringify([principal.iss,principal.sub,principal.role]))};
+ const schoolRoot='/api/teaching/v1/school-sandbox/';
+ const schoolRequest=(path,body,auth=cHeaders)=>new Promise((resolve,reject)=>{
+  const req=request(base+schoolRoot+path,{method:body===undefined?'GET':'POST',headers:{...auth,...(body===undefined?{}:{'content-type':'application/json','idempotency-key':randomUUID()})}},res=>{
+   const chunks=[];res.on('data',part=>chunks.push(part));res.on('end',()=>{try{resolve({status:res.statusCode,data:JSON.parse(Buffer.concat(chunks))})}catch(e){reject(e)}})
+  });req.on('error',reject);req.end(body===undefined?undefined:JSON.stringify(body));
+ });
+ const jobBody={backend:'Python',workspace:'临时实例',script:'print(7)'};
+ const accepted=await schoolRequest('tasks',jobBody);assert.equal(accepted.status,200,JSON.stringify(accepted.data));assert.equal(runnerCalls,1);
+ const task=accepted.data.receipts[0],asset=task.files[0];assert.ok(asset.id);
+ const claim=(sub,role)=>schoolExecutionChannel({site:executionSite(pilot),issuer:principal.iss,relay:executionRelay(pilot),origin:env.PLATFORM_ORIGIN,
+  endpoint:env.SKILL_EXECUTION_URL,verified:()=>true,bindings:JSON.stringify([{issuer:principal.iss,role,subject:sub,token}])});
+ for(const [sub,role] of [['S002','学生端'],['S001','管理端']]){
+  const bad=claim(sub,role),who={iss:principal.iss,sub,role};
+  assert.equal((await bad.request(who,'tasks','POST',jobBody,randomUUID())).status,403);
+  assert.equal((await bad.request(who,'files/'+asset.id+'/trash','POST',{})).status,403);
+  assert.equal((await bad.request(who,'files/'+asset.id,'GET')).status,403);
+ }
+ const good=claim('S001','学生端');assert.equal(await (await good.request(principal,'files/'+asset.id,'GET')).text(),'report');assert.equal(runnerCalls,1);
+ assert.equal(await status(env.SKILL_EXECUTION_URL,snapshot,{...headers,'x-pilot-site':executionSite(pilot),'x-execution-owner':'S001','x-execution-role':'student'}),403);
  await assert.rejects(pilotStores({...env,SKILL_EXECUTION_URL:base},{pool,redis}),/SKILL_EXECUTION_URL/);
 
  const key=(await redis(['KEYS','digital-avatar:pilot:*']))[0];
@@ -367,4 +394,9 @@ test('same physical pilot stores cannot serve a second site, even through aliase
  assert.equal(await status(env.SKILL_EXECUTION_URL,'/readyz'),503);
  assert.equal(await status(base,'/readyz'),503);
  assert.equal(await status(base,snapshot,headers),503);
+ const history=await schoolRequest('history');assert.equal(history.status,200);assert.equal(history.data.mode,'history');
+ assert.deepEqual(history.data.receipts.map(r=>r.id),[task.id]);assert.equal((await schoolRequest('history',undefined,{...cHeaders,authorization:'Bearer unauthorized'})).status,401);
+ assert.equal((await schoolRequest('files/'+asset.id)).status,503);assert.equal((await schoolRequest('tasks',jobBody)).status,503);
+ assert.equal(runnerCalls,1);
+ await pool.query("UPDATE pilot.binding SET origin='https://south.test'");assert.equal((await schoolRequest('history')).status,503);
 });
