@@ -241,11 +241,16 @@ test(useModel?'P6 local inference and replay':'P5 real market delivery, P3 conve
   await api(null,{},410,'/api/service-sharing');
   await api(student,{action:'market-ai-chat'},410,'/api/skill-gateway');
  });
- await t.test('media generation is never accepted or billed as a text service',async()=>{
+ await t.test('explicit media operations and recognized media prompts never create a text charge',async()=>{
   const balance=await raw(['GET','wallet:units:S001']);
   const projection=await state(student);
   assert.match(projection.items.find(p=>p.id===ref.id).capabilityNotice,/仅支持文字输入与答复/);
   const before=await value('SELECT (SELECT count(*)::int FROM teaching.market_calls) AS calls,(SELECT count(*)::int FROM teaching.conversation_tasks) AS tasks');
+  // Client locale cannot turn an unsupported structural operation into a text call.
+  for(const [prompt,media] of [['Draw the class logo','image-generation'],['请制作视频','video-generation'],['Read this aloud','speech-synthesis']]){
+   const command={...invoke(ref,prompt),media};
+   await api(student,command,400);
+  }
   for(const prompt of ['请生成一张图片：微积分图示','请朗读：入门','制作一个视频：课堂介绍']){
    const command=invoke(ref,prompt);
    await api(student,command,422);
