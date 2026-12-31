@@ -175,8 +175,14 @@ try{
  assert.equal((after.studyInterventions||[]).length,0,'no test intervention published');
  // A class can have no active learners but still belongs to the authenticated teacher.
  const empty=await readPersistedStore(page);empty.classes.find(c=>c.id==='C01').studentIds=[];
- await seedPersistedStore(page,empty);await switchWorkspacePage(page,origin,'教师端','学情分析');
- await openClass();await page.getByText('暂无启用的在班学生。',{exact:true}).waitFor();
+ await seedPersistedStore(page,empty);await page.reload();
+ await switchWorkspacePage(page,origin,'教师端','学情分析');
+ await page.getByRole('button',{name:'班级学习情况',exact:true}).click();
+ const emptyRow=page.getByRole('row').filter({has:page.getByText(empty.classes.find(c=>c.id==='C01').name,{exact:true})});
+ await emptyRow.getByRole('button',{name:'班级明细',exact:true}).click();
+ assert.equal(await page.getByLabel('选择班级',{exact:true}).inputValue(),'C01');
+ await page.getByText('暂无启用的在班学生。',{exact:true}).waitFor();
+ assert.ok(await page.getByRole('button',{name:/发起全班教学干预/}).isDisabled());
  assert.deepEqual(errors,[]);
  console.log('Class study scope/denominators, 1440 & 390, student drilldown, full-class draft, anonymous AI prefill/revocation/legacy/handoff and settled readback passed');
 }finally{await browser?.close();await server.close()}
