@@ -19,7 +19,8 @@ function tidyAnswer(value:string){
  }).join('\n').replace(/\n{3,}/g,'\n\n').trim();
 }
 
-export function CourseQAPanel({store:base,user,courseId,onCourse,setStore,notify,reference,seedDraft}:{store:Store;user:User;courseId:number;onCourse:(id:number)=>void;setStore:(next:Store)=>void;notify:(msg:string)=>void;reference?:{id:string;version:number};seedDraft?:{question:string;answer:string;source:string;requestIds?:string[]}}){
+export type TeachingQASeed={question:string;answer:string;source:string;requestIds?:string[];courseId?:number;items?:{question:string;answer:string}[];scope?:'class'|'course'};
+export function CourseQAPanel({store:base,user,courseId,onCourse,setStore,notify,reference,seedDraft}:{store:Store;user:User;courseId:number;onCourse:(id:number)=>void;setStore:(next:Store)=>void;notify:(msg:string)=>void;reference?:{id:string;version:number};seedDraft?:TeachingQASeed}){
  const remote=useSchoolEditions(base.school,courseId,'faq',notify);
  const store=faqRows(base,courseId,remote.rows);
  const opened=useRef(store.school),itemId=useRef('');
@@ -29,7 +30,7 @@ export function CourseQAPanel({store:base,user,courseId,onCourse,setStore,notify
  const groups=courses.filter((c,i)=>courses.findIndex(x=>groupKey(x)===groupKey(c))===i);
  const members=course?courses.filter(c=>groupKey(c)===groupKey(course)):[];
  const initialReference=reference?teacherCourseQA(store,user,courseId).find(x=>x.id===reference.id):undefined;
- const initialScope:Scope=initialReference?(initialReference.scope==='course'?'course':'class'):course&&!canManageSharedCourseQA(store,user,course.id)?'class':'course';
+ const initialScope:Scope=seedDraft?.scope==='class'?'class':initialReference?(initialReference.scope==='course'?'course':'class'):course&&!canManageSharedCourseQA(store,user,course.id)?'class':'course';
  const [scope,setScope]=useState<Scope>(initialScope);
  const [query,setQuery]=useState(''),[tag,setTag]=useState('全部'),[status,setStatus]=useState('全部');
  const [draft,setDraft]=useState<Draft|null>(()=>seedDraft&&course?{...blank(initialScope),question:seedDraft.question.slice(0,300),answer:tidyAnswer(seedDraft.answer).slice(0,5000),enabled:false}:null);
@@ -38,9 +39,10 @@ export function CourseQAPanel({store:base,user,courseId,onCourse,setStore,notify
  const [referencedVersion,setReferencedVersion]=useState(reference?.version);
  const [draftSource,setDraftSource]=useState(seedDraft?.source||'');
  const baseline=useRef(JSON.stringify(draft)),draftCourse=useRef<number|undefined>(draft?course?.id:undefined);
+ const remaining=useRef(seedDraft?.items?.slice(1)??[]);
  const requestIds=useRef<string[]>(seedDraft?.requestIds||[]);
- const begin=(value:Draft,keepRequests=false)=>{opened.current=store.school;itemId.current=value.id||'';const formatted={...value,answer:tidyAnswer(value.answer)};setError('');if(!keepRequests){setDraftSource('');requestIds.current=[]}baseline.current=JSON.stringify(formatted);draftCourse.current=course?.id;setDraft(formatted)};
- const close=()=>{if(draft&&JSON.stringify(draft)!==baseline.current&&!window.confirm('放弃尚未保存的问答修改？'))return;setDraft(null)};
+ const begin=(value:Draft,keepRequests=false)=>{opened.current=store.school;itemId.current=value.id||'';const formatted={...value,answer:tidyAnswer(value.answer)};setError('');if(!keepRequests){setDraftSource('');requestIds.current=[];remaining.current=[]}baseline.current=JSON.stringify(formatted);draftCourse.current=course?.id;setDraft(formatted)};
+ const close=()=>{if(draft&&(remaining.current.length||JSON.stringify(draft)!==baseline.current)&&!window.confirm('放弃尚未保存的问答修改？'))return;remaining.current=[];setDraft(null)};
  const dialog=useDialogKeyboard(!!draft||!!history,()=>{if(draft)close();else setHistory(null)});
  const allRows=course?teacherCourseQA(store,user,course.id):[];
  const rows=allRows.filter(x=>scope==='course'?x.scope==='course':x.scope!=='course');
@@ -82,7 +84,7 @@ export function CourseQAPanel({store:base,user,courseId,onCourse,setStore,notify
    const ids=requestIds.current.filter(id=>allowed.has(id));
    if(ids.length)next=handleCourseQARequests(next,user,course.id,ids);
   }
-  if(await commit(next,true)){requestIds.current=[];setScope(draft.scope);reset();setDraft(null)}
+  if(await commit(next,true)){requestIds.current=[];setScope(draft.scope);reset();const next=remaining.current.shift();if(next)begin({...blank(draft.scope),...next,enabled:false},true);else setDraft(null)}
  };
  const copyShared=(x:CourseQA)=>{
   if(!course)return;
@@ -123,6 +125,7 @@ export function CourseQAPanel({store:base,user,courseId,onCourse,setStore,notify
   {draft&&course&&<div className="overlay" onClick={close}><div ref={dialog} className="modal course-qa-edit-modal" role="dialog" aria-modal="true" aria-label="课程问答配置" onClick={e=>e.stopPropagation()}>
    <div className="course-qa-edit-head"><div><span>课程问答库</span><h2>{draft.id?'编辑问答':'新增问答'}</h2><p>整理可复用的标准答案，学生在课堂答疑中可直接检索。</p></div><button type="button" aria-label="关闭问答配置" onClick={close}>×</button></div>
    <div className="course-qa-edit-meta">{!draft.id&&<label className="field">适用范围<select value={draft.scope} onChange={e=>{setDraft({...draft,scope:e.target.value as Scope});setError('')}}><option value="course" disabled={!sharedEditable}>课程共享</option><option value="class">班级专用</option></select></label>}<span className="course-qa-scope-pill">{draft.scope==='course'?'课程共享 · 关联班级可使用':'班级专用 · '+courseDisplayLabel(store,course)}</span>{requestIds.current.length>0&&<span className="course-qa-review-hint">保存并启用后会标记对应疑问已处理</span>}</div>
+   {!!remaining.current.length&&<p>本条保存后继续核对其余 {remaining.current.length} 条问答。</p>}
    {draftSource&&<details className="course-qa-source"><summary>核对资料来源</summary><p>{draftSource}</p></details>}
    <div className="course-qa-edit-fields"><label className="field course-qa-question-field"><span>问题</span><input data-dialog-initial-focus maxLength={300} placeholder="输入学生可能提出的问题" value={draft.question} onChange={e=>setDraft({...draft,question:e.target.value})}/></label><label className="field course-qa-tags-field"><span>标签 <small>用逗号分隔，可留空</small></span><input maxLength={300} placeholder="例如：公共物品、外部性" value={draft.tags} onChange={e=>setDraft({...draft,tags:e.target.value})}/></label></div>
    <section className="course-qa-answer-section"><div className="course-qa-answer-heading"><div><b>标准答案</b><small>纯文本编辑 · 保存后与问答库展示内容一致</small></div><span>{draft.answer.length}/{store.school?2000:5000}</span></div><div className="course-qa-answer-surface"><textarea className="course-qa-answer-editor" aria-label="标准答案，可直接编辑" maxLength={store.school?2000:5000} placeholder="填写标准答案；可用空行分段，使用 • 梳理要点。" value={draft.answer} onChange={e=>setDraft({...draft,answer:e.target.value})}/></div></section>

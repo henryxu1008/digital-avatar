@@ -601,7 +601,7 @@ function Workspace({store:inputStore,user,setStore,commitStore,recovery,onLogout
  const studyMessagesRef=useRef<HTMLDivElement>(null);useEffect(()=>{if(page==='AI学习工作台'&&chatTurnTarget===undefined){const el=studyMessagesRef.current;if(el){const turns=el.querySelectorAll<HTMLElement>("[data-study-turn]");const last=turns[turns.length-1];if(last)el.scrollTop+=last.getBoundingClientRect().top-el.getBoundingClientRect().top;else el.scrollTop=0}}},[page,course.id,courseMessages.length,chatTurnTarget,pendingStudy,activeReview?.id,activeReview?.status,focusReviewOpen,inlineStudyQuiz,studyQuizTarget,inlineStudioQuiz]);
  const [teacherWorkspaceReturn,setTeacherWorkspaceReturn]=useState<{page:string;courseId:number}|null>(null);
  const [teacherQAReference,setTeacherQAReference]=useState<{id:string;version:number}|undefined>();
- const [teacherQADraft,setTeacherQADraft]=useState<{question:string;answer:string;source:string;requestIds?:string[];courseId?:number}|undefined>();
+ const [teacherQADraft,setTeacherQADraft]=useState<import('./course-qa').TeachingQASeed|undefined>();
  const [teacherQuizDraft,setTeacherQuizDraft]=useState<{question:string;material:string;explanation:string;point?:string;options?:string[];correct?:number}|undefined>();
  useEffect(()=>{if(page!=='AI学习工作台'||chatTurnTarget===undefined)return;const el=document.getElementById('course-turn-'+chatTurnTarget);if(el){el.scrollIntoView({block:'center'});el.focus({preventScroll:true})}},[page,course.id,chatTurnTarget]);
   useSchoolAssets(store.school,page,setStore,setToast);
@@ -682,7 +682,7 @@ function Workspace({store:inputStore,user,setStore,commitStore,recovery,onLogout
   if(!data.courses.some(c=>c.id===id))return;
   setCourseId(id);setTeacherCourseReturn(r=>r&&r.page===page?{...r,id}:r);setTeacherWorkspaceReturn(r=>r&&r.page===page?{...r,courseId:id}:r);
  }
- function addTeachingAnswerToQA(draft:{question:string;answer:string;source:string;requestIds?:string[];courseId?:number}){
+ function addTeachingAnswerToQA(draft:import('./course-qa').TeachingQASeed){
   const targetCourseId=draft.courseId||course.id;
   if(!data.courses.some(item=>item.id===targetCourseId)){setToast('当前课程不可用，问答未添加。');return}
   // Preserve the evidence and let the teacher choose the audience before enabling the answer.

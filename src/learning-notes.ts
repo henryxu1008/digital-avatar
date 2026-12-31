@@ -31,7 +31,7 @@ export function studentSupplement(s:Store,actor:User,courseId:number,ownerId:str
  const {id,title,material,sourceMaterials,sourceVersions,book,chapter,sections,createdAt,updatedAt,origin,studentScene,studentDisplayMode,studentPrompts}=note;
  const content=(reference(note)?.studentText??note.content).slice(0,6000);
  if(!content)return;
- return {id,title,content,material,sourceMaterials,sourceVersions,book,chapter,sections,createdAt,updatedAt,origin,studentScene,studentDisplayMode,studentPrompts,
+ return {id,title,content,material,sourceMaterials,sourceVersions,book,chapter,sections,createdAt,updatedAt,origin,studentScene,studentDisplayMode,studentPrompts:studentPrompts?.map(({label,prompt})=>({label,prompt})),
   publishedForStudents:true,courseId:course.id,courseName:course.name,classIds:[course.classId],studentIds:note.studentIds?.length?[actor.id]:undefined};
 }
 export function teacherPublishedNotesForStudent(s:Store,u:User,courseId:number,materials:string[]=[]):LearningNote[]{
