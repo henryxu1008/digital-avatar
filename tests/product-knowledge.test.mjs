@@ -8,6 +8,7 @@ import {saveKnowledge,knowledgeFor,addKnowledgeEntry,setKnowledgeEntryEnabled,up
 import {productKnowledgeOptions,productMountedKnowledge,productPublicReleaseOptions,productKnowledgeIssue,productKnowledgeMatches} from '../src/product-knowledge.ts';
 import {saveTrainingProduct,changeTrainingProduct,reviewTrainingProduct,productsFor,trainingPublishIssue} from '../src/training-commerce.ts';
 import {marketEntries,serviceTurnEstimate,openVisitorAccount,startMarketConversation,appendMarketMessage} from '../src/market-conversations.ts';
+import {readServiceRetrieval} from '../src/service-retrieval.ts';
 import {grsaiMarketMessages} from '../src/grsai-market.ts';
 
 function setup(){
@@ -81,15 +82,17 @@ test('approved product uses only granted text in model prompt and metered visito
  assert.ok(next.serviceUsage[0].points>0);
 });
 
-test('group-expanded prompts keep the original question for product knowledge lookup',()=>{
+test('group-expanded prompts keep the original question for product knowledge lookup',async()=>{
  let {s,owner,admin,grant,product}=setup();
  s=saveTrainingProduct(s,owner,{...product,knowledgeGrants:[grant]});
  const id=productsFor(s,owner)[0].id;s=changeTrainingProduct(s,owner,id,'submit');s=reviewTrainingProduct(s,admin,owner.id,id,true,'通过');
  const entry=marketEntries(s,[]).find(e=>e.key==='service:'+owner.id+':'+id),question='解释税收原则的公平和效率含义',input='你是小组讨论智能体。讨论记录：成员：税制有什么作用？\n\n当前提问：@知识分身 '+question;
- const messages=grsaiMarketMessages(s,entry,'visitor:V001',input,'课堂答疑',undefined,undefined,undefined,undefined,question);
+ const refs=await readServiceRetrieval(s,entry,'visitor:V001',question,undefined,undefined,input);
+ assert.equal(refs.groupQuestion,question);assert.equal(refs.input,input);
+ const messages=grsaiMarketMessages(s,entry,'visitor:V001',input,'课堂答疑',undefined,undefined,undefined,undefined,refs);
  assert.match(messages[0].content,/本轮命中知识库是本服务的回答依据/);
  assert.match(messages[0].content,/税收原则包括公平原则和效率原则/);
- const quote=serviceTurnEstimate(s,entry,'visitor:V001',input,undefined,'课堂答疑',undefined,undefined,undefined,false,question);
+ const quote=serviceTurnEstimate(s,entry,'visitor:V001',input,undefined,'课堂答疑',undefined,undefined,undefined,false,refs);
  assert.equal(quote.source.kind,'知识库');assert.match(quote.knowledgeExcerpt,/公平原则/);
 });
 

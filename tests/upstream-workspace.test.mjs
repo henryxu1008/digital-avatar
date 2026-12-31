@@ -107,6 +107,20 @@ test('two gateway instances share one atomic model revision, replay receipts and
  assert.equal((await call(b,trial)).body.text,'OK');
  assert.equal(probes,1);
  assert.equal(await redis(['LLEN','skill:usage:A001']),0);
+ // The user closed the dialog before seeing the first response. Another server
+ // can recover this sender's receipt, but cannot send a second provider request.
+ const routeProbe={...trial,action:'provider-trial',id:randomUUID()};
+ const lookup={action:'provider-trial-status',owner:routeProbe.owner,id:routeProbe.id};
+ assert.equal((await call(b,lookup)).status,404);assert.equal(probes,1);
+ assert.equal((await call(a,{...routeProbe,revision:undefined})).status,409);
+ assert.equal((await call(b,{...routeProbe,modelId:18})).status,409);
+ assert.equal((await call(a,routeProbe,[])).status,403);assert.equal(probes,1);
+ const performed=await call(a,routeProbe);assert.equal(performed.status,200);
+ assert.equal((await call(b,{...lookup,owner:'A002'})).status,403);
+ assert.equal((await call(b,lookup,[])).status,403);
+ assert.deepEqual((await call(b,lookup)).body,performed.body);
+ assert.deepEqual((await call(b,routeProbe)).body,performed.body);
+ assert.equal(probes,2);assert.equal(performed.body.inputTokens,3);
  const publish={action:'platform-workspace-publish',expectedRevision:1,requestId:randomUUID(),
   routing:{automaticRouting:false,scenes:{'课堂答疑':17},sensitiveCourseIds:[],localEndpoints:{},
    defaultModelId:17,restrictUsers:true,allowedUserIds:['S001','S002']}};
@@ -114,7 +128,8 @@ test('two gateway instances share one atomic model revision, replay receipts and
  assert.equal((await call(a,publish)).status,200);
  assert.equal((await call(b,publish)).body.revision,2);
  assert.equal((await call(b,{...trial,id:randomUUID()})).status,409);
- assert.equal(probes,1);
+ assert.equal((await call(b,{...routeProbe,id:randomUUID()})).status,409);
+ assert.equal(probes,2);
  const routing={...publish.routing,failover:{enabled:true,modelIds:[18]}};
  const trace=modelId=>enforceRoute({revision:2,routing},{role:'学生端',sub:'S001'},{action:'course-ai-chat',modelId,revision:1});
  assert.deepEqual(trace(17),{workspaceRevision:2,modelRevision:1,modelId:17,scene:'课堂答疑',route:'scene'});
