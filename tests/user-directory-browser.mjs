@@ -46,8 +46,8 @@ try{
  const editor=page.getByRole('dialog',{name:'新增用户'});await editor.waitFor();
  await editor.getByLabel('姓名',{exact:true}).fill('测试教师');
  await editor.getByLabel('手机号').fill('19900000001');
- await editor.getByLabel('设置初始密码',{exact:true}).fill('Teacher@2026');
- await editor.getByLabel('确认初始密码',{exact:true}).fill('Teacher@2026');
+ await editor.getByPlaceholder('输入 10 至 128 位密码').fill('Teacher@2026');
+ await editor.getByPlaceholder('再次输入 10 至 128 位密码').fill('Teacher@2026');
  await editor.getByRole('button',{name:'保存'}).click();
  await editor.getByText('该手机号已被其他账号使用。').waitFor();
  await editor.getByLabel('手机号').fill('19900009999');

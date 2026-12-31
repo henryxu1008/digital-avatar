@@ -30,7 +30,7 @@ try{
  await btn('登录').click();await btn('退出登录').waitFor();
  await p.evaluate(()=>{location.hash='#/'+encodeURIComponent('管理端')+'/'+encodeURIComponent('实训统计')});
  await p.getByRole('tab',{name:'课程总览'}).waitFor();
- await p.getByRole('tab',{name:'实训明细'}).click();
+ await p.getByRole('tab',{name:'学生任务'}).click();
  await p.getByText('统计测试项目',{exact:true}).waitFor();
  assert.equal(await p.getByText('演示测试项目',{exact:true}).count(),0);
  await btn('查看记录').click();await p.getByRole('dialog',{name:'实验详情'}).waitFor();
