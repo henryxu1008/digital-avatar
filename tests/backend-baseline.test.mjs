@@ -85,5 +85,7 @@ test('037 retains P1 avatar history and receipts and accepts P2 mounts after upg
  const mounts=await inTransaction(pool,client=>avatarMounts(client,student,avatarId));
  assert.deepEqual(mounts.links,links);
  assert.equal(mounts.unavailable,0);
- assert.deepEqual(await history(),revisions);
+ const upgraded=await history();
+ assert.ok(upgraded.every(row=>row.image_file_id===null),'legacy revisions cannot acquire an image reference during upgrade');
+ assert.deepEqual(upgraded.map(({image_file_id,...row})=>row),revisions);
 });

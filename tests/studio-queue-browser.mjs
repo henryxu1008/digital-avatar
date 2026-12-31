@@ -9,6 +9,8 @@ import {chromium} from 'playwright';
 import {GenericContainer,Wait} from 'testcontainers';
 import {teachingTestServer} from './teaching-test-server.mjs';
 import {migrateStudio} from '../server/teaching/studio-batch.ts';
+import {walletClient} from '../server/wallet-transactions.mjs';
+import {initializeScript} from '../server/wallet-scripts.mjs';
 import {studioReport} from '../server/teaching/studio-report.ts';
 import {legacySeedStore} from './legacy-demo-store.ts';
 import {STORE_KEY,SESSION_KEY} from '../src/identity.ts';
@@ -90,7 +92,13 @@ try{
  const config={kind:'local-compatible',endpoint:transportOrigin+'/v1',model:'fixture',
   revision:1,enabled:true,inputRate:'1',outputRate:'2'};
  await command(['SET','course-ai:config:9',JSON.stringify(config)]);
- await command(['SET','wallet:units:S001',1000000]);
+ // P1 wallet admission checks both the Redis balance and its PostgreSQL
+ // journal head. Seed the disposable fixture via the real initialization
+ // transaction instead of creating an unjournaled wallet.
+ const wallet=walletClient({pool,issuer:env.SKILL_SESSION_ISSUER,redis:command});
+ const opening={id:'initialize:S001',actor:'A001',accountId:'S001',units:1000000,kind:'initialize',time:new Date().toISOString()};
+ assert.equal(await wallet(['EVAL',initializeScript,6,'wallet:units:S001','skill:hold:S001','skill:usage:S001',
+  'voice:usage:S001','payment:ledger:S001','account:ledger:S001',opening.units,JSON.stringify(opening)]),1);
  const production=process.argv.includes('--production');
  const binding={host:'127.0.0.1',port:await getPort({host:'127.0.0.1'}),strictPort:true};
  const vite=production?await preview({preview:binding,build:{outDir:process.env.STUDIO_TEST_DIST||'dist'},logLevel:'error'}):
@@ -186,7 +194,10 @@ try{
  await waitForStored(page,s=>s.personal.S001.studioTasks?.some(t=>t.run?.queued));
  await page.close();
  allowAnswer.resolve();
- await timeout(firstSettled.promise,20000,'first payment was never committed');
+ await timeout(firstSettled.promise,20000,'first payment was never committed').catch(async error=>{
+  console.error('Studio fixture dispatch state',{calls:calls.length,commands,errors,jobs:(await pool.query("SELECT state,data->>'error' error,data->'events' events FROM teaching.studio_batches")).rows,report:await studioReport(pool,env.SKILL_SESSION_ISSUER)});
+  throw error;
+ });
  await start();
  // The replacement worker must complete without a browser, polling or
  // another submit. Allow the actual BullMQ stall detection interval.

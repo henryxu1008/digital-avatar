@@ -4,6 +4,20 @@ import {sharedPool} from './shared-state.mjs';
 
 export const paymentTables=['settings','merchant_secrets','orders','refund_requests','refund_receipts','refund_finance_records','audit'];
 const legacyLocks=new AsyncLocalStorage();
+const legacyQueues=new Map();
+// Node 22 does not implement the browser Web Locks API. Keep a process-local
+// FIFO per SQLite file. SQL BEGIN IMMEDIATE still provides the cross-process
+// write lock. The finally block releases even after failed callbacks.
+function serializeLegacy(key,run){
+ const previous=legacyQueues.get(key)??Promise.resolve();
+ let release;
+ const next=new Promise(resolve=>{release=resolve});
+ legacyQueues.set(key,next);
+ return previous.then(run).finally(()=>{
+  release();
+  if(legacyQueues.get(key)===next)legacyQueues.delete(key);
+ });
+}
 export function isSharedPayment(env){
  if(env.PAYMENT_STORE&&!['postgres','sqlite'].includes(env.PAYMENT_STORE)||
     env.PAYMENT_STORE==='postgres'&&env.PAYMENT_DB)throw unavailable();
@@ -26,7 +40,7 @@ export async function paymentStore(env,sqlite,pool){
   // An async transaction must have exclusive use of its SQLite connection
   // across awaits, including reads by other requests on the same instance.
   const key='payments:'+resolve(env.PAYMENT_DB);
-  const access=fn=>legacyLocks.getStore()===sqlite?fn():navigator.locks.request(key,()=>legacyLocks.run(sqlite,fn));
+  const access=fn=>legacyLocks.getStore()===sqlite?fn():serializeLegacy(key,()=>legacyLocks.run(sqlite,fn));
   return {prepare(sql){
    const statement=sqlite.prepare(sql);
    return Object.fromEntries(['get','all','run'].map(mode=>[mode,(...values)=>access(()=>statement[mode](...values))]));

@@ -373,7 +373,8 @@ async function teacherDraftRecovery(t,backend,office,qa,open){
   await redis(['SET','platform-models:v1:'+issuer,JSON.stringify({ids:[model.id]})]);
   await redis(['SET','course-ai:config:'+model.id,JSON.stringify({...model.pointRates,model:model.name,revision:1,enabled:true,managedIssuer:issuer,kind:'local-compatible',endpoint:'http://127.0.0.1:9999/v1'})]);
   await redis(['SET','wallet:units:T001',1000000]);
-  let modelCalls=0,lose=true;
+  let modelCalls=0,lose=true,dropResponse;
+  const originalResponseDropped=new Promise(resolve=>{dropResponse=resolve});
   const personalGateway=createSkillGateway({env,redis,fetcher:async()=>{
    modelCalls++;
    return Response.json({choices:[{message:{content:JSON.stringify({answer:'仅本次备课原回执',sources:[1],quizzes:[{point:'讲义',question:'讲义说的是哪项概念？',options:['甲','乙'],correct:0,explanation:'原文支持甲。',source:1}]})},finish_reason:'stop'}],usage:{prompt_tokens:100,completion_tokens:50}});
@@ -386,15 +387,24 @@ async function teacherDraftRecovery(t,backend,office,qa,open){
    assert.equal(b.courseId,backend.courseId);
    const reply=await fetch('http://127.0.0.1:'+app.address().port+'/api/skill-gateway',{method:'POST',headers:{authorization:backend.authorization('T001'),'content-type':'application/json'},body:JSON.stringify(b)});
    const data=await reply.json();assert.equal(reply.status,200,JSON.stringify(data));
-   if(lose&&b.action==='course-ai-teaching'){lose=false;return route.abort()}
+   if(lose&&b.action==='course-ai-teaching'){lose=false;await route.abort();dropResponse();return}
    return route.fulfill({json:data});
   };
   for(const device of [office,qa])await device.route('**/api/skill-gateway',paid);
+  // The source selection is intentionally reset by a school refresh after
+  // publishing the previous reviewed FAQ. Re-select as a real teacher would.
+  await office.locator('.teach-source-row').filter({hasText:'讲义.docx'}).getByRole('checkbox').check();
   const tools=button(office,'教学工具');if(await tools.isVisible())await tools.click();
   await office.getByRole('button',{name:/^AI 备课/}).click();
   await office.getByRole('textbox',{name:'教学问题'}).fill('请根据讲义准备本节课。');
-  await Promise.all([office.waitForRequest(r=>r.url().endsWith('/api/skill-gateway')&&r.postDataJSON()?.action==='course-ai-teaching'&&r.postDataJSON()?.teacherTask),button(office,'发送').click()]);
-  await qa.reload();
+  const isOriginal=r=>r.url().endsWith('/api/skill-gateway')&&r.postDataJSON()?.action==='course-ai-teaching'&&r.postDataJSON()?.teacherTask;
+  await Promise.all([office.waitForEvent('requestfailed',{predicate:isOriginal}),button(office,'发送').click(),originalResponseDropped]);
+  // A second device must start after the original HTTP response was really
+  // lost, not merely after its request was sent. Use the same school-shell
+  // bootstrap barrier as classroom() before looking for a workspace button.
+  await qa.reload({waitUntil:'domcontentloaded'});
+  await qa.getByRole('navigation',{name:'教师端导航'}).waitFor({timeout:45000});
+  await open(qa,'教师端','AI学习工作台');
   await button(qa,'核对教学任务').click();
   await qa.getByRole('button',{name:/^备课 ·/}).click();
   await qa.getByRole('status').filter({hasText:'仅本次备课原回执'}).waitFor();

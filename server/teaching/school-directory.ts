@@ -161,14 +161,16 @@ export async function applySchoolFeed(pool:Pool,school:string,input:unknown):Pro
   }else{
    if(revision<=state.revision||kind==='delta'&&(change.baseRevision!==state.revision||revision!==state.revision+1))
     fail(409,'校方目录版本不连续或重复版本内容不一致。');
-   const before=await readDirectory(client,school,kind==='delta');
+   const yearColumn=!!(await client.query("SELECT 1 FROM teaching.migrations WHERE version=69")).rowCount;
+   if(!yearColumn&&change.courses.some(c=>c.academicYear!==undefined))fail(409,'导入学年需要数据库迁移 069。');
+   const before=await readDirectory(client,school,kind==='delta',yearColumn);
    const {relations,changed}=project(before,change);
    const revoked=await writeDirectoryPeople(client,changed,true,change.kind==='delta'?change.remove:undefined);
-   for(const course of changed.courses)await writeSection(client,school,revision,course,relations);
+   for(const course of changed.courses)await writeSection(client,school,revision,course,relations,undefined,yearColumn);
    await markCurrent(client,change,change.kind==='delta'?change.remove:undefined);
    await observeRoster(client,change,change.kind==='delta'?change.remove:undefined);
    await client.query('UPDATE teaching.schools SET revision=$2,source_digest=$3 WHERE iss=$1',[school,revision,checksum]);
-   const narrowed=await directoryAudit(client,school,revision,before,'roster.'+kind);
+   const narrowed=await directoryAudit(client,school,revision,before,'roster.'+kind,yearColumn);
    if(narrowed||revoked)await auditSchool(client,school,{action:'sync.revoked',revision,count:revoked,
     changes:['issued.'+timestamp.getTime()]});
   }

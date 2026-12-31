@@ -905,9 +905,11 @@ async function courseAIAction(b,actor,env,db,fetcher,{deadline=Date.now()+gatewa
 }
 const providerSlot=(actor,p)=>'provider:v1:'+hash(JSON.stringify([actor.iss,actor.sub,p.name,p.kind,p.endpoint])).toString('hex');
 const bailianMediaIndex=issuer=>'platform-bailian-media:v1:'+hash(issuer).toString('hex');
-async function syncBailianMedia(b,actor,db){
+async function syncBailianMedia(b,actor,env,db){
  if(actor.role!=='管理端'||!actor.permissions?.includes('models:manage'))throw fail(403,'需要模型管理权限。');
- if(env.SCHOOL_OIDC_ISSUER&&b.expectedRevision===undefined)throw fail(400,'请按版本发布模型目录。');
+ // This legacy media catalog has no authoritative revision or CAS. A
+ // caller-supplied revision cannot grant formal school publication rights.
+ if(env.SCHOOL_OIDC_ISSUER)throw fail(409,'校园媒体目录尚未接入统一版本发布，暂不允许直接覆盖。');
  if(!Array.isArray(b.models)||b.models.length>1000)throw fail(400,'媒体目录无效。');
  const key=bailianMediaIndex(actor.iss),previous=await db(['GET',key]);
  if(b.initialize===true&&previous)return {count:JSON.parse(previous).length};
@@ -1327,6 +1329,7 @@ async function workspaceSettings(b,actor,db){
 async function syncPlatformModels(b,actor,env,db){
  if(actor.role!=='管理端'||!Array.isArray(actor.permissions)||!actor.permissions.includes('models:manage'))
   throw fail(403,'需要模型管理权限。');
+ if(env.SCHOOL_OIDC_ISSUER&&b.expectedRevision===undefined)throw fail(400,'请按版本发布模型目录。');
  if(!Array.isArray(b.models)||b.models.length>1000)throw fail(400,'模型目录无效。');
  const indexKey='platform-models:v1:'+hash(actor.iss).toString('hex');
  const before=new Map(),writes=new Map();
@@ -1686,7 +1689,7 @@ export function createSkillGateway({env=process.env,fetcher=fetch,redis,teaching
    if(req.method==='POST'&&req.body?.action==='platform-speech-sync')
     return reply(200,await syncSpeechModels(req.body,actor,env,db));
    if(req.method==='POST'&&req.body?.action==='platform-bailian-media-sync')
-    return reply(200,await syncBailianMedia(req.body,actor,db));
+    return reply(200,await syncBailianMedia(req.body,actor,env,db));
    if(req.method==='POST'&&req.body?.action==='managed-bailian-media')
     return reply(200,await managedBailianMedia(req.body,actor,env,db,fetcher));
    if(req.method==='POST'&&req.body?.action==='managed-qwen-speech')

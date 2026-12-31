@@ -30,6 +30,7 @@ try{
   }
   if(route.request().postDataJSON().action==='quote'){await route.fulfill({json:{estimate:5,balance:100,revision:1}});return}
   if(route.request().postDataJSON().action==='usage'){await route.fulfill({json:{usage:[],total:0,page:1,pages:1}});return}
+  if(route.request().postDataJSON().action==='receipt'){await route.fulfill({json:{state:'unknown'}});return}
   await route.fulfill(omitUsage?{status:502,json:{error:'模型未返回有效文本和实际 Token 用量，无法结算。'}}:
    {json:{text:JSON.stringify({name:'案例分析助手',description:'分析案例',instruction:'参考 references/guide.md 区分事实与推论，给出建议。',files:[{path:'references/guide.md',content:'先核对事实。'}]}),inputTokens:1000,outputTokens:500,points:4,model:'test-model'}});
  });
@@ -70,7 +71,15 @@ try{
  omitUsage=true;
  await studio.getByRole('button',{name:'AI 生成草稿'}).click();
  await studio.getByText(/Token 用量/).waitFor();
- await studio.getByRole('button',{name:'填入执行指令'}).click();
+ // A 502 cannot establish that an operation was never settled. Query the
+ // existing operation without resubmitting, then explicitly end recovery.
+ const direct=studio.getByRole('button',{name:'填入执行指令'});
+ assert.equal(await direct.isDisabled(),true);
+ await studio.getByRole('button',{name:'查询本次结果'}).click();
+ await studio.getByText(/暂未找到本次结果/).waitFor();
+ page.once('dialog',d=>d.accept());
+ await studio.getByRole('button',{name:'结束查询'}).click();
+ await direct.click();
  await studio.getByLabel('技能名称').fill('课堂笔记整理');
  await studio.getByRole('button',{name:'保存技能'}).click();
  await page.getByRole('button',{name:'查看技能 课堂笔记整理'}).waitFor();

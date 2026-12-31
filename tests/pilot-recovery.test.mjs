@@ -257,7 +257,7 @@ test('pair one frozen school across PostgreSQL, Redis, SQLite WAL and objects, r
   assert.equal(report.batch,plan.batch);
   assert.equal(report.sqliteCount,3);
   assert.equal(report.migration.from,46);
-  assert.ok(report.migration.to>=47);
+  assert.equal(report.migration.to,76);
   assert.ok(report.migration.tables>100);
   assert.ok(report.migration.rows>50);
   assert.equal(report.validVisitorSessions,0);

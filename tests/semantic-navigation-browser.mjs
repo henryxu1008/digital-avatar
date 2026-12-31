@@ -49,7 +49,14 @@ try{
  const lateEntries=[];
  const record=frame=>{if(frame===page.mainFrame())lateEntries.push(frame.url())};
  try{
-  await page.goto(href(''));
+  // The intercepted workspace import can keep the page's load event pending.
+  // Observe the initial navigation and the paused module request before
+  // recording later navigation events. No waiting for the blocked import.
+  await Promise.all([
+   page.waitForEvent('framenavigated',frame=>frame===page.mainFrame()),
+   page.waitForRequest('**/src/main.tsx*'),
+   page.goto(href(''),{waitUntil:'commit'})
+  ]);
   page.on('framenavigated',record);
  }finally{boot.resolve()}
  await heading('学生端登录');

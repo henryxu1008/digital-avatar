@@ -148,8 +148,12 @@ test('policy limits and image allowlist are enforced, failed saves roll back eve
 
 const docker=process.env.RUN_EXECUTION_DOCKER==='1'||(process.env.GITHUB_ACTIONS==='true'&&process.env.RUNNER_OS==='Linux');
 test('Docker → HTTP download → persistent restart',{skip:!docker,timeout:180000},async t=>{
- const image='node:22-alpine';
- if(!process.env.RUN_EXECUTION_DOCKER)execFileSync('docker',['pull',image],{timeout:90000});
+ // CI provisions both images before starting the suite. Local opt-in runs must
+ // have them available as well; do not let the restricted runtime fetch images.
+ for(const image of ['node:22-alpine','python:3.12-alpine']){
+  assert.doesNotThrow(()=>execFileSync('docker',['image','inspect',image],{timeout:15000,stdio:'ignore'}),
+   `Missing sandbox fixture image ${image}; provision it before running Docker tests.`);
+ }
  const restart=service(t,{});
  let api=await restart();
  let [receipt]=(await (await api('tasks','T001',task)).json()).receipts;
