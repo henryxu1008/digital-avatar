@@ -2328,4 +2328,15 @@ CSV 名单预览|CSV roster preview
 关联班级（可多选，已选|Linked classes (select multiple, selected
 关联课程与班级：|Linked course and classes:
 该课程当前没有可选班级。|There are no selectable classes for this course.
+个知识点| knowledge points
+章节自测|Chapter self-test
+学习行为总数|Total learning activities
+尚无可用自测记录，完成自测后显示掌握情况。|Complete a self-test to see your progress for this chapter.
+按课程章节归类；掌握情况依据真实自测记录，未评估内容不显示掌握率。|Grouped by course chapter. Progress is based on actual self-test results; unassessed topics do not show a mastery rate.
+最活跃日期（|Most active day (
+最活跃日期|Most active day
+ 次）| activities)
+活跃天数|Active days
+目前没有待处理事项，可以继续课程学习。|There are no pending items. You can continue learning the course.
+这里汇总下一步行动；知识点详情见左侧，复习题详情见下方。|Next steps are listed here. See topic progress on the left and review questions below.
 `;
