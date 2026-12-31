@@ -29,7 +29,7 @@ try{
  await p.getByPlaceholder('请输入密码').fill('Admin@2026');
  await btn('登录').click();await btn('退出登录').waitFor();
  await p.evaluate(()=>{location.hash='#/'+encodeURIComponent('管理端')+'/'+encodeURIComponent('实训统计')});
- await p.getByRole('tab',{name:'课程概览'}).waitFor();
+ await p.getByRole('tab',{name:'课程总览'}).waitFor();
  await p.getByRole('tab',{name:'实训明细'}).click();
  await p.getByText('统计测试项目',{exact:true}).waitFor();
  assert.equal(await p.getByText('演示测试项目',{exact:true}).count(),0);
@@ -39,7 +39,7 @@ try{
  assert.ok(await p.getByText('未验证',{exact:true}).count()>0);
  await p.getByRole('tab',{name:/待终验/}).click();
  await btn('平台终验').waitFor();
- await p.getByRole('tab',{name:'课程概览'}).click();
+ await p.getByRole('tab',{name:'课程总览'}).click();
  await p.getByLabel('搜索实训记录').fill('不存在的课程');
  await p.getByText('暂无匹配的实训记录').waitFor();
  await btn('清除筛选').click();
