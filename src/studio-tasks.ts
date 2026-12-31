@@ -72,13 +72,15 @@ export function studioTasksFor(s:Store,u:User){return studioScope(s,u).tasks}
 export function schoolStudioKind(kind:StudioKind){
  return kind==='自测题'||kind==='记忆闪卡'||isOutlineKind(kind)||isCardDeckPlan({kind});
 }
-export function createStudioTasks(s:Store,u:User,input:{courseId:number;kinds:StudioKind[];materials:string[];mode:string;goal:string;difficulty:StudioTask['difficulty'];batchId:string;schoolIntent?:string;freshOutline?:boolean;courseVersion?:1|2;outlinePart?:number;outlinePreviewDigest?:string;quizCount?:QuizCount;quizType?:StudentQuizType;cardCount?:number;avoidQuestion?:string}):Store{
+export function createStudioTasks(s:Store,u:User,input:{courseId:number;kinds:StudioKind[];materials:string[];mode:string;goal:string;difficulty:StudioTask['difficulty'];batchId:string;schoolIntent?:string;freshOutline?:boolean;courseVersion?:1|2;outlinePart?:number;outlinePreviewDigest?:string;quizCount?:QuizCount;quizType?:StudentQuizType;cardCount?:number;avoidQuestion?:string},selectedDeckRefs?:StudioSourceRef[]):Store{
  const a=owner(s,u),c=s.courses.find(c=>c.id===input.courseId),p=a&&s.personal[a.id];if(!a||!p||!c||!courseIds(s,a).includes(c.id)||!input.batchId||!modes.includes(input.mode)||!['基础','进阶','综合'].includes(input.difficulty)||input.goal.length>300||(input.quizCount!==undefined&&!validQuizCount(input.quizCount))||(input.cardCount!==undefined&&(!Number.isSafeInteger(input.cardCount)||input.cardCount<1||input.cardCount>20)))return s;
  const kinds=[...new Set(input.kinds)],materials=[...new Set(input.materials)];if(!kinds.length||kinds.some(k=>!studioKinds.includes(k))||!materials.length||materials.some(m=>!c.materials.includes(m)||!c.materialAssets?.[m]))return s;
  if(s.school&&(s.school.userId!==u.id||!input.schoolIntent||kinds.length!==1||!schoolStudioKind(kinds[0])))return s;
- if(s.school&&isCardDeckPlan({kind:kinds[0]})&&(input.goal||materials.some(name=>{
-  const asset=c.materialAssets![name],source=asset.school;
-  return source?.courseId!==c.id||!source.resourceId||source.file?.fileId!==asset.id;
+ const deck=!!s.school&&isCardDeckPlan({kind:kinds[0]});
+ if(deck&&(input.goal||selectedDeckRefs?.length!==materials.length||!selectedDeckRefs.every((ref,i)=>{
+  const asset=c.materialAssets![materials[i]],source=asset.school;
+  return ref.material===materials[i]&&source?.courseId===c.id&&source.resourceId===ref.edition&&source.revision===ref.revision&&
+   asset.id===ref.fileId&&source.file?.fileId===ref.fileId&&Number.isSafeInteger(ref.revision)&&ref.revision>0;
  })))return s;
  const existing=p.studioTasks||[];if(existing.some(t=>t.batchId===input.batchId))return s;
  const outlinePart=input.outlinePart===undefined?0:input.outlinePart;
@@ -86,11 +88,9 @@ export function createStudioTasks(s:Store,u:User,input:{courseId:number;kinds:St
  const {outlinePreviewDigest}=input;
  if(outlinePreviewDigest!==undefined&&!/^[0-9a-f]{64}$/.test(outlinePreviewDigest))return s;
  const versions=Object.fromEntries(materials.map(m=>[m,c.materialAssets![m].id]));
- // Pin the selected edition now, not when an asynchronous runner reads it.
- const sourceRefs=s.school&&isCardDeckPlan({kind:kinds[0]})?materials.map(material=>{
-  const asset=c.materialAssets![material],source=asset.school!;
-  return {material,edition:source.resourceId,revision:source.revision,fileId:asset.id};
- }):undefined;
+ // The button captured these pins before awaiting the action claim. Never
+ // derive replacement pins from a newer Store in a deferred React updater.
+ const sourceRefs=deck?selectedDeckRefs!.map(ref=>({...ref})):undefined;
  // Only link actual authorized turns whose selected sources belong to this generation scope.
  const chatTurnIds=visibleCourseChats(s,a,c.id).filter(m=>m.sources.every(name=>materials.includes(name))).map(m=>m.time);
  const tasks:StudioTask[]=kinds.map(kind=>({id:s.school&&input.schoolIntent&&kinds.length===1?input.batchId:randomId(),batchId:input.batchId,...(s.school&&input.schoolIntent?{schoolIntent:input.schoolIntent}:{}),courseId:c.id,courseName:c.name,kind,mode:input.mode,materials,versions,...(sourceRefs?{sourceRefs}:{}),goal:input.goal.trim(),difficulty:input.difficulty,template:'课程资料与模型',

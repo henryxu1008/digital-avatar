@@ -1,5 +1,5 @@
 import {reserveAction,operationKey} from './school-paid-action';
-import {isCardDeckPlan,type StudentQuizType} from '../shared/studio-batch.mjs';
+import {isCardDeckPlan,type StudentQuizType,type StudioSourceRef} from '../shared/studio-batch.mjs';
 import {loadStudioRecord} from './studio-library';
 import {isOutlineKind,outlineText} from './studio-outline';
 import {StudioMap} from './studio-map';
@@ -201,6 +201,8 @@ export function StudioTaskList({store,user,setStore,notify,courseId,onNote}:Prop
 }
 export function StudioWorkbench({store,user,setStore,notify,course,sources,mode,onCourseQuiz,initialQuiz=false,onNote,focusGoal,focusQuestion,onFocusDone}:Props&{course:Course;sources:string[];mode:string;onCourseQuiz:()=>void;initialQuiz?:boolean;focusGoal?:string;focusQuestion?:string;onFocusDone?:()=>void}){
  const availableKinds=studioKinds.filter(k=>k!=='音频播客');
+ const latestStore=useRef(store);
+ useLayoutEffect(()=>{latestStore.current=store},[store]);
  const [draft,setDraft]=useState<StudioKind|null>(initialQuiz?'自测题':null);
  const [goal,setGoal]=useState(''),[difficulty,setDifficulty]=useState<StudioTask['difficulty']>('基础');
  const [freshOutline,setFreshOutline]=useState(false);
@@ -222,20 +224,29 @@ export function StudioWorkbench({store,user,setStore,notify,course,sources,mode,
    ...(outline?{freshOutline,courseVersion:2 as const,outlinePart:coverage.part,outlinePreviewDigest:coverage.data?.digest}:{}),
    ...(draft==='自测题'&&focusQuestion?{avoidQuestion:focusQuestion}:{}),difficulty:outline?difficulty:'基础' as const,batchId:crypto.randomUUID(),...(draft==='自测题'?{quizCount,quizType}:draft==='记忆闪卡'?{cardCount:flashcardCount}:{})};
   const me=store.school;
-  let schoolIntent:string|undefined;
+  let schoolIntent:string|undefined,selectedDeckRefs:StudioSourceRef[]|undefined;
   if(me){
    if(!schoolStudioKind(draft)){notify('当前任务需要平台生成队列和作品归档。');return}
-   const versions=selected.map(name=>{
-    const asset=course.materialAssets![name],source=asset.school;
-    return isCardDeckPlan({kind:draft})?[source?.resourceId,source?.revision,asset.id]:asset.id;
-   });
+   if(isCardDeckPlan({kind:draft})){
+    selectedDeckRefs=[];
+    for(const material of selected){
+     const asset=course.materialAssets![material],source=asset.school;
+     if(!source||source.courseId!==course.id||!source.resourceId||source.file?.fileId!==asset.id){
+      notify('课程原件版本已变更，请核对原资料。');return;
+     }
+     selectedDeckRefs.push({material,edition:source.resourceId,revision:source.revision,fileId:asset.id});
+    }
+   }
+   const versions=selectedDeckRefs?selectedDeckRefs.map(r=>[r.edition,r.revision,r.fileId]):selected.map(name=>course.materialAssets![name].id);
    schoolIntent=operationKey(me,'studio',{...input,batchId:undefined,versions});
    try{Object.assign(input,{batchId:await reserveAction(schoolIntent,input.batchId),schoolIntent})}
    catch{notify('无法保留原请求编号，请检查浏览器存储设置后重试。');return}
   }
-  const next=createStudioTasks(store,user,input);
-  if(next===store){notify('任务未创建，请检查授权与来源');return}
-  setStore(s=>s.school===me?createStudioTasks(s,user,input):s);setDraft(null);if(focusGoal)onFocusDone?.();if(!me)notify('已提交生成任务');
+  const current=latestStore.current;
+  if(current.school!==me){notify('任务未创建，请检查授权与来源');return}
+  const next=createStudioTasks(current,user,input,selectedDeckRefs);
+  if(next===current){notify(selectedDeckRefs?'课程原件版本已变更，请核对原资料。':'任务未创建，请检查授权与来源');return}
+  setStore(s=>s.school===me?createStudioTasks(s,user,input,selectedDeckRefs):s);setDraft(null);if(focusGoal)onFocusDone?.();if(!me)notify('已提交生成任务');
  };
  return <><div className="wb-panel-heading"><h2>Studio 创作</h2></div>
  <div className="wb-studio-scroll">
