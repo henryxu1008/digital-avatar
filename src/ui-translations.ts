@@ -548,6 +548,7 @@ MCP 工具|MCP tools
 选择教材文件|Select textbook files
 支持 PDF、DOCX 和 PPTX。原件留在本机。提交时上传文件指纹、大小、格式、解析版本、目录和章节指纹、每章最多 700 个字符的原文节选及图谱标注。|PDF, DOCX and PPTX originals stay on this device. Submission sends the file fingerprint, size, format, parser version, chapter list and fingerprints, excerpts of up to 700 characters per chapter and graph annotations.
 原任务的模型版本已变更，请核对生成记录。|The original model version has changed. Check the generation record.
+课程原件版本已变更，请核对原资料。|The course source version has changed. Please check the original material.
 核对章节原文|Check chapter excerpts
 课件将沿用本册导图的大纲与学习目标。|The slides will reuse the outline and learning goal of this volume’s mind map.
 建议结合上下文核对|Read in context
