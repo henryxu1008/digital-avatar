@@ -12,6 +12,7 @@ import {web} from './deployment-fixture.mjs';
 import {grantFixture} from './pilot-grants-fixture.mjs';
 import {initializePilotDatabase} from '../server/pilot-isolation.mjs';
 import {migrate,teachingDatabaseReady} from '../server/teaching/db.ts';
+import {studioCardDecksReady} from '../server/teaching/studio-upgrade.ts';
 import {schoolDuties} from '../server/teaching/school-grants.mjs';
 import {applySchoolFeed,configureSchoolSync} from '../server/teaching/school-directory.ts';
 import {controlSchool} from '../server/teaching/school-controls.ts';
@@ -47,7 +48,9 @@ test('DBA grants bind one school, initialize each role atomically and detect pri
  await migrate(pool);
  const installed=(await pool.query('SELECT version,filename,digest FROM teaching.migrations ORDER BY version')).rows;
  assert.deepEqual(installed.slice(0,oldVersions.length),oldVersions);
- assert.deepEqual(installed.slice(oldVersions.length).map(row=>row.version),[70,71,72,73,76]);
+ assert.deepEqual(installed.slice(oldVersions.length).map(row=>row.version),[70,71,72,73,76,77]);
+ assert.equal(installed.at(-1).filename,'077_studio_card_decks.sql');
+ assert.equal(await studioCardDecksReady(pool),true);
  const {roles}=grantFixture(site);
  const credentials={};
  for(const [duty,user] of Object.entries(roles)){

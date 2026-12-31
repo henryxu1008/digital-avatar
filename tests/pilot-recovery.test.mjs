@@ -20,6 +20,7 @@ import {executionService} from '../server/execution-store.mjs';
 import {executionSite,initializePilotDatabase,initializePilotFiles,initializePilotRedis} from '../server/pilot-isolation.mjs';
 import {migrateStudio} from '../server/teaching/studio-batch.ts';
 import {migrate} from '../server/teaching/db.ts';
+import {studioCardDecksReady} from '../server/teaching/studio-upgrade.ts';
 import {beginResourceFile,putResourcePart,completeResourceFile} from '../server/teaching/resource-uploads.ts';
 import {resourceObjectKey,sha256} from '../server/teaching/resource-file-store.ts';
 import {clearFileConfig,isolatedMinio} from './resource-files-minio.mjs';
@@ -259,7 +260,7 @@ test('pair one frozen school across PostgreSQL, Redis, SQLite WAL and objects, r
   assert.equal(report.batch,plan.batch);
   assert.equal(report.sqliteCount,3);
   assert.equal(report.migration.from,46);
-  assert.equal(report.migration.to,76);
+  assert.equal(report.migration.to,77);
   assert.ok(report.migration.tables>100);
   assert.ok(report.migration.rows>50);
   assert.equal(report.validVisitorSessions,0);
@@ -279,7 +280,12 @@ test('pair one frozen school across PostgreSQL, Redis, SQLite WAL and objects, r
   await sql(`ALTER ROLE "${result.admin}" PASSWORD '${restoredPassword}'`);
   const restoredPool=new Pool({host:'127.0.0.1',port,user:result.admin,password:restoredPassword,database:result.database,connectionTimeoutMillis:5000});
   try{
+   // The archived original must remain at 046, without the new card-deck
+   // ledger guard, until we explicitly upgrade this disposable clone.
+   assert.equal((await restoredPool.query('SELECT max(version) AS version FROM teaching.migrations')).rows[0].version,46);
+   assert.equal(await studioCardDecksReady(restoredPool),false);
    await migrate(restoredPool);
+   assert.equal(await studioCardDecksReady(restoredPool),true);
    await applySchoolFeed(restoredPool,iss,{kind:'snapshot',iss,revision:3,issuedAt:new Date().toISOString(),accounts,classes:[],courses:[]});
    await readRestoredMarket(restoredPool,{...env,SERVICE_SHARING_DB:join(restored,'sqlite','SERVICE_SHARING_DB.sqlite')},async command=>{
     const reply=await exec('docker',['exec',result.redis,'redis-cli','--json',...command.map(String)]);
