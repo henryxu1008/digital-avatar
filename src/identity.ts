@@ -16,7 +16,7 @@ import {migrateDemoMemories} from './demo-memories.ts';
 import {spendablePoints,debitParts} from './wallet-allocation.ts';
 import {migrateDemoSkills} from './student-skills.ts';
 import {migrateDemoArtifacts} from './demo-artifacts.ts';
-import {migrateDemoLearningNotes} from './learning-notes.ts';
+import {canonicalNoteImport,migrateDemoLearningNotes} from './learning-notes.ts';
 import {migrateDemoAssignments} from './demo-assignments.ts';
 import {demoMaterialAssets,cleanMaterialAssets,fileKind} from './course-file-meta.ts';
 import {materialReferenceCount,archiveReferencedMaterial} from './course-materials.ts';
@@ -137,7 +137,7 @@ export function validateStore(data:Store){
 }
 export function migrateStoredData(data:Store,storage?:Pick<Storage,'getItem'>):Store{
  validateStore(data);
- const accounts=migrateAdminRolePages(pruneRetiredDemoAccounts(removeLegacyPeerReviews(data)));
+ const accounts=migrateAdminRolePages(pruneRetiredDemoAccounts(removeLegacyPeerReviews(canonicalNoteImport(data))));
  const assignments=migrateDemoAssignments(migrateDemoCourseMetadata(accounts),storage);
  const learning=migrateDemoArtifacts(migrateDemoMemories(migrateDemoLearningNotes(assignments)));
  const migrated=migrateDemoExperiments(migrateDemoSkills(learning));

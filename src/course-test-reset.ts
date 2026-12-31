@@ -12,11 +12,11 @@ export function courseResetSummary(s:Store){
   materials:s.courses.reduce((n,c)=>n+c.materials.length,0),qa:(s.courseQA||[]).length+(s.courseQARequests||[]).length,
   experiments:activityCount(s,'experimentAssignments'),
   chats:hiddenChatCount(s)+Object.values(s.personal).reduce((n,p)=>n+(p.courseChats||[]).length,0),
-  personal:Object.values(s.personal).reduce((n,p)=>n+(p.learningNotes||[]).filter(x=>x.courseId!==undefined||x.chatSnapshot).length+(p.publishedStudentMaterials||[]).filter(x=>x.courseId!==undefined).length+(p.learningArtifacts||[]).filter(x=>x.courseId!==undefined).length+(p.studioTasks||[]).filter(x=>x.courseId!==undefined).length+(p.memories||[]).filter(x=>x.courseId!==undefined).length,0)};
+  personal:Object.values(s.personal).reduce((n,p)=>n+(p.learningNotes||[]).filter(x=>x.courseId!==undefined||x.chatSnapshot).length+(p.learningArtifacts||[]).filter(x=>x.courseId!==undefined).length+(p.studioTasks||[]).filter(x=>x.courseId!==undefined).length+(p.memories||[]).filter(x=>x.courseId!==undefined).length,0)};
 }
 
 export function hasCourseTestData(s:Store){
- return !!(s.courses.length||s.archivedCourses?.length||s.archivedDemoCourses?.length||s.works.length||s.courseQA?.length||s.courseQARequests?.length||s.quizQuestions?.length||quizReferenceCount(s)||chatCourseReferenced(s)||s.courseMaterialArchive?.length||s.courseGrantBudgets?.length||s.studyInterventions?.length||activityCount(s,'experimentAssignments')||activityCount(s,'experimentRuns')||s.experimentTemplates?.some(t=>t.courseId!==undefined)||Object.values(s.personal).some(p=>p.courseChats?.length||p.courseSummaryTasks?.length||Object.keys(p.reviewRecords||{}).length||p.learningNotes?.some(n=>n.courseId!==undefined||n.chatSnapshot)||p.publishedStudentMaterials?.some(n=>n.courseId!==undefined)||p.learningArtifacts?.some(a=>a.courseId!==undefined)||p.studioTasks?.some(t=>t.courseId!==undefined)||p.memories?.some(m=>m.courseId!==undefined)||Object.values(p.agentChats||{}).some(rows=>rows.some(r=>r.courseId!==undefined))));
+ return !!(s.courses.length||s.archivedCourses?.length||s.archivedDemoCourses?.length||s.works.length||s.courseQA?.length||s.courseQARequests?.length||s.quizQuestions?.length||quizReferenceCount(s)||chatCourseReferenced(s)||s.courseMaterialArchive?.length||s.courseGrantBudgets?.length||s.studyInterventions?.length||activityCount(s,'experimentAssignments')||activityCount(s,'experimentRuns')||s.experimentTemplates?.some(t=>t.courseId!==undefined)||Object.values(s.personal).some(p=>p.courseChats?.length||p.courseSummaryTasks?.length||Object.keys(p.reviewRecords||{}).length||p.learningNotes?.some(n=>n.courseId!==undefined||n.chatSnapshot)||p.learningArtifacts?.some(a=>a.courseId!==undefined)||p.studioTasks?.some(t=>t.courseId!==undefined)||p.memories?.some(m=>m.courseId!==undefined)||Object.values(p.agentChats||{}).some(rows=>rows.some(r=>r.courseId!==undefined))));
 }
 
 export function resetCourseTestData(s:Store,user:User,confirmation:string):Store{
@@ -28,7 +28,6 @@ export function resetCourseTestData(s:Store,user:User,confirmation:string):Store
  const personal=Object.fromEntries(Object.entries(s.personal).map(([id,p])=>[id,{
   ...p,courseChats:[],courseSummaryTasks:[],reviewRecords:{},
   learningNotes:(p.learningNotes||[]).filter(n=>n.courseId===undefined&&!n.chatSnapshot),
-  publishedStudentMaterials:(p.publishedStudentMaterials||[]).filter(n=>n.courseId===undefined),
   learningArtifacts:(p.learningArtifacts||[]).filter(a=>a.courseId===undefined),
   studioTasks:(p.studioTasks||[]).filter(t=>t.courseId===undefined),
   memories:(p.memories||[]).filter(m=>m.courseId===undefined),

@@ -56,5 +56,5 @@ export function materialReferenceCount(s:Store,courseId:number,name:string){
   +(s.studyInterventions||[]).filter(x=>x.courseId===courseId&&x.material===name).length
   +s.works.filter(w=>w.courseId===courseId&&(w.sourceQuestion?.material===name||w.items?.some(i=>i.material===name))).length
   +personal.reduce((n,p)=>n+(p.courseChats||[]).filter(c=>c.courseId===courseId&&(c.sources.includes(name)||c.documentRef?.material===name)).length
-   +[...(p.learningNotes||[]),...(p.publishedStudentMaterials||[])].filter(note=>note.courseId===courseId&&(note.material===name||note.sourceMaterials?.includes(name)||!!asset&&note.sourceVersions?.[name]===asset.id)).length,0);
+   +(p.learningNotes||[]).filter(note=>note.courseId===courseId&&(note.material===name||note.sourceMaterials?.includes(name)||!!asset&&note.sourceVersions?.[name]===asset.id)).length,0);
 }
