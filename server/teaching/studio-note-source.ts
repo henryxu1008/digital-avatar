@@ -48,7 +48,8 @@ export async function studioNoteInput(client:PoolClient,actor:Actor,input:Studio
     WHERE c.iss=s.iss AND c.batch_key=s.request_key AND c.step=s.step
      AND c.invocation_id=s.invocation_id AND c.channel='studio'
      AND c.outcome='validated' AND c.receipt_confirmed AND c.phase<>'review')`,[actor.iss,batchKey]);
- if(settlements.rowCount!==1||Number(settlements.rows[0].units)/10000!==receipt.points)return mismatch();
+ const units=Number(settlements.rows[0]?.units);
+ if(settlements.rowCount!==1||!Number.isSafeInteger(units)||units<0||units/10000!==receipt.points)return mismatch();
  const refs=plan.sourceRefs;
  if(!refs?.length)return mismatch();
  const sources=refs.map(({material,fileId})=>({material,fileId,

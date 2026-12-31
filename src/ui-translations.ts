@@ -3674,4 +3674,13 @@ CSV 名单预览|CSV roster preview
 无法读写请求恢复记录，请刷新页面后核对，暂不能提交。|Cannot read or write the request recovery record. Refresh to verify; submission is unavailable until then.
 存在结果未确认的请求。系统保留原请求编号，不会创建新的申请。|A request has an unconfirmed result. Its original identifier is preserved and no new request will be created.
 使用原请求核对重试|Verify and retry original request
+当前仅支持个人 Studio 笔记，暂不可另存为分身资料库快照。|Studio notes are private and cannot yet be copied to an avatar knowledge library.
+请先找回原云端任务，再保存学习笔记。|Restore the original cloud task before saving your study note.
+保存回执与原记录不匹配。|The save receipt does not match the original record.
+尚未确认学习笔记已保存，请联网后核对原任务。|The study note save is unconfirmed. Reconnect and check the original task.
+未找到可访问的原始 Studio 学习笔记。|No accessible original Studio study note was found.
+原始学习产物或积分回执无法核对，请重新打开原任务。|The original artifact or credit receipt could not be verified. Reopen the original task.
+学习产物来源只能由服务器确认。|Only the server can verify learning artifact provenance.
+不能改变原始学习产物的来源或权限。|The original artifact's source or permissions cannot be changed.
+当前仅支持个人 Studio 笔记，不能将来源受限的内容另存为资料库快照。|Studio notes are private; source-restricted content cannot be copied into a library snapshot.
 `;

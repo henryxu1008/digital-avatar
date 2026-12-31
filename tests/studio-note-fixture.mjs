@@ -25,6 +25,12 @@ export async function studioNoteFixture(t){
     choices:[{message:{content:raw},finish_reason:'stop'}],
     usage:{prompt_tokens:1000,completion_tokens:500,prompt_tokens_details:{cached_tokens:0}}});
   }});
+ // reviewFixture's legacy test configuration is not a school-published
+ // model. Seed only its synthetic managed catalogue; the actual gateway
+ // and its real PostgreSQL provider/wallet receipts remain in use.
+ const issuer=hash(f.issuer),slot='course-ai:config:9',config=JSON.parse(await f.redis(['GET',slot]));
+ await f.redis(['SET',slot,JSON.stringify({...config,managedIssuer:issuer})]);
+ await f.redis(['SET','platform-models:v1:'+issuer,JSON.stringify({ids:[9]})]);
  const actor={iss:f.issuer,sub:'T001',role:'教师端',courseIds:[f.courseId]};
  const bytes=Buffer.from(zipSync({'word/document.xml':strToU8('<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p><w:r><w:t>'+noteText+'</w:t></w:r></w:p></w:body></w:document>')}));
  const sha256=hash(bytes);

@@ -5,7 +5,8 @@ import {join} from 'node:path';
 import test from 'node:test';
 import {chromium} from 'playwright';
 import {createServer} from 'vite';
-import {studioNoteFixture,savedNoteTitle,savedNoteText} from './studio-note-fixture.mjs';
+import {studioNoteFixture,savedNoteTitle,savedNoteText,noteText} from './studio-note-fixture.mjs';
+import {controlSchool} from '../server/teaching/school-controls.ts';
 
 const button=(root,name)=>root.getByRole('button',{name,exact:true});
 test('original Studio save and learning-note page recover a lost response across two live school devices',{timeout:180000},async t=>{
@@ -17,6 +18,7 @@ test('original Studio save and learning-note page recover a lost response across
  const browser=await chromium.launch({channel:process.env.DIGITAL_AVATAR_BROWSER_CHANNEL||
   (!existsSync(chromium.executablePath())&&process.platform==='win32'?'msedge':undefined)});
  const errors=[],writes=[],ops=[];
+ let authorityReads=0,slowAuthority=false,slowInFlight=0,maxSlow=0;
  let dropped=false,disconnected=false;
  const url=name=>origin+'/#/'+encodeURIComponent('学生端')+'/'+encodeURIComponent(name);
  async function device(name,width=1280){
@@ -46,19 +48,31 @@ test('original Studio save and learning-note page recover a lost response across
    }
    if(!path.startsWith('/api/teaching/v1/'))return json({},503);
    const requestBody=req.method()==='POST'?req.postDataJSON():undefined;
+   if(path.endsWith('/resources')&&target.searchParams.get('kind')==='note'){
+    authorityReads++;
+    if(width===390&&slowAuthority){
+     slowInFlight++;maxSlow=Math.max(maxSlow,slowInFlight);
+     try{await new Promise(resolve=>setTimeout(resolve,7500))}
+     finally{slowInFlight--}
+    }
+   }
    if(path.endsWith('/resources/studio-note')){
     writes.push({id:req.headers()['idempotency-key'],body:requestBody});
     if(disconnected)return route.abort();
    }
+   const binary=/\/courses\/\d+\/editions\/[^/]+\/\d+\/[a-f0-9-]{36}$/.test(path);
    const response=await f.teachingRequest('S001',path.slice('/api/teaching/v1'.length)+target.search,{
-    body:requestBody,key:req.headers()['idempotency-key']});
+    body:requestBody,key:req.headers()['idempotency-key'],binary});
+   if(binary&&response.status===200)return route.fulfill({status:200,contentType:'application/octet-stream',body:response.data});
    if(path.endsWith('/resources/studio-note')&&response.status===200&&!dropped){dropped=true;return route.abort()}
    return json(response.data,response.status);
   });
   const loaded=page.waitForResponse(r=>r.url().includes('/api/teaching/v1/resources?')&&r.status()===200,{timeout:55000});
   await page.goto(url(name));
   await loaded;
-  await page.getByRole('navigation',{name:'学生端导航'}).waitFor();
+  // On a 390px phone the original navigation is intentionally collapsed.
+  if(name==='学习笔记')await page.getByRole('heading',{name:/我的笔记/}).waitFor();
+  else await page.getByRole('navigation',{name:'学生端导航'}).waitFor();
   return page;
  }
  try{
@@ -79,16 +93,29 @@ test('original Studio save and learning-note page recover a lost response across
   assert.equal((await f.teachingRequest('S001','/resources?kind=note')).data.total,0);
   disconnected=false;
   await button(dialog,'保存到学习笔记').click();
-  await dialog.getByText('已保存至学习笔记',{exact:true}).waitFor();
+  try{await dialog.getByRole('status').filter({hasText:'已保存至学习笔记'}).waitFor()}
+  catch(e){
+   const current=await f.teachingRequest('S001','/resources?kind=note');
+   console.error('Studio note UI state',JSON.stringify({writes,dropped,total:current.data.total,dialog:await dialog.innerText()}));
+   throw e;
+  }
   assert.ok(dropped);assert.equal(new Set(writes.map(w=>w.id)).size,1);
   assert.ok(writes.every(w=>JSON.stringify(w.body)===JSON.stringify(f.body)));
   const list=await f.teachingRequest('S001','/resources?kind=note');
   assert.equal(list.data.total,1);assert.equal(list.data.items[0].title,savedNoteTitle);
+  const manual=await f.teachingRequest('S001','/resources',{body:{kind:'note',title:'本人手工笔记',text:'仅普通手工内容',
+   indexed:false,published:false,links:[],expectedRevision:0,privateMeta:{kind:'note'}}});
+  assert.equal(manual.status,200);
   const b=await device('学习笔记',390);
   await button(b,savedNoteTitle).click();
   const note=b.getByRole('dialog',{name:'笔记详情'});
   assert.equal((await note.locator('.note-full-content').innerText()).trim(),savedNoteText);
   await button(note,'查看原始产物').waitFor();
+  await button(note,'查看原文 · 片段1').click();
+  const preview=b.getByRole('dialog',{name:'课程资料预览'});
+  await preview.locator('.document-preview-body').getByText(noteText,{exact:true}).waitFor();
+  assert.equal(await preview.getByText(/未能定位引用/).count(),0);
+  await button(preview,'关闭预览').click();
   await button(note,'编辑笔记').click();
   const editor=b.getByRole('dialog',{name:'编辑学习笔记'});
   await editor.getByLabel('笔记内容').fill(savedNoteText+'\n本人补充');
@@ -97,10 +124,36 @@ test('original Studio save and learning-note page recover a lost response across
   await b.reload();
   await button(b,savedNoteTitle).click();
   await b.getByRole('dialog',{name:'笔记详情'}).locator('.note-full-content').getByText('本人补充',{exact:false}).waitFor();
+  // A currently open editor is also a protected read. Revocation must
+  // remove the original data and draft, not merely disable its Save button.
+  await button(b.getByRole('dialog',{name:'笔记详情'}),'编辑笔记').click();
+  const revokedEditor=b.getByRole('dialog',{name:'编辑学习笔记'});
+  await revokedEditor.getByLabel('笔记内容').fill(savedNoteText+'\n未提交修改');
+  const version=async()=> (await f.teachingRequest('S001','/me?workspace=upstream')).data.courses.find(c=>c.id===f.courseId).bankVersion;
+  const before=await version(),reads=authorityReads;
+  const hold={scope:'account',accountId:'S001',action:'suspend',ticket:'STUDIO-NOTE-TEST'};
+  slowAuthority=true;
+  await controlSchool(f.pool,f.issuer,hold);
+  // The fixture's trusted school actor is still authenticated. The hold is
+  // not a course-edition change; only the existing authority watch and
+  // scoped resource read should retire the protected note.
+  assert.equal(await version(),before);
+  await button(b,savedNoteTitle).waitFor({state:'hidden',timeout:35000});
+  await b.getByRole('dialog',{name:'笔记详情'}).waitFor({state:'hidden'});
+  await revokedEditor.waitFor({state:'hidden'});
+  assert.ok(authorityReads>reads);assert.equal(maxSlow,1);slowAuthority=false;
+  assert.equal(await b.getByText('未提交修改',{exact:false}).count(),0);
+  await button(b,'本人手工笔记').waitFor();
+  await controlSchool(f.pool,f.issuer,{...hold,action:'resume',ticket:'STUDIO-NOTE-FIX',expectedTicket:hold.ticket});
+  await button(b,savedNoteTitle).waitFor({timeout:35000});
+  await button(b,savedNoteTitle).click();
+  await b.getByRole('dialog',{name:'笔记详情'}).locator('.note-full-content').getByText('本人补充',{exact:false}).waitFor();
+  // A same-name replacement edition must likewise retire a visible note.
   await f.publish(1);
   await b.evaluate(()=>window.dispatchEvent(new Event('online')));
   await button(b,savedNoteTitle).waitFor({state:'hidden'});
   await b.getByRole('dialog',{name:'笔记详情'}).waitFor({state:'hidden'});
+  await button(b,'本人手工笔记').waitFor();
   assert.equal(f.calls(),1);
   assert.equal(await f.redis(['GET','wallet:units:S001']),baseline);
   assert.deepEqual(errors,[]);

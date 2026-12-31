@@ -331,7 +331,7 @@ export async function saveStudioNote(pool:Pool,actor:Actor,requestId:string,body
   await client.query(`INSERT INTO teaching.resource_receipts
    (iss,actor_id,actor_role,request_id,digest,resource_id,revision,kind)
    VALUES($1,$2,$3,$4,$5,$6,$7,'resource')`,[...identity(actor),requestId,checksum,resourceId,result.revision]);
-  if(!prior)await store(client,actor,result,{...input,resourceId,expectedRevision:result.revision-1},
+  if(!prior)await store(client,actor,result,result.revision===1?input:{...input,resourceId,expectedRevision:result.revision-1},
    {parser:'plain-v1',status:'ready',fragments:[]},false);
   return result;
  });

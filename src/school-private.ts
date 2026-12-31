@@ -154,39 +154,67 @@ export function applySchoolAssets(store:Store,assets:Awaited<ReturnType<typeof r
  return {...store,officialKnowledge:assets.officialKnowledge,mcpServices:assets.tools?.services,mcpCallRecords:assets.tools?.records,platformSkills:assets.platformSkills,schoolAssets:assets.schoolAssets,personal:{...store.personal,[id]:{...store.personal[id],...assets.data}}};
 }
 
+function studioResources(resources:Resource[]){
+ return resources.filter(r=>r.kind==='note'&&r.canEdit&&r.privateMeta?.kind==='note'&&!!r.privateMeta.studio);
+}
+const studioFingerprint=(resources:Resource[])=>studioResources(resources).map(r=>r.resourceId+':'+r.revision).sort().join('|');
+function removeStudioNotes(store:Store,me:Me,allowed=new Set<string>()):Store{
+ const p=store.personal[me.userId],assets=store.schoolAssets;
+ if(store.school!==me||!p||!assets)return store;
+ const removed=new Set(studioResources(assets.resources).filter(r=>!allowed.has(r.resourceId)).map(r=>r.resourceId));
+ if(!removed.size)return store;
+ return {...store,schoolAssets:{...assets,resources:assets.resources.filter(r=>!removed.has(r.resourceId))},
+  personal:{...store.personal,[me.userId]:{...p,learningNotes:p.learningNotes?.filter(n=>!removed.has(n.id))}}};
+}
+
 export function useSchoolAssets(me:Me|undefined,page:string,set:Dispatch<SetStateAction<Store>>,notify:(s:string)=>void){
  useEffect(()=>{
   if(!me||me.role==='管理端'||!pages.has(page))return;
-  let read:AbortController|undefined,ready=false;
+  let read:AbortController|undefined,authority:AbortController|undefined,ready=false,lastStudio='';
+  const notesPage=['学习笔记','AI学习工作台','学习产物'].includes(page);
   const refresh=async()=>{
-   read?.abort();
+   authority?.abort();read?.abort();
    const controller=read=new AbortController();
    try{
     const data=await readSchoolAssets(me,page,controller.signal);
     if(!controller.signal.aborted){
-     ready=true;
+     ready=true;lastStudio=studioFingerprint(data.schoolAssets.resources);
      set(s=>s.school===me?applySchoolAssets(s,data):s);
     }
    }catch(e){
     if(controller.signal.aborted)return;
-    set(s=>{
-     const p=s.personal[me.userId],assets=s.schoolAssets;
-     if(s.school!==me||!p||!assets||!assets.resources.some(r=>r.privateMeta?.kind==='note'&&r.privateMeta.studio))return s;
-     return {...s,schoolAssets:{...assets,resources:assets.resources.filter(r=>r.privateMeta?.kind!=='note'||!r.privateMeta.studio)},
-      personal:{...s.personal,[me.userId]:{...p,learningNotes:p.learningNotes?.filter(n=>n.origin!=='Studio')}}};
-    });
+    lastStudio='';set(s=>removeStudioNotes(s,me));
     if(e instanceof TeachingError&&[401,403].includes(e.status))window.dispatchEvent(new Event('school-refresh'));
     if(detailPages.includes(page))notify(e instanceof TeachingError?e.message:'资料暂时无法读取，请联网后重新打开。');
-   }
+   }finally{if(read===controller)read=undefined}
   };
-  const notesPage=['学习笔记','AI学习工作台','学习产物'].includes(page);
+  // Do not start a second timer or reload the entire private workspace on
+  // each heartbeat. A lightweight server catalogue recheck drops revoked
+  // derived bodies (ordinary notes are unchanged); load detail only if the
+  // derived collection changed, including a save from a different device.
+  const recheck=async()=>{
+   // A slow catalogue call must reach its own deadline. Aborting it on
+   // every heartbeat could otherwise keep revoked content indefinitely.
+   if(!notesPage||!ready||read||authority)return;
+   const controller=authority=new AbortController();
+   try{
+    const rows=await scan<Resource>(me,resourcePath+'?kind=note',resourceListSchema,controller.signal,r=>r.resourceId);
+    if(controller.signal.aborted)return;
+    const allowed=new Set(studioResources(rows).map(r=>r.resourceId));
+    set(s=>removeStudioNotes(s,me,allowed));
+    if(studioFingerprint(rows)!==lastStudio)void refresh();
+   }catch{
+    if(!controller.signal.aborted){lastStudio='';set(s=>removeStudioNotes(s,me))}
+   }finally{if(authority===controller)authority=undefined}
+  };
   const online=()=>{if(!ready||notesPage)void refresh()};
   const focus=()=>{if(notesPage)void refresh()};
   void refresh();
   window.addEventListener('online',online);
   window.addEventListener('focus',focus);
   window.addEventListener('school-assets-refresh',focus);
-  return ()=>{read?.abort();window.removeEventListener('online',online);window.removeEventListener('focus',focus);
-   window.removeEventListener('school-assets-refresh',focus)};
+  window.addEventListener('school-authority-checked',recheck);
+  return ()=>{authority?.abort();read?.abort();window.removeEventListener('online',online);window.removeEventListener('focus',focus);
+   window.removeEventListener('school-assets-refresh',focus);window.removeEventListener('school-authority-checked',recheck)};
  },[me,page,set,notify]);
 }

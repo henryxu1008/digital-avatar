@@ -39,6 +39,13 @@ test('Studio notes are created from one settled source, privately versioned and 
  assert.equal((await read(id,'S002')).status,404);
  assert.equal((await list('S002')).data.total,0);
  assert.equal((await read(id,owner,{courseIds:[]})).status,404);
+ const library=await f.teachingRequest(owner,'/library-graphs',{body:{scope:'personal',name:'测试私有资料库',intro:'',
+  enabled:true,visibility:'internal',entries:[],entities:[],relations:[],expectedRevision:0}});
+ assert.equal(library.status,200);
+ const copy=await f.teachingRequest(owner,'/resources',{body:{...manual,kind:'knowledge',fileId:randomUUID(),
+  library:{libraryId:library.data.libraryId,revision:1},privateMeta:{kind:'knowledge',courseId:f.courseId,
+   material:noteMaterial,source:'学习笔记',sourceId:id,enabled:true}}});
+ assert.equal(copy.status,403);assert.match(copy.data.error,/个人 Studio 笔记/);
 
  const edited={...manual,resourceId:id,expectedRevision:1,privateMeta:{kind:'note',courseId:f.courseId,material:noteMaterial},
   title:'个人补充',text:savedNoteText+'\n我的复习补充'};
