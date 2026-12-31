@@ -31,7 +31,7 @@ export async function submitExecution(principalId:string,input:{idempotencyKey:s
 export async function cancelExecution(principalId:string,id:string,transport:typeof fetch=fetch){
  const snapshot=await loadExecutionSnapshot(principalId,transport),task=snapshot.receipts.find(t=>t.id===id);
  if(!snapshot.capabilities?.cancel||!task||!['待执行','执行中'].includes(task.status))throw Error('任务不可取消或已结束');
- const response=await request('/tasks/'+encodeURIComponent(id)+'/cancel',{method:'POST'},transport);
+ const response=await request('/tasks/'+encodeURIComponent(id)+'/cancel',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'},transport);
  const result=parseExecutionSnapshot(await response.json(),principalId);
  if(!result.receipts.some(t=>t.id===id))throw Error('取消回执缺失');
  return result;

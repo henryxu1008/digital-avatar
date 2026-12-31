@@ -61,6 +61,26 @@ test('existing knowledge, skill and MCP management pages recover authenticated c
   const saved=sandbox.waitForResponse(r=>r.url().includes('/school-sandbox/admin/config')&&r.request().method()==='POST');
   await button(sandbox,'保存配置').click();
   assert.equal((await saved).status(),200);
+  // Two simultaneous school jobs: the user's actual cancel button works, the other job stays active.
+  const script='# wait for school cancel',path=id=>'/school-sandbox/tasks/'+id+'/cancel';
+  const peer=await api.request('S002','/school-sandbox/tasks',{body:{backend:'Python',workspace:'临时实例',script}});
+  assert.equal(peer.status,200);const peerId=peer.data.submittedTaskId;
+  const workspace=await open('沙盒工作区','S001','/school-sandbox/snapshot');
+  await workspace.getByLabel('脚本编辑器').fill(script);
+  const submission=workspace.waitForResponse(r=>r.url().endsWith('/school-sandbox/tasks')&&r.request().method()==='POST');
+  await button(workspace,'运行').click();
+  const taskId=(await (await submission).json()).submittedTaskId;assert.ok(taskId&&taskId!==peerId);
+  const cancelResult=workspace.waitForResponse(r=>r.url().endsWith(path(taskId))&&r.request().method()==='POST');
+  const [,denied]=await Promise.all([button(workspace,'取消执行').click(),api.request('S002',path(taskId),{body:{}})]);
+  assert.equal(denied.status,404);
+  const cancelled=await cancelResult;assert.equal(cancelled.status(),200);
+  assert.deepEqual(cancelled.request().postDataJSON(),{});assert.match(cancelled.request().headers()['content-type'],/application\/json/);
+  await workspace.getByText('本次执行已取消，记录已保留。',{exact:true}).waitFor();
+  const states=async sub=>(await api.request(sub,'/school-sandbox/snapshot')).data.receipts;
+  assert.equal((await states('S001')).find(t=>t.id===taskId)?.status,'已取消');
+  assert.equal((await states('S002')).find(t=>t.id===peerId)?.status,'执行中');
+  assert.equal((await api.request('A001',path(peerId),{overrides:{permissions:['sandbox:manage']},body:{}})).status,200);
+  assert.equal((await states('S002')).find(t=>t.id===peerId)?.status,'已取消');
   assert.equal(drops.size,0);
   assert.equal(posts.length,4);
   assert.equal(new Set(posts.map(r=>r[1])).size,2);
