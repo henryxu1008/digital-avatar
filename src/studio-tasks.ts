@@ -15,7 +15,7 @@ import {modelPointRates,validModelPointRates} from './model-point-pricing.ts';
 import {validQuizCount} from './quiz-counts.ts';
 import type {QuizCount} from './quiz-counts.ts';
 import {roundPoints} from './identity.ts';
-import {courseUsageUnits,type StudioEvent} from '../shared/studio-batch.mjs';
+import {courseUsageUnits,isCardDeckPlan,type StudioSourceRef,type StudioEvent} from '../shared/studio-batch.mjs';
 import {matchesTokenReceipt} from '../shared/token-points.mjs';
 import type {GrsaiResult} from './grsai-client';
 import type {LearningArtifact} from './learning-artifacts.ts';
@@ -30,7 +30,7 @@ export type StudioRun={
  library?:boolean;restored?:{role:User['role'];saved:number;localSources:string[]};
  queued?:boolean;failedAttempt?:number;resumeRequested?:boolean;
 };
-export type StudioTask={schoolIntent?:string;batchVersion?:1;run?:StudioRun;id:string;batchId:string;courseId:number;courseName:string;kind:StudioKind;mode:string;materials:string[];versions:Record<string,string>;template:'本地原文学习模板'|'课程资料与模型';templateVersion:1|2;freshOutline?:boolean;courseVersion?:1|2;outlineScope?:string;outlinePart?:number;outlinePreviewDigest?:string;
+export type StudioTask={schoolIntent?:string;sourceRefs?:StudioSourceRef[];batchVersion?:1;run?:StudioRun;id:string;batchId:string;courseId:number;courseName:string;kind:StudioKind;mode:string;materials:string[];versions:Record<string,string>;template:'本地原文学习模板'|'课程资料与模型';templateVersion:1|2;freshOutline?:boolean;courseVersion?:1|2;outlineScope?:string;outlinePart?:number;outlinePreviewDigest?:string;
  useCourseReview?:true;
  pendingOutline?:{scope:string;semantic?:StudioOutput['semantic'];sourceDigest:string;outline?:OutlineTopic[];courseIndex?:OutlineCoverage['courseIndex']};goal:string;difficulty:'基础'|'进阶'|'综合';createdAt:string;status:'待生成'|'生成中'|'已完成'|'失败';error?:string;artifactId?:string;attempts:number;startedAt?:string;finishedAt?:string;chatTurnIds?:number[];quizCount?:QuizCount;quizType?:StudentQuizType;cardCount?:number;avoidQuestion?:string;partialQuiz?:StudioOutput['quiz'];partialCards?:StudioOutput['cards']};
 type Source={name:string;assetId:string;sections:DocumentSection[]};
@@ -47,7 +47,9 @@ export function studioScope(s:Store,u:User){
   if(!c)return false;
   let names=materials.get(c.id);
   if(!names){names=new Set(c.materials);materials.set(c.id,names)}
-  if(t.run?.restored)return t.run.backend==='queue'&&actor?.role===t.run.restored.role&&t.run.restored.localSources.every(m=>names.has(m));
+  if(t.run?.restored)return t.run.backend==='queue'&&actor?.role===t.run.restored.role&&t.run.restored.localSources.every(m=>names.has(m))&&(!isCardDeckPlan(t)||!!t.sourceRefs?.every(ref=>{
+   const asset=c.materialAssets?.[ref.material];return names.has(ref.material)&&(!asset||asset.id===ref.fileId&&asset.school?.resourceId===ref.edition&&asset.school?.revision===ref.revision);
+  }));
   return t.materials.every(m=>names.has(m)&&c.materialAssets?.[m]?.id===t.versions[m]);
  });
  let byId:Map<string,StudioTask>|undefined;
@@ -64,7 +66,7 @@ export function studioScope(s:Store,u:User){
 }
 export function studioTasksFor(s:Store,u:User){return studioScope(s,u).tasks}
 export function schoolStudioKind(kind:StudioKind){
- return kind==='自测题'||kind==='记忆闪卡'||isOutlineKind(kind);
+ return kind==='自测题'||kind==='记忆闪卡'||isOutlineKind(kind)||isCardDeckPlan({kind});
 }
 export function createStudioTasks(s:Store,u:User,input:{courseId:number;kinds:StudioKind[];materials:string[];mode:string;goal:string;difficulty:StudioTask['difficulty'];batchId:string;schoolIntent?:string;freshOutline?:boolean;courseVersion?:1|2;outlinePart?:number;outlinePreviewDigest?:string;quizCount?:QuizCount;quizType?:StudentQuizType;cardCount?:number;avoidQuestion?:string}):Store{
  const a=owner(s,u),c=s.courses.find(c=>c.id===input.courseId),p=a&&s.personal[a.id];if(!a||!p||!c||!courseIds(s,a).includes(c.id)||!input.batchId||!modes.includes(input.mode)||!['基础','进阶','综合'].includes(input.difficulty)||input.goal.length>300||(input.quizCount!==undefined&&!validQuizCount(input.quizCount))||(input.cardCount!==undefined&&(!Number.isSafeInteger(input.cardCount)||input.cardCount<1||input.cardCount>20)))return s;
@@ -136,7 +138,7 @@ export function completeStudioTask(s:Store,u:User,id:string,output:StudioOutput)
 }
 export function studioArtifact(t:StudioTask,output:StudioOutput,artifactId:string,createdAt:string):LearningArtifact{
  const suffix=t.outlinePart?' · 分册 '+t.outlinePart:t.kind==='自测题'&&t.goal?' · '+t.goal:'';
- return {id:artifactId,kind:t.kind,sourceId:t.id,title:(t.batchId.startsWith('demo-artifact-v1-')?'【演示】大语言模型学习':t.courseName)+' · '+t.kind+suffix,content:isOutlineKind(output.kind)?outlineText(output):output.cards.map(c=>c.text+'\n来源：'+c.source+' · '+c.label).join('\n\n'),courseId:t.courseId,courseName:t.courseName,materials:t.materials,createdAt,studio:output,sourceVersions:t.run?.restored?undefined:t.versions,taskId:t.id};
+ return {id:artifactId,kind:t.kind,sourceId:t.id,title:(t.batchId.startsWith('demo-artifact-v1-')?'【演示】大语言模型学习':t.courseName)+' · '+t.kind+suffix,content:isOutlineKind(output.kind)?outlineText(output):output.cards.map(c=>c.text+'\n来源：'+c.source+' · '+c.label).join('\n\n'),courseId:t.courseId,courseName:t.courseName,materials:t.materials,createdAt,studio:output,sourceVersions:t.run?.restored&&!isCardDeckPlan(t)?undefined:t.versions,taskId:t.id};
 }
 export function studioArtifactAuthorized(s:Store,u:User,a:LearningArtifact){return !a.taskId||studioScope(s,u).allowsArtifact(a)}
 

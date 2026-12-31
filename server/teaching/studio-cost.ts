@@ -1,7 +1,7 @@
 import {randomUUID} from 'node:crypto';
 import type {Pool,PoolClient} from 'pg';
 import {getTokenCosts} from '@tokenlens/helpers/context';
-import {isDocumentPlan,type StudioCard,type StudioQuestion,type StudioPlan} from '../../shared/studio-batch.mjs';
+import {isDocumentPlan,isCardDeckPlan,type StudioCard,type StudioQuestion,type StudioPlan} from '../../shared/studio-batch.mjs';
 import {screenStudioItem} from '../../shared/studio-quality.mjs';
 import {fail,TeachingError} from './context.ts';
 import {accountKey,admitCall,LimitExceeded} from './ai-limits.ts';
@@ -149,7 +149,7 @@ export function providerMeter(pool:Pool,scope:Dispatch,id:string,ordinal:number)
 export function studioMeter(pool:Pool,scope:Scope,previous:Item[],id=randomUUID()){
  const {plan}=scope;
  const dispatch={...scope,channel:'studio',kind:plan.kind,documentCall:isDocumentPlan(plan),courseId:plan.courseId,
-  modelId:plan.modelId,revision:plan.revision,layered:plan.document?.layered===1,grounded:!!plan.grounding};
+  modelId:plan.modelId,revision:plan.revision,layered:plan.document?.layered===1,grounded:!!plan.grounding||isCardDeckPlan(plan)};
  let ordinal=1,meter=providerMeter(pool,dispatch,id,ordinal);
  const awaitingValidation:string[]=[];
  // Continuations are separate supplier calls. Only the assembled document

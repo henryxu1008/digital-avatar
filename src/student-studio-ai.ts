@@ -20,7 +20,7 @@ export async function studioModel(store:Store,user:User,courseId:number,mode:str
  const route=resolveModelRoute(store,user,scene,courseId,true);
  const routed=store.models.find(m=>m.id===route.modelId);
  if(route.error||!routed)throw Error('暂无可用课程模型，请联系管理员。');
- const local=!!import.meta.env?.DEV&&isLocalConnection(modelConnection(routed));
+ const local=!!import.meta.env?.DEV&&!store.school&&isLocalConnection(modelConnection(routed));
  const shared=local?null:await loadStudentAIConfig(store,user,scene,courseId,signal);
  const model=local?routed:selectedStudentModel(store,user,scene,courseId,shared);
  if(!model||(!local&&!shared))throw Error('课程模型服务未启用或配置已更新，请联系管理员。');

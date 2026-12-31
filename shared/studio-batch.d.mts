@@ -10,14 +10,20 @@ export type OutlineCoverage={
 };
 export type StudioDocument={version:2;teaching?:1;layered?:1;patch?:OutlineInput['patch'];semantic?:OutlineInput['semantic'];mode:string;difficulty:OutlineInput['difficulty'];outline?:OutlineTopic[];coverage:OutlineCoverage};
 export type StudentQuizType='单选题'|'多选题'|'判断题';
+export type StudioCardDeckKind='知识信息图'|'知识卡片与学习笔记';
+export type StudioSourceRef={material:string;edition:string;revision:number;fileId:string};
+export type StudioDeckMode='课前预习'|'课堂答疑'|'课后复习'|'作业辅导'|'考前冲刺';
 export type StudioPlan={
  quizType?:StudentQuizType;
- id:string;courseId:number;modelId:number;revision:number;kind:'自测题'|'记忆闪卡'|OutlineKind;
+ id:string;courseId:number;modelId:number;revision:number;kind:'自测题'|'记忆闪卡'|OutlineKind|StudioCardDeckKind;
  count:number;goal:string;avoidQuestion:string;sources:StudioSource[];document?:StudioDocument;
+ sourceRefs?:StudioSourceRef[];deckMode?:StudioDeckMode;
  /** Server-created only. The queue revalidates exact agent resources before every invocation. */
  grounding?:string;
 };
 export function isDocumentPlan(plan:StudioPlan):plan is StudioPlan&{kind:OutlineKind;document:StudioDocument};
+export function isCardDeckPlan<K extends {kind:string}>(plan:K):plan is K&{kind:StudioCardDeckKind;sourceRefs:StudioSourceRef[];deckMode:StudioDeckMode};
+export function cardDeckOutput(plan:StudioPlan,raw:string):StudioBatchOutput|undefined;
 export function studioMaterials(plan:StudioPlan):string[];
 export function documentPlanIssue(plan:StudioPlan):string|null;
 export function documentOutput(plan:StudioPlan,raw:string):StudioBatchOutput|undefined;
@@ -25,7 +31,7 @@ export function readDocumentStep(input:OutlineInput,raw:string):{issue:string;ou
 export function verifyDocumentStep(plan:StudioPlan,prior:string[],raw:string):{issue:string;output?:never}|{issue:null;output?:StudioBatchOutput};
 export type StudioQuestion={type?:StudentQuizType;correctAnswers?:string[];question:string;options:string[];answer:string;explanation:string;evidence:string;source:string;label:string};
 export type StudioCard={heading:string;text:string;evidence:string;source:string;label:string};
-export type StudioInput={type?:StudentQuizType;question:string;kind?:'记忆闪卡';previous:string[];sources:StudioSource[];avoidQuestion?:string;count?:number;cardCount?:number};
+export type StudioInput={type?:StudentQuizType;question:string;kind?:'记忆闪卡'|StudioCardDeckKind;previous?:string[];sources:StudioSource[];avoidQuestion?:string;count?:number;cardCount?:number};
 export type StudioStepRequest={action:'course-ai-quiz'|'course-ai-studio';id:string;courseId:number;modelId:number;revision:number;input:string};
 export const quizSystem:string;
 export function quizPrompt(type?:StudentQuizType):string;

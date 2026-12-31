@@ -3,7 +3,7 @@ import {isPersonalUser} from './personal-access.ts';
 import {studioArtifact,studioTasksFor,type StudioTask} from './studio-tasks.ts';
 import {savedCount} from './studio-batch-state.ts';
 import {courseAIGateway} from './course-ai-gateway.ts';
-import {isDocumentPlan,studioMaterials,type StudioRecord,type StudioSummary,type StudioStudy} from '../shared/studio-batch.mjs';
+import {isDocumentPlan,isCardDeckPlan,studioMaterials,type StudioRecord,type StudioSummary,type StudioStudy} from '../shared/studio-batch.mjs';
 import {checkStudioRecord} from './studio-record.ts';
 export {studioHash,checkStudioRecord} from './studio-record.ts';
 
@@ -55,7 +55,7 @@ export function restoreStudioRecord(s:Store,user:User,record:StudioRecord,finish
  const failed=state==='failed',first=steps[0];
  const task:StudioTask={
   id,batchId:context?.batchId??prior?.batchId??id,courseId:course.id,courseName:course.name,
-  kind:plan.kind,mode:document?.mode??context?.mode??prior?.mode??'课后复习',materials,versions:{},template:'课程资料与模型',
+  kind:plan.kind,mode:document?.mode??plan.deckMode??context?.mode??prior?.mode??'课后复习',materials,versions:isCardDeckPlan(plan)?Object.fromEntries(plan.sourceRefs.map(r=>[r.material,r.fileId])):{},...(isCardDeckPlan(plan)?{sourceRefs:plan.sourceRefs}:{}),template:'课程资料与模型',
   templateVersion:document?2:1,batchVersion:1,goal:plan.goal,difficulty:document?.difficulty??context?.difficulty??prior?.difficulty??'基础',
   ...(document?{outlinePart:document.coverage.selection?.part??0}:{}),
   createdAt,startedAt:createdAt,attempts:Math.max(1,prior?.attempts??0,record.attempt),
