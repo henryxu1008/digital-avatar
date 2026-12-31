@@ -16,7 +16,7 @@ test('original Studio page creates both card deck types, restores a lost respons
  const browser=await chromium.launch({channel:process.env.DIGITAL_AVATAR_BROWSER_CHANNEL||
   (!existsSync(chromium.executablePath())&&process.platform==='win32'?'msedge':undefined)});
  t.after(()=>browser.close());
- const submissions=[],devices=[],errors=[];let drop=false;
+ const submissions=[],devices=[],errors=[];let drop=false,listUnavailable=false;
  async function device(width=1280){
   const page=await browser.newPage({viewport:{width,height:900},serviceWorkers:'block',acceptDownloads:true});
   devices.push(page);page.setDefaultTimeout(20000);
@@ -37,6 +37,7 @@ test('original Studio page creates both card deck types, restores a lost respons
    const headers=r.headers();
    assert.equal(headers['x-school-session'],'deck-test');
    const body=path==='/api/skill-gateway'?r.postDataJSON():null;
+   if(listUnavailable&&body?.action==='course-ai-studio-batch'&&body.op==='list')return route.fulfill({status:503,json:{error:'fixture list unavailable'}});
    const forwardedHeaders=Object.fromEntries(Object.entries(headers).filter(([k])=>['accept','content-type','x-teaching-format','x-teaching-actor','idempotency-key','x-part-sha256'].includes(k)));
    const response=await fetch(f.base+path+url.search,{method:r.method(),body:r.postDataBuffer()??undefined,redirect:'error',
     headers:{...forwardedHeaders,origin:f.env.PLATFORM_ORIGIN,authorization:f.authorization('S001')}});
@@ -123,10 +124,17 @@ test('original Studio page creates both card deck types, restores a lost respons
   assert.equal(submissions.length,4);assert.equal(f.calls.length,4);
   assert.notEqual(submissions[2].id,submissions[3].id);
   assert.equal(Number(await f.redis(['GET',f.wallet])),992000);
+  listUnavailable=true;
+  // Trigger the ordinary workspace refresh; the actual school authority
+  // heartbeat follows the successful /me response, not a test-only event.
+  await second.evaluate(()=>window.dispatchEvent(new Event('school-refresh')));
+  await row(second,kinds[1]).waitFor({state:'hidden'});
+  listUnavailable=false;
+  await button(second,'找回云端任务').click();
+  const prior=second.getByRole('region',{name:'云端生成记录'}).locator('.studio-library-row').filter({hasText:kinds[1]}).last();
+  await button(prior,'找回').click();await view(second,kinds[1]);
   await controlSchool(f.pool,f.env.SKILL_SESSION_ISSUER,{scope:'account',accountId:'S001',action:'suspend',ticket:'CARD-BROWSER'});
-  // Equivalent to the existing successful campus authority heartbeat; no
-  // fake access denial, the real PG school hold removes the scoped list row.
-  await second.evaluate(()=>window.dispatchEvent(new Event('school-authority-checked')));
+  await second.evaluate(()=>window.dispatchEvent(new Event('school-refresh')));
   await row(second,kinds[1]).waitFor({state:'hidden'});
   assert.equal(f.calls.length,4);
   assert.deepEqual(errors,[]);
