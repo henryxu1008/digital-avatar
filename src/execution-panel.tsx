@@ -57,7 +57,7 @@ export function SandboxPanel({principalId,notify,experiment,school}:{school?:Me;
  return <SandboxBody school={school} key={JSON.stringify([school?.school,school?.role,principalId,experiment?.runId])} principalId={principalId} notify={notify} experiment={experiment}/>;
 }
 function SandboxBody({principalId,notify,experiment,school}:{school?:Me;principalId:string;notify:(s:string)=>void;experiment?:SandboxContext}){
- const context=JSON.stringify([school?.school,school?.role,experiment?.runId||'personal']);
+ const context=school?JSON.stringify([school.school,school.role,experiment?.runId||'personal']):experiment?.runId||'personal';
  const [tokenDraft,setTokenDraft]=useState(''),[token,setToken]=useState('');
  const transport=useMemo(()=>school?schoolSandboxTransport(school):token?executionTransport(token):fetch,[school,token]),service=useExecutionService(principalId,transport);
  const [backend,setBackend]=useState<ExecutionBackend>('Python'),[workspace,setWorkspace]=useState<ExecutionReceipt['workspace']>('临时实例'),[drafts,setDrafts]=useState<Drafts>(()=>readDrafts(principalId,context)),[busy,setBusy]=useState(false),[detail,setDetail]=useState<string|null>(null),[tab,setTab]=useState<'运行结果'|'运行日志'|'历史记录'>('运行结果'),[query,setQuery]=useState(''),[page,setPage]=useState(1),[draftError,setDraftError]=useState(false),[submitted,setSubmitted]=useState<ExecutionSnapshot|null>(null),[paramsOpen,setParamsOpen]=useState(false),[params,setParams]=useState('{}'),[paramError,setParamError]=useState(''),[actionError,setActionError]=useState(''),[cancelBusy,setCancelBusy]=useState(false);
@@ -77,7 +77,7 @@ function SandboxBody({principalId,notify,experiment,school}:{school?:Me;principa
  if(capabilities?.parameters&&(paramsOpen||params.trim()!=='{}')){try{const value=JSON.parse(params);if(!value||typeof value!=='object'||Array.isArray(value)||params.length>8000)throw Error();parameters=value;setParamError('')}catch{setParamError('请输入有效的 JSON 对象（最多 8000 字符）');setParamsOpen(true);return}}
  const input={backend,workspace,script,parameters,...(source?{sourceFileId:source.id,sourceDigest:source.sha256}:{}),experimentRunId:linked?experiment?.runId:undefined};inFlight.current=true;setBusy(true);setActionError('');
  try{
- const started=Date.now(),digest=await fingerprintOf(canonicalJson(input)),storageKey=pendingKey(principalId,context,digest);
+ const started=Date.now(),digest=await fingerprintOf(school?canonicalJson(input):input),storageKey=pendingKey(principalId,context,digest);
  let legacy:string|undefined;
  try{legacy=sessionStorage.getItem(storageKey)??undefined}catch{}
  const intent=await reserveOperation(storageKey,started,legacy);

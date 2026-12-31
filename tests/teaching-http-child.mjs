@@ -27,7 +27,7 @@ process.once('message',({env,port,execution})=>{
   };
  }
  const schoolSandboxChannel=execution&&schoolExecutionChannel({endpoint:execution.origin,origin:execution.origin,issuer:env.SKILL_SESSION_ISSUER,
-  site:'disposable-test',verified:async()=>true,bindings:JSON.stringify(Object.entries(execution.tokens).map(([subject,token])=>({
+  site:'disposable-test',relay:execution.relay,verified:async()=>true,bindings:JSON.stringify(Object.entries(execution.tokens).map(([subject,token])=>({
    subject,token,issuer:env.SKILL_SESSION_ISSUER,role:subject==='A001'?'管理端':'学生端'
   })))});
  const server=createProductionServer({env,gateway,schoolSandboxChannel,dist:process.env.TEACHING_TEST_DIST});

@@ -2,10 +2,10 @@ import {StringDecoder} from 'node:string_decoder';
 import {pythonSetup,pythonCollect,nodeSetup,nodeCollect,parseOutput} from './execution-output.mjs';
 import {executionService} from './execution-store.mjs';
 import {parseExecutionConfig,pilotExpired} from './deployment-config.mjs';
-import {executionSite,verifyPilotFiles} from './pilot-isolation.mjs';
+import {executionSite,executionRelay,verifyPilotFiles} from './pilot-isolation.mjs';
 import http from 'node:http';
 import {spawn,execFile} from 'node:child_process';
-import {randomUUID} from 'node:crypto';
+import {randomUUID,timingSafeEqual} from 'node:crypto';
 import {pathToFileURL} from 'node:url';
 import {promisify} from 'node:util';
 
@@ -87,7 +87,7 @@ export function createSkillExecutionHandler(options={}){
 }
 export function createExecutionServer(options={},inspect=promisify(execFile)){
  const handler=createSkillExecutionHandler(options);
- const site=options.pilot&&executionSite(options.pilot);
+ const site=options.pilot&&executionSite(options.pilot),relay=options.pilot&&Buffer.from(executionRelay(options.pilot),'hex');
  let checking;
  async function probe(){
   const images=handler.readyImages();
@@ -125,7 +125,13 @@ export function createExecutionServer(options={},inspect=promisify(execFile)){
   }
   if(req.url!=='/healthz'&&req.url!=='/readyz'){
    if(pilotExpired(options)){res.writeHead(503);res.end();return}
-   return handler(req,res);
+   if(!site)return handler(req,res);
+   const supplied=req.headers['x-execution-school-relay'];
+   if(typeof supplied!=='string'||!/^[0-9a-f]{64}$/.test(supplied)||!timingSafeEqual(Buffer.from(supplied,'hex'),relay)){
+    res.writeHead(403);res.end();return;
+   }
+   // Only this trusted relay can assert a campus actor. Never infer trust from owner headers.
+   return handler(req,res,{owner:req.headers['x-execution-owner'],role:req.headers['x-execution-role']});
   }
   res.setHeader('Cache-Control','no-store');
   if(!['GET','HEAD'].includes(req.method)){res.writeHead(405,{Allow:'GET, HEAD'});res.end();return}

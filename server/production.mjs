@@ -5,7 +5,7 @@ import {createWalletAutomation} from './wallet-automation.mjs';
 import {meteringPool,publicationPolicy} from './conversation-runtime.mjs';
 import {serveSkillGateway} from './chat-stream.mjs';
 import {parseExecutionUrl,parseWebConfig,teachingWebPoolMax,conversationOptions,pilotIdentity,pilotRelease,pilotExpired,restrictedDelivery} from './deployment-config.mjs';
-import {pilotRedis,executionSite,pilotStores,pilotStudioStep,verifyPilotDatabase} from './pilot-isolation.mjs';
+import {pilotRedis,executionSite,executionRelay,pilotReceiptStores,pilotStores,pilotStudioStep,verifyPilotDatabase} from './pilot-isolation.mjs';
 import {readBuildMode,studioVectorAsset} from './build-profile.mjs';
 import {webReadiness} from './readiness.mjs';
 import {schoolLogin} from './school-login.mjs';
@@ -66,7 +66,7 @@ export function createProductionServer({env=process.env,dist=root,redis,gateway:
   (redis||env.SKILL_REDIS_URL&&env.SKILL_REDIS_TOKEN)?
   {issuer:env.SKILL_SESSION_ISSUER,redis:redis??redisClient(env),allowRecovery:canRecover,meterPool}:undefined;
  const schoolRunner=schoolSandboxChannel??schoolExecutionChannel({endpoint:execution?.href,issuer:pilot?.issuer,site,
-  bindings:env.SCHOOL_SANDBOX_BINDINGS_JSON,origin:publicOrigin,verified:()=>!pilotExpired(deployment)});
+  relay:pilot&&executionRelay({...pilot,key:env.PILOT_BINDING_KEY}),bindings:env.SCHOOL_SANDBOX_BINDINGS_JSON,origin:publicOrigin,verified:()=>!pilotExpired(deployment)});
  const publicationCheck=publicationPolicy(env);
  const bootstrap=recoveryLog('teaching');
  const teachingService=()=>teaching??=import('./teaching/http.ts').then(({teachingHttp})=>
@@ -81,10 +81,11 @@ export function createProductionServer({env=process.env,dist=root,redis,gateway:
  // Share only simultaneous checks. A failed binding must also stop the
  // background drains when this factory runs without the CLI entry point.
  let verifying;
- async function checkPilot(){
+ async function checkPilot(receiptsOnly=false){
   if(pilotExpired(deployment))throw Object.assign(Error('Pilot ended'),{code:'PILOT_ENDED'});
   parseWebConfig(env,await readBuildMode(dist,true));
-  await pilotStores(env,{pool:await teachingPool(),redis,ready:false});
+  const pool=await teachingPool();
+  if(receiptsOnly)await pilotReceiptStores(env,{pool,redis});else await pilotStores(env,{pool,redis,ready:false});
  }
  const binding=recoveryLog('pilot');
  const isolated=()=>verifying??=checkPilot().then(()=>{
@@ -146,7 +147,13 @@ export function createProductionServer({env=process.env,dist=root,redis,gateway:
     if(pilotExpired(deployment))return json(res,503,{error:'试点已到期，请联系学校管理员。'});
     if(req.headers.host!==new URL(publicOrigin).host||req.headers.origin&&req.headers.origin!==publicOrigin)
      return json(res,403,{error:'试点站点来源不匹配。'});
-    if(url.pathname.startsWith('/api/')&&!await isolated())return json(res,503,{error:'试点隔离校验未通过。'});
+    if(url.pathname.startsWith('/api/')){
+     // This exception is only for immutable local terminal receipts, never an action,
+     // file download, request lookup that contacts a worker, or broad path prefix.
+     const history=req.method==='GET'&&url.pathname==='/api/teaching/v1/school-sandbox/history'&&!url.search;
+     const bound=history?await checkPilot(true).then(()=>true,()=>false):await isolated();
+     if(!bound)return json(res,503,{error:'试点隔离校验未通过。'});
+    }
     if(url.pathname.startsWith('/api/learning-execution/'))return json(res,403,{error:'校园站点请从已登录的沙盒入口访问。'});
    }
    if(req.method==='GET'&&url.pathname==='/api/community-publications'&&

@@ -71,9 +71,9 @@ export async function schoolSandbox(pool:Pool,a:Actor,url:URL,method:string,raw:
   const recheck=()=>grant(c,a);
   const send=async(p:string,m:string,b?:unknown,k?:string)=>checked(await registry.request(a,p,m,b,k));
   if(path==='history'){
-   const rows=await c.query(`SELECT receipt FROM teaching.school_execution_requests WHERE iss=$1 AND actor=$2 AND role=$3 AND worker=$4 AND receipt IS NOT NULL
+   const rows=await c.query(`SELECT receipt FROM teaching.school_execution_requests WHERE iss=$1 AND actor=$2 AND role=$3 AND worker=$4 AND receipt ? 'finishedAt'
     ORDER BY created_at DESC LIMIT 100`,own);
-   await recheck();return ok({principalId:a.sub,receipts:rows.rows.map(row=>row.receipt)});
+   await recheck();return ok({principalId:a.sub,mode:'history',backends:[],receipts:rows.rows.map(row=>row.receipt)});
   }
   if(path==='tasks'||path==='snapshot'||/^tasks\//.test(path)){
    if(/^tasks\//.test(path)&&!(await schools([path.split('/')[1]],true)).length)return fail(404,'任务未获学校授权。');

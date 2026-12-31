@@ -192,7 +192,7 @@ export function executionService({tokens={},admins=[],images={},browserImage='',
    run('UPDATE files SET expires=? WHERE id=?',now()+b.days*day,f.id);audit(id,'更新有效期',f.id);
   }else fail(403,'没有权限或产物状态已变化');
  }
- async function handle(req,res){
+ async function handle(req,res,schoolActor){
   const reply=(code,data)=>{res.writeHead(code,{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff'});res.end(JSON.stringify(data))};
   try{
    if(req.headers.origin){
@@ -203,6 +203,8 @@ export function executionService({tokens={},admins=[],images={},browserImage='',
    const principal=principals.find(p=>timingSafeEqual(p.digest,digest));
    if(!principal)return reply(401,{error:'执行服务未授权'});
    const id=principal.id,admin=admins.includes(id);
+   if(schoolActor&&(schoolActor.owner!==id||!['admin','teacher','student'].includes(schoolActor.role)||admin!==(schoolActor.role==='admin')))
+    return reply(403,{error:'执行节点身份与校园授权不符，未执行。'});
    const url=new URL(req.url,'http://localhost'),root='/api/learning-execution/';
    if(!url.pathname.startsWith(root))return reply(404,{error:'接口不存在'});
    const path=url.pathname.slice(root.length);
