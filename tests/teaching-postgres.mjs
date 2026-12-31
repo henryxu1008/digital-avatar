@@ -27,6 +27,24 @@ export async function installTeachingRelease(t,pool,through){
  return root;
 }
 
+// pg-pool may resolve end() after removing idle clients from its bookkeeping,
+// while the clients' asynchronous socket shutdown is still in progress.
+// Keep the disposable Postgres server alive until every opened client has
+// actually ended. This tracks our own pool only and never swallows errors.
+export function fixturePoolClose(pool){
+ const sockets=new Set();
+ pool.on('connect',client=>{
+  const closed=new Promise(resolve=>client.once('end',resolve));
+  sockets.add(closed);
+  void closed.then(()=>sockets.delete(closed));
+ });
+ let closing;
+ return ()=>closing??=(async()=>{
+  await pool.end();
+  await Promise.all(sockets);
+ })();
+}
+
 // Never read TEACHING_DATABASE_URL from the developer's machine. Each test
 // gets an empty database, including when two suites run in parallel.
 export async function teachingDatabase(t){
@@ -35,10 +53,11 @@ export async function teachingDatabase(t){
   .withDatabase('teaching_test').withUsername('teaching_test').withPassword(randomUUID()).start();
  const connectionString=container.getConnectionUri();
  const pool=new Pool({connectionString,connectionTimeoutMillis:5000});
+ const closePool=fixturePoolClose(pool);
  t.after(async()=>{
-  try{await pool.end()}finally{await container.stop()}
+  try{await closePool()}finally{await container.stop()}
  });
- return {pool,connectionString,container};
+ return {pool,connectionString,container,closePool};
 }
 
 // Each suite has an isolated database. Keep its competing HTTP requests
