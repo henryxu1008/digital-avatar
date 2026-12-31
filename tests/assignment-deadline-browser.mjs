@@ -36,11 +36,14 @@ try{
  await p.getByRole('dialog',{name:'实验安排详情'}).getByRole('button',{name:'关闭',exact:true}).click();
  await p.goto(route('作业与测验'));await button('＋ 发布作业与测验').click();
  const publish=p.getByRole('dialog',{name:'发布作业与测验'});
- await publish.getByLabel('作业标题').fill('切换保护测试');await publish.getByLabel('题目',{exact:true}).fill('第一题');
- await publish.getByRole('button',{name:'从题库添加多题'}).click();
- await publish.locator('.assignment-question-builder').waitFor();
- await publish.getByRole('button',{name:'切换为单题'}).click();
- try{assert.equal(await publish.getByLabel('题目',{exact:true}).inputValue({timeout:5000}),'第一题')}catch(e){console.error(await publish.innerText());throw e}
+ await publish.getByLabel('作业标题').fill('题库弹窗选择测试');
+ await publish.getByRole('button',{name:'＋ 从题库添加题目'}).click();
+ const picker=p.getByRole('dialog',{name:'选择作业题目'});
+ await picker.waitFor();
+ const firstQuestion=picker.locator('.assignment-bank-option').first();
+ await firstQuestion.waitFor();await firstQuestion.locator('input[type="checkbox"]').check();
+ await picker.getByRole('button',{name:'添加所选题目（1）'}).click();
+ assert.equal(await publish.locator('.assignment-selected-question').count(),1,'Question is added from the modal to the assignment');
  await publish.getByRole('button',{name:'取消'}).click();
  await p.goto(route('课程管理'));
  const courseCard=p.locator('.teacher-course-card').filter({hasText:'人工智能导论'});
