@@ -24,7 +24,7 @@ async function course(c:PoolClient,actor:Actor,id:number){
  await authorizeCourse(c,actor,id,false);
  return courses;
 }
-async function editions(c:PoolClient,courseId:number,ids:string[],includeText=false){
+export async function editions(c:PoolClient,courseId:number,ids:string[],includeText=false){
  const {rows}=await c.query<{id:string;version:number;file:string;name:string;body:string|null}>(`
   SELECT id,version,content->>'fileId' AS file,content->>'name' AS name,CASE WHEN $3 THEN content->>'text' END AS body FROM (
    SELECT DISTINCT ON(id) id,version,kind,removed,content FROM teaching.course_editions

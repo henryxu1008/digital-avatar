@@ -10,7 +10,8 @@ import {generateStudentStudio} from './student-studio-ai';
 import {creditsChanged,remoteAccountCredits} from './account-credits-client';
 import {studioTasksFor,startStudioTask,failStudioTask,completeAIStudioCards,type StudioTask} from './studio-tasks';
 import {runningTask,runEvent,setStudioRun,batchTitles} from './studio-batch-state';
-import {runStudioBatch,runStudioDocument} from './studio-batch-client';
+import {runStudioBatch,runStudioDocument,runStudioCardDeck} from './studio-batch-client';
+import {isCardDeckPlan} from '../shared/studio-batch.mjs';
 
 type Props={store:Store;user:User;setStore:Dispatch<SetStateAction<Store>>;notify:(s:string)=>void};
 export function StudioTaskRunner({store,user,setStore,notify}:Props){
@@ -73,7 +74,7 @@ export function StudioTaskRunner({store,user,setStore,notify}:Props){
    if((task.kind==='自测题'||task.kind==='记忆闪卡')&&current().task.batchVersion!==1)
     throw Error('旧版任务缺少步骤回执，请先核对积分用量，再决定是否重试。');
    const ctx={user,signal,current,commit,beforeSend};
-   if(task.run?.backend==='queue'&&(task.run.restored||task.templateVersion===2&&(task.run.queued||attempt===1))){
+   if(task.run?.backend==='queue'&&(task.run.restored||(task.templateVersion===2||isCardDeckPlan(task))&&(task.run.queued||attempt===1))){
     await runStudioBatch(ctx,[]);
     return;
    }
@@ -98,6 +99,8 @@ export function StudioTaskRunner({store,user,setStore,notify}:Props){
    }
    if(task.kind==='自测题'||task.kind==='记忆闪卡'){
     await runStudioBatch(ctx,files);
+   }else if(store.school&&isCardDeckPlan(task)){
+    await runStudioCardDeck(ctx,files);
    }else{
     if(store.school)throw Error('当前任务需要平台生成队列和作品归档。');
     const generated=await generateStudentStudio(current().store,user,task.courseId,task.mode,task.kind,files,task.id,signal,beforeSend,plan,configuration);

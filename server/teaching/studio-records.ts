@@ -9,6 +9,7 @@ import type {AgentInput,AgentCitation,AgentEvent} from '../../shared/agent-api.t
 export type Task={
  owner:Actor;plan:StudioPlan;digest:string;context?:StudioRecord['context'];
  publicationRoster?:number;
+ deckBusinessDigest?:string;
  agent?:{input:AgentInput;intent:string;citations:AgentCitation[];events:AgentEvent[]};
  steps:StudioReceipt[];events:StudioEvent[];pendingSince?:number;error?:string;
  failedAttempt?:number;busyUntil?:number;attemptBase?:number;
@@ -24,13 +25,26 @@ export type BatchRow={
 // A 031 task can postdate a historical withdrawal while still using the
 // withdrawn edition. The controlled import checks its exact published ID.
 export const publishedRecord=`(substr(b.task_id,15,1)='5' AND b.data#>>'{plan,document,coverage,course,version}'='2')`;
+// Card decks bind authoritative file editions, not only their displayed name.
+const withdrawnCardDeck=`(b.data#>>'{plan,kind}' IN ('知识信息图','知识卡片与学习笔记') AND (
+ NOT (b.data->'plan' ? 'sourceRefs') OR EXISTS (SELECT 1 FROM teaching.school_holds h
+  WHERE h.iss=b.iss AND h.active AND h.target IN ('',b.owner_id))
+ OR EXISTS(SELECT 1 FROM jsonb_array_elements(coalesce(b.data#>'{plan,sourceRefs}','[]'::jsonb)) ref
+  LEFT JOIN LATERAL(SELECT version,removed,kind,content FROM teaching.course_editions e
+   WHERE e.course_id=b.course_id AND e.id=ref->>'edition' ORDER BY version DESC LIMIT 1) e ON true
+  WHERE e.version IS NULL OR e.removed OR e.kind<>'material'
+   OR e.version::text IS DISTINCT FROM ref->>'revision' OR e.content->>'fileId' IS DISTINCT FROM ref->>'fileId'
+   OR e.content->>'name' IS DISTINCT FROM ref->>'material'
+   OR NOT EXISTS(SELECT 1 FROM teaching.resource_files f WHERE f.iss=b.iss AND f.id::text=ref->>'fileId'
+    AND f.status='ready' AND f.purpose='knowledge'))
+ ))`;
 export const withdrawnPublication=`(${publishedRecord} IS TRUE AND EXISTS (
  SELECT 1 FROM teaching.graph_revocations r WHERE r.course_id=b.course_id
   AND (b.batch_key=ANY(r.stale_batches) OR
    (r.kind='material' AND r.subject=ANY(b.materials)
     AND r.revision>coalesce((b.data->>'publicationRoster')::integer,0)
     AND (r.historical_at IS NULL OR b.created_at<=r.historical_at)))
-))`;
+) OR ${withdrawnCardDeck})`;
 export async function findBatch(client:PoolClient,key:string,lock=false){
  const {rows}=await client.query<BatchRow>(`SELECT data,state,attempt,created_at,updated_at,output,
   ${withdrawnPublication} AS withdrawn FROM teaching.studio_batches b WHERE batch_key=$1${lock?' FOR UPDATE':''}`,[key]);

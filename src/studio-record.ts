@@ -1,5 +1,5 @@
 import equal from 'fast-deep-equal';
-import {verifyDocumentStep,documentPlanIssue,isDocumentPlan,studioDigestInput,studioMaterials,studioPlanInput,
+import {verifyDocumentStep,documentPlanIssue,isDocumentPlan,isCardDeckPlan,cardDeckOutput,studioDigestInput,studioMaterials,studioPlanInput,
  studioRequest,type StudioRecord} from '../shared/studio-batch.mjs';
 import {matchesTokenReceipt} from '../shared/token-points.mjs';
 import {validModelPointRates} from './model-point-rates.ts';
@@ -34,12 +34,31 @@ async function checkDocumentRecord({plan,context,steps,artifact}:StudioRecord){
  }
 }
 
+async function checkCardDeckRecord({plan,context,steps,artifact}:StudioRecord){
+ if(!isCardDeckPlan(plan)||plan.count!==1||!Array.isArray(plan.sourceRefs)||!plan.sourceRefs.length||
+  new Set(plan.sourceRefs.map(r=>r.material)).size!==plan.sourceRefs.length||
+  studioMaterials(plan).length!==plan.sourceRefs.length||!plan.sourceRefs.every(r=>studioMaterials(plan).includes(r.material)&&
+    typeof r.edition==='string'&&!!r.edition&&typeof r.fileId==='string'&&!!r.fileId&&Number.isSafeInteger(r.revision)&&r.revision>0)||
+  !['课前预习','课堂答疑','课后复习','作业辅导','考前冲刺'].includes(plan.deckMode)||context&&context.mode!==plan.deckMode)
+  throw Error('云端课程原件版本与原任务不匹配。');
+ if(!steps.length)return;
+ const step=steps[0];
+ if(step.digest!==await studioHash(studioDigestInput(studioRequest(plan,[])))||
+  typeof step.model!=='string'||!step.model.trim()||
+  ![step.inputTokens,step.outputTokens].every(n=>Number.isSafeInteger(n)&&n>=0)||
+  !step.inputTokens&&!step.outputTokens||!validModelPointRates(step)||
+  !matchesTokenReceipt(step,step.inputTokens,step.outputTokens,step.points))
+  throw Error('生成回执与原任务不匹配，请核对积分用量。');
+ const output=cardDeckOutput(plan,step.text);
+ if(!output||artifact&&!equal(output,artifact.output))throw Error('云端学习产物不完整，请稍后重新找回。');
+}
+
 // Verify the authenticated snapshot before changing any local records. Neither
 // the server's source plan nor the original receipts are kept in this device.
 export async function checkStudioRecord(record:StudioRecord,id:string,courseId:number){
  const {plan,steps,artifact,state}=record;
  if(!plan||plan.id!==id||record.id!==id||plan.courseId!==courseId||
-  (isDocumentPlan(plan)?documentPlanIssue(plan):plan.document!==undefined||!['自测题','记忆闪卡'].includes(plan.kind))||
+  (isDocumentPlan(plan)?documentPlanIssue(plan):plan.document!==undefined||!isCardDeckPlan(plan)&&!['自测题','记忆闪卡'].includes(plan.kind))||
   !Number.isSafeInteger(plan.count)||plan.count<1||plan.count>20||
   !Array.isArray(steps)||steps.length>plan.count||!Array.isArray(record.events)||record.events.length>128||
   !['waiting','running','completed','failed'].includes(state)||!Array.isArray(plan.sources)||!plan.sources.length||
@@ -49,6 +68,7 @@ export async function checkStudioRecord(record:StudioRecord,id:string,courseId:n
    throw Error('云端学习产物不完整，请稍后重新找回。');
  }else if(artifact)throw Error('任务尚未完成，无法读取学习产物。');
  if(isDocumentPlan(plan))await checkDocumentRecord(record);
+ else if(isCardDeckPlan(plan))await checkCardDeckRecord(record);
  else if(artifact){
   const {output}=artifact,items=plan.kind==='自测题'?output.quiz:output.cards;
   const materials=new Set(studioMaterials(plan));
