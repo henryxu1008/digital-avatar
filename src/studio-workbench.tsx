@@ -225,7 +225,10 @@ export function StudioWorkbench({store,user,setStore,notify,course,sources,mode,
   let schoolIntent:string|undefined;
   if(me){
    if(!schoolStudioKind(draft)){notify('当前任务需要平台生成队列和作品归档。');return}
-   const versions=selected.map(name=>course.materialAssets![name].id);
+   const versions=selected.map(name=>{
+    const asset=course.materialAssets![name],source=asset.school;
+    return isCardDeckPlan({kind:draft})?[source?.resourceId,source?.revision,asset.id]:asset.id;
+   });
    schoolIntent=operationKey(me,'studio',{...input,batchId:undefined,versions});
    try{Object.assign(input,{batchId:await reserveAction(schoolIntent,input.batchId),schoolIntent})}
    catch{notify('无法保留原请求编号，请检查浏览器存储设置后重试。');return}

@@ -16,7 +16,7 @@ export function operationKey(me:Me,kind:string,payload:unknown){
 export function studioDeckActionKey(me:Me,plan:StudioPlan,context:StudioRecord['context']){
  if(!isCardDeckPlan(plan)||context?.batchId!==plan.id)return;
  return operationKey(me,'studio',{courseId:plan.courseId,kinds:[plan.kind],materials:plan.sourceRefs.map(r=>r.material),
-  mode:plan.deckMode,goal:plan.goal,difficulty:context.difficulty,versions:plan.sourceRefs.map(r=>r.fileId)});
+  mode:plan.deckMode,goal:plan.goal,difficulty:context.difficulty,versions:plan.sourceRefs.map(r=>[r.edition,r.revision,r.fileId])});
 }
 export async function reserveAction(key:string,proposed:string,storage=teachingDrafts){
  const started=Date.now();
