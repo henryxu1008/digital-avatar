@@ -11,9 +11,11 @@ import {prepareSettlement,finishSettlement} from './teaching/ai-settlements.ts';
 // own observer, including parallel memory embeddings under one request.
 const accounting=new AsyncLocalStorage();
 const digest=value=>createHash('sha256').update(JSON.stringify(value)).digest('hex');
+export const schoolProbeKey=(iss,sub,id)=>digest([iss,sub,'probe','school-routing:'+id]);
 function channel(action){
  if(action?.startsWith('course-ai-'))return 'course';
  if(action==='provider-chat')return 'provider';
+ if(action==='provider-trial'||action==='provider-trial-status')return 'probe';
  if(action==='memory')return 'memory';
  if(action==='managed-qwen-speech')return 'speech';
  if(action==='avatar-voice')return 'voice';
@@ -204,7 +206,7 @@ export function gatewayAccounting(env,sharedPool,settle,free){
   const route=channel(typeof action==='string'?action:'');
   // Match the wallet's receipt namespace. Changing an action within the
   // same namespace cannot turn a lost receipt into a second purchase.
-  const batchKey=digest([iss,sub,route,typeof id==='string'?id:randomUUID()]);
+  const batchKey=action==='provider-trial'||action==='provider-trial-status'?schoolProbeKey(iss,sub,id):digest([iss,sub,route,typeof id==='string'?id:randomUUID()]);
   const scope={iss,sub,channel:route,kind:route,batchKey,step:1,
    courseId:route==='course'&&actor.courseIds?.includes(courseId)?courseId:undefined,
    modelId:Number.isSafeInteger(modelId)?modelId:undefined,revision:Number.isSafeInteger(revision)?revision:undefined};

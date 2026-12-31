@@ -19,7 +19,7 @@ export async function providerCall<T>(owner:string,action:string,params:object={
   if(action==='chat'&&attempt<8&&(!res.ok&&typeof data?.error==='string'&&(/已自动保存续写进度/.test(data.error)||/请求正在处理中/.test(data.error)))){
    await new Promise(resolve=>window.setTimeout(resolve,500+Math.random()*400));continue
   }
-  if(!res.ok||!data)throw Error(data?.error||'供应商网关不可用')
+  if(!res.ok||!data)throw Object.assign(Error(data?.error||'供应商网关不可用'),{trialState:data?.trialState})
   return data as T
  }
 }

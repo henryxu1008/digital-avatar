@@ -3,7 +3,7 @@ import {validateMarketPolicy,marketEvidence} from './market-accrual.mjs';
 import {walletRuntime} from './wallet-transactions.mjs';
 import {courseAnswerFallback} from '../shared/homework-tutor.ts';
 import {standardTextModel,studioDocumentsReady} from './teaching/studio-cost.ts';
-import {currentAIMeter,gatewayAccounting,partialAccounting,meteredWallet,mediaInvocation,mediaJobSeconds,mediaPoll,meterService} from './ai-accounting.mjs';
+import {schoolProbeKey,currentAIMeter,gatewayAccounting,partialAccounting,meteredWallet,mediaInvocation,mediaJobSeconds,mediaPoll,meterService} from './ai-accounting.mjs';
 import {courseAnswerFormat,readOpenAIStream} from './openai-stream.mjs';
 import {openAIProject,openAIReceipt} from './openai-project.mjs';
 import {redisClient} from './redis-client.mjs';
@@ -1443,7 +1443,59 @@ async function publishedModelCatalog(actor,db){
  return {models};
 }
 // Provider endpoints are pinned to the same registry used by the catalog UI.
+async function schoolRoutingTrial(b,actor,env,db,fetcher,onModel,deadline){
+ if(actor.role!=='管理端'||actor.sub!==b.owner)throw fail(403,'需要当前账号的模型管理权限。');
+ if(typeof b.id!=='string'||!/^[-\w]{16,80}$/.test(b.id))throw fail(400,'无效的试调编号。');
+ const key='school-route-trial:'+schoolProbeKey(actor.iss,actor.sub,b.id),details=key+':result';
+ const allowed=Array.isArray(actor.permissions)&&actor.permissions.includes('models:manage');
+ const digest=hash(JSON.stringify([b.provider,b.model,b.modelId,b.revision,b.system,b.input])).toString('hex');
+ const get=async()=>JSON.parse(await db(['GET',key])||'null');
+ const put=(value,once=false)=>db(['SET',key,JSON.stringify(value),...(once?['NX']:[])]);
+ const rejected='rejected-before-dispatch',unknown='dispatch-unknown',success='succeeded';
+ const reject=(status,msg,state)=>Object.assign(fail(status,msg),{trialState:state});
+ async function view(record,readOnly){
+  if(!allowed)throw reject(403,'需要当前账号的模型管理权限。',record?.state===rejected?rejected:unknown);
+  if(!record)return {trialState:'not-recorded'};
+  if(!readOnly&&record.digest!==digest)throw reject(409,'试调编号已被其他请求使用。',unknown);
+  if(record.state===success){
+   const data=JSON.parse(await db(['GET',details])||'null');
+   return {...data,trialState:success,model:record.model,inputTokens:record.inputTokens,outputTokens:record.outputTokens};
+  }
+  if(readOnly)return {trialState:record.state};
+  throw reject(409,record.state===rejected?'本次试调在模型派发前已拒绝。':'本次试调的派发结果待核对；没有重新请求模型。',record.state);
+ }
+ const prior=await get();
+ if(b.action==='provider-trial-status')return view(prior,true);
+ if(prior)return view(prior,false);
+ let owned=false,dispatched=false;
+ try{
+  if(!allowed)throw fail(403,'需要当前账号的模型管理权限。');
+  const p=providers.find(p=>p.name===b.provider);
+  if(!p||typeof b.system!=='string'||typeof b.input!=='string'||!b.input.trim()||b.input.length+b.system.length>100000||typeof b.model!=='string')throw fail(400,'模型或请求内容无效。');
+  const state=await workspaceSettings({action:'platform-workspace-settings'},actor,db);
+  if(!Number.isSafeInteger(b.modelId)||state.revision!==b.revision||!state.models?.some(m=>m.enabled&&m.id===b.modelId&&m.provider===p.name&&m.name===b.model))throw fail(409,'模型目录已变化，请重新核对试调模型。');
+  const slot=providerSlot(actor,p),raw=await db(['GET',slot]);if(!raw)throw fail(409,'服务端供应商密钥已清除。');
+  const {secret,workspace}=JSON.parse(raw),credential=decrypt(secret,env,slot);
+  // Claim once across workers BEFORE metering or transport. The metadata fence does not expire
+  // with response text: timeouts, crashes and an expired receipt must never enable a new send.
+  if(await put({state:unknown,digest},true)!=='OK')return view(await get(),false);
+  owned=true;const endpoint=workspace&&p.region?'https://'+workspace+'.'+p.region+'.maas.aliyuncs.com/api/v1':p.endpoint;
+  const result=await callModel({...p,endpoint,model:b.model},b.input,env,fetcher,{system:b.system,credential},undefined,undefined,
+   {maxOutputTokens:4096,timeoutMs:modelTimeout(deadline,90000),stage:'school-routing-probe',beforeDispatch:()=>{dispatched=true;onModel?.(p.name)}});
+  const output={text:result.text,model:b.model,inputTokens:result.inputTokens,outputTokens:result.outputTokens,truncated:isLengthStop(result.finishReason)};
+  await db(['SET',details,JSON.stringify(output),'EX',86400]);
+  await put({state:success,digest,model:b.model,inputTokens:result.inputTokens,outputTokens:result.outputTokens});
+  return {...output,trialState:success};
+ }catch(e){
+  if(dispatched||e.trialState)throw e.trialState?e:reject(e.status||503,'模型请求状态待核对；不要重新发送。',unknown);
+  const record={state:rejected,digest};
+  if(!owned&&await put(record,true)!=='OK')return view(await get(),false);
+  if(owned)await put(record);
+  throw reject(e.status||503,e.status?e.message:'试调未能派发。',rejected);
+ }
+}
 async function providerAction(b,actor,env,db,fetcher,onModel,deadline){
+ if(b.action==='provider-trial'||b.action==='provider-trial-status')return schoolRoutingTrial(b,actor,env,db,fetcher,onModel,deadline);
  if(actor.role!=='管理端'||!Array.isArray(actor.permissions)||!actor.permissions.includes('models:manage')||actor.sub!==b.owner)
   throw fail(403,'需要当前账号的模型管理权限。');
  key(env);
@@ -1454,13 +1506,6 @@ async function providerAction(b,actor,env,db,fetcher,onModel,deadline){
    return raw?{name:p.name,workspace:JSON.parse(raw).workspace}:null;
   }));
   return {saved:saved.filter(Boolean)};
- }
- // School probe recovery is a read only operation. Never dispatch a provider call to check an uncertain result.
- const trialReceipt=id=>'school-route-trial:'+hash(JSON.stringify([actor.iss,actor.sub,id])).toString('hex');
- if(b.action==='provider-trial-status'){
-  if(typeof b.id!=='string'||!/^[-\w]{16,80}$/.test(b.id))throw fail(400,'无效的试调编号。');
-  const prior=await db(['GET',trialReceipt(b.id)]);if(!prior)throw fail(404,'尚无本次试调回执；没有重新请求模型。');
-  return JSON.parse(prior).result;
  }
  const p=providers.find(p=>p.name===b.provider);
  if(!p)throw fail(400,'未知供应商。');
@@ -1480,19 +1525,19 @@ async function providerAction(b,actor,env,db,fetcher,onModel,deadline){
  if(!raw)throw fail(409,'供应商密钥已清除，请重新配置。');
  const {secret,workspace}=JSON.parse(raw);
  const credential=decrypt(secret,env,id);
- if(b.action==='provider-chat'||b.action==='provider-trial'){
+ if(b.action==='provider-chat'){
    const id=typeof b.id==='string'?b.id:'provider-'+randomBytes(12).toString('hex');
    if(b.id!==undefined&&(typeof b.id!=='string'||!/^[-\w]{16,80}$/.test(b.id))||typeof b.model!=='string'||!/^[a-zA-Z0-9][a-zA-Z0-9._:/-]{0,149}$/.test(b.model)||p.kind==='gemini'&&b.model.includes('/')||
     typeof b.system!=='string'||typeof b.input!=='string'||!b.input.trim()||b.input.length+b.system.length>100000)throw fail(400,'模型或请求内容无效。');
   const endpoint=workspace&&p.region?'https://'+workspace+'.'+p.region+'.maas.aliyuncs.com/api/v1':p.endpoint;
-   const schoolProbe=b.action==='provider-trial',requestId=schoolProbe?trialReceipt(id):actor.sub+':'+id,receiptKey=schoolProbe?requestId:'provider-chat:receipt:'+requestId,partialKey='provider-chat:partial:'+requestId,lockKey='provider-chat:lock:'+requestId;
-  const trial=schoolProbe||b.revision!==undefined||b.modelId!==undefined;
+  const requestId=actor.sub+':'+id,receiptKey='provider-chat:receipt:'+requestId,partialKey='provider-chat:partial:'+requestId,lockKey='provider-chat:lock:'+requestId;
+  const trial=b.revision!==undefined||b.modelId!==undefined;
   const digest=hash(JSON.stringify([p.name,b.model,b.system,b.input,...(trial?[b.modelId,b.revision]:[])])).toString('hex'),previous=await db(['GET',receiptKey]);
   if(previous){const receipt=JSON.parse(previous);if(receipt.digest!==digest)throw fail(409,'请求编号已被使用。');return receipt.result}
   if(trial){
    const state=await workspaceSettings({action:'platform-workspace-settings'},actor,db);
    if(!Number.isSafeInteger(b.modelId)||b.revision!==state.revision||
-    !state.models?.some(m=>m.id===b.modelId&&(!schoolProbe||m.enabled)&&m.provider===p.name&&m.name===b.model))
+    !state.models?.some(m=>m.id===b.modelId&&m.provider===p.name&&m.name===b.model))
     throw fail(409,'模型目录已变化，请重新核对试调模型。');
   }
   if(await db(['SET',lockKey,'1','NX','EX',180])!=='OK')throw fail(409,'请求正在处理中。');
@@ -1924,7 +1969,7 @@ export function createSkillGateway({env=process.env,fetcher=fetch,redis,teaching
    }
    });
   }catch(e){
-   return {status:e.status||503,headers:baseHeaders,body:{error:e.status?e.message:'技能服务暂时不可用，请联系管理员。'}};
+   return {status:e.status||503,headers:baseHeaders,body:{error:e.status?e.message:'技能服务暂时不可用，请联系管理员。',...(e.trialState?{trialState:e.trialState}:{})}};
   }finally{
    if(--active===0)notifyIdle?.();
   }

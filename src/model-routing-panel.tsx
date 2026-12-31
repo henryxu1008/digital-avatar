@@ -50,9 +50,10 @@ export function ModelRoutingPanel({store,user,setStore,notify,onModels,leaveGuar
  const [complete,setComplete]=useState(false);
  async function recoverTrial(){
   if(!trial||busy||testAbort.current)return;const controller=new AbortController();testAbort.current=controller;setBusy(true);
-  try{const r=await providerCall<{text:string;model:string;inputTokens:number;outputTokens:number}>(user.id,'trial-status',{id:trial},controller.signal);
-   setResult({model:r.model,location:'服务端',details:['已核对服务器回执 · 输入 '+r.inputTokens+' / 输出 '+r.outputTokens+' tokens'],answer:r.text});setComplete(true)
-  }catch(e){setResult(e instanceof Error?e.message:'尚未收到服务端回执；不会重发模型请求。')}finally{testAbort.current=undefined;setBusy(false)}
+  try{const r=await providerCall<{trialState:string;text?:string;model:string;inputTokens:number;outputTokens:number}>(user.id,'trial-status',{id:trial},controller.signal);
+   if(r.trialState!=='succeeded'){setComplete(r.trialState==='rejected-before-dispatch');setResult(r.trialState==='rejected-before-dispatch'?'已确认未派发，可以重新检查配置。':'结果待核对；不会重新请求模型。');return}
+   setResult({model:r.model,location:'服务端',details:['已核对服务器回执 · 输入 '+r.inputTokens+' / 输出 '+r.outputTokens+' tokens'],answer:r.text||'已完成，本次回答正文已过期。'});setComplete(true)
+  }catch(e){if((e as {trialState?:string})?.trialState==='rejected-before-dispatch')setComplete(true);setResult(e instanceof Error?e.message:'尚未收到服务端回执；不会重发模型请求。')}finally{testAbort.current=undefined;setBusy(false)}
  }
  const savedSnapshot=JSON.stringify([routingFor(store),store.models,store.courses.map(c=>[c.id,c.classId]),store.classes,store.users]);
  useEffect(()=>{setResult('')},[savedSnapshot,draft,previewSource]);
@@ -183,7 +184,7 @@ export function ModelRoutingPanel({store,user,setStore,notify,onModels,leaveGuar
    const backups=textFallbacks(source,r.modelId,courseId,false,false);
   const routeLabel=r.source==='automatic'?(r.fallbackToGeneral?'复杂推理未匹配，使用普通问答模型':formatMessage('routingAutomatic',{group:tr(smartGroupLabels[r.group!])})):r.source==='smart'?formatMessage('routingSmart',{group:tr(smartGroupLabels[r.group!])}):r.source==='capability'?'图片理解能力配置':r.source==='pinned'?'课程单独指定':'场景或默认配置';
    setResult({model:answer.model||model.name,location:r.local?'本地':'外部',details:[routeLabel,backups.length?formatMessage('routingBackups',{names:backups.map(m=>m.name).join(', ')}):'无适用备用'],answer:answer.text,points:settled.tokenUsage?.find(x=>x.id===authorization.id)?.points});
-  }catch(error){if(!controller.signal.aborted)setResult(error instanceof Error?error.message:'模型请求失败。')}
+  }catch(error){if(!controller.signal.aborted){if((error as {trialState?:string})?.trialState==='rejected-before-dispatch')setComplete(true);setResult(error instanceof Error?error.message:'模型请求失败。')}}
   finally{if(!controller.signal.aborted){setBusy(false);testAbort.current=undefined}}
  }
  function openPreview(){

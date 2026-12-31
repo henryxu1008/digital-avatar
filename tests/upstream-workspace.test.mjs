@@ -111,10 +111,10 @@ test('two gateway instances share one atomic model revision, replay receipts and
  // can recover this sender's receipt, but cannot send a second provider request.
  const routeProbe={...trial,action:'provider-trial',id:randomUUID()};
  const lookup={action:'provider-trial-status',owner:routeProbe.owner,id:routeProbe.id};
- assert.equal((await call(b,lookup)).status,404);assert.equal(probes,1);
- assert.equal((await call(a,{...routeProbe,revision:undefined})).status,409);
- assert.equal((await call(b,{...routeProbe,modelId:18})).status,409);
- assert.equal((await call(a,routeProbe,[])).status,403);assert.equal(probes,1);
+ assert.equal((await call(b,lookup)).body.trialState,'not-recorded');assert.equal(probes,1);
+ const invalid={...routeProbe,revision:undefined,id:randomUUID()};assert.equal((await call(a,invalid)).body.trialState,'rejected-before-dispatch');assert.equal((await call(b,{...lookup,id:invalid.id})).body.trialState,'rejected-before-dispatch');
+ assert.equal((await call(b,{...routeProbe,id:randomUUID(),modelId:18})).status,409);
+ assert.equal((await call(a,{...routeProbe,id:randomUUID()},[])).status,403);assert.equal(probes,1);
  const performed=await call(a,routeProbe);assert.equal(performed.status,200);
  assert.equal((await call(b,{...lookup,owner:'A002'})).status,403);
  assert.equal((await call(b,lookup,[])).status,403);

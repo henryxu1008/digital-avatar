@@ -14,21 +14,21 @@ import {env,request} from './managed-skill-fixture.mjs';
 
 test('school routing dialog recovers a lost response after close and reload without dispatching twice', {timeout:180000},async t=>{
  const actor='probe-admin',perms=['models:manage'];
- const {pool}=await teachingDatabase(t);await migrate(pool);
+ const {pool,connectionString}=await teachingDatabase(t);await migrate(pool);
  const snap=teachingSnapshot();snap.accounts.push({id:actor,name:'验收管理员',role:'管理端',oidcSubject:'probe',oidcPermissions:perms,enabled:true});
  await replaceRoster(pool,snap);
  const api=createTeachingApp(pool,()=>({iss:snap.iss,sub:actor,role:'管理端',courseIds:[],permissions:perms}),snap.iss);
  const db=await teachingTestWallet(t);
  let count=0,trialId='',release,entered;const started=new Promise(r=>entered=r),hold=new Promise(r=>release=r);
  t.after(()=>release());
- const gateway=createSkillGateway({env,redis:db,fetcher:async()=>{count++;entered();await hold;
+ const gateway=createSkillGateway({env:{...env,TEACHING_DATABASE_URL:connectionString},accountingPool:async()=>pool,redis:db,fetcher:async()=>{count++;entered();await hold;
   return Response.json({choices:[{message:{content:'已核对的隔离回答'},finish_reason:'stop'}],usage:{prompt_tokens:3,completion_tokens:1}});
  }});
  t.after(()=>gateway.close());const call=body=>gateway(request('管理端',actor,body,perms));
  const model={id:17,provider:'OpenAI',name:'fixture-model',inputRate:'2',outputRate:'3'};
  assert.equal((await call({action:'provider-save',owner:actor,provider:'OpenAI',apiKey:'isolated-fixture-only'})).status,200);
- assert.equal((await call({action:'platform-model-sync',requestId:randomUUID(),expectedRevision:0,models:[model],editor:[{...model,enabled:true,connection:{kind:'cloud-compatible',endpoint:'https://api.openai.com/v1'},pointRates:{inputRate:'2',outputRate:'3'}}]})).status,200);
- assert.equal((await call({action:'platform-workspace-publish',expectedRevision:1,requestId:randomUUID(),routing:{automaticRouting:false,defaultModelId:17,scenes:{},sensitiveCourseIds:[],localEndpoints:{}}})).status,200);
+ assert.equal((await call({action:'platform-model-sync',requestId:randomUUID(),expectedRevision:0,models:[model],editor:[{id:model.id,name:model.name,provider:model.provider,enabled:true,connection:{kind:'cloud-compatible',endpoint:'https://api.openai.com/v1'},pointRates:{inputRate:'2',outputRate:'3'}}]})).status,200);
+ assert.equal((await call({action:'platform-workspace-publish',expectedRevision:1,requestId:randomUUID(),routing:{automaticRouting:false,defaultModelId:17,scenes:{},sensitiveCourseIds:[],localEndpoints:{},restrictUsers:false,allowedUserIds:[]}})).status,200);
  const site=await createServer({server:{host:'127.0.0.1',port:0,hmr:false},logLevel:'error'});await site.listen();t.after(()=>site.close());
  const origin='http://127.0.0.1:'+site.httpServer.address().port;
  const browser=await chromium.launch({channel:process.env.DIGITAL_AVATAR_BROWSER_CHANNEL});t.after(()=>browser.close());
@@ -57,6 +57,7 @@ test('school routing dialog recovers a lost response after close and reload with
  const lost=page.waitForEvent('requestfailed',r=>r.url().endsWith('/api/skill-gateway')&&r.postDataJSON()?.action==='provider-trial');release();await lost;
  await page.reload();await button('路由与回答测试').click();await dialog.getByRole('button',{name:'核对此次服务端回执'}).click();
  await dialog.getByText('已核对的隔离回答',{exact:true}).waitFor();await dialog.getByText(/输入 3 \/ 输出 1 tokens/).waitFor();
+ const calls=await pool.query('SELECT channel, outcome FROM teaching.studio_provider_calls WHERE iss=$1',[env.SKILL_SESSION_ISSUER]);assert.deepEqual(calls.rows,[{channel:'probe',outcome:'validated'}]);
  assert.equal(count,1);assert.equal(trialAttempts,1);assert.equal(lookups,1);assert.deepEqual(errors,[]);
  assert.equal(await page.evaluate(()=>!!localStorage.getItem('digital-avatar-demo-v2')),false);
 });
