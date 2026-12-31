@@ -1,4 +1,21 @@
 export const extraTranslations=`
+使用当前校园身份访问沙盒。|Use your current campus identity to access the sandbox.
+执行服务暂不可用，当前只显示已保存的学校回执。|The execution service is unavailable. Only saved school receipts are shown.
+使用当前校园身份读取执行产物。|Use your current campus identity to access execution artifacts.
+仅列出获得服务端核验回执的调用；不含浏览器自报结果。|Only calls with server-verified receipts are listed; browser-reported results are excluded.
+分身调用|Avatar invocation
+历史来源未记录|Historical source not recorded
+使用当前校园身份访问沙盒，无需单独令牌。|Use your current campus identity to access the sandbox. No separate token is required.
+· 回执已过期|· Receipt expired
+教学任务回执|Teaching task receipts
+暂无可核对的教学任务。|No teaching task receipts to verify.
+最近 30 笔；核对原任务不会再次生成或扣费。|Last 30 tasks; verifying an original task does not regenerate content or charge points again.
+查看完整原回执|View the complete original receipt
+核对教学任务|Verify teaching task
+到原答卷批阅|Review the original answer sheet
+已关闭编辑，原教学回执未删除。|Editing closed. The original teaching receipt remains.
+未保存。当前笔记、分身知识库和学生发布不能保留这笔教学任务的原件授权；请在「核对教学任务」中查看原回复。|Not saved. Notes, avatar knowledge bases and student publication cannot preserve the source authorization for this teaching task. View the original reply in Verify teaching task.
+正式教学回执不可覆盖；原回复仍可在「核对教学任务」查看。|Official teaching receipts cannot be overwritten. View the original reply in Verify teaching task.
 此版本仅支持文字输入与答复，图片、音频和视频生成暂不可用。|This version supports text input and replies only. Image, audio and video generation are unavailable.
 小组讨论不支持调用付费市场商品、代扣其他成员积分或使用成员私人挂载与附件。|Groups cannot invoke paid marketplace products, charge other members, or use members' private linked resources and attachments.
 小组仅发送文字消息，不调用付费市场商品。|Groups send text messages only and do not invoke paid marketplace products.

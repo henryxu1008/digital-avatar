@@ -171,7 +171,8 @@ export async function teachingDatabaseReady(pool:Pool,issuer:string,studioEnable
      ('teaching.market_settlement_claims'),('teaching.market_settlement_payments'),
      ('teaching.wallet_automation'),('teaching.wallet_automation_awards'),
      ('teaching.teacher_task_refs'),('teaching.teacher_task_settlements'),('teaching.teacher_task_quiz_refs'),
-     ('teaching.teacher_task_dispatches'),('teaching.teacher_task_quiz_counts'),('teaching.teacher_task_qa'),('teaching.teacher_task_business_refs')) AS writable(rel)
+     ('teaching.teacher_task_dispatches'),('teaching.teacher_task_quiz_counts'),('teaching.teacher_task_qa'),('teaching.teacher_task_business_refs'),
+     ('teaching.roster_proposals'),('teaching.roster_reviews'),('teaching.roster_proposal_receipts')) AS writable(rel)
     WHERE NOT has_table_privilege(rel,'SELECT') OR NOT has_table_privilege(rel,'INSERT')
    )
    AND has_table_privilege('teaching.market_visitor_sessions','DELETE')
@@ -199,6 +200,8 @@ export async function teachingDatabaseReady(pool:Pool,issuer:string,studioEnable
     WHERE NOT has_column_privilege('teaching.conversation_tasks',col,'UPDATE'))
    AND has_table_privilege('teaching.resource_file_parts','DELETE')
    AND has_table_privilege('teaching.asset_fragments','DELETE')
+   AND has_table_privilege('teaching.roster_candidates','SELECT')
+   AND has_table_privilege('teaching.roster_observations','SELECT')
    AND has_table_privilege('teaching.school_execution_requests','SELECT')
    AND has_table_privilege('teaching.school_execution_requests','INSERT')
    AND has_column_privilege('teaching.school_execution_requests','receipt','UPDATE')
