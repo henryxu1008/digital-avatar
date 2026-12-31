@@ -1,3 +1,4 @@
+import {classroomPromptPrefix as classroomPromptGenerationPrefix} from '../shared/teaching-format.mjs';
 import type {TeachingQASeed} from './course-qa';
 import {loadNoteBody,useNoteBody} from './note-reader';
 import {ArtifactReadStatus} from './studio-run-history';
@@ -78,8 +79,7 @@ const modeGuides:Record<typeof modes[number],{title:string;prompts:string[]}>={
  批阅:{title:'批阅指令',prompts:['按评分标准分析匿名作答，列出得分依据、遗漏点和分项改进建议。评分标准：【粘贴】作答：【粘贴匿名答案】。','检查匿名作答是否覆盖课程关键概念，逐条说明依据并给出修改方向。作答：【粘贴匿名答案】。','对照评分要求写一段可执行的学习反馈，先不生成最终成绩。评分要求：【粘贴】作答：【粘贴匿名答案】。']},
  学情分析:{title:'学情分析',prompts:[]}
 };
-const classroomPromptGenerationPrefix='为学生端生成三条课堂答疑快捷问题：';
-const classroomPromptGenerationInstruction=classroomPromptGenerationPrefix+'请结合已选课程资料，设计三条简短、自然、学生看得懂的问题，分别用于了解本章、弄懂难点、检查掌握。不要编造资料没有支持的课程事实。严格只输出三行，每行格式为“按钮名称|||学生看到的问题”，不要添加编号、解释或其他文字。';
+const classroomPromptGenerationInstruction=classroomPromptGenerationPrefix+'结合已选课程资料，生成三条学生能看懂的课堂答疑问题：了解本章、攻克难点、检查掌握。每条附一句教师参考答案。';
 const defaultClassroomPrompts:StudentPrepPrompt[]=[
  {label:'了解本章',prompt:'本章核心是公共部门与资源配置，你能概括公共经济学主要研究什么问题吗？'},
  {label:'弄懂难点',prompt:'公共物品的“非竞争性”和“非排他性”分别指什么？能否结合生活实例说明？'},
@@ -438,9 +438,9 @@ export function TeacherTeachingWorkspace({commitGraph,leaveGuard,store,user,cour
   if(promptWrite.current)return;
   setCustomTeachingPrompts(current=>{const stored=current,rows=defaultAnswerPrompts.map((fallback,i)=>classroomPromptParts(stored[i]||fallback,i));const next=rows.map((row,i)=>i===index?{...row,[field]:value}:row);const values=next.map(row=>`${row.label}|||${row.prompt}`);rememberPromptDraft(values);return values });
  }
- function applyGeneratedClassroomPrompts(value:string){
+ function applyGeneratedClassroomPrompts(value:string,structured?:StudentPrepPrompt[]){
   if(promptWrite.current)return;
-  const prompts=parseGeneratedClassroomPrompts(value);
+  const prompts=structured?.length===3?structured:parseGeneratedClassroomPrompts(value);
   if(prompts.length!==3){setFeedback('这次回复没有按三条快捷问题格式返回，请继续手动编辑右侧内容或重新生成。');return}
   const values=prompts.map(item=>`${item.label}|||${item.prompt}`);rememberPromptDraft(values);setCustomTeachingPrompts(values);
   setFeedback('三条问题已填入草稿，可在右侧修改并点击同步到学生端。');
@@ -964,7 +964,7 @@ export function TeacherTeachingWorkspace({commitGraph,leaveGuard,store,user,cour
          {m.teachingResult.citations.map((h,i)=><button key={i} onClick={()=>setPreview({name:h.material,label:h.label})}>来源 {i+1} · {h.label}</button>)}
           {m.mode==='学情分析'&&(()=>{const target=studyInsightInterventionTarget(m,store,relatedCourses);return target?<button type="button" className="primary" onClick={()=>openStudyIntervention({courseId:target.courseId,studentId:target.studentId,point:'本课程重点与待复习内容',message:m.a,materials:[...m.sources,...(m.teachingResult?.citations||[]).map(hit=>hit.material)]})}>发起干预</button>:null})()}
           {!studyInsightOnly(m)&&savedDraft?.chatTime!==m.time&&<button type="button" onClick={()=>openTeachingMessageDraft(m)}>{m.teachingResult?.lesson&&m.teachingResult.lesson!==m.a?'编辑学生学习资料':m.mode===scene['备课']&&m.teachingResult?.review?'编辑备课核查报告':'编辑这条 AI 回答'}</button>}
-         {m.mode===scene['答疑']&&m.q.startsWith(classroomPromptGenerationPrefix)&&<button type="button" disabled={promptPublishing} onClick={()=>applyGeneratedClassroomPrompts(m.teachingResult?.answer||m.a)}>填入右侧三条问题</button>}
+         {m.mode===scene['答疑']&&m.q.startsWith(classroomPromptGenerationPrefix)&&<button type="button" disabled={promptPublishing} onClick={()=>applyGeneratedClassroomPrompts(m.teachingResult?.answer||m.a,m.teachingResult?.studentPrompts)}>填入右侧三条问题</button>}
          {m.mode===scene['答疑']&&<button type="button" onClick={()=>qaPreview?.time===m.time?setQAPreview(null):openTeachingQAReview(m)}>{qaPreview?.time===m.time?'收起问答预览':'预览并加入问答库'}</button>}
          {m.mode===scene['出题']&&!m.teachingResult.quizzes.length&&<button type="button" onClick={()=>openQuizReview(m.time)}>整理题目并加入题库</button>}
          {m.mode===scene['批阅']&&m.homeworkWorkId!==undefined&&(()=>{const status=scopedState(store,user).works.find(work=>work.id===m.homeworkWorkId)?.status,submitted=status==='待发布'||status==='已发布';return <button type="button" className="primary" disabled={submitted} onClick={()=>aiReviewDraft?.sourceTime===m.time?setAIReviewDraft(null):submitAIReview(m)}>{submitted?'已提交批阅':aiReviewDraft?.sourceTime===m.time?'收起批阅草稿':'提交批阅'}</button>})()}

@@ -29,6 +29,6 @@ test('imported published-only handout is owner-editable but learner reads are sc
  assert.equal(view.content,note.content);assert.equal(view.attachments,undefined);assert.equal(view.studentPrompts[0].answer,undefined);
  assert.ok(!teacherPublishedNotesForStudent(s,{...student,id:'S101'},1).some(n=>n.id===note.id));
  const removed=removeLearningNote(s,t,note.id);assert.ok(!notesFor(removed,t).some(n=>n.id===note.id));
- const withdrawn=saveLearningNote(s,t,{...note,attachments:[],publishedForStudents:false});
+ const withdrawn=saveLearningNote(s,t,{id:note.id,courseId:1,title:note.title,content:note.content,publishedForStudents:false});
  assert.notEqual(withdrawn,s);assert.ok(!catalog(structuredClone(withdrawn),student.id).personal[t.id].learningNotes?.some(n=>n.id===note.id));assert.ok(!teacherPublishedNotesForStudent(withdrawn,student,1).some(n=>n.id===note.id));
 });

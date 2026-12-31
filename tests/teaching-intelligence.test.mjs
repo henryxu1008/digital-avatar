@@ -117,3 +117,12 @@ test('lesson repair only edits an unambiguous fragment and rechecks the entire r
  assert.throws(()=>repair('学生','学员'),/repair-target/);
  assert.throws(()=>repair('净收益为11','净收益为12'),/lesson-dangling-amount/);
 });
+
+test('only an explicit classroom shortcut Q&A request admits three bounded teacher answers tied to this turn’s materials',()=>{
+ const q='为学生端生成三条课堂答疑快捷问题：结合已选资料，每题附教师参考答案。';
+ const prompts=['内容','难点','自测'].map(label=>({label,prompt:label+'是什么？',answer:label+'的隔离参考答案。'}));
+ const issue=(rows=prompts,mode='答疑',question=q,sources=[1])=>teachingOutputIssue(JSON.stringify({answer:'已生成',studentPrompts:rows,sources}),1,mode,question);
+ assert.equal(issue(),'');assert.equal(issue(prompts,'答疑','现在解释这个章节'),'student-prompts-invalid');assert.equal(issue(prompts,'学情分析'),'student-prompts-invalid');
+ assert.equal(issue(prompts.slice(0,2)),'student-prompts-invalid');assert.equal(issue([{...prompts[0],answer:''},...prompts.slice(1)]),'student-prompt-answer-invalid');
+ assert.equal(issue([{...prompts[0],answer:'长'.repeat(2001)},...prompts.slice(1)]),'student-prompt-answer-invalid');assert.equal(issue(prompts,'答疑',q,[]),'source-index-invalid');
+});

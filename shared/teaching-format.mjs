@@ -18,7 +18,10 @@ function lessonText(value){
   const content=lessonText(item);return content?key+'：'+content:'';
  }).filter(Boolean).join('\n');
 }
+export const classroomPromptPrefix='为学生端生成三条课堂答疑快捷问题：';
+export const classroomPromptInstructions='只能使用本轮已选课程资料，返回 JSON：answer 简述结果，sources 列出实际使用的资料编号，studentPrompts 仅三项，每项 label（按钮名称）、prompt（学生问题）、answer（一句供教师核对的参考答案），不编造资料无法支持的答案。';
 export function teachingIntent(mode,question=''){
+ if(mode==='答疑'&&question.trimStart().startsWith(classroomPromptPrefix))return 'classroom-prompts';
  if(mode!=='备课')return 'other';
  if(/设计学生(?:课前)?预习(?:问题|指令)|设计学生课堂答疑问题|三条点选问题/.test(question))return 'prompts';
  if(/AI补齐并复查/.test(question))return 'repair';
@@ -108,10 +111,12 @@ export function teachingOutputIssue(raw,sourceCount,mode,requestQuestion=''){
   if(mode==='备课'&&lessonRequired&&d.lesson&&/(?:净收益|净收入|毛利|成本|收入|利润|金额|总额|差额)[^\n。！？]{0,16}(?:为|是|等于|约为|达到|增加到|减少到)\s*[¥￥]?\s*-?\d+(?:\.\d+)?\s*$/m.test(d.lesson))return 'lesson-dangling-amount';
   if(mode==='备课'&&['coverage','repair','lesson'].includes(intent)&&(typeof d.review!=='string'||!d.review.trim()))return 'review-missing';
   if(d.review!==undefined&&(typeof d.review!=='string'||d.review.length>8000))return 'review-invalid';
-  if(mode==='备课'&&intent==='prompts'&&d.studentPrompts===undefined)return 'student-prompts-missing';
+  if((intent==='classroom-prompts'||mode==='备课'&&intent==='prompts')&&d.studentPrompts===undefined)return 'student-prompts-missing';
   if(mode==='备课'&&['coverage','repair'].includes(intent)&&typeof d.coverageComplete!=='boolean')return 'coverage-status-missing';
   if(d.coverageComplete!==undefined&&(mode!=='备课'||typeof d.coverageComplete!=='boolean'))return 'coverage-status-invalid';
-  if(d.studentPrompts!==undefined&&(mode!=='备课'||!Array.isArray(d.studentPrompts)||d.studentPrompts.length!==3||d.studentPrompts.some(p=>!p||typeof p.label!=='string'||!p.label.trim()||p.label.length>60||typeof p.prompt!=='string'||!p.prompt.trim()||p.prompt.length>500)))return 'student-prompts-invalid';
+  if(intent==='classroom-prompts'&&(!sourceCount||!d.sources.length))return 'source-index-invalid';
+  if(intent==='classroom-prompts'&&Array.isArray(d.studentPrompts)&&d.studentPrompts.some(p=>typeof p?.answer!=='string'||!p.answer.trim()||p.answer.length>2000))return 'student-prompt-answer-invalid';
+  if(d.studentPrompts!==undefined&&(mode!=='备课'&&intent!=='classroom-prompts'||!Array.isArray(d.studentPrompts)||d.studentPrompts.length!==3||d.studentPrompts.some(p=>!p||typeof p.label!=='string'||!p.label.trim()||p.label.length>60||typeof p.prompt!=='string'||!p.prompt.trim()||p.prompt.length>500)))return 'student-prompts-invalid';
   if(d.quizzes!==undefined&&(!Array.isArray(d.quizzes)||d.quizzes.length>10||!d.quizzes.every(q=>teachingQuizDraft(q,sourceCount))))return 'quiz-invalid';
   return '';
  }catch{return 'not-json'}

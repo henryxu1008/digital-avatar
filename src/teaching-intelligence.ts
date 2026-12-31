@@ -14,7 +14,7 @@ import type {ExperimentReviewRef} from './experiment-review.ts';
 import {experimentReviewSystem,parseExperimentAdvice} from '../shared/experiment-review.mjs';
 import {teachingInput} from './teaching-turn-recovery.ts';
 import {matchesTokenReceipt,tokenUsageUnits} from '../shared/token-points.mjs';
-import {teachingIntent,teachingQuizInstructions,teachingQuizDraft} from '../shared/teaching-format.mjs';
+import {classroomPromptInstructions,teachingIntent,teachingQuizInstructions,teachingQuizDraft} from '../shared/teaching-format.mjs';
 import type {QuizType} from './course-quiz.ts';
 
 export type TeachingMode='备课'|'出题'|'答疑'|'批阅'|'学情分析'|'实验验收';
@@ -163,6 +163,7 @@ export function teachingMessages(mode:TeachingMode,question:string,hits:Document
   ...(mode==='答疑'?[{role:'system' as const,content:'答疑补充要求：先回答课程资料能够支持的部分。若资料没有覆盖到回答所必需的基础定义或解释，请在生成答案时自动补充可靠通用知识，不要求教师再点按钮。将补充部分单独标注为“补充说明（通用知识，非课程资料）”；资料内事实与通用知识不可混写或互相冒充。保持面向学生、清楚简洁；对不确定或有争议内容提示教师核对，不编造课程数据、教材结论或资料引用。'}]:[]),
   {role:'system' as const,content:'专项规则：如果教师只要求“设计学生预习问题”“设计学生预习指令”“设计学生课堂答疑问题”或“三条点选问题”，不要生成教案、学生学习资料或资料核查报告。answer 只用一句简单话说明已生成。studentPrompts 必须正好 3 条；每条 label 不超过 8 个汉字，prompt 不超过 50 个汉字，只写一个简单问题或请求，使用学生日常会说的中文。三条分别帮助学生理解本章、弄懂一个难点、检查自己是否掌握。不要用专业术语，不要写多步骤要求，每条可另附 answer 作为教师核对用的参考答案，依据本轮授权资料；没有依据则留空，不要编造。不要在三条之外添加说明。'},
   ...(coverageScope?[{role:'system' as const,content:`此次覆盖检查范围：已选择 ${coverageScope.fileCount} 份资料，抽取 ${coverageScope.sectionCount} 个非空章节，共分为 ${coverageScope.totalChunks} 段；本次发送 ${coverageScope.sentChunks} 段。exhaustive=${coverageScope.exhaustive}。只根据这些实际发送的文本得出结论；exhaustive 为 true 时也只能说“检查了提取出的全部文本”，为 false 时必须标明“抽样检查”，不可推断未发送内容缺失。`}]:[]),
+  ...(teachingIntent(mode,question)==='classroom-prompts'?[{role:'system' as const,content:classroomPromptInstructions}]:[]),
   ...(mode==='备课'?[{role:'system' as const,content:'最终输出约束，以当前 question 为准：资料覆盖核查发现缺口时同一轮自动生成完整 lesson，并返回 answer、review、coverageComplete:false；核查无未解决缺口时返回 answer、review、coverageComplete:true，可省略 lesson。AI补齐并复查只生成 answer 与 review；明确要求生成学生学习资料/学生自学讲解才生成 lesson；明确要求按建议完善/补充/修改上一轮资料时必须生成完整修订正文到 lesson，answer 只简述改动；明确要求完整教师教案/授课方案时在 answer 中提供完整方案；其它备课请求只写 answer，不附带教案、lesson 或 review。不得将历史回复中的教案模板复用于当前请求。'}]:[]),
   {role:'user' as const,content:JSON.stringify({mode,question,...(coverageScope?{coverageScope}:{}),materials:hits.map((h,i)=>({id:i+1,material:modelMaterial(h.material),section:h.label,text:h.excerpt})),
    ...(prepDraft?{...(prepDraft.lessonDraft?{currentLessonDraft:prepDraft.lessonDraft.slice(0,20000)}:{}),previousReview:prepDraft.review.slice(0,8000)}:{}),
