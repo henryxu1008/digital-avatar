@@ -6,32 +6,51 @@ import {createProductionServer} from '../server/production.mjs';
 import {teachingTestWallet} from './teaching-model-fixture.mjs';
 import assert from 'node:assert/strict';
 import {existsSync} from 'node:fs';
+import {mkdtemp,rm} from 'node:fs/promises';
+import {dirname,join,resolve} from 'node:path';
+import {tmpdir} from 'node:os';
 import {zipSync,strToU8} from 'fflate';
 import {chromium} from 'playwright';
-import {createServer} from 'vite';
+import {build,preview} from 'vite';
 import {teachingTestServer} from './teaching-test-server.mjs';
 
 const button=(scope,name)=>scope.getByRole('button',{name,exact:true});
 
 test('original assignment pages deliver a bank question to the other class and return a teacher-reviewed result across devices',{timeout:240000},async t=>{
  const backend=await teachingTestServer(t,{browser:false});
- const site=await createServer({cacheDir:'node_modules/.vite-school-assignments',
-  server:{host:'127.0.0.1',port:0,hmr:false},logLevel:'error'});
- await site.listen();
- t.after(()=>site.close());
+ // These original-page workflows verify campus HTTP/DB recovery across
+ // independent browser devices. Serve one production bundle throughout,
+ // not Vite's mutable dev module/optimizer graph.
+ const dist=await mkdtemp(join(tmpdir(),'avatar-school-assignments-'));
+ let site;
+ t.after(async()=>{
+  try{await site?.close()}finally{
+   assert.equal(dirname(resolve(dist)),resolve(tmpdir()));
+   await rm(dist,{recursive:true,force:true,maxRetries:3});
+  }
+ });
+ await build({envFile:false,base:'/',build:{outDir:dist,emptyOutDir:true},logLevel:'error'});
+ site=await preview({envFile:false,build:{outDir:dist},preview:{host:'127.0.0.1',port:0},logLevel:'error'});
  const origin='http://127.0.0.1:'+site.httpServer.address().port;
  const browser=await chromium.launch({channel:process.env.DIGITAL_AVATAR_BROWSER_CHANNEL||
   (!existsSync(chromium.executablePath())&&process.platform==='win32'?'msedge':undefined)});
- const errors=[],writes=[],devices=[];
+ const errors=[],writes=[],devices=[],moduleFailures=[];
  let drop=true,dropQuiz=true,dropEdition=true,dropQuestion=true;
  const recovered=new Set();
- async function classroom(sub,action='作业与测验'){
+ async function classroom(sub,action='作业与测验',configure){
   const role=sub==='T001'?'教师端':'学生端';
   const page=await browser.newPage({serviceWorkers:'block'});
   devices.push(page);
   page.setDefaultNavigationTimeout(60000);
   page.setDefaultTimeout(12000);
   page.on('pageerror',e=>errors.push(e.message));
+  page.on('requestfailed',request=>{
+   if(request.resourceType()==='script')moduleFailures.push({sub,path:new URL(request.url()).pathname,failed:request.failure()?.errorText});
+  });
+  page.on('response',response=>{
+   if(response.status()>=400&&response.request().resourceType()==='script')
+    moduleFailures.push({sub,path:new URL(response.url()).pathname,status:response.status()});
+  });
   page.on('dialog',dialog=>dialog.accept());
   // Only the campus sign-in is simulated. All assignments, authorization,
   // revisions, bank versions and receipts use the separate HTTP server and DB.
@@ -65,6 +84,7 @@ test('original assignment pages deliver a bank question to the other class and r
    }
    return route.fulfill({status:response.status,json:body});
   });
+  await configure?.(page);
   await page.goto(origin+'/#/'+encodeURIComponent(role)+'/'+encodeURIComponent(action));
   await page.getByRole('navigation',{name:role+'导航'}).waitFor({timeout:45000});
   return page;
@@ -299,11 +319,11 @@ test('original assignment pages deliver a bank question to the other class and r
   await learner.getByText('教师已处理',{exact:true}).waitFor();
   // Explicitly re-share the same original with both classes before using their shared quiz bank.
   await revise(3);
-  await teacherDraftRecovery(t,backend,office,qa,open);
+  await teacherDraftRecovery(t,backend,office,qa,open,classroom);
   assert.deepEqual(errors,[]);
  }catch(error){
   for(const p of devices)t.diagnostic((await p.locator('body').innerText()).slice(-800));
-  t.diagnostic(JSON.stringify({errors,writes:writes.map(w=>[w.path,w.receipt.kind])}));
+  t.diagnostic(JSON.stringify({errors,moduleFailures,writes:writes.map(w=>[w.path,w.receipt.kind])}));
   throw error;
  }finally{
   // Finish pending workspace refreshes before the fixture stops its HTTP server.
@@ -312,7 +332,7 @@ test('original assignment pages deliver a bank question to the other class and r
  }
 });
 
-async function teacherDraftRecovery(t,backend,office,qa,open){
+async function teacherDraftRecovery(t,backend,office,qa,open,classroom){
   const turn=crypto.randomUUID();
   const courseApi='/courses/'+backend.courseId;
   assert.equal((await backend.request('S001',courseApi+'/questions',{body:{
@@ -399,24 +419,37 @@ async function teacherDraftRecovery(t,backend,office,qa,open){
   await office.getByRole('textbox',{name:'教学问题'}).fill('请根据讲义准备本节课。');
   const isOriginal=r=>r.url().endsWith('/api/skill-gateway')&&r.postDataJSON()?.action==='course-ai-teaching'&&r.postDataJSON()?.teacherTask;
   await Promise.all([office.waitForEvent('requestfailed',{predicate:isOriginal}),button(office,'发送').click(),originalResponseDropped]);
-  // A second device must start after the original HTTP response was really
-  // lost, not merely after its request was sent. Use the same school-shell
-  // bootstrap barrier as classroom() before looking for a workspace button.
-  await qa.reload({waitUntil:'domcontentloaded'});
-  await qa.getByRole('navigation',{name:'教师端导航'}).waitFor({timeout:45000});
-  await open(qa,'教师端','AI学习工作台');
-  await button(qa,'核对教学任务').click();
-  await qa.getByRole('button',{name:/^备课 ·/}).click();
-  await qa.getByRole('status').filter({hasText:'仅本次备课原回执'}).waitFor();
+  // Begin on a genuinely independent, empty browser context after the
+  // original response was lost. Install both gateway routes before its
+  // first navigation; none of the earlier QA page's local state is shared.
+  const chargedBalance=await redis(['GET','wallet:units:T001']);
+  assert.equal(await redis(['LLEN','skill:usage:T001']),1);
+  const recovery=await classroom('T001','AI学习工作台',async page=>{
+   await page.route('**/api/skill-gateway',gateway);
+   await page.route('**/api/skill-gateway',paid);
+  });
+  assert.notEqual(recovery.context(),office.context());
+  assert.notEqual(recovery.context(),qa.context());
+  await button(recovery,'核对教学任务').click();
+  await recovery.getByRole('button',{name:/^备课 ·/}).click();
+  await recovery.getByRole('status').filter({hasText:'仅本次备课原回执'}).waitFor();
   assert.equal(modelCalls,1);
-  await office.locator('.teach-source-row').filter({hasText:'讲义.docx'}).getByRole('checkbox').check();
-  if(await tools.isVisible())await tools.click();
-  await office.getByRole('button',{name:/^AI 出题/}).click();
-  await office.getByRole('textbox',{name:'教学问题'}).fill('根据课程讲义出一道单选题。');
-  await button(office,'发送').click();
-  await button(office,'审核题目').last().click();
-  const before=office.waitForResponse(r=>r.url().includes('/editions')&&r.request().method()==='POST');
-  await button(office.getByRole('region',{name:'题目审校'}),'加入课程题库').click();
+  assert.equal(await redis(['LLEN','skill:usage:T001']),1);
+  assert.equal(await redis(['GET','wallet:units:T001']),chargedBalance);
+  // Continue teaching from the newly recovered device, not the original
+  // tab whose response was deliberately lost.
+  await recovery.locator('.teach-source-row').filter({hasText:'讲义.docx'}).getByRole('checkbox').check();
+  const recoveryTools=button(recovery,'教学工具');
+  if(await recoveryTools.isVisible())await recoveryTools.click();
+  await recovery.getByRole('button',{name:/^AI 出题/}).click();
+  await recovery.getByRole('textbox',{name:'教学问题'}).fill('根据课程讲义出一道单选题。');
+  const generated=recovery.waitForResponse(r=>isOriginal(r.request()));
+  await button(recovery,'发送').click();
+  const generatedReply=await generated;
+  assert.equal(generatedReply.status(),200,await generatedReply.text());
+  await button(recovery,'审核题目').last().click();
+  const before=recovery.waitForResponse(r=>r.url().includes('/editions')&&r.request().method()==='POST');
+  await button(recovery.getByRole('region',{name:'题目审校'}),'加入课程题库').click();
   const written=await before;assert.equal(written.status(),200,await written.text());
   const {id:quizId}=await written.json();
   const draft=(await backend.request('T001',courseApi+'/editions?kind=quiz&catalog=1')).data.items.find(i=>i.id===quizId);

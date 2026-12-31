@@ -17,13 +17,21 @@ import {studioReport,studioCalls} from '../server/teaching/studio-report.ts';
 export async function reviewFixture(t,{fetcher,credential,course,sources,documentSchema=false}){
  assert.equal(typeof fetcher,'function');
  assert.ok(credential&&course&&sources.length);
- const servers=[];
+ const servers=[],gateways=new Set();
  let cache,loseReply=false;
  async function stopServers(){
-  for(const server of servers)if(server.listening){
-   const closed=once(server,'close');server.close();server.closeAllConnections();
-   await closed;await server.teachingClosed;
-  }
+  // A caller-injected gateway is deliberately not owned by ProductionServer.
+  // Stop all consumers before closing those gateways or their fixture pool.
+  const results=await Promise.allSettled(servers.splice(0).map(async server=>{
+   if(server.listening){
+    const closed=once(server,'close');server.close();server.closeAllConnections();
+    await closed;await server.teachingClosed;
+   }
+  }));
+  const handles=await Promise.allSettled([...gateways].map(handle=>handle.close()));
+  gateways.clear();
+  const errors=[...results,...handles].filter(item=>item.status==='rejected').map(item=>item.reason);
+  if(errors.length)throw new AggregateError(errors,'Studio fixture shutdown failed');
  }
  // Node runs these hooks in registration order. Drain workers before
  // the database fixture tears down its container.
@@ -50,7 +58,13 @@ export async function reviewFixture(t,{fetcher,credential,course,sources,documen
  Object.assign(env,{STUDIO_BATCH_ENABLED:'true',STUDIO_BATCH_SCHEMA_MODEL_IDS:'9',
   ...(documentSchema?{STUDIO_DOCUMENT_SCHEMA_MODEL_IDS:'9'}:{}),
   STUDIO_BATCH_REVIEW_MODEL_IDS:'9',SKILL_CONFIG_ENCRYPTION_KEY:randomUUID()});
- const gateway=createSkillGateway({env,redis,fetcher});
+ const createGateway=()=>{
+  // The disposable pool is separate from each production server's own teaching
+  // and queue pools, and its physical socket closure is checked at teardown.
+  const handle=createSkillGateway({env,redis,fetcher,teachingPool:async()=>pool});
+  gateways.add(handle);return handle;
+ };
+ const gateway=createGateway();
  const config={kind:'cloud-compatible',model:'gpt-5.4-mini-2026-03-17',endpoint:'https://api.openai.com/v1',
   inputRate:'0.1',outputRate:'0.2'};
  const configured=await gateway({method:'POST',headers:{authorization:authorization('A001',{role:'管理端',permissions:['models:manage']})},
@@ -74,7 +88,7 @@ export async function reviewFixture(t,{fetcher,credential,course,sources,documen
   };
  }
  const post=await start(gateway);
- const peer=()=>start(createSkillGateway({env,redis,fetcher}));
+ const peer=()=>start(createGateway());
  const plan=(overrides={})=>({id:randomUUID(),modelId:9,revision:1,courseId,kind:'自测题',count:1,
   goal:'',avoidQuestion:'',sources,...overrides});
  async function request(task,op='read',user='S001',attempt){

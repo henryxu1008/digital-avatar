@@ -8,6 +8,8 @@ import {createProductionServer} from '../server/production.mjs';
 import {createSkillGateway} from '../server/skill-gateway.mjs';
 import {documentOutput,studioPlanInput,studioRequest,studioDigestInput} from '../shared/studio-batch.mjs';
 import {teachingTestServer} from './teaching-test-server.mjs';
+import {teachingDatabase,fixturePoolClose} from './teaching-postgres.mjs';
+import {Pool} from 'pg';
 import {teachingSnapshot} from './teaching-fixture.ts';
 import {replaceRoster} from '../server/teaching/roster.ts';
 import {migrateStudio} from '../server/teaching/studio-batch.ts';
@@ -18,11 +20,49 @@ import {live,passages,savedOutput} from './studio-live-cases.mjs';
 import {reviewFixture} from './studio-review-fixture.mjs';
 
 const hash=value=>createHash('sha256').update(value).digest('hex');
+test('disposable PostgreSQL teardown waits for every connected socket and any checked-out client',async t=>{
+ const {pool,connectionString,closePool}=await teachingDatabase(t);
+ const clients=await Promise.all(Array.from({length:4},()=>pool.connect()));
+ let ended=0;
+ for(const client of clients)client.once('end',()=>ended++);
+ for(const client of clients)client.release();
+ await closePool();
+ // The old direct pool.end() can return with zero of these sockets ended.
+ assert.equal(ended,clients.length);
+ assert.equal(await closePool(),undefined); // idempotent fixture hooks
+ // A checked-out connection whose statement failed still belongs to the
+ // fixture. Drain only after it is returned, and observe its real end.
+ const busy=new Pool({connectionString,connectionTimeoutMillis:2000});
+ const endBusy=fixturePoolClose(busy);
+ let current;
+ try{
+  current=await busy.connect();
+  let returned=false,closed=false;
+  current.once('end',()=>{returned=true});
+  await assert.rejects(current.query('SELECT fixture_column_that_does_not_exist'),{code:'42703'});
+  const closing=endBusy().then(()=>{closed=true});
+  await Promise.resolve();
+  assert.equal(closed,false);
+  current.release();current=undefined;
+  await closing;assert.equal(returned,true);
+ }finally{current?.release();await endBusy()}
+ // A refused connection should also drain without waiting on a socket that
+ // was never connected. No extra container or externally supplied endpoint.
+ const invalid=new URL(connectionString);invalid.password=randomUUID();
+ const refused=new Pool({connectionString:invalid.href,connectionTimeoutMillis:2000});
+ const endRefused=fixturePoolClose(refused);
+ try{
+  await assert.rejects(refused.connect(),{code:'28P01'});
+ }finally{await endRefused()}
+});
 test('Studio background batches use PostgreSQL jobs and real Redis settlement',async t=>{
- let server;
+ let server,gateway;
  async function close(){
-  if(!server?.listening)return;
-  const closed=once(server,'close');server.close();await closed;await server.teachingClosed;
+  try{
+   if(server?.listening){
+    const closed=once(server,'close');server.close();await closed;await server.teachingClosed;
+   }
+  }finally{await gateway?.close();gateway=undefined}
  }
  t.after(close);
  const {pool,env,courseId,otherCourseId,authorization,request:teaching}=await teachingTestServer(t,{browser:false});
@@ -81,7 +121,7 @@ test('Studio background batches use PostgreSQL jobs and real Redis settlement',a
   return Response.json({choices:[{message:{content:JSON.stringify(data)}}],usage:{prompt_tokens:100,completion_tokens:50}});
  }
  async function start(){
-  const gateway=createSkillGateway({env,redis,fetcher:infer,teachingPool:async()=>pool});
+  gateway=createSkillGateway({env,redis,fetcher:infer,teachingPool:async()=>pool});
   server=createProductionServer({env,redis,gateway});
   server.listen(0,'127.0.0.1');await once(server,'listening');
  }
