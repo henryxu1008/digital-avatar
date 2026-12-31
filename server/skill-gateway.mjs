@@ -643,7 +643,7 @@ async function courseAIAction(b,actor,env,db,fetcher,{deadline=Date.now()+gatewa
    if(extra){const extended=Number(await db(['EVAL',extendHoldScript,2,wallet,holdKey,holdId,extra,Date.now()]));if(extended!==1)throw fail(extended===-1?402:409,extended===-1?'已保存的回复需要更多积分才能继续；内容仍已保存，请补足积分后重试。':'自动续写暂存状态已失效，请重新发起生成。')}
   }
   if(!result)result=await callModel(config,modelInput,env,fetcher,undefined,system,undefined,
-   {maxOutputTokens:maxTokens,timeoutMs:modelTimeout(deadline,gatewayProviderTimeoutMs),stage,quickCourseQuiz:quiz,meter,responseFormat,stream,course:true,
+   {maxOutputTokens:maxTokens,timeoutMs:modelTimeout(deadline,gatewayProviderTimeoutMs),stage,quickCourseQuiz:quiz,meter,responseFormat,stream,course:true,deckWorker,
     beforeDispatch:conversation?()=>conversation.begin(digest):undefined,
     dispatch:b.teacherTask?async send=>{
      const proof=await verifyReview(undefined,async check=>{
@@ -1583,6 +1583,7 @@ async function callModel(c,request,env,fetcher,provider,systemOverride,turns,opt
   if(isOpenAI(c))headers['X-Client-Request-Id']=callId;
  }
  const observation={outcome:'network'};
+ let transportStarted=false;
  function captureUsage(data){
   const meta=data.usageMetadata,usage=data.usage;
   const count=n=>Number.isSafeInteger(n)&&n>=0;
@@ -1609,7 +1610,7 @@ async function callModel(c,request,env,fetcher,provider,systemOverride,turns,opt
   const timeout=AbortSignal.timeout(timeoutMs);
   const signal=options.stream?AbortSignal.any([timeout,options.stream.signal]):timeout;
   try{
-   const send=()=>{signal.throwIfAborted();return fetcher(url,{method:'POST',headers,body:payload,redirect:'error',signal})};
+   const send=()=>{signal.throwIfAborted();transportStarted=true;return fetcher(url,{method:'POST',headers,body:payload,redirect:'error',signal})};
    res=await (options.dispatch?options.dispatch(send):send());
   }catch(e){
    if(options.dispatch&&e?.status)throw e;
@@ -1643,7 +1644,7 @@ async function callModel(c,request,env,fetcher,provider,systemOverride,turns,opt
  }finally{
   // One supplier observation per dispatch, including an interrupted stream
   // with a usage trailer. The wallet still needs a valid, complete answer.
-  await meter?.observe(observation);
+  if(options.deckWorker&&!transportStarted)await meter?.notSent();else await meter?.observe(observation);
  }
  const {input:inputTokens,output:outputTokens}=observation;
  const text=c.kind==='anthropic'?b.content?.filter(x=>x.type==='text').map(x=>x.text).join(''):
