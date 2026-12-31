@@ -61,8 +61,10 @@ test('a course unlinked in another tab cannot receive an open draft or follow-up
  assert.equal((await read()).studyInterventions.length,1);
 
  await page.getByRole('button',{name:/返回学情分析/}).click();
- await page.getByRole('heading',{name:'学习数据概览'}).waitFor();
- assert.equal(await page.locator('label.tsa-course-select select').locator('option[value="fixture-course-1"]').count(),0);
+ await page.getByRole('heading',{name:'班级学情概览'}).waitFor();
+ const scopedCourses=page.getByRole('combobox',{name:'选择课程',exact:true});
+ assert.equal(await scopedCourses.getByRole('option',{name:/人工智能导论/}).count(),0);
+ assert.ok(await scopedCourses.getByRole('option',{name:/大模型应用开发/}).count()>0,'other authorized courses remain selectable');
  await go('教学干预');
  await page.getByText('历史干预内容',{exact:true}).waitFor();
  await start.click();
