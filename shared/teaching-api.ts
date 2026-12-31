@@ -80,7 +80,7 @@ export const workSchema=work.extend({
 const labelId=text.min(1).max(128);
 const count=z.number().int().nonnegative();
 export const schoolPermissionSchema=z.enum(['knowledge:manage','experiments:manage','experiments:finalize','credits:manage',
- 'products:manage','products:operate','ops:read','safety:manage','content:review','models:manage','open:manage','directory:read','courses:read','memory:manage','memory:use','voice:manage','payments:manage','payments:finance','skills:manage','mcp:manage','sandbox:manage']);
+ 'products:manage','products:operate','ops:read','safety:manage','content:review','models:manage','open:manage','directory:read','courses:read','memory:manage','memory:use','voice:manage','payments:manage','payments:finance','skills:manage','mcp:manage','sandbox:manage','roster:review']);
 export const schoolDirectoryPageSchema=z.strictObject({
  school:z.string(),revision:id,page:id,pageSize:id.max(100),total:count,
  counts:z.strictObject({teachers:count,students:count,admins:count,activeAdmins:count,classes:count}),
