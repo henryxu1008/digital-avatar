@@ -5,7 +5,7 @@ import {savedCount} from './studio-batch-state.ts';
 import {courseAIGateway} from './course-ai-gateway.ts';
 import {isDocumentPlan,isCardDeckPlan,studioMaterials,type StudioRecord,type StudioSummary,type StudioStudy} from '../shared/studio-batch.mjs';
 import {checkStudioRecord} from './studio-record.ts';
-import {studioDeckActionKey} from './school-paid-action';
+import {studioDeckActionKey} from './school-paid-action.ts';
 export {studioHash,checkStudioRecord} from './studio-record.ts';
 
 export function listStudioRecords(ownerId:string,courseId:number,signal:AbortSignal,before?:string){
