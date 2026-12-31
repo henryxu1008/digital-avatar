@@ -30,6 +30,7 @@ try{
  await btn('登录').click();await btn('退出登录').waitFor();
  await p.evaluate(()=>{location.hash='#/'+encodeURIComponent('管理端')+'/'+encodeURIComponent('实训统计')});
  await p.getByRole('tab',{name:'课程总览'}).waitFor();
+ console.log('Practice statistics fixture',JSON.stringify(await p.evaluate(async()=>{const i=await import('/src/identity.ts'),e=await import('/src/experiments.ts'),s=JSON.parse(localStorage.getItem(i.STORE_KEY));const user=i.activeUser(s,'A001');return{canReview:e.canFinalizeExperiment(s,user),runs:e.experimentRunsFor(s,user).map(run=>({id:run.id,status:run.status,assignmentId:run.assignmentId})),assignments:e.experimentAssignmentsFor(s,user).map(a=>({id:a.id,title:a.title,demo:a.demo}))}})));
  await p.getByRole('tab',{name:'学生任务'}).click();
  await p.getByText('统计测试项目',{exact:true}).waitFor();
  assert.equal(await p.getByText('演示测试项目',{exact:true}).count(),0);
