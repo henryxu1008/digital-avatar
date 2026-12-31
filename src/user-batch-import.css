@@ -1,21 +1,32 @@
 .user-directory-heading-actions{display:flex;align-items:center;gap:8px}
-.user-batch-dialog{width:min(900px,calc(100vw - 32px));max-height:min(90vh,900px);overflow:auto;padding:24px}
+.user-batch-dialog.modal{box-sizing:border-box;width:min(900px,calc(100vw - 40px));max-width:900px;max-height:min(92dvh,940px);overflow:auto;padding:24px 28px}
 .user-batch-dialog>.modal-head{align-items:flex-start}
 .user-batch-dialog>.modal-head>div{min-width:0}
 .user-batch-eyebrow{display:block;color:#6454c8;font-size:12px;font-weight:700;letter-spacing:.02em;margin-bottom:4px}
 .user-batch-dialog>.modal-head h2{margin:0;color:#282640;font-size:21px}
 .user-batch-dialog>.modal-head p{margin:6px 0 0;color:var(--ui-body);font-size:13px;line-height:1.5}
-.user-batch-controls{display:grid;grid-template-columns:minmax(150px,.8fr) minmax(190px,1fr);align-items:end;gap:12px;margin:18px 0 8px}
+.user-batch-controls{display:grid;grid-template-columns:minmax(180px,.7fr) minmax(220px,1.2fr) auto;align-items:end;gap:12px;margin:18px 0 8px}
 .user-batch-controls>.field{margin:0;min-width:0}
 .user-batch-controls>.field>span{display:block;margin-bottom:6px}
 .user-batch-controls>.field select,.user-batch-controls>.field .org-picker{width:100%}
-.user-batch-actions{grid-column:1/-1;display:flex;align-items:center;gap:8px;min-width:0}
+.user-batch-actions{display:flex;align-items:center;gap:8px;min-width:0}
 .user-batch-actions>button,.user-batch-file{height:40px;display:inline-flex;align-items:center;justify-content:center;white-space:nowrap}
 .user-batch-actions>button{flex:none}
 .user-batch-file{position:relative;overflow:hidden;border:1px solid #dedfed;border-radius:8px;padding:0 13px;color:#5144b8;cursor:pointer;font-size:13px}
 .user-batch-file:hover,.user-batch-actions>button:hover{background:#f8f7ff;border-color:#a99cff}
 .user-batch-file input{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer}
 .user-batch-format-hint{margin:0 0 14px;color:var(--ui-body);font-size:12px;line-height:1.5}
+.user-batch-workspace{display:grid;grid-template-columns:minmax(0,1.08fr) minmax(320px,.92fr);align-items:start;gap:16px;margin-top:14px}
+.user-batch-primary,.user-batch-secondary{min-width:0}
+.user-batch-secondary{display:grid;align-content:start;align-self:start;height:max-content;min-height:0;gap:10px;padding:0;background:transparent}
+.user-batch-login-options{display:grid;gap:8px;padding:12px;border:1px solid #e5e5ef;border-radius:10px;background:#fafaff}
+.user-batch-login-options h3{margin:0 0 2px;color:#373353;font-size:14px}
+.user-batch-login-options .field{margin:0;font-size:12px}
+.user-batch-password{position:relative;display:block;min-width:0}
+.user-batch-password input{width:100%;min-width:0;padding-right:56px}
+.user-batch-password button{position:absolute;top:50%;right:5px;padding:5px 7px;transform:translateY(-50%);border:0;background:transparent;color:#5b4bc4;font-size:12px}
+.user-batch-login-options>small{color:var(--ui-body);font-size:11px;line-height:1.45}
+.user-batch-sms-note{margin:0;padding:8px 10px;border-radius:7px;background:#f2f0fb;color:var(--ui-body);font-size:11px;line-height:1.5}
 .user-batch-guide{display:grid;grid-template-columns:minmax(0,1fr) minmax(250px,auto);align-items:center;gap:7px 14px;margin:12px 0;padding:12px 14px;border:1px solid #e6e4f3;border-radius:10px;background:linear-gradient(120deg,#faf9ff,#fff)}
 .user-batch-guide>div{display:grid;gap:4px;min-width:0}
 .user-batch-guide>div>b{font-size:13px;color:#373353}
@@ -23,18 +34,18 @@
 .user-batch-guide strong{color:#5144b8;font-weight:600}
 .user-batch-guide i{padding:0 3px;color:#aaa8bb;font-style:normal}
 .user-batch-guide code{grid-column:2;grid-row:1/3;padding:8px 10px;border:1px solid #e8e7f1;border-radius:7px;background:#fff;color:#48445f;font-size:11px;white-space:nowrap}
-.user-batch-classes{border:1px solid #e3e5ef;border-radius:12px;margin:0 0 16px;padding:12px 14px 14px;min-width:0}
+.user-batch-classes{border:1px solid #e3e5ef;border-radius:12px;margin:0;padding:12px 14px 14px;min-width:0}
 .user-batch-classes legend{padding:0 5px;font-weight:650;color:#373353;font-size:14px}
 .user-batch-classes>p{margin:0 0 10px;color:var(--ui-body);font-size:12px}
-.user-batch-classes>div{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:8px;max-height:150px;overflow:auto}
+.user-batch-classes>div{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px;max-height:220px;overflow:auto}
 .user-batch-classes label{display:flex;align-items:center;gap:9px;border:1px solid #e5e6ef;border-radius:9px;padding:9px 10px;cursor:pointer;min-width:0}
 .user-batch-classes label:has(input:checked){border-color:#9b8df8;background:#f7f5ff}
 .user-batch-classes input{accent-color:#5947c6;flex:none}
 .user-batch-classes label span{display:grid;gap:2px;min-width:0}
 .user-batch-classes label b{font-size:13px;color:#30304c}
 .user-batch-classes label small{font-size:11px;color:#707991}
-.user-batch-text-label{display:block;margin:0 0 8px}
-.user-batch-text-label textarea{width:100%;min-height:132px;resize:vertical;font:12px/1.6 ui-monospace,SFMono-Regular,Consolas,monospace}
+.user-batch-text-label{display:block;margin:0}
+.user-batch-text-label textarea{width:100%;min-height:280px;resize:vertical;font:12px/1.6 ui-monospace,SFMono-Regular,Consolas,monospace}
 .user-batch-summary{display:flex;align-items:center;gap:10px;padding:9px 11px;border:1px solid #e7e7f0;border-radius:9px;background:#fafaff;color:#616b83;font-size:12px}
 .user-batch-summary span{min-width:0;flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .user-batch-summary b{color:#413a73}
@@ -51,10 +62,12 @@
 .user-batch-dialog>.modal-actions{position:sticky;bottom:-24px;background:#fff;padding:13px 0 0;margin-top:16px;border-top:1px solid #e7e8f0}
 @media(max-width:700px){
  .user-directory-heading-actions{width:100%;justify-content:flex-end}
- .user-batch-dialog{padding:18px;max-height:94vh}
+ .user-batch-dialog.modal{width:calc(100vw - 24px);max-width:none;padding:18px;max-height:94dvh}
+ .user-batch-workspace{grid-template-columns:minmax(0,1fr)}
+ .user-batch-text-label textarea{min-height:180px}
  .user-batch-controls{grid-template-columns:repeat(2,minmax(0,1fr))}
  .user-batch-controls>.field{grid-column:span 1}
- .user-batch-actions{flex-wrap:wrap}
+ .user-batch-actions{grid-column:1/-1;flex-wrap:wrap}
  .user-batch-actions>button,.user-batch-file{flex:1 1 160px;min-width:0}
  .user-batch-dialog>.modal-actions{bottom:-18px}
 }

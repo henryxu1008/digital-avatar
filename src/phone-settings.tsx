@@ -9,13 +9,13 @@ import {translate} from './i18n';
 import {studentIdentifierIssue} from './student-number';
 
 type Props={store:Store;user:User;setStore:Dispatch<SetStateAction<Store>>};
-export function PhoneSettings({store,user,setStore}:Props){
+export function PhoneSettings({store,user,setStore,embedded=false}:Props&{embedded?:boolean}){
  const [open,setOpen]=useState(false),[notice,setNotice]=useState('');
- return <section className="personal-profile-card"><div className="phone-settings-head"><div><h3>绑定手机号</h3><p className="muted">用于账号验证和验证码登录。</p></div><button type="button" onClick={()=>{setNotice('');setOpen(true)}}>{user.phone?'更换手机号':'绑定手机号'}</button></div>
+ const content=<><div className="phone-settings-head"><div><h3>绑定手机号</h3><p className="muted">用于账号验证和验证码登录。</p></div><button type="button" onClick={()=>{setNotice('');setOpen(true)}}>{user.phone?'更换手机号':'绑定手机号'}</button></div>
  <p className="phone-current">{user.phone?maskAccountPhone(user.phone):translate('未配置')}</p>
  {notice&&<p role="status">{translate(notice)}</p>}
- {open&&<PhoneDialog store={store} user={user} setStore={setStore} onClose={()=>setOpen(false)} onSaved={()=>{setOpen(false);setNotice('手机号已更新')}}/>}
- </section>;
+ {open&&<PhoneDialog store={store} user={user} setStore={setStore} onClose={()=>setOpen(false)} onSaved={()=>{setOpen(false);setNotice('手机号已更新')}}/>}</>;
+ return embedded?<div className="account-security-item phone-settings-embedded">{content}</div>:<section className="personal-profile-card phone-settings">{content}</section>;
 }
 
 function PhoneDialog({store,user,setStore,onClose,onSaved}:Props&{onClose:()=>void;onSaved:()=>void}){
@@ -28,7 +28,7 @@ function PhoneDialog({store,user,setStore,onClose,onSaved}:Props&{onClose:()=>vo
  useEffect(()=>{const timer=window.setInterval(()=>setNow(Date.now()),1000);return()=>window.clearInterval(timer)},[]);
  const target=stage==='old'?originalPhone:phone.trim(),wait=challenge?.contact===target?Math.max(0,Math.ceil((challenge.resendAt-now)/1000)):0;
  const validTarget=()=>{
-  if(!validAccountPhone(target)){setError('演示账号请输入 1990000 开头的 11 位测试号码。');return false}
+  if(!validAccountPhone(target)){setError('请输入有效的 11 位手机号。');return false}
   if(stage==='new'&&(target===user.phone||store.users.some(u=>u.id!==user.id&&u.phone===target))){setError('该号码已绑定，请使用其他号码。');return false}
   if(stage==='new'&&user.role==='学生端'){const issue=studentIdentifierIssue(store.users,user.id,target);if(issue){setError(issue);return false}}
   return true;
@@ -51,7 +51,7 @@ function PhoneDialog({store,user,setStore,onClose,onSaved}:Props&{onClose:()=>vo
  <div className="modal-head"><h2>{user.phone?'更换手机号':'绑定手机号'}</h2><button type="button" disabled={busy} onClick={onClose} aria-label="关闭">×</button></div>
  <p className="muted">{stage==='old'?'先验证原绑定号码，再验证新号码。':'验证新号码后保存。'}</p>
  <form onSubmit={e=>{e.preventDefault();void confirm()}}>
- {stage==='old'?<p>原手机号 · {maskAccountPhone(user.phone)}</p>:<label className="field">新手机号<input type="tel" inputMode="numeric" autoComplete="tel" value={phone} maxLength={11} onChange={e=>{setPhone(e.target.value.replace(/\D/g,''));setChallenge(undefined);setCode('');setError('')}} placeholder="1990000 开头的测试号码"/></label>}
+ {stage==='old'?<p>原手机号 · {maskAccountPhone(user.phone)}</p>:<label className="field">新手机号<input type="tel" inputMode="numeric" autoComplete="tel" value={phone} maxLength={11} onChange={e=>{setPhone(e.target.value.replace(/\D/g,''));setChallenge(undefined);setCode('');setError('')}} placeholder="请输入手机号"/></label>}
  <label className="field">验证码<div className="phone-code-row"><input inputMode="numeric" autoComplete="one-time-code" value={code} maxLength={6} onChange={e=>setCode(e.target.value.replace(/\D/g,''))}/><button type="button" disabled={busy||wait>0||stage==='new'&&!phone} onClick={()=>void send()}>{wait?`${wait}s 后重试`:'获取验证码'}</button></div></label>
  {challenge?.demoCode&&<p className="muted" role="status">本地演示验证码：{challenge.demoCode}，不会发送短信。</p>}
  {!verificationIsDemo&&<p className="muted">验证码将通过已配置的验证服务发送。</p>}

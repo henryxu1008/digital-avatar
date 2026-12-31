@@ -6,6 +6,10 @@ export function contactKind(value:string):'sms'|'email'|undefined{
 }
 const endpoint=(import.meta.env.VITE_VERIFICATION_API_URL as string|undefined)||(!import.meta.env.DEV?'/api/verification':undefined);
 export const verificationIsDemo=!endpoint;
+export async function smsVerificationAvailable(){
+ if(!endpoint)return false;
+ try{const response=await fetch(endpoint,{method:'POST',credentials:'same-origin',cache:'no-store',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'status'})});if(!response.ok)return false;const data=await response.json().catch(()=>({}));return data.smsEnabled===true}catch{return false}
+}
 export type VerificationChallenge={contact:string;expiresAt:number;resendAt:number;demoCode?:string};
 export async function sendVisitorCode(value:string):Promise<VerificationChallenge>{
  const contact=normalizeContact(value);
