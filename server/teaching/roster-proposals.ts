@@ -32,7 +32,8 @@ async function classScope(c:PoolClient,a:Actor,s:Scope){
   if(!section)return forbidden();classId=section.class_id;
  }
  const {rows:[row]}=await c.query(`SELECT s.revision FROM teaching.schools s JOIN teaching.classes k USING(iss)
-  WHERE s.iss=$1 AND k.id=$2 AND k.directory_current`,[a.iss,classId]);
+  WHERE s.iss=$1 AND k.id=$2 AND k.directory_current AND NOT EXISTS
+  (SELECT FROM teaching.school_holds h WHERE h.iss=s.iss AND h.active AND h.target IN ('',$3))`,[a.iss,classId,a.sub]);
  if(!row)return forbidden();
  return {classId,revision:Number(row.revision),ended};
 }

@@ -62,6 +62,18 @@ test('roster proposal, review and official observation are separate transactions
  const headers={origin,'x-teaching-actor':encodeURIComponent(JSON.stringify([iss,admin.sub,admin.role])),'idempotency-key':randomUUID(),'content-type':'application/json'};
  const badReason=await app.request(url,{method:'POST',headers,body:JSON.stringify({...review,reason:' '})});
  assert.equal(badReason.status,400);
+ // A blocked teacher cannot read, submit or recover a prior receipt. Approval
+ // cannot be used to act for that teacher, even through a trusted non-OIDC actor.
+ const hold=async(target,active,ticket)=>pool.query(`INSERT INTO teaching.school_holds(iss,target,active,ticket) VALUES($1,$2,$3,$4)
+ ON CONFLICT(iss,target) DO UPDATE SET active=excluded.active,previous_ticket=teaching.school_holds.ticket,ticket=excluded.ticket`,[iss,target,active,ticket]);
+ await hold(teacher.sub,true,'R-P1-HOLD');
+ await assert.rejects(listRosterProposals(web,teacher,sc),status(403));
+ await assert.rejects(submit(teacher,sc,key,propose(['S003'])),status(403));
+ await assert.rejects(submit(admin,cl,randomUUID(),review),status(409));
+ await hold(teacher.sub,false,'R-P1-RESTORE');
+ await hold('',true,'R-P1-SCHOOL-HOLD');
+ await assert.rejects(listRosterProposals(web,admin,cl),status(403));
+ await hold('',false,'R-P1-SCHOOL-RESTORE');
  const decisionKey=randomUUID();
  assert.deepEqual(await submit(admin,cl,decisionKey,review),{id:p.id,requestId:decisionKey});
  assert.deepEqual(await submit(admin,cl,decisionKey,review),{id:p.id,requestId:decisionKey});
@@ -99,11 +111,34 @@ test('roster proposal, review and official observation are separate transactions
  assert.ok(remain.id);
  const ended=source(9);ended.courses[0].phase='已结束';await applySchoolFeed(directory,iss,feed(ended));
  assert.equal((await listRosterProposals(web,teacher,sc)).items.some(r=>r.id===partial.id),true);
+ assert.deepEqual(await submit(teacher,sc,key,propose(['S003'])),p); // Original receipt, not a new enrollment.
  await assert.rejects(submit(teacher,sc,randomUUID(),propose(['S003'],9)),status(409));
  const s7=source(10);s7.accounts.find(r=>r.id==='A').oidcPermissions=['courses:read'];
  await applySchoolFeed(directory,iss,feed(s7));
  await assert.rejects(listRosterProposals(web,admin,cl),status(403));
  assert.deepEqual((await web.query("SELECT has_table_privilege(current_user,'teaching.roster_reviews','UPDATE,DELETE') AS edit,has_table_privilege(current_user,'teaching.roster_observations','INSERT') AS mark")).rows[0],{edit:false,mark:false});
+});
+test('concurrent overlapping proposals and duplicate reviews have one durable outcome',async t=>{
+ const {pool}=await teachingDatabase(t);await migrate(pool);
+ const s=source(1),ids=await replaceRoster(pool,s);
+ const courseId=ids.get('AI101-C01'),sc={courseId},cl={classId:'C01'};
+ const teacher={iss:s.iss,sub:'T002',role:'教师端',courseIds:[courseId]};
+ const admin={iss:s.iss,sub:'A',role:'管理端',permissions:['courses:read','roster:review'],courseIds:[]};
+ const create=studentIds=>saveRosterProposal(pool,teacher,sc,randomUUID(),{kind:'propose',studentIds,expectedRevision:1});
+ const overlap=await Promise.allSettled([create(['S003']),create(['S003','S004'])]);
+ const successful=overlap.filter(r=>r.status==='fulfilled'),denied=overlap.filter(r=>r.status==='rejected');
+ assert.equal(successful.length,1);assert.equal(denied.length,1);assert.equal(denied[0].reason.status,409);
+ const id=successful[0].value.id,key=randomUUID(),cmd={kind:'review',id,expectedRevision:1,approve:true,reason:'按学校候选核对'};
+ const decide=(requestId,body)=>saveRosterProposal(pool,admin,cl,requestId,body);
+ const identical=await Promise.all([decide(key,cmd),decide(key,cmd)]);
+ assert.deepEqual(identical[0],identical[1]);
+ await assert.rejects(decide(randomUUID(),{...cmd,approve:false}),status(409));
+ assert.deepEqual((await pool.query(`SELECT
+ (SELECT count(*)::int FROM teaching.roster_proposals) AS proposals,
+ (SELECT count(*)::int FROM teaching.roster_reviews) AS reviews,
+ (SELECT count(*)::int FROM teaching.roster_proposal_receipts) AS receipts,
+ (SELECT count(*)::int FROM teaching.class_members WHERE iss=$1 AND class_id='C01' AND account_id=ANY($2::text[])) AS enrolled`,
+ [s.iss,['S003','S004']])).rows[0],{proposals:1,reviews:1,receipts:2,enrolled:0});
 });
 test('old schema refuses a declared candidate list, but accepts legacy roster shape',async t=>{
  const {pool}=await teachingDatabase(t);await installTeachingRelease(t,pool,69);
