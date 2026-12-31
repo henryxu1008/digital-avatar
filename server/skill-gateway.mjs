@@ -230,6 +230,17 @@ function checkReviewActor(b,actor){
   !actor.courseIds.every(id=>Number.isSafeInteger(id)&&id>0&&id<=2147483647))
   throw fail(403,'登录身份已变化，请重新打开教学页面。');
 }
+function teacherTaskAccess(b,actor,env,authorize,digest,input){
+ if(!authorize||!env.TEACHING_DATABASE_URL)throw fail(503,'校园教学任务服务不可用。');
+ if(b.teacherTask!==true||b.experiment!==undefined||b.assignment!==undefined||!Number.isSafeInteger(b.courseId)||
+  !Array.isArray(actor.courseIds)||!actor.courseIds.includes(b.courseId)||actor.role!=='教师端'||
+  !/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(b.id))throw fail(400,'教学任务范围无效。');
+ checkReviewActor(b,actor);
+ return async(settled=false)=>{
+  await authorize(actor,{id:b.id,courseId:b.courseId,modelId:b.modelId,revision:b.revision,digest,input,settled});
+  if(actor.exp<=Date.now()/1000)throw fail(401,'登录会话无效或已过期。');
+ };
+}
 async function assignmentAccess(b,actor,env,assignmentReview,digest,question){
  if(!assignmentReview||!env.TEACHING_DATABASE_URL)throw fail(503,'作业批阅需要同站的远程教学服务。');
  checkReviewActor(b,actor);
@@ -262,7 +273,7 @@ function teachingRequestScope(b,actor){
  // Include the keys even when absent so a generic query cannot claim a
  // targeted receipt by omitting its target. Old unbound receipts still match.
  return {issuer:actor.iss,userId:actor.sub,id:b.id,courseId:b.courseId,modelId:b.modelId,revision:b.revision,
-  runId:b.experiment?.runId,submissionVersion:b.experiment?.submissionVersion,
+  teacherTask:b.teacherTask,runId:b.experiment?.runId,submissionVersion:b.experiment?.submissionVersion,
   assignmentId:b.assignment?.assignmentId,workId:b.assignment?.workId,
   expectedRevision:b.assignment?.expectedRevision??b.experiment?.expectedRevision};
 }
@@ -271,17 +282,18 @@ function teachingRecord(raw,scope,digest){
  if(result.digest!==digest||!teachingScope||!Object.keys(scope).every(key=>teachingScope[key]===scope[key]))return null;
  return result;
 }
-async function readTeachingReceipt(b,actor,db,env,readReview,assignmentReview){
+async function readTeachingReceipt(b,actor,db,env,readReview,assignmentReview,teacherTask){
  if(actor.role!=='教师端'||!Array.isArray(actor.courseIds)||!actor.courseIds.includes(b.courseId))throw fail(403,'登录会话缺少该课程授权。');
  if(!Number.isSafeInteger(b.courseId)||!Number.isSafeInteger(b.modelId)||b.modelId<1||!Number.isSafeInteger(b.revision)||b.revision<1||
   typeof b.id!=='string'||!/^[-\w]{16,80}$/.test(b.id)||typeof b.digest!=='string'||!/^[a-f0-9]{64}$/.test(b.digest))throw fail(400,'教学回执参数无效。');
  const id=actor.sub+':'+b.id,scope=teachingRequestScope(b,actor);
- const verify=b.assignment!==undefined?await assignmentAccess(b,actor,env,assignmentReview,b.digest):
+ const verify=b.teacherTask!==undefined?teacherTaskAccess(b,actor,env,teacherTask,b.digest):b.assignment!==undefined?await assignmentAccess(b,actor,env,assignmentReview,b.digest):
   b.experiment!==undefined||b.teachingActor!==undefined?await experimentAccess(b,actor,env,readReview):undefined;
  const [receipt,lock]=await db(['MGET','course-ai:receipt:'+id,'course-ai:lock:'+id]);
  await verify?.();
  if(receipt){
   const result=teachingRecord(receipt,scope,b.digest);
+  if(result&&b.teacherTask)await verify(true);
   return result?{state:'complete',result}:{state:'unknown'};
  }
  return {state:lock&&teachingRecord(lock,scope,b.digest)?'pending':'unknown'};
@@ -309,9 +321,9 @@ async function readStudioReceipt(b,actor,db,queued=false){
  if(lock)studioRecord(lock,scope,b.digest);
  return {state:lock?'pending':'unknown'};
 }
-async function courseAIAction(b,actor,env,db,fetcher,{deadline=Date.now()+gatewayContinuationMs,onModel,courseChat,readReview,assignmentReview,verifyStudio,studioContext,stream,conversation}){
+async function courseAIAction(b,actor,env,db,fetcher,{deadline=Date.now()+gatewayContinuationMs,onModel,courseChat,readReview,assignmentReview,teacherTask,verifyStudio,studioContext,stream,conversation}){
  if(b.action==='course-ai-studio-receipt')return readStudioReceipt(b,actor,db);
- if(b.action==='course-ai-teaching-receipt')return readTeachingReceipt(b,actor,db,env,readReview,assignmentReview);
+ if(b.action==='course-ai-teaching-receipt')return readTeachingReceipt(b,actor,db,env,readReview,assignmentReview,teacherTask);
  const chat=courseChat&&b.action==='course-ai-chat'&&actor.role==='学生端'?await courseChat():null;
  if(chat){
   if(!Number.isSafeInteger(b.courseId)||!Array.isArray(actor.courseIds)||!actor.courseIds.includes(b.courseId))
@@ -414,7 +426,10 @@ async function courseAIAction(b,actor,env,db,fetcher,{deadline=Date.now()+gatewa
   tutor=await chat.tutor(actor,b.courseId,input);
   modelInput=tutor.modelInput;
  }
- if(assignment){
+ if(b.teacherTask!==undefined){
+  if(!teaching||!index||!config.managedIssuer||!['备课','出题','批阅','答疑'].includes(input.mode))throw fail(409,'此任务需要学校发布的教学模型。');
+  verifyReview=teacherTaskAccess(b,actor,env,teacherTask,digest,input);
+ }else if(assignment){
   if(!review||input.mode!=='批阅'||input.sources.length||
    b.input!==JSON.stringify({question:input.question,mode:'批阅',sources:[]})||!parseAssignmentQuestion(input.question))
    throw fail(400,'作业批阅请求无效，请检查题目和答卷。');
@@ -486,7 +501,7 @@ async function courseAIAction(b,actor,env,db,fetcher,{deadline=Date.now()+gatewa
  }
  async function existing(previous){
   await verifyReview?.();
-  if(!chat)return savedResult(previous);
+  if(!chat){const result=savedResult(previous);if(b.teacherTask)await verifyReview(true);return result}
   const saved=await chat.open(actor,b.courseId,b.id,digest);
   if(saved)return saved;
   throw fail(503,'课程答复正在同步，请稍后查看答疑记录。');
@@ -562,7 +577,7 @@ async function courseAIAction(b,actor,env,db,fetcher,{deadline=Date.now()+gatewa
   if(Number(counter)===1)await db(['EXPIRE','course-ai:minute:'+actor.sub+':'+Math.floor(now/60000),120]);
   if(Number(counter)>20)throw fail(429,'请求过于频繁，请稍后重试。');
   // Wallet and rate-limit requests can outlast the teacher's access to this paper.
-  if(assignment)await verifyReview();
+  if(assignment||b.teacherTask)await verifyReview();
   await tutor?.verify();
   onModel?.();
   await verifyStudio?.();
@@ -834,7 +849,7 @@ async function courseAIAction(b,actor,env,db,fetcher,{deadline=Date.now()+gatewa
   if(Number(settled[0])===0&&settled[1]==='changed')throw fail(409,'考点记录已更新，请核对原任务。本次不扣积分。');
   if(Number(settled[0])===0)throw fail(402,'结算时积分不足，请核对用量。');
   if(resumable)await partial.clear();
-  await verifyReview?.();
+  await verifyReview?.(b.teacherTask===true);
   if(chat){
    const saved=await chat.open(actor,b.courseId,b.id,digest);
    if(!saved)throw fail(503,'课程答复正在同步，请稍后查看答疑记录。');
@@ -1616,6 +1631,7 @@ export function createSkillGateway({env=process.env,fetcher=fetch,redis,teaching
    const actor=authenticate(req,env,{allowVisitor:visitorAction});
    if(req.method==='POST'&&!req.headers.authorization&&!origin)throw fail(403,'浏览器请求缺少来源信息。');
    return await accounting.run(actor,request,redis||redisClient(env,fetcher),async db=>{
+   if(req.body?.teacherTask!==undefined&&!['course-ai-teaching','course-ai-teaching-receipt'].includes(req.body.action))throw fail(400,'教学任务不能用于此操作。');
    if(req.body?.assignment!==undefined){
     const b=req.body,lookup=b.action==='course-ai-teaching-receipt';
     if(!lookup&&b.action!=='course-ai-teaching'||b.experiment!==undefined||(lookup?b.input:b.digest)!==undefined)
@@ -1662,7 +1678,7 @@ export function createSkillGateway({env=process.env,fetcher=fetch,redis,teaching
     return reply(200,await req.studioBatch(actor,req.body));
    }
    if(req.method==='POST'&&typeof req.body?.action==='string'&&req.body.action.startsWith('course-ai-')){
-    const data=await courseAIAction(req.body,actor,env,db,fetcher,{deadline,onModel:req.onModel,readReview:req.experimentReview,assignmentReview:req.assignmentReview});
+    const data=await courseAIAction(req.body,actor,env,db,fetcher,{deadline,onModel:req.onModel,readReview:req.experimentReview,assignmentReview:req.assignmentReview,teacherTask:req.teacherTask});
     if(req.body.action==='course-ai-available'&&actor.role==='学生端'&&req.courseChat)data.homeworkTutoring=true;
     if(req.body.action==='course-ai-available'&&req.studioBatch){
      data.studioBatch=true;

@@ -1,5 +1,9 @@
 import test from 'node:test';
 import {createHash} from 'node:crypto';
+import {once} from 'node:events';
+import {createSkillGateway} from '../server/skill-gateway.mjs';
+import {createProductionServer} from '../server/production.mjs';
+import {teachingTestWallet} from './teaching-model-fixture.mjs';
 import assert from 'node:assert/strict';
 import {existsSync} from 'node:fs';
 import {zipSync,strToU8} from 'fflate';
@@ -9,7 +13,7 @@ import {teachingTestServer} from './teaching-test-server.mjs';
 
 const button=(scope,name)=>scope.getByRole('button',{name,exact:true});
 
-test('original assignment pages deliver a bank question to the other class and return a teacher-reviewed result across devices',{timeout:180000},async t=>{
+test('original assignment pages deliver a bank question to the other class and return a teacher-reviewed result across devices',{timeout:240000},async t=>{
  const backend=await teachingTestServer(t,{browser:false});
  const site=await createServer({cacheDir:'node_modules/.vite-school-assignments',
   server:{host:'127.0.0.1',port:0,hmr:false},logLevel:'error'});
@@ -293,7 +297,9 @@ test('original assignment pages deliver a bank question to the other class and r
   await queue.getByText('暂无待处理疑问',{exact:true}).waitFor();
   await learner.reload();
   await learner.getByText('教师已处理',{exact:true}).waitFor();
-  await teacherDraftRecovery(backend,office,qa,open);
+  // Explicitly re-share the same original with both classes before using their shared quiz bank.
+  await revise(3);
+  await teacherDraftRecovery(t,backend,office,qa,open);
   assert.deepEqual(errors,[]);
  }catch(error){
   for(const p of devices)t.diagnostic((await p.locator('body').innerText()).slice(-800));
@@ -306,7 +312,7 @@ test('original assignment pages deliver a bank question to the other class and r
  }
 });
 
-async function teacherDraftRecovery(backend,office,qa,open){
+async function teacherDraftRecovery(t,backend,office,qa,open){
   const turn=crypto.randomUUID();
   const courseApi='/courses/'+backend.courseId;
   assert.equal((await backend.request('S001',courseApi+'/questions',{body:{
@@ -360,6 +366,54 @@ async function teacherDraftRecovery(backend,office,qa,open){
   await button(qa,'审核通过并启用答案').click();
   await qa.getByText(/标准答案已启用/).first().waitFor();
   assert.equal(generations,1);
+  // Ordinary prep runs through the actual teacher-task registry, not the
+  // empty local demo balance. Drop one model reply, then open on a new device.
+  const {env}=backend,redis=await teachingTestWallet(t);
+  const issuer=createHash('sha256').update(env.SKILL_SESSION_ISSUER).digest('hex');
+  await redis(['SET','platform-models:v1:'+issuer,JSON.stringify({ids:[model.id]})]);
+  await redis(['SET','course-ai:config:'+model.id,JSON.stringify({...model.pointRates,model:model.name,revision:1,enabled:true,managedIssuer:issuer,kind:'local-compatible',endpoint:'http://127.0.0.1:9999/v1'})]);
+  await redis(['SET','wallet:units:T001',1000000]);
+  let modelCalls=0,lose=true;
+  const personalGateway=createSkillGateway({env,redis,fetcher:async()=>{
+   modelCalls++;
+   return Response.json({choices:[{message:{content:JSON.stringify({answer:'仅本次备课原回执',sources:[1],quizzes:[{point:'讲义',question:'讲义说的是哪项概念？',options:['甲','乙'],correct:0,explanation:'原文支持甲。',source:1}]})},finish_reason:'stop'}],usage:{prompt_tokens:100,completion_tokens:50}});
+  }});
+  const app=createProductionServer({env,redis,gateway:personalGateway});app.listen(0,'127.0.0.1');await once(app,'listening');
+  try{
+  const paid=async route=>{
+   const b=route.request().postDataJSON();
+   if(!b.teacherTask)return route.fallback();
+   assert.equal(b.courseId,backend.courseId);
+   const reply=await fetch('http://127.0.0.1:'+app.address().port+'/api/skill-gateway',{method:'POST',headers:{authorization:backend.authorization('T001'),'content-type':'application/json'},body:JSON.stringify(b)});
+   const data=await reply.json();assert.equal(reply.status,200,JSON.stringify(data));
+   if(lose&&b.action==='course-ai-teaching'){lose=false;return route.abort()}
+   return route.fulfill({json:data});
+  };
+  for(const device of [office,qa])await device.route('**/api/skill-gateway',paid);
+  const tools=button(office,'教学工具');if(await tools.isVisible())await tools.click();
+  await office.getByRole('button',{name:/^AI 备课/}).click();
+  await office.getByRole('textbox',{name:'教学问题'}).fill('请根据讲义准备本节课。');
+  await Promise.all([office.waitForRequest(r=>r.url().endsWith('/api/skill-gateway')&&r.postDataJSON()?.action==='course-ai-teaching'&&r.postDataJSON()?.teacherTask),button(office,'发送').click()]);
+  await qa.reload();
+  await button(qa,'核对教学任务').click();
+  await qa.getByRole('button',{name:/^备课 ·/}).click();
+  await qa.getByRole('status').filter({hasText:'仅本次备课原回执'}).waitFor();
+  assert.equal(modelCalls,1);
+  await office.locator('.teach-source-row').filter({hasText:'讲义.docx'}).getByRole('checkbox').check();
+  if(await tools.isVisible())await tools.click();
+  await office.getByRole('button',{name:/^AI 出题/}).click();
+  await office.getByRole('textbox',{name:'教学问题'}).fill('根据课程讲义出一道单选题。');
+  await button(office,'发送').click();
+  await button(office,'审核题目').last().click();
+  const before=office.waitForResponse(r=>r.url().includes('/editions')&&r.request().method()==='POST');
+  await button(office.getByRole('region',{name:'题目审校'}),'加入课程题库').click();
+  const written=await before;assert.equal(written.status(),200,await written.text());
+  const {id:quizId}=await written.json();
+  const draft=(await backend.request('T001',courseApi+'/editions?kind=quiz&catalog=1')).data.items.find(i=>i.id===quizId);
+  assert.equal(draft.content.question.enabled,false);
+  assert.equal(draft.content.question.question,'讲义说的是哪项概念？');
+  assert.equal(modelCalls,2);assert.equal(await redis(['LLEN','skill:usage:T001']),2);
+  }finally{app.close();await app.teachingClosed;await personalGateway.close()}
   assert.equal((await backend.request('S001',courseApi+'/questions',{body:{
    questionId:crypto.randomUUID(),question:draftQuestion,publishedOnly:true}})).status,200);
   assert.equal((await backend.request('S001',courseApi+'/learning?section=questions')).data.questions[0].answer,'仅展示审核后的讲义答案');

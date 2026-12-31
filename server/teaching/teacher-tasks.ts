@@ -1,0 +1,87 @@
+import type {Pool,PoolClient} from 'pg';
+import {teacherTaskDraftId} from '../../shared/teacher-task-draft-id.ts';
+import type {TeacherTask,TeacherTaskInput} from '../../shared/teacher-tasks.ts';
+import {type Actor,fail} from './context.ts';
+import {authorizeCourse,inTransaction,lockCourseActivity,lockSchool} from './db.ts';
+
+const fields=`id,mode,model_id::float8 AS "modelId",model_revision::float8 AS revision,digest,sources,
+ created_at AS "createdAt",created_at<=statement_timestamp()-interval '24 hours' AS expired`;
+type Row=Omit<TeacherTask,'createdAt'>&{createdAt:Date};
+const view=(row:Row):TeacherTask=>({...row,createdAt:row.createdAt.toISOString()});
+async function course(c:PoolClient,actor:Actor,id:number){
+ if(actor.role!=='教师端'||!actor.courseIds?.includes(id))fail(403,'需要本课程的教师授权。');
+ await lockSchool(c,actor);
+ await lockCourseActivity(c,[id]);
+ await authorizeCourse(c,actor,id,false);
+}
+async function editions(c:PoolClient,courseId:number,ids:string[],includeText=false){
+ const {rows}=await c.query<{id:string;version:number;file:string;name:string;body:string|null}>(`
+  SELECT id,version,content->>'fileId' AS file,content->>'name' AS name,CASE WHEN $3 THEN content->>'text' END AS body FROM (
+   SELECT DISTINCT ON(id) id,version,kind,removed,content FROM teaching.course_editions
+   WHERE course_id=$1 AND id=ANY($2::text[]) ORDER BY id,version DESC
+  ) e WHERE NOT removed AND kind='material'`,[courseId,ids,includeText]);
+ return new Map(rows.map(r=>[r.id,r]));
+}
+function available(sources:TeacherTaskInput['sources'],current:Awaited<ReturnType<typeof editions>>){
+ return sources.every(s=>current.get(s.edition)?.version===s.revision&&current.get(s.edition)?.file===s.fileId);
+}
+export function registerTeacherTask(pool:Pool,actor:Actor,courseId:number,id:string,input:TeacherTaskInput){
+ return inTransaction(pool,async c=>{
+  await course(c,actor,courseId);
+  const sources=input.sources;
+  if(!available(sources,await editions(c,courseId,sources.map(s=>s.edition))))fail(409,'原课程资料已更新或撤回，请重新核对。');
+  const scope=[actor.iss,actor.sub,courseId];
+  await c.query(`INSERT INTO teaching.teacher_task_refs(iss,teacher_id,course_id,id,mode,model_id,model_revision,digest,sources)
+   VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9) ON CONFLICT DO NOTHING`,
+   [...scope,id,input.mode,input.modelId,input.revision,input.digest,JSON.stringify(sources)]);
+  const {rows}=await c.query<Row>(`SELECT ${fields} FROM teaching.teacher_task_refs
+   WHERE iss=$1 AND teacher_id=$2 AND course_id=$3 AND (id=$4 OR digest=$5)`,[...scope,id,input.digest]);
+  const row=rows[0];
+  if(rows.length!==1||row.digest!==input.digest||row.mode!==input.mode||row.modelId!==input.modelId||row.revision!==input.revision||
+   row.sources.length!==sources.length||!row.sources.every((s,i)=>s.edition===sources[i].edition&&s.revision===sources[i].revision&&s.fileId===sources[i].fileId))
+   fail(409,'请求编号或课程资料与原登记不一致。');
+  return view(row);
+ });
+}
+export function listTeacherTasks(pool:Pool,actor:Actor,courseId:number){
+ return inTransaction(pool,async c=>{
+  await course(c,actor,courseId);
+  const {rows}=await c.query<Row>(`SELECT ${fields} FROM teaching.teacher_task_refs WHERE iss=$1 AND teacher_id=$2 AND course_id=$3
+   ORDER BY created_at DESC,id DESC LIMIT 30`,[actor.iss,actor.sub,courseId]);
+  const current=await editions(c,courseId,[...new Set(rows.flatMap(r=>r.sources.map(s=>s.edition)))]);
+  return {items:rows.filter(r=>available(r.sources,current)).map(view)};
+ });
+}
+// Called under the same school + all target course locks as the quiz insert.
+// A shared question bank may not broaden a class-private original's audience.
+export async function attachTaskDraft(c:PoolClient,actor:Actor,ref:{courseId:number;operation:string;index:number},targets:number[],quizId:string){
+ if(!targets.includes(ref.courseId)||quizId!==await teacherTaskDraftId(actor.iss,actor.sub,ref.operation,ref.index))fail(409,'题目与原任务不一致。');
+ const {rows:[r]}=await c.query<Row>(`SELECT ${fields} FROM teaching.teacher_task_refs
+  WHERE iss=$1 AND teacher_id=$2 AND course_id=$3 AND id=$4`,[actor.iss,actor.sub,ref.courseId,ref.operation]);
+ if(!r||r.mode!=='出题'||r.expired||!(await c.query('SELECT FROM teaching.teacher_task_settlements WHERE iss=$1 AND teacher_id=$2 AND id=$3',[actor.iss,actor.sub,r.id])).rowCount)fail(409,'请核对原出题任务。');
+ for(const id of targets){
+  if(!available(r.sources,await editions(c,id,r.sources.map(s=>s.edition))))fail(409,'原件并未授权给共享题库的所有教学班；未写入题库。');
+ }
+ await c.query('INSERT INTO teaching.teacher_task_quiz_refs(iss,teacher_id,task_id,quiz_id) VALUES($1,$2,$3,$4)',[actor.iss,actor.sub,ref.operation,quizId]);
+}
+type Target={id:string;courseId:number;modelId:number;revision:number;digest:string;settled?:boolean;input?:{mode:string;coverageScope?:unknown;recentContext?:unknown;currentLessonDraft?:unknown;previousReview?:unknown;sources:{material:string;text:string}[]}};
+export function verifyTeacherTask(pool:Pool,actor:Actor,t:Target){
+ return inTransaction(pool,async c=>{
+  await course(c,actor,t.courseId);
+  const {rows:[r]}=await c.query<Row>(`SELECT ${fields} FROM teaching.teacher_task_refs
+   WHERE iss=$1 AND teacher_id=$2 AND course_id=$3 AND id=$4`,[actor.iss,actor.sub,t.courseId,t.id]);
+  if(!r||r.digest!==t.digest||r.modelId!==t.modelId||r.revision!==t.revision||r.expired)fail(409,'未找到有效的原教学请求，请核对用量，不会重新生成。');
+  const current=await editions(c,t.courseId,r.sources.map(s=>s.edition),!!t.input);
+  if(!available(r.sources,current))fail(409,'原课程资料已更新或撤回。');
+  if(t.input){
+   const names=r.sources.map((s,i)=>t.input!.coverageScope?'资料'+(i+1):current.get(s.edition)!.name);
+   const used=[...new Set(t.input.sources.map(s=>s.material))];
+   for(const hit of t.input.sources){
+    const ref=r.sources[names.indexOf(hit.material)],excerpt=typeof hit.text==='string'?hit.text.replace(/^…|…$/gu,'').trim():'';
+    if(!ref||!excerpt||!current.get(ref.edition)?.body?.includes(excerpt))fail(409,'资料引文与已登记版本原文不符。');
+   }
+   if(t.input.currentLessonDraft!==undefined||t.input.previousReview!==undefined||t.input.recentContext!==undefined||t.input.mode!==r.mode||names.length!==used.length||names.some((n,i)=>n!==used[i]))fail(409,'教学输入和登记原件不一致。');
+  }
+  if(t.settled)await c.query('INSERT INTO teaching.teacher_task_settlements(iss,teacher_id,id) VALUES($1,$2,$3) ON CONFLICT DO NOTHING',[actor.iss,actor.sub,r.id]);
+ });
+}

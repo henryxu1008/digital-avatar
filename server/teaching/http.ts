@@ -10,6 +10,7 @@ import {recoveryLog,recoveryTask} from './recovery-log.ts';
 import {aiHealth} from './studio-report.ts';
 import {reconcileSettlements} from './ai-settlements.ts';
 import {experimentReview} from './experiment-read.ts';
+import {verifyTeacherTask} from './teacher-tasks.ts';
 import {assignmentReview} from './assignment-requests.ts';
 import {experimentRewards} from './experiment-rewards.ts';
 import {experimentReviewRequest} from '../../shared/experiment-api.ts';
@@ -114,6 +115,7 @@ export function teachingHttp(connectionString:string,origin:string,verify:Verify
   recoverRewards,
   accountingPool:()=>pool,
   recoverAccounting:()=>!shutdown?accounting?.drain():undefined,
+  teacherTask:(actor:Actor,target:Parameters<typeof verifyTeacherTask>[2])=>verifyTeacherTask(pool,actor,target),
   assignmentReview:(actor:Actor,input:unknown)=>assignmentReview(pool,actor,input),
   experimentReview:(actor:Actor,input:unknown)=>{
    const target=experimentReviewRequest.safeParse(input);

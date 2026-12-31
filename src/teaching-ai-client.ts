@@ -9,6 +9,7 @@ import {courseAIConfig,courseAIGateway} from './course-ai-gateway';
 import {studentModelReady} from './student-ai-client';
 import {isLocalConnection,modelConnection,requestModelConnection} from './model-connection';
 import type {TeachingRequest,PendingTeachingRequest} from './teaching-turn-recovery';
+import {schoolTeacherTurn} from './school-teacher-tasks';
 import {qaDraftId,verifyQAQueue} from './school-qa-requests';
 import {reserveTeachingRequest,teachingInput,teachingReceiptQuery,withTeachingLock} from './teaching-turn-recovery';
 import {lessonRepair,normalizeTeachingOutput,teachingOutputIssue} from '../shared/teaching-format.mjs';
@@ -75,6 +76,12 @@ export async function requestTeachingAI(store:Store,user:User,model:Model,reques
   try{recentContext=JSON.parse(last.content)?.recentContext}catch{/* Legacy plain-text turns have no structured history. */}
  }
  const pending=Array.isArray(recentContext)?{...request,recentContext:recentContext.slice(-3)}:request;
+ if(store.school&&['备课','出题','批阅','答疑'].includes(request.mode)){
+  // A continuation may depend on withdrawn sources not present in this turn.
+  // Do not silently bind historical material to a different source revision.
+  if(pending.recentContext?.length||pending.prepDraft)throw Error('校园教学任务请使用当前课程原件重新提问，暂不带入旧回复或资料草稿。');
+  return schoolTeacherTurn(store,pending,config.revision,signal,assertCurrent).then(result=>{request.id=pending.id;return result});
+ }
  const input=teachingInput(pending);
  await withTeachingLock(user.id,courseId,()=>{
   signal.throwIfAborted();

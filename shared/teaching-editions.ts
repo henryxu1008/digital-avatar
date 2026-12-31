@@ -35,6 +35,7 @@ export const editionBody=z.strictObject({
  targets:z.array(z.strictObject({courseId:version,rosterVersion:version,bankVersion:version})).min(1).max(100),
  content:z.union([editionInput,planInput]),
  withdraw:z.array(version).max(100).optional(),resolve:requestIds.optional(),
+ teacherTask:z.strictObject({courseId:version,operation:z.uuid(),index:z.int().nonnegative().max(99)}).optional(),
 });
 export const editionReceipt=z.strictObject({id:z.string(),requestId:z.uuid(),version,removed:z.boolean()});
 const bankLabel=z.strictObject({kind:z.literal('bank-label'),question:z.string(),point:z.string(),type:z.enum(quizTypes),

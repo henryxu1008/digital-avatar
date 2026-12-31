@@ -7,6 +7,7 @@ import {requireResourceFile,resourceFileInfo} from './resource-uploads.ts';
 import {bankSeparationIssues,lockDisclosures} from './disclosure.ts';
 import {syncQuestions} from './question-bank.ts';
 import type {ImportedQuestion,RosterSnapshot} from './roster.ts';
+import {attachTaskDraft} from './teacher-tasks.ts';
 import {resolveQARequests} from './course-qa-requests.ts';
 import {digest} from './digest.ts';
 
@@ -200,6 +201,10 @@ export async function writeEdition(pool:Pool,actor:Actor,courseId:number,request
   if(body.resolve){
    if(content.kind!=='faq'||!content.enabled||remove)fail(400,'只能在启用标准问答时同步处理疑问。');
    await resolveQARequests(c,actor,ids,body.resolve,content.question);
+  }
+  if(body.teacherTask){
+   if(content.kind!=='quiz'||content.question.id!==id||content.question.enabled||expected!==0||remove)fail(400,'生成题目只能另存为未发布草稿。');
+   await attachTaskDraft(c,actor,body.teacherTask,ids,id);
   }
   if(content.kind==='plan'){
    if(id!=='teaching-plan'||expected||remove||body.withdraw||!same(ids,content.changes.map(p=>p.courseId)))

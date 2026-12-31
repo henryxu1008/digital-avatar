@@ -107,6 +107,7 @@ export function createProductionServer({env=process.env,dist=root,redis,gateway:
  const courseChat=env.TEACHING_DATABASE_URL?async()=>(await teachingService()).chat():undefined;
  const experimentReview=env.TEACHING_DATABASE_URL?async(actor,target)=>
   (await teachingService()).experimentReview(actor,target):undefined;
+ const teacherTask=env.TEACHING_DATABASE_URL?async(actor,target)=>(await teachingService()).teacherTask(actor,target):undefined;
  const assignmentReview=env.TEACHING_DATABASE_URL?async(actor,target)=>
   (await teachingService()).assignmentReview(actor,target):undefined;
  const enableStudio=env.STUDIO_BATCH_ENABLED==='true';
@@ -273,7 +274,7 @@ export function createProductionServer({env=process.env,dist=root,redis,gateway:
    }
    if(url.pathname==='/api/skill-gateway'){
     const parsed=parseSkillGatewayBody(await body(req,url.pathname));
-    return await serveSkillGateway(gateway,{method:req.method,headers:req.headers,body:parsed,onModel:classify,courseChat,experimentReview,assignmentReview,studioBatch,isClosing:()=>!server.listening},res);
+    return await serveSkillGateway(gateway,{method:req.method,headers:req.headers,body:parsed,onModel:classify,courseChat,experimentReview,assignmentReview,teacherTask,studioBatch,isClosing:()=>!server.listening},res);
    }
    if(url.pathname.startsWith('/api/learning-execution/')){
     if(!execution)return json(res,503,{error:'执行服务尚未配置'});

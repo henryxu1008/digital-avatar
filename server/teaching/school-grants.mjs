@@ -79,6 +79,7 @@ export function schoolGrants(key,login){
   tables('SELECT,INSERT','market_settlements','market_settlement_lines','market_settlement_decisions',
    'market_settlement_claims','market_settlement_payments');
   tables('SELECT','payment_scope');
+  tables('SELECT,INSERT','teacher_task_refs','teacher_task_settlements','teacher_task_quiz_refs');
   tables('SELECT,INSERT','payment_settings','payment_orders','payment_merchant_secrets','payment_refund_requests',
    'payment_refund_receipts','payment_refund_finance_records','payment_audit');
   for(const table of ['payment_settings','payment_merchant_secrets'])grant('UPDATE','teaching.'+table,['value']);

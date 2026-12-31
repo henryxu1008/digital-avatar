@@ -1,5 +1,7 @@
 import {getCourseGraph,graphVersions} from './knowledge-graph.ts';
 import {capabilities,listAvatars,getAvatar,getAvatarReceipt,executeAvatar} from './avatars.ts';
+import {teacherTaskInput,teacherTaskList,teacherTaskRow} from '../../shared/teacher-tasks.ts';
+import {listTeacherTasks,registerTeacherTask} from './teacher-tasks.ts';
 import {readQARequests,saveQARequest} from './course-qa-requests.ts';
 import {qaRequestBody,qaRequestPage} from '../../shared/teaching-editions.ts';
 import {recordReview,readReviews} from './review-progress.ts';
@@ -253,6 +255,11 @@ export function createTeachingApp(pool:Pool,authenticate:Auth,publicOrigin:strin
    fail(409,'这份试卷包含新版题型，请升级教学页面后重新打开。');
   return c.json(workSchema.parse(work),200);
  });
+ const tasks='/courses/{courseId}/teacher-tasks';
+ app.openapi(createRoute({method:'get',path:tasks,request:{headers,params:courseParams},responses:response(teacherTaskList)}),
+  async c=>c.json(teacherTaskList.parse(await listTeacherTasks(pool,c.get('actor'),c.req.valid('param').courseId)),200));
+ app.openapi(createRoute({method:'post',path:tasks,request:{headers:write,params:courseParams,body:payload(teacherTaskInput)},responses:response(teacherTaskRow)}),
+  async c=>c.json(teacherTaskRow.parse(await registerTeacherTask(pool,c.get('actor'),c.req.valid('param').courseId,c.req.valid('header')['idempotency-key'],c.req.valid('json'))),200));
  const reviews='/works/{workId}/review-requests';
  app.openapi(createRoute({method:'get',path:reviews,
   request:{headers,params:workParams},responses:response(reviewRequestsSchema)}),
