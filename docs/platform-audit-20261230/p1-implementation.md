@@ -91,3 +91,20 @@ node --experimental-strip-types tests/upstream-pages-browser.mjs --production
 | 静态与构建 | 两套 TypeScript 检查、Vite 构建、构建产物原页冒烟、本地化增量检查、差异空白检查通过。原有 5,326 条未翻译内容仍在。上游 108 行入口及 99 项需求基线核对，菜单标识、名称和顺序一致。 |
 
 上述结果说明所列测试场景在本机成立。原审计的 52 行 P1 入口包含同一个页面上的多种操作，是否已接入以本记录的操作和限制为准。
+
+
+## P1 收尾专项：三线本地分支联合验证（2026-12-31）
+
+合并保留三条独立变更的原提交：教师任务 `cf629f2`、校园沙盒/MCP `2163b81`、市场/名册/历史预检 `7a4952f`，合并树 `e48d533`。联合修订 `6755a77` 收齐命令类型和脚本清单、就绪权限以及 17 条缺失译文。沿用原有角色、导航和页面，四份导航/路由定义与起点 `a38ea1a` 完全一致，未增加平行工作台。所有验证仅本机隔离测试、替身模型/供应商、实际 PostgreSQL/Redis/SQLite 测试库与 Microsoft Edge；未接触正式站点、真实个人史料、外部供应商、真钱支付或真实学籍，没有部署或压力测试。
+
+| 执行范围 | 结果（Node 报告） |
+| --- | --- |
+| 五文件核心联合：`pilot-grants`、`teaching-readiness`、`school-teacher-tasks`、`roster-proposals`、`p1-history-preflight` | 首轮 22/23，测试搭建顺序错误：预先导入的数据库按原隔离原则不能新建试点绑定。修正为 069 空库先绑定、再导入、再升级；最终同五文件串行 23/23（107.17 秒）。 |
+| 八文件业务联合：`app-routes`、`navigation-order`、`conversations`、`market-media`、`market`、`pilot-isolation`、`upstream-school-sandbox`、`upstream-school-tools` | 42/42（181.02 秒）。 |
+| 目录与历史升级三文件：`migration-projection`、`school-directory`、`teaching-roster` | 18/18（101.28 秒）。 |
+| 原页面 Edge 联合：`sandbox-admin-browser`、`upstream-conversations-browser`、`upstream-market-workspace-browser`、`upstream-private-browser`、`upstream-roster-proposals-browser`、`upstream-school-assignments-browser`、`upstream-school-tools-browser` | 7/7（275.24 秒）；中文业务场景串行运行，功能代码不变，期间仅补齐独立的翻译字典。包括 390px 班级申请、原号断线恢复、审批不直接变更名册、正式目录确认，校内沙盒原请求重认、教师任务/题库、原授权工具、私人资料及会话市场跨设备恢复。 |
+| `npm run build`、`npm run check:localization` | 最终候选均 exit 0；2640 模块打包成功，已有体积/动态导入警告和 5323 条历史译文债务，不计新增遗漏。 |
+
+核心权限回归从 069 库升级并逐项比较旧迁移名称、版本及摘要；新版本按顺序为 070、071、072、073、076。使用原脚本 `grantPlan` 与 `verifyGrants` 真实校验各职责的 ACL，分别撤销课程任务登记、执行请求回单和名册表权限时就绪检查必须失败；恢复准确授权才成功。Web 不能写真实名册、候选资格或校方观察；目录职责不能更改审核决定、读取审核理由及执行台账；工作节点不能写教师回执、名册决定或执行请求回执。13 项真实越权 SQL 检查均以权限拒绝结束，未添加任意表通配授权。
+
+这次完成的是既有规则可证实的 P1 行为，不代表正式校园验收通过。下列事项仍以真实产品/校方权威规则为前置：媒体产品和小组付费执行的价格、付款人、交付与退款规则；正式开停复课、审核后的学籍写入系统、实验/作业按组授予；历史知识、声音、记忆、访客的授权归属及真实迁移。没有把候选名单、浏览器原型记录、付费意图或预检通过推断为真实授权。
