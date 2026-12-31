@@ -416,15 +416,22 @@ async function teacherDraftRecovery(t,backend,office,qa,open,classroom){
    if(lose&&b.action==='course-ai-teaching'){lose=false;await route.abort();dropResponse();return}
    return route.fulfill({json:data});
   };
-  for(const device of [office,qa])await device.route('**/api/skill-gateway',paid);
-  // The source selection is intentionally reset by a school refresh after
-  // publishing the previous reviewed FAQ. Re-select as a real teacher would.
-  await office.locator('.teach-source-row').filter({hasText:'讲义.docx'}).getByRole('checkbox').check();
-  const tools=button(office,'教学工具');if(await tools.isVisible())await tools.click();
-  await office.getByRole('button',{name:/^AI 备课/}).click();
-  await office.getByRole('textbox',{name:'教学问题'}).fill('请根据讲义准备本节课。');
+  // A different teacher device settled the earlier dropped FAQ request. Start
+  // this distinct prep task in a freshly authenticated workspace, not that old FAQ tab.
+  const prepDevice=await classroom('T001','AI学习工作台',async device=>{
+   await device.route('**/api/skill-gateway',gateway);
+   await device.route('**/api/skill-gateway',paid);
+  });
+  const material=prepDevice.locator('.teach-source-row').filter({hasText:'讲义.docx'}).getByRole('checkbox');
+  await material.check();
+  const tools=button(prepDevice,'教学工具');if(await tools.isVisible())await tools.click();
+  await prepDevice.getByRole('button',{name:/^AI 备课/}).click();
+  await prepDevice.getByText('会话模式 · 备课',{exact:true}).waitFor();
+  await material.check();
+  await prepDevice.getByRole('textbox',{name:'教学问题'}).fill('请根据讲义准备本节课。');
+  assert.ok(await material.isChecked());assert.ok(await button(prepDevice,'发送').isEnabled());
   const isOriginal=r=>r.url().endsWith('/api/skill-gateway')&&r.postDataJSON()?.action==='course-ai-teaching'&&r.postDataJSON()?.teacherTask;
-  await Promise.all([office.waitForEvent('requestfailed',{predicate:isOriginal}),button(office,'发送').click(),originalResponseDropped]);
+  await Promise.all([prepDevice.waitForEvent('requestfailed',{predicate:isOriginal}),button(prepDevice,'发送').click(),originalResponseDropped]);
   // Begin on a genuinely independent, empty browser context after the
   // original response was lost. Install both gateway routes before its
   // first navigation; none of the earlier QA page's local state is shared.
@@ -434,6 +441,7 @@ async function teacherDraftRecovery(t,backend,office,qa,open,classroom){
    await page.route('**/api/skill-gateway',gateway);
    await page.route('**/api/skill-gateway',paid);
   });
+  assert.notEqual(recovery.context(),prepDevice.context());
   assert.notEqual(recovery.context(),office.context());
   assert.notEqual(recovery.context(),qa.context());
   await button(recovery,'核对教学任务').click();
