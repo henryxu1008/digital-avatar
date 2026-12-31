@@ -9,8 +9,8 @@ export function SelfExperimentReviewQueue({store,user,onSave}:{store:Store;user:
  const queue=selfExperimentReviewQueue(store,user),run=queue.find(r=>r.id===id);
  const close=()=>{if(feedback.trim()&&!window.confirm('终验意见尚未保存，确定关闭？'))return;setId(null);setFeedback('');setError('')};
  const ref=useDialogKeyboard(!!run,close);
- return <section className="table-wrap"><h2>自主实验终验</h2><p className="muted">教师和学生自主提交的奖励申请由平台验收，通过后按提交时的规则发放一次。</p>
-  {queue.length?queue.map(r=><div className="experiment-participant-row" key={r.id}><span>{r.title} · {store.users.find(u=>u.id===r.studentId)?.name||'已注销用户'} · {r.participantRole||'学生端'}</span><button className="primary" onClick={()=>{setId(r.id);setPassed(true);setFeedback('');setError('')}}>自主实验终验</button></div>):<div className="empty">暂无待终验的自主实验</div>}
+ return <section className="practice-surface practice-review-card practice-self-review"><div className="practice-review-heading"><div className="practice-review-icon"><BookOpenIcon/></div><div><h3>自主实验终验</h3><p>验收师生自主提交的奖励申请，通过后发放对应奖励。</p></div><span className="practice-review-count">{queue.length} 项</span></div>
+  {queue.length?<div className="practice-review-list">{queue.map(r=><div className="practice-review-row" key={r.id}><div><strong>{r.title}</strong><small>{store.users.find(u=>u.id===r.studentId)?.name||'已注销用户'} · {r.participantRole||'学生端'}</small></div><button className="primary" onClick={()=>{setId(r.id);setPassed(true);setFeedback('');setError('')}}>开始终验</button></div>)}</div>:<div className="practice-review-empty"><span><BookOpenIcon/></span><div><strong>当前没有自主实验待终验申请</strong><small>师生提交的奖励申请会显示在这里。</small></div></div>}
   {run&&<div className="overlay" onClick={close}><div className="modal experiment-modal experiment-dialog" ref={ref} role="dialog" aria-modal="true" aria-label="自主实验终验" onClick={e=>e.stopPropagation()}>
    <ExperimentDialogHeader title="自主实验终验" subtitle={run.title+" · 奖励 "+(run.rewardPoints||0)+" 积分"} onClose={close}/><div className="experiment-dialog-body experiment-dialog-grid"><main className="experiment-dialog-main"><div className="experiment-detail-block"><h3>验收标准</h3><p>{run.acceptance}</p><h3>提交成果</h3><p style={{whiteSpace:'pre-wrap'}}>{run.result}</p></div>
    <label className="field">终验结论<select aria-label="终验结论" value={passed?'通过':'退回补充'} onChange={e=>setPassed(e.target.value==='通过')}><option>通过</option><option>退回补充</option></select></label>
@@ -20,3 +20,5 @@ export function SelfExperimentReviewQueue({store,user,onSave}:{store:Store;user:
   </div></div>}
  </section>
 }
+
+function BookOpenIcon(){return <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"><path d="M12 7v14M12 7C9 4 5.5 4 3 5v14c3-1 6.5-1 9 2m0-14c3-3 6.5-3 9-2v14c-3-1-6.5-1-9 2"/></svg>}

@@ -45,10 +45,10 @@ try{
  await tabs.filter({hasText:'全部用户'}).click();await page.getByRole('button',{name:'新增用户'}).click();
  const editor=page.getByRole('dialog',{name:'新增用户'});await editor.waitFor();
  await editor.getByLabel('姓名',{exact:true}).fill('测试教师');
- await editor.getByLabel('测试手机号').fill('19900000001');
+ await editor.getByLabel('手机号').fill('19900000001');
  await editor.getByRole('button',{name:'保存'}).click();
  await editor.getByText('该手机号已被其他账号使用。').waitFor();
- await editor.getByLabel('测试手机号').fill('19900009999');
+ await editor.getByLabel('手机号').fill('19900009999');
  await editor.getByLabel('角色').selectOption('教师端');
  assert.ok((await editor.getByLabel('账号编号').inputValue()).startsWith('T-'));
  await editor.getByRole('button',{name:'保存'}).click();await editor.waitFor({state:'hidden'});

@@ -63,6 +63,14 @@
 .student-learning-analysis .study-knowledge-group-head>div>small{display:block;margin-top:3px;color:#79819a;font-size:13px;line-height:1.5;overflow-wrap:anywhere}
 .student-learning-analysis .study-knowledge-group-head .study-knowledge-group-progress{flex:none;padding:4px 9px;border-radius:7px;background:#efedfa;color:#62589b;font-size:13px;white-space:nowrap}
 .student-learning-analysis .study-knowledge-group-head button{flex:none}
+.student-learning-analysis .study-knowledge-group-head .study-knowledge-toggle{display:flex;align-items:center;gap:10px;flex:1;min-width:0;min-height:0;padding:0;border:0;background:transparent;color:#2f3150;text-align:left;white-space:normal}
+.student-learning-analysis .study-knowledge-group-head .study-knowledge-toggle:hover{background:transparent;border-color:transparent}
+.student-learning-analysis .study-knowledge-toggle>span:last-child{flex:1;min-width:0}
+.student-learning-analysis .study-knowledge-toggle b{display:block;color:#2f3150;font-size:15px;font-weight:700;line-height:1.5;overflow-wrap:anywhere}
+.student-learning-analysis .study-knowledge-toggle small{display:block;margin-top:3px;color:#79819a;font-size:13px;font-weight:400;line-height:1.5;overflow-wrap:anywhere}
+.student-learning-analysis .study-knowledge-chevron{display:grid;place-items:center;flex:none;width:24px;height:24px;border-radius:7px;background:#eeebfc;color:#654dd5;font-size:19px;line-height:1}
+.student-learning-analysis .study-knowledge-group-body{padding-top:2px}
+.student-learning-analysis .study-knowledge-group-body[hidden]{display:none}
 .student-learning-analysis .study-knowledge-points{padding:0 12px}
 .student-learning-analysis .study-knowledge-points .study-knowledge-row{padding:12px 2px}
 .student-learning-analysis .study-knowledge-group-empty{padding:11px 14px 0;color:#7b8196;font-size:14px;line-height:1.6}
@@ -70,6 +78,8 @@
 .student-learning-analysis .study-chart-summary>div{display:flex;flex-direction:column;gap:3px;min-width:0;padding:9px 12px;border-radius:10px;background:#faf9fe}
 .student-learning-analysis .study-chart-summary b{color:#37315d;font-size:18px;font-weight:700;line-height:1.4;overflow-wrap:anywhere}
 .student-learning-analysis .study-chart-summary small{color:#7b8196;font-size:13px;line-height:1.45}
+.student-learning-analysis .study-path-preview{display:grid;gap:5px;margin-top:8px}
+.student-learning-analysis .study-path-preview>span{display:block;min-width:0;padding:6px 9px;border-left:2px solid #b7a9ed;border-radius:0 6px 6px 0;background:#fff;color:#565d75;font-size:13px;line-height:1.45;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .student-learning-analysis .study-knowledge-row>div:first-child{flex:1;min-width:0}
 .student-learning-analysis .study-knowledge-row b,
 .student-learning-analysis .study-path-row b,
@@ -185,8 +195,9 @@
  .student-learning-analysis .study-chart-summary{grid-template-columns:1fr;gap:7px}
  .student-learning-analysis .study-chart-summary>div{flex-direction:row;align-items:center;justify-content:space-between}
  .student-learning-analysis .study-knowledge-group-head{align-items:flex-start;flex-wrap:wrap}
- .student-learning-analysis .study-knowledge-group-head>div{flex-basis:calc(100% - 20px)}
- .student-learning-analysis .study-knowledge-group-head button{margin-left:auto}
+ .student-learning-analysis .study-knowledge-group-head .study-knowledge-toggle{flex-basis:100%}
+ .student-learning-analysis .study-knowledge-group-head>button:not(.study-knowledge-toggle){margin-left:auto}
+ .student-learning-analysis .study-grid-compact>.study-compact:nth-child(3) .study-chart{flex:0 0 175px;min-height:175px;height:175px}
 }
 @media(max-width:420px){
  .student-learning-analysis .study-metrics{grid-template-columns:1fr}
@@ -206,6 +217,13 @@
 .student-learning-analysis .study-grid-compact .course-list-toolbar h2{font-size:17px;letter-spacing:-.01em}
 .student-learning-analysis .study-metrics .metric{min-height:122px;padding:18px 20px;border:1px solid #ffffffa8;border-radius:15px}
 .student-learning-analysis .study-metrics .metric>strong{font-size:29px;margin:6px 0}
+.student-learning-analysis .study-grid-compact>.study-compact:nth-child(3) .study-chart{flex:1 1 250px;height:auto;min-height:250px}
+.student-learning-analysis .study-grid-compact>.study-compact:nth-child(3) .study-chart{display:flex;flex-direction:column}
+.student-learning-analysis .study-grid-compact>.study-compact:nth-child(3) .study-chart-grid{flex:1;min-height:0;height:auto}
+.student-learning-analysis .study-grid-compact>.study-compact:nth-child(3) .study-chart-summary{margin-top:auto}
+.student-learning-analysis .study-path-row{min-height:88px}
+.student-learning-analysis .study-path-row .study-clamp{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;white-space:normal;overflow:hidden}
+.student-learning-analysis .study-path-preview>span{max-width:100%}
 @media(max-width:1250px){
  .student-learning-analysis .student-study-grid.study-grid-compact{grid-template-columns:minmax(0,1fr)}
 }

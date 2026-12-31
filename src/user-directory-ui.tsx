@@ -109,7 +109,7 @@ export function UserDirectory({store,user,setStore,notify,onCreate,onEdit,onTogg
    <p className="directory-scroll-hint">表格可横向滚动查看完整字段。</p>
   </section>
   {currentDetail&&<DirectoryDetail row={currentDetail} full={full} store={store} onClose={()=>setDetail(null)}/>}
-  {batchOpen&&<UserBatchImport store={store} user={user} initialRole={batchRole} initialOrg={org&&store.orgs.some(o=>o.id===org&&o.status!=='停用')?org:undefined} onClose={()=>setBatchOpen(false)} onSave={(role,orgId,entries,classIds)=>{const next=saveImportedUsers(store,user,role,orgId,entries,classIds);if(next===store)return false;setStore(next);notify(`已创建 ${entries.length} 个${role==='学生端'?'学生':'教师'}账号${classIds.length?'，并完成班级关联':''}。`);return true}}/>}
+  {batchOpen&&<UserBatchImport store={store} user={user} initialRole={batchRole} initialOrg={org&&store.orgs.some(o=>o.id===org&&o.status!=='停用')?org:undefined} onClose={()=>setBatchOpen(false)} onSave={(role,orgId,entries,classIds,options)=>{const next=saveImportedUsers(store,user,role,orgId,entries,classIds,options);if(next===store)return false;setStore(next);notify(`已创建 ${entries.length} 个${role==='学生端'?'学生':'教师'}账号${classIds.length?'，并完成班级关联':''}。`);return true}}/>}
  </div>;
 }
 
