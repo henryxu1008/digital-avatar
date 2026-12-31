@@ -138,3 +138,27 @@ test('reused ownership evidence and unlisted artifacts fail closed; relative and
   const rejected=await f.run({directory});assert.equal(rejected.total,0);assert.deepEqual(rejected.reasons,{invalid_snapshot_root:1});
  }
 });
+
+test('payload claimed as ownership evidence blocks both rows, by name or by hash',async t=>{
+ for(const alias of ['name','hash','measured']){
+  const f=await fixture(t),[knowledge,voice]=f.manifest.entries;
+  if(alias==='name')voice.ownership[0].file=knowledge.archive;
+  if(alias==='hash')voice.ownership[0].sha256=knowledge.sha256;
+  if(alias==='measured')await writeFile(join(f.directory,voice.ownership[0].file),await readFile(join(f.directory,knowledge.archive)));
+  const report=await f.run();assert.equal(report.ready,false);
+  for(const category of ['knowledge','voice']){
+   assert.equal(report.categories[category].eligible,0,alias);
+   assert.equal(report.categories[category].reasons.invalid_ownership_evidence,1,alias);
+  }
+  privateFree(report,f);
+ }
+});
+test('index all candidate evidence, even the second choice of an ambiguous claim',async t=>{
+ const f=await fixture(t),[knowledge,voice,memory]=f.manifest.entries;
+ voice.ownership.push({...voice.ownership[0],file:knowledge.archive,sha256:memory.ownership[0].sha256});
+ const report=await f.run();
+ assert.equal(report.categories.knowledge.reasons.invalid_ownership_evidence,1);
+ assert.equal(report.categories.voice.reasons.invalid_ownership_evidence,1);
+ assert.equal(report.categories.memory.reasons.ambiguous_ownership,1);
+ assert.equal(report.categories.visitor.eligible,1);privateFree(report,f);
+});

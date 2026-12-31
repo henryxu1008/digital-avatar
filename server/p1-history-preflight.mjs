@@ -121,7 +121,7 @@ export async function preflightHistory({directory,manifestSha256,issuer,audience
   if(manifest.issuer!==issuer||manifest.audience!==audience)fail('scope_mismatch');
   const entries=manifest.entries;
   const reasons=entries.map(entry=>entryReasons(entry,issuer,audience));
-  const checked=entries.map(()=>[]), actualDigests=new Map(), actualEvidenceDigests=new Map();
+  const checked=entries.map(()=>[]),refs=new Map();
   // Quarantine every member of a collision, not just subsequent entries.
   // Equal payload digest is duplicate even if record/owner/category differ.
   for(const indexes of [...group(entries,e=>filename(e?.archive)?e.archive.toLowerCase():undefined),
@@ -129,24 +129,38 @@ export async function preflightHistory({directory,manifestSha256,issuer,audience
    ...group(entries,e=>object(e?.source)&&identity(e.source.record)&&identity(e.source.issuer)&&identity(e.source.audience)&&typeof e.category==='string'?
       JSON.stringify([e.category,e.source.issuer,e.source.audience,e.source.record]):undefined)])
    for(const index of indexes)reasons[index].add('duplicate_archive');
-  const archiveNames=new Set(entries.filter(e=>filename(e?.archive)).map(e=>e.archive.toLowerCase()));
-  const archiveDigests=new Set(entries.filter(e=>validDigest(e?.sha256)).map(e=>e.sha256));
-  for(const indexes of [...group(entries,e=>filename(e?.ownership?.[0]?.file)?e.ownership[0].file.toLowerCase():undefined),
-   ...group(entries,e=>validDigest(e?.ownership?.[0]?.sha256)?e.ownership[0].sha256:undefined)])
-   for(const index of indexes)reasons[index].add('ambiguous_ownership');
+  function index(key,role,i){
+   if(!refs.has(key))refs.set(key,{archive:new Set(),evidence:new Set()});
+   refs.get(key)[role].add(i);
+  }
+  function collisions(){
+   for(const {archive,evidence} of refs.values()){
+    if(archive.size>1)for(const i of archive)reasons[i].add('duplicate_archive');
+    if(evidence.size>1)for(const i of evidence)reasons[i].add('ambiguous_ownership');
+    if(archive.size&&evidence.size)for(const i of [...archive,...evidence])reasons[i].add('invalid_ownership_evidence');
+   }
+  }
+  for(const [i,entry] of entries.entries()){
+   if(filename(entry?.archive))index('name:'+entry.archive.toLowerCase(),'archive',i);
+   if(validDigest(entry?.sha256))index('hash:'+entry.sha256,'archive',i);
+   for(const proof of Array.isArray(entry?.ownership)?entry.ownership:[]){
+    if(filename(proof?.file))index('name:'+proof.file.toLowerCase(),'evidence',i);
+    if(validDigest(proof?.sha256))index('hash:'+proof.sha256,'evidence',i);
+   }
+  }
+  collisions();
   for(let i=0;i<entries.length;i++){
    const entry=entries[i], issues=reasons[i];
    const evidence=entry?.ownership?.[0];
-   if(filename(evidence?.file)&&archiveNames.has(evidence.file.toLowerCase())||validDigest(evidence?.sha256)&&archiveDigests.has(evidence.sha256))issues.add('invalid_ownership_evidence');
    // Do not open originals for unidentified, duplicate or uncheckpointed
    // entries. Review the opaque evidence bytes first; hash the archive only
    // after that succeeds. Neither file is parsed or copied.
    if(!issues.size){
-    try{const result=await readFrozen(root,evidence.file);checked[i].push(result);if(!actualEvidenceDigests.has(result.hash))actualEvidenceDigests.set(result.hash,[]);actualEvidenceDigests.get(result.hash).push(i);if(result.hash!==evidence.sha256)issues.add('ownership_digest_mismatch');}
+    try{const result=await readFrozen(root,evidence.file);checked[i].push(result);index('hash:'+result.hash,'evidence',i);if(result.hash!==evidence.sha256)issues.add('ownership_digest_mismatch');}
     catch(error){issues.add(errorCode(error));}
    }
    if(!issues.size){
-    try{const result=await readFrozen(root,entry.archive);checked[i].push(result);if(!actualDigests.has(result.hash))actualDigests.set(result.hash,[]);actualDigests.get(result.hash).push(i);if(result.hash!==entry.sha256)issues.add('archive_digest_mismatch');}
+    try{const result=await readFrozen(root,entry.archive);checked[i].push(result);index('hash:'+result.hash,'archive',i);if(result.hash!==entry.sha256)issues.add('archive_digest_mismatch');}
     catch(error){issues.add(errorCode(error));}
    }
   }
@@ -155,9 +169,7 @@ export async function preflightHistory({directory,manifestSha256,issuer,audience
    try{if(!sameFile(before,await lstat(path,{bigint:true})))fail('archive_changed');await noSidecars(path);}
    catch(error){reasons[i].add(errorCode(error));}
   }
-  for(const indexes of actualDigests.values())if(indexes.length>1)for(const i of indexes)reasons[i].add('duplicate_archive');
-  for(const indexes of actualEvidenceDigests.values())if(indexes.length>1)for(const i of indexes)reasons[i].add('ambiguous_ownership');
-  for(const [hash,indexes] of actualEvidenceDigests)if(actualDigests.has(hash)){for(const i of [...indexes,...actualDigests.get(hash)])reasons[i].add('invalid_ownership_evidence');}
+  collisions();
   // Recheck the pinned metadata and directory inventory after examining the payloads.
   if((await readFrozen(root,'manifest.json',{manifest:true})).hash!==manifestSha256)fail('manifest_digest_mismatch');
   if(JSON.stringify(inventory)!==JSON.stringify((await readdir(root)).sort()))fail('archive_changed');
@@ -171,6 +183,3 @@ export async function preflightHistory({directory,manifestSha256,issuer,audience
  }catch(error){increment(report.reasons,errorCode(error));}
  return report;
 }
-
-
-
