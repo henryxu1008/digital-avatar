@@ -117,11 +117,14 @@ test('school catalog versions, private originals and tool grants survive reconne
   [()=>schoolMcpCall(pool,actor,randomUUID(),invocation,adapter).catch(e=>e.status)],
   c=>c.query("INSERT INTO teaching.avatar_mounts(iss,avatar_id,revision,avatar_revision,links,mcp) VALUES($1,$2,2,1,'[]','[]')",[iss,avatar.avatarId]));
  assert.equal(revoked,403);assert.equal(sends,1);
+ const operator={iss,sub:admin,role:'管理端',courseIds:[],permissions:[mcp]},adminKey=randomUUID();
+ assert.equal((await schoolMcpCall(pool,operator,adminKey,{ref,arguments:{}},adapter)).state,'succeeded');
+ assert.deepEqual(new Set((await check(mcp,tools+'?section=mcp')).records.map(e=>e.origin)),new Set(['admin','avatar']));
  await check(student,mount,{...input,expectedRevision:2});
  const change={...configure,expectedRevision:1,service:{...service,enabled:false}};
  const edits=await Promise.all([req(mcp,tools,change),req(mcp,tools,change)]);
  assert.deepEqual(edits.map(r=>r.status).sort(),[200,409]);
- await assert.rejects(invoke(),e=>e.status===409);assert.equal(sends,1);
+ await assert.rejects(invoke(),e=>e.status===409);assert.equal(sends,2);
  await check(student,mount,{...input,expectedRevision:1},409);
  await check(student,tools,event,409);
  await check(student,tools,event,409,testKey);

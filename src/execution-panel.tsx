@@ -1,3 +1,6 @@
+import type {Me} from '../shared/teaching-api.ts';
+import {schoolSandboxTransport} from './school-sandbox-transport.ts';
+import {canonicalJson} from '../shared/canonical-json.ts';
 import {reserveOperation,fingerprintOf} from './operation-receipt.ts';
 import {requestBody} from '../shared/request-limits.mjs';
 import {useEffect,useMemo,useRef,useState} from 'react';
@@ -50,13 +53,13 @@ const pendingKey=(principalId:string,context:string,digest:string)=>'digital-ava
 function draftKey(principalId:string,context:string){return 'digital-avatar:sandbox-draft:'+encodeURIComponent(principalId)+':'+encodeURIComponent(context)}
 function readDrafts(principalId:string,context:string):Drafts{try{const value=JSON.parse(sessionStorage.getItem(draftKey(principalId,context))||'{}');return Object.fromEntries(executionBackends.filter(b=>typeof value?.[b]==='string'&&value[b].length<=20000).map(b=>[b,value[b]]))}catch{return {}}}
 type SandboxContext={runId:string;title:string;onBack:()=>void};
-export function SandboxPanel({principalId,notify,experiment}:{principalId:string;notify:(s:string)=>void;experiment?:SandboxContext}){
- return <SandboxBody key={principalId+':'+(experiment?.runId||'personal')} principalId={principalId} notify={notify} experiment={experiment}/>;
+export function SandboxPanel({principalId,notify,experiment,school}:{school?:Me;principalId:string;notify:(s:string)=>void;experiment?:SandboxContext}){
+ return <SandboxBody school={school} key={JSON.stringify([school?.school,school?.role,principalId,experiment?.runId])} principalId={principalId} notify={notify} experiment={experiment}/>;
 }
-function SandboxBody({principalId,notify,experiment}:{principalId:string;notify:(s:string)=>void;experiment?:SandboxContext}){
- const context=experiment?.runId||'personal';
+function SandboxBody({principalId,notify,experiment,school}:{school?:Me;principalId:string;notify:(s:string)=>void;experiment?:SandboxContext}){
+ const context=JSON.stringify([school?.school,school?.role,experiment?.runId||'personal']);
  const [tokenDraft,setTokenDraft]=useState(''),[token,setToken]=useState('');
- const transport=useMemo(()=>token?executionTransport(token):fetch,[token]),service=useExecutionService(principalId,transport);
+ const transport=useMemo(()=>school?schoolSandboxTransport(school):token?executionTransport(token):fetch,[school,token]),service=useExecutionService(principalId,transport);
  const [backend,setBackend]=useState<ExecutionBackend>('Python'),[workspace,setWorkspace]=useState<ExecutionReceipt['workspace']>('临时实例'),[drafts,setDrafts]=useState<Drafts>(()=>readDrafts(principalId,context)),[busy,setBusy]=useState(false),[detail,setDetail]=useState<string|null>(null),[tab,setTab]=useState<'运行结果'|'运行日志'|'历史记录'>('运行结果'),[query,setQuery]=useState(''),[page,setPage]=useState(1),[draftError,setDraftError]=useState(false),[submitted,setSubmitted]=useState<ExecutionSnapshot|null>(null),[paramsOpen,setParamsOpen]=useState(false),[params,setParams]=useState('{}'),[paramError,setParamError]=useState(''),[actionError,setActionError]=useState(''),[cancelBusy,setCancelBusy]=useState(false);
  const inFlight=useRef(false),live=useRef(false);
  useEffect(()=>{live.current=true;return()=>{live.current=false}},[]);
@@ -74,7 +77,7 @@ function SandboxBody({principalId,notify,experiment}:{principalId:string;notify:
  if(capabilities?.parameters&&(paramsOpen||params.trim()!=='{}')){try{const value=JSON.parse(params);if(!value||typeof value!=='object'||Array.isArray(value)||params.length>8000)throw Error();parameters=value;setParamError('')}catch{setParamError('请输入有效的 JSON 对象（最多 8000 字符）');setParamsOpen(true);return}}
  const input={backend,workspace,script,parameters,...(source?{sourceFileId:source.id,sourceDigest:source.sha256}:{}),experimentRunId:linked?experiment?.runId:undefined};inFlight.current=true;setBusy(true);setActionError('');
  try{
- const started=Date.now(),digest=await fingerprintOf(input),storageKey=pendingKey(principalId,context,digest);
+ const started=Date.now(),digest=await fingerprintOf(canonicalJson(input)),storageKey=pendingKey(principalId,context,digest);
  let legacy:string|undefined;
  try{legacy=sessionStorage.getItem(storageKey)??undefined}catch{}
  const intent=await reserveOperation(storageKey,started,legacy);
@@ -100,7 +103,7 @@ function SandboxBody({principalId,notify,experiment}:{principalId:string;notify:
   }catch{notify('产物操作失败，请刷新后重试')}
  }
  return <div className="sandbox-workspace">
- <details className="profile-panel"><summary>执行服务连接</summary><p className="muted">使用独立执行服务时输入本人令牌。令牌仅在当前页面内存中保留。</p><label className="field">执行服务令牌<input type="password" autoComplete="off" maxLength={512} value={tokenDraft} disabled={busy||cancelBusy} onChange={e=>setTokenDraft(e.target.value)}/></label><div className="actions"><button disabled={busy||cancelBusy||!tokenDraft.trim()} onClick={()=>{setToken(tokenDraft.trim());setTokenDraft('')}}>连接服务</button>{token&&<button disabled={busy||cancelBusy} onClick={()=>{setToken('');setTokenDraft('')}}>断开连接</button>}</div></details>
+ {school?<p className="muted">{snapshot?.mode==='history'?'执行服务暂不可用，当前只显示已保存的学校回执。':'使用当前校园身份访问沙盒。'}</p>:<details className="profile-panel"><summary>执行服务连接</summary><p className="muted">使用独立执行服务时输入本人令牌。令牌仅在当前页面内存中保留。</p><label className="field">执行服务令牌<input type="password" autoComplete="off" maxLength={512} value={tokenDraft} disabled={busy||cancelBusy} onChange={e=>setTokenDraft(e.target.value)}/></label><div className="actions"><button disabled={busy||cancelBusy||!tokenDraft.trim()} onClick={()=>{setToken(tokenDraft.trim());setTokenDraft('')}}>连接服务</button>{token&&<button disabled={busy||cancelBusy} onClick={()=>{setToken('');setTokenDraft('')}}>断开连接</button>}</div></details>}
  {snapshot?.ownedFiles?.length?<details className="profile-panel"><summary>我的文件与有效期</summary>
  <p>更新有效期或移入回收站会撤销已有授权。到期或删除满 7 天后永久清理。</p>
  {snapshot.ownedFiles.map(f=><div className="actions" key={f.id}><span>{f.name} · {f.trashed!==null?'回收站':new Date(f.expires).toLocaleString()+' 到期'}</span>

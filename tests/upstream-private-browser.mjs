@@ -1,6 +1,8 @@
 import {schoolExecution} from './school-execution-fixture.mjs';
 import assert from 'node:assert/strict';
-import {existsSync} from 'node:fs';
+import {existsSync,mkdtempSync,rmSync} from 'node:fs';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
 import test from 'node:test';
 import {chromium} from 'playwright';
 import {createServer} from 'vite';
@@ -9,15 +11,16 @@ import {makeSkillPackage,exportSkillPackage} from '../src/skill-package.ts';
 
 const button=(p,name)=>p.getByRole('button',{name,exact:true});
 test('original pages use private notes, resumable files, skill packages and exact mount versions across devices',{timeout:210000},async t=>{
- const api=await teachingTestServer(t,{browser:false});
- const vite=await createServer({cacheDir:'node_modules/.vite-school-private',server:{host:'127.0.0.1',port:0,hmr:false},logLevel:'error'});
+ const execution=await schoolExecution(t);
+ const api=await teachingTestServer(t,{browser:false,execution});
+ const cacheDir=mkdtempSync(join(tmpdir(),'vite-school-private-'));
+ const vite=await createServer({cacheDir,server:{host:'127.0.0.1',port:0,hmr:false},logLevel:'error'});
  await vite.listen();
- t.after(()=>vite.close());
+ t.after(async()=>{await vite.close();rmSync(cacheDir,{recursive:true,force:true})});
  const origin='http://127.0.0.1:'+vite.httpServer.address().port;
  const browser=await chromium.launch({channel:process.env.DIGITAL_AVATAR_BROWSER_CHANNEL||
   (!existsSync(chromium.executablePath())&&process.platform==='win32'?'msedge':undefined)});
  const devices=[],errors=[],posts=[],recovered=[],executions=[];
- const execution=await schoolExecution(t);
  const avatarBodies=[];
  let conflictPath;
  const drops=new Set(['resources','avatars','library-graphs']);
@@ -36,11 +39,7 @@ test('original pages use private notes, resumable files, skill packages and exac
     return route.fulfill({response,body:html.replace('<head>','<head><meta name="school-login" content="oidc">')});
    }
    if(!path.startsWith('/api/'))return route.continue();
-   if(path.startsWith('/api/learning-execution/')){
-    const task=path.endsWith('/tasks')&&req.method()==='POST';
-    if(task)executions.push(req.headers()['idempotency-key']);
-    return execution.route(route,task&&executions.length===1);
-   }
+   if(path.startsWith('/api/learning-execution/'))throw Error('unexpected standalone execution');
    if(path==='/api/school/session')return route.fulfill({json:{authenticated:true,sessionTag:'asset-test',expiresAt:Math.floor(Date.now()/1000)+300}});
    if(path==='/api/school/changes')return route.fulfill({status:204});
    if(!path.startsWith('/api/teaching/'))return route.fulfill({status:503,json:{}});
@@ -54,6 +53,9 @@ test('original pages use private notes, resumable files, skill packages and exac
    if(req.method()==='POST'&&res.status===409&&path===conflictPath)conflictPath=undefined;
    else if(!res.ok)errors.push([res.status,path,bytes.toString().slice(0,170)]);
    if(req.method()==='POST'&&res.ok){
+    if(path.endsWith('/school-sandbox/tasks')){
+     executions.push(headers['idempotency-key']);if(executions.length===1)return route.abort();
+    }
     posts.push([path,headers['idempotency-key']]);
     if(/\/avatars(?:\/[\da-f-]+)?$/.test(path))avatarBodies.push(req.postDataJSON());
     if(drops.delete(path.split('/').at(-1)))return route.abort();
@@ -97,7 +99,7 @@ test('original pages use private notes, resumable files, skill packages and exac
   await skill.getByText('▸ scripts',{exact:true}).click();
   await button(skill,'▤ demo.py').click();
   await skill.getByText('Python 容器试运行',{exact:true}).click();
-  await skill.getByLabel('执行服务令牌').fill(execution.tokens.S001);
+  assert.equal(await skill.getByLabel('执行服务令牌').count(),0);
   await button(skill,'运行容器脚本').click();
   await skill.locator('.package-script-preview [role=alert]').waitFor();
   await button(skill,'运行容器脚本').click();

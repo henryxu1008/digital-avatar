@@ -8,6 +8,7 @@ import {readEditions,writeEdition,findEdition,editionFile} from './teaching-edit
 import {registerResourceFiles,downloadResourceFile} from './resource-files.ts';
 import {registerResources} from './resource-routes.ts';
 import {toolsPath,toolInput,toolAck,toolsData} from '../../shared/school-tools.ts';
+import {schoolSandbox,type SandboxChannel} from './school-sandbox.ts';
 import {schoolMcpPath,mcpCallInput,mcpCallReceipt} from '../../shared/school-mcp-call.ts';
 import {schoolMcpCall,type SchoolMcpProvider} from './school-mcp-calls.ts';
 import {readTools,writeTool} from './school-tools.ts';
@@ -81,7 +82,7 @@ const directoryQuery=pageQuery.extend({
  q:z.string().trim().max(256).refine(s=>!s.includes('\0')).optional()
 }).strict();
 
-export function createTeachingApp(pool:Pool,authenticate:Auth,publicOrigin:string,recoverRewards?:()=>void,publicationCheck?:PublicationPolicy,conversations?:Conversations,schoolMcp?:SchoolMcpProvider){
+export function createTeachingApp(pool:Pool,authenticate:Auth,publicOrigin:string,recoverRewards?:()=>void,publicationCheck?:PublicationPolicy,conversations?:Conversations,schoolMcp?:SchoolMcpProvider,schoolRunner?:SandboxChannel){
  const app=new OpenAPIHono<Env>({defaultHook:result=>{
   if(!result.success)fail(400,'请求参数无效，请核对后重试。');
  }}).basePath(prefix);
@@ -112,6 +113,7 @@ export function createTeachingApp(pool:Pool,authenticate:Auth,publicOrigin:strin
   const toolManager=actor.role==='管理端'&&(
    (actor.permissions?.includes('skills:manage')||actor.permissions?.includes('mcp:manage'))&&c.req.path===prefix+toolsPath||
    actor.permissions?.includes('mcp:manage')&&c.req.path===prefix+schoolMcpPath||
+   actor.permissions?.includes('sandbox:manage')&&c.req.path.startsWith(prefix+'/school-sandbox/')||
    actor.permissions?.includes('skills:manage')&&/^\/resource-files(?:\/|$)/.test(c.req.path.slice(prefix.length)));
   if(!toolManager&&!directory&&!profile&&!['教师端','学生端'].includes(actor.role)&&!experimentAdmin(actor)&&!knowledgeAdmin(actor)&&!creditAdmin(actor)&&!marketAdmin(actor)||!Array.isArray(actor.courseIds)||
     !actor.courseIds.every(n=>Number.isSafeInteger(n)&&n>=1&&n<=2147483647))
@@ -140,9 +142,10 @@ export function createTeachingApp(pool:Pool,authenticate:Auth,publicOrigin:strin
    await stream.pipeTo(new WritableStream());
   return c.json({error:'教学请求过大。'},413);
  }});
- const limits=new Map(Object.values(teachingLimits).map(bytes=>[bytes,limit(bytes)]));
+ const limits=new Map([...Object.values(teachingLimits),requestBytes(prefix+'/school-sandbox/tasks')].map(bytes=>[bytes,limit(bytes)]));
  const workLimit=limits.get(teachingLimits.work)!;
  app.use('*',(c,next)=>(limits.get(requestBytes(c.req.path))??workLimit)(c,next));
+ app.all('/school-sandbox/*',c=>schoolSandbox(pool,c.get('actor'),new URL(c.req.url),c.req.method,c.req.raw,schoolRunner));
  registerResourceFiles(app,pool);
  registerResources(app,pool,publicationCheck);
  registerStudioArchive(app,pool,publicationCheck);

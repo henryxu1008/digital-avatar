@@ -39,14 +39,26 @@ test('existing knowledge, skill and MCP management pages recover authenticated c
   await server.getByLabel('Streamable HTTP 地址',{exact:true}).fill('https://tools.example.org/mcp');
   await button(server,'保存服务').click();
   await server.getByText('学校工具',{exact:true}).first().waitFor();
+  // Real IndexedDB journal, real browser transport. Simulate a dropped first
+  // response and recover the same client operation after object key reordering.
+  const attempts=[];
+  await server.route('**/api/teaching/v1/school-tools/call',async r=>{
+   const key=r.request().headers()['idempotency-key'];attempts.push(key);
+   if(attempts.length===1)return r.abort();
+   return r.fulfill({json:{requestId:key,state:'succeeded',providerReceipt:'offline-edge-receipt',charged:false,output:'fixture'}});
+  });
+  const call=(reverse)=>server.evaluate(async reverse=>{
+   const {invokeSchoolTool}=await import('/src/school-tools.ts');
+   const s={school:{school:'https://school.test',userId:'A001',role:'管理端'},mcpServices:[{id:'school-example',enabled:true,revision:1,tools:[{name:'fixture'}]}]};
+   return invokeSchoolTool(s,{serviceId:'school-example',toolName:'fixture'},reverse?{b:2,a:1}:{a:1,b:2});
+  },reverse);
+  await assert.rejects(call(false));await call(true);assert.equal(attempts.length,2);assert.equal(attempts[0],attempts[1]);assert.ok(attempts[0]);
   const sandbox=await open('沙盒与产物','A001','/me?workspace=upstream');
-  await sandbox.getByLabel('管理执行令牌').fill(execution.tokens.A001);
-  await button(sandbox,'连接服务').click();
-  await button(sandbox,'断开连接').waitFor();
+  assert.equal(await sandbox.getByLabel('管理执行令牌').count(),0);
   await button(sandbox,'执行环境').click();
   await button(sandbox,'配置').first().click();
   await sandbox.getByLabel('执行超时（秒）').fill('35');
-  const saved=sandbox.waitForResponse(r=>r.url().includes('/api/learning-execution/')&&r.request().method()==='POST');
+  const saved=sandbox.waitForResponse(r=>r.url().includes('/school-sandbox/admin/config')&&r.request().method()==='POST');
   await button(sandbox,'保存配置').click();
   assert.equal((await saved).status(),200);
   assert.equal(drops.size,0);

@@ -1,3 +1,4 @@
+import type {Me} from '../shared/teaching-api';
 import {useEffect,useRef,useState} from 'react';
 import type {SkillInput} from './student-skills';
 import {exportSkillPackage,fileFromBytes,makeSkillPackage,packageFileBytes,packageFileContent,packageIssue,packageLimits,readSkillMain,validPackagePath,storeSkillPackage} from './skill-package';
@@ -26,19 +27,19 @@ function SkillScriptPreview({script}:{script:string}){
  </details>;
 }
 
-function RemoteSkillPreview({script,backend,principalId}:{script:string;backend:ExecutionBackend;principalId:string}){
+function RemoteSkillPreview({script,backend,principalId,school}:{school?:Me;script:string;backend:ExecutionBackend;principalId:string}){
  const [input,setInput]=useState('{}'),[token,setToken]=useState(''),[busy,setBusy]=useState(false),[error,setError]=useState(''),[logs,setLogs]=useState<string[]|null>(null);
  const controller=useRef<AbortController|null>(null);
  useEffect(()=>{setBusy(false);setLogs(null);setError('');return()=>{controller.current?.abort();controller.current=null}},[script,backend,principalId]);
  async function run(){if(controller.current)return;const current=new AbortController();controller.current=current;setBusy(true);setError('');setLogs(null);
-  try{const task=await runRemoteSkillScript(principalId,token,backend,script,input,current.signal);if(controller.current===current)setLogs(task.logs)}
+  try{const task=await runRemoteSkillScript(principalId,token,backend,script,input,current.signal,school);if(controller.current===current)setLogs(task.logs)}
   catch(e){if(controller.current===current)setError(e instanceof Error?e.message:'执行失败')}
   finally{if(controller.current===current){controller.current=null;setBusy(false)}}
  }
  return <details className="package-script-preview"><summary>{backend} 容器试运行</summary><p className="muted">需管理员接入执行服务。脚本将在无网络的临时容器中运行，使用 input 对象读取参数。浏览器脚本可使用 playwright。</p>
-  <label className="field">执行服务令牌<input type="password" autoComplete="off" value={token} maxLength={512} disabled={busy} onChange={e=>setToken(e.target.value)}/></label>
+  {!school&&<label className="field">执行服务令牌<input type="password" autoComplete="off" value={token} maxLength={512} disabled={busy} onChange={e=>setToken(e.target.value)}/></label>}
   <label className="field">测试输入（JSON 对象）<textarea value={input} maxLength={8000} disabled={busy} onChange={e=>{setInput(e.target.value);setLogs(null);setError('')}}/></label>
-  <div className="actions"><button type="button" disabled={busy||!token.trim()||!script.trim()} onClick={()=>void run()}>{busy?'正在运行…':'运行容器脚本'}</button>{busy&&<button type="button" onClick={()=>controller.current?.abort()}>停止</button>}</div>
+  <div className="actions"><button type="button" disabled={busy||(!school&&!token.trim())||!script.trim()} onClick={()=>void run()}>{busy?'正在运行…':'运行容器脚本'}</button>{busy&&<button type="button" onClick={()=>controller.current?.abort()}>停止</button>}</div>
   {error&&<p role="alert">{error}</p>}{logs&&<div role="status"><strong>运行日志</strong><pre>{logs.join('\n')||'无日志'}</pre></div>}
  </details>;
 }
@@ -54,7 +55,7 @@ function FileTree({files,selected,onSelect,prefix=''}:{files:PackageFile[];selec
 function download(data:Uint8Array,name:string,type:string){
  const url=URL.createObjectURL(new Blob([new Uint8Array(data)],{type}));const a=document.createElement('a');a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
 }
-export function SkillPackageEditor({initial,onClose,onSave,principalId,categories}:{initial:SkillInput;onClose:()=>void;onSave:(s:SkillInput)=>string|Promise<string>;principalId?:string;categories?:string[]}){
+export function SkillPackageEditor({initial,onClose,onSave,principalId,categories,school}:{school?:Me;initial:SkillInput;onClose:()=>void;onSave:(s:SkillInput)=>string|Promise<string>;principalId?:string;categories?:string[]}){
  const [category,setCategory]=useState(initial.category||'');
  const [pkg,setPkg]=useState<SkillPackage>(()=>structuredClone(initial.skillPackage||makeSkillPackage(initial.name,initial.description,initial.config)));
  const [name,setName]=useState(initial.name),[selected,setSelected]=useState('SKILL.md'),[path,setPath]=useState(''),[renaming,setRenaming]=useState(false),[error,setError]=useState('');
@@ -89,7 +90,7 @@ export function SkillPackageEditor({initial,onClose,onSave,principalId,categorie
    <div className="package-file"><h3>{selected}</h3>{file?.encoding==='utf8'?<textarea aria-label="文件内容" rows={15} value={packageFileContent(file)} onChange={e=>update(e.target.value)}/>:<p>此文件为二进制资源。<button onClick={()=>file&&download(packageFileBytes(file),file.path.split('/').at(-1)!,'application/octet-stream')}>下载文件</button></p>}
     {selected!=='SKILL.md'&&<div className="actions"><button onClick={()=>{setRenaming(true);setPath(selected)}}>重命名</button><button onClick={()=>{if(window.confirm('删除此文件？')){setPkg(p=>({...p,files:p.files.filter(f=>f.path!==selected)}));setSelected('SKILL.md');setRenaming(false);setPath('')}}}>删除文件</button></div>}
     {file?.encoding==='utf8'&&selected.startsWith('scripts/')&&selected.endsWith('.js')&&!selected.endsWith('.browser.js')&&<SkillScriptPreview key={selected} script={packageFileContent(file)}/>}
-    {file?.encoding==='utf8'&&principalId&&selected.startsWith('scripts/')&&(/\.(py|cjs)$/.test(selected)||selected.endsWith('.browser.js'))&&<RemoteSkillPreview key={selected} principalId={principalId} script={packageFileContent(file)} backend={selected.endsWith('.py')?'Python':selected.endsWith('.browser.js')?'无头浏览器':'Node.js'}/>}
+    {file?.encoding==='utf8'&&principalId&&selected.startsWith('scripts/')&&(/\.(py|cjs)$/.test(selected)||selected.endsWith('.browser.js'))&&<RemoteSkillPreview school={school} key={selected} principalId={principalId} script={packageFileContent(file)} backend={selected.endsWith('.py')?'Python':selected.endsWith('.browser.js')?'无头浏览器':'Node.js'}/>}
    </div></div>
   <div className="package-add"><label className="field">{renaming?'新文件路径':'新文件路径或上传目录'}<input value={path} onChange={e=>setPath(e.target.value)} placeholder="references/guide.md"/></label>
    <button disabled={!path.trim()} onClick={add}>{renaming?'确认重命名':'新建文本文件'}</button>{renaming?<button onClick={()=>{setRenaming(false);setPath('')}}>取消</button>:<><button onClick={()=>upload.current?.click()}>上传文件</button><input hidden type="file" ref={upload} onChange={e=>void loadFile(e.target.files?.[0])}/></>}</div>

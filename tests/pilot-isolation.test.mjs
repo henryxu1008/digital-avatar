@@ -330,7 +330,7 @@ test('same physical pilot stores cannot serve a second site, even through aliase
  const headers={host:'school.test',origin:web.PLATFORM_ORIGIN,authorization:'Bearer '+token};
  const snapshot='/api/learning-execution/snapshot';
  assert.equal(await status(base,'/readyz'),200);
- assert.equal(await status(base,snapshot,headers),200);
+ assert.equal(await status(base,snapshot,headers),403); // pilot users must use campus authority
  assert.equal(await status(base,snapshot,{...headers,host:'south.test'}),403);
  assert.equal(await status(base,snapshot,{...headers,origin:'https://south.test'}),403);
  assert.equal(await status(env.SKILL_EXECUTION_URL,snapshot,headers),403);

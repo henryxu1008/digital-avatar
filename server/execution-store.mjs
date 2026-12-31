@@ -213,6 +213,11 @@ export function executionService({tokens={},admins=[],images={},browserImage='',
    if(req.method==='GET'){
     if(path==='files')return reply(200,ownerFiles(id,url.searchParams.has('before')?Number(url.searchParams.get('before')):null,url.searchParams.get('id')));
     if(path==='snapshot')return reply(200,snapshot(id));
+    const nonce=path.match(/^tasks\/by-request\/([a-zA-Z0-9_-]{1,100})$/);
+    if(nonce){
+     const row=one('SELECT id FROM tasks WHERE owner=? AND nonce=?',id,nonce[1]);
+     return row?reply(200,snapshot(id,row.id)):reply(404,{error:'原请求尚无可核实回执，未重新提交'});
+    }
     if(path==='admin/state')return reply(200,dashboard(id));
     if(file&&!file[2]){
      const f=meta();

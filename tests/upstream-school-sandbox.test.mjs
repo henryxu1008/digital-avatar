@@ -1,0 +1,46 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {randomUUID,createHash} from 'node:crypto';
+import {teachingTestServer} from './teaching-test-server.mjs';
+import {schoolExecution} from './school-execution-fixture.mjs';
+
+test('school sandbox scopes verified artifacts and durable receipts to current campus authority, not historical worker tokens',{timeout:120000},async t=>{
+ const execution=await schoolExecution(t),api=await teachingTestServer(t,{browser:false,experiments:true,execution});
+ const root='/school-sandbox/',req=(actor,path,options={})=>api.request(actor,root+path,options);
+ const body={script:'print(7)',workspace:'临时实例',backend:'Python',parameters:{n:1}},key=randomUUID();
+ const legacy=await fetch(execution.configuration.origin+'/api/learning-execution/tasks',{method:'POST',headers:{
+  authorization:'Bearer '+execution.tokens.S001,'Content-Type':'application/json','Idempotency-Key':key},body:JSON.stringify(body)});
+ assert.equal(legacy.status,200);const old=(await legacy.json()).submittedTaskId;
+ assert.equal((await req('S001','snapshot')).data.receipts.length,0);
+ assert.equal((await req('T001','snapshot')).status,503);
+ assert.equal((await req('S001','tasks',{body:{...body,script:''}})).status,400);
+ const submitted=await req('S001','tasks',{key,body});
+ assert.equal(submitted.status,200,JSON.stringify(submitted.data));const id=submitted.data.submittedTaskId;
+ assert.notEqual(id,old);assert.equal(execution.runs(),2);assert.equal(submitted.data.receipts.length,1);
+ const file=submitted.data.receipts[0].files[0];assert.equal(file.sha256,createHash('sha256').update('school sandbox artifact').digest('hex'));
+ const raw=await req('S001','files/'+file.id,{binary:true});assert.equal(raw.status,200);assert.equal(raw.data.toString(),'school sandbox artifact');
+ assert.equal((await req('S002','files/'+file.id)).status,404);
+ assert.equal((await req('S002','history')).data.receipts.length,0);
+ assert.equal((await req('S002','tasks',{body:{...body,workspace:'持久工作区',sourceFileId:file.id,sourceDigest:file.sha256}})).status,404);
+ const manage={permissions:['sandbox:manage']};
+ assert.equal((await req('A001','admin/state',{overrides:{permissions:['skills:manage']}})).status,403);
+ const dash=await req('A001','admin/state',{overrides:manage});assert.equal(dash.status,200);
+ assert.deepEqual(dash.data.tasks.map(t=>t.id),[id]);assert.equal(dash.data.trend[0].done,1);
+ assert.equal((await req('A001','files/'+file.id,{overrides:manage})).status,404);
+ assert.equal((await req('A001','files/'+file.id+'/request',{overrides:manage,body:{reason:'教学核验'}})).status,200);
+ assert.equal((await req('S001','files/'+file.id+'/approve',{body:{actor:'A001'}})).status,200);
+ assert.equal((await req('A001','files/'+file.id,{overrides:manage,binary:true})).data.toString(),'school sandbox artifact');
+ assert.equal((await req('S001','files/'+file.id+'/revoke',{body:{actor:'A001'}})).status,200);
+ assert.equal((await req('A001','files/'+file.id,{overrides:manage})).status,404);
+ execution.availability(false);
+ const archive=await req('S001','snapshot');assert.equal(archive.data.mode,'history');assert.deepEqual(archive.data.backends,[]);assert.equal(archive.data.receipts[0].id,id);assert.equal(archive.data.receipts[0].files.length,0);
+ execution.availability(true);
+ await api.restart();
+ assert.equal((await req('S001','tasks',{key,body})).data.submittedTaskId,id);assert.equal(execution.runs(),2);
+ assert.equal((await req('S001','tasks',{key,body:{...body,script:'print(8)'}})).status,409);
+ const stored=await req('S001','history');assert.equal(stored.data.receipts.length,1);assert.equal(stored.data.receipts[0].files[0].sha256,file.sha256);
+ assert.equal((await api.pool.query('SELECT count(*) n FROM teaching.school_execution_requests')).rows[0].n,'1');
+ await api.pool.query("INSERT INTO teaching.school_holds(iss,target,active,ticket) VALUES($1,'S001',true,'sandbox-revoke')",[api.env.SKILL_SESSION_ISSUER]);
+ for(const path of ['snapshot','history','files/'+file.id])assert.equal((await req('S001',path)).status,403);
+ assert.equal((await req('S001','tasks',{key,body})).status,403);assert.equal(execution.runs(),2);
+});

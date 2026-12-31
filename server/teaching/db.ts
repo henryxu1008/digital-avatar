@@ -196,6 +196,11 @@ export async function teachingDatabaseReady(pool:Pool,issuer:string,studioEnable
     WHERE NOT has_column_privilege('teaching.conversation_tasks',col,'UPDATE'))
    AND has_table_privilege('teaching.resource_file_parts','DELETE')
    AND has_table_privilege('teaching.asset_fragments','DELETE')
+   AND has_table_privilege('teaching.school_execution_requests','SELECT')
+   AND has_table_privilege('teaching.school_execution_requests','INSERT')
+   AND has_column_privilege('teaching.school_execution_requests','receipt','UPDATE')
+   AND has_column_privilege('teaching.school_execution_requests','task_id','UPDATE')
+   AND has_column_privilege('teaching.school_execution_requests','retryable','UPDATE')
    AND has_table_privilege('teaching.graph_revocations','SELECT')
    AND has_table_privilege('teaching.graph_pending','DELETE')
    AND has_column_privilege('teaching.graph_pending','proposal_id','UPDATE')`,[issuer]);
@@ -292,7 +297,7 @@ async function lockSchoolSession(client:PoolClient,actor:Actor):Promise<void>{
 }
 
 // Management of a single capability grants no course or library access.
-export async function lockCapability(client:PoolClient,actor:Actor,grant:'skills:manage'|'mcp:manage'){
+export async function lockCapability(client:PoolClient,actor:Actor,grant:'skills:manage'|'mcp:manage'|'sandbox:manage'){
  if(actor.role!=='管理端'||!actor.permissions?.includes(grant))fail(403,'缺少能力管理授权。');
  await lockSchoolSession(client,actor);
  await accountName(client,actor);
