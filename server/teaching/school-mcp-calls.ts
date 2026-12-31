@@ -6,7 +6,7 @@ import {fail,type Actor} from './context.ts';
 import {avatarMounts} from './resource-read.ts';
 import type {PublicationPolicy} from './library-graph.ts';
 import {digest} from './digest.ts';
-import {lockToolCatalog,requireMcpPins,services} from './school-tool-catalog.ts';
+import {requireMcpPins,services} from './school-tool-catalog.ts';
 
 // Only an operator-wired adapter can authorize an exact site, endpoint, tool and version.
 // Ordinary MCP tools/call success, the browser, and a timeout are not settlement evidence.
@@ -20,13 +20,16 @@ export type SchoolMcpProvider={
 function unavailable():never{return fail(503,'此工具尚无校方批准的免扣费服务端通道和可核验回执，未执行。')}
 async function authorize(c:PoolClient,a:Actor,v:SchoolMcpCall,policy?:PublicationPolicy){
  if(a.role==='管理端')await lockCapability(c,a,'mcp:manage');else await lockSchool(c,a);
- await lockToolCatalog(c,a.iss);
- await requireMcpPins(c,a,[v.ref]);
  if(a.role!=='管理端'){
   if(!v.avatarId)fail(403,'缺少分身工具挂载授权。');
+  // Match mount writers: lock the avatar first. The separate subsequent statement
+  // obtains a fresh READ COMMITTED snapshot even if a revocation held its row lock.
+  const guard=await c.query('SELECT id FROM teaching.avatars WHERE iss=$1 AND owner_id=$2 AND owner_role=$3 AND id=$4 AND NOT archived FOR SHARE',[a.iss,a.sub,a.role,v.avatarId]);
+  if(!guard.rowCount)fail(403,'分身授权已失效。');
   const mounts=await avatarMounts(c,a,v.avatarId!,policy);
   if(!mounts.mcp?.some(ref=>digest(ref)===digest(v.ref)))fail(403,'分身工具授权已撤回。');
  }
+ await requireMcpPins(c,a,[v.ref]);
  const service=(await services(c,a)).find(s=>s.id===v.ref.serviceId)!;
  const tool=service.tools.find(t=>t.name===v.ref.toolName);
  if(!service.enabled||!tool?.enabled||!tool.readOnly)fail(403,'该工具未获只读执行授权。');
@@ -71,7 +74,7 @@ export async function schoolMcpCall(pool:Pool,a:Actor,key:string,v:SchoolMcpCall
   const receipt=mcpCallReceipt.parse({requestId:key,state:proof.outcome,providerReceipt:proof.receipt,
    ...(typeof proof.output==='string'?{output:proof.output.slice(0,16000)}:{}),charged:false});
   const elapsed=await c.query<{ms:number}>(`SELECT LEAST(2147483647,GREATEST(0,EXTRACT(EPOCH FROM (clock_timestamp()-created_at))*1000))::int AS ms FROM teaching.capability_versions WHERE iss=$1 AND kind='test' AND id=$2 AND revision=1`,[a.iss,id]);
-  const data={id:key,actorId:a.sub,time:new Date().toISOString(),ref:v.ref,durationMs:elapsed.rows[0].ms,status:proof.outcome==='succeeded'?'成功':'失败',
+  const data={id:key,actorId:a.sub,origin:a.role==='管理端'?'admin':'avatar',time:new Date().toISOString(),ref:v.ref,durationMs:elapsed.rows[0].ms,status:proof.outcome==='succeeded'?'成功':'失败',
    source:'school-mcp',receipt};
   await c.query(`INSERT INTO teaching.capability_versions(iss,kind,id,revision,actor,role,request_id,digest,data)
    VALUES($1,'test',$2,2,$3,$4,$5,$6,$7)`,[a.iss,id,a.sub,a.role,randomUUID(),hash,data]);

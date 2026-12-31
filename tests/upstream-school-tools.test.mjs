@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import {createHash,randomUUID} from 'node:crypto';
 import test from 'node:test';
+import {contend} from './teaching-postgres.mjs';
+import {canonicalJson} from '../shared/canonical-json.ts';
 import {schoolMcpCall} from '../server/teaching/school-mcp-calls.ts';
 import {teachingTestServer} from './teaching-test-server.mjs';
 import {beginResourceFile,putResourcePart,completeResourceFile} from '../server/teaching/resource-uploads.ts';
@@ -108,6 +110,14 @@ test('school catalog versions, private originals and tool grants survive reconne
  assert.deepEqual(await invoke(),mcpReceipt);assert.equal(sends,1);
  assert.equal((await check(mcp,tools+'?section=mcp')).records.length,1);
  await assert.rejects(schoolMcpCall(pool,actor,callId,{...invocation,arguments:{different:1}},adapter),e=>e.status===409);
+ assert.equal((await check(mcp,tools+'?section=mcp')).records[0].origin,'avatar');
+ assert.equal(canonicalJson({a:1,b:{x:1,y:2}}),canonicalJson({b:{y:2,x:1},a:1}));
+ assert.notEqual(canonicalJson([1,2]),canonicalJson([2,1]));
+ const [revoked]=await contend(pool,{text:'SELECT id FROM teaching.avatars WHERE iss=$1 AND id=$2 FOR UPDATE',values:[iss,avatar.avatarId]},
+  [()=>schoolMcpCall(pool,actor,randomUUID(),invocation,adapter).catch(e=>e.status)],
+  c=>c.query("INSERT INTO teaching.avatar_mounts(iss,avatar_id,revision,avatar_revision,links,mcp) VALUES($1,$2,2,1,'[]','[]')",[iss,avatar.avatarId]));
+ assert.equal(revoked,403);assert.equal(sends,1);
+ await check(student,mount,{...input,expectedRevision:2});
  const change={...configure,expectedRevision:1,service:{...service,enabled:false}};
  const edits=await Promise.all([req(mcp,tools,change),req(mcp,tools,change)]);
  assert.deepEqual(edits.map(r=>r.status).sort(),[200,409]);

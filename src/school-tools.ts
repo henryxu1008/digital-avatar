@@ -1,5 +1,6 @@
 import {useEffect,useRef} from 'react';
 import {toolInput,toolsData,toolsPath,toolAck,type ToolInput,type ToolData,type McpPin} from '../shared/school-tools.ts';
+import {canonicalJson} from '../shared/canonical-json.ts';
 import {mcpCallReceipt,schoolMcpPath} from '../shared/school-mcp-call.ts';
 import {actorKey,request,TeachingError,errorMessage} from './remote-teaching/client.ts';
 
@@ -95,7 +96,7 @@ export async function invokeSchoolTool(s:Store,ref:McpRef,args:Record<string,unk
  const avatar=avatarId===undefined?undefined:s.personal[me.userId]?.avatars.find(a=>a.id===avatarId)?.school;
  if(avatarId!==undefined&&!avatar)throw Error('分身权限已失效。');
  const body={ref:pin,arguments:args,...(avatar?{avatarId:avatar.avatarId}:{})};
- const attempt=await reserveOperation('school-mcp/'+actorKey(me)+'/'+await fingerprintOf(body));
+ const attempt=await reserveOperation('school-mcp/'+actorKey(me)+'/'+await fingerprintOf(canonicalJson(body)));
  const receipt=await request(schoolMcpPath,mcpCallReceipt,me,undefined,{id:attempt.id,command:{kind:'schoolMcpCall',body}});
  if(receipt.requestId!==attempt.id)throw Error('调用回执不匹配，请核对。');
  if(receipt.state==='pending')throw Error('调用待核对；再次查看只核对原回执，不会重发。');

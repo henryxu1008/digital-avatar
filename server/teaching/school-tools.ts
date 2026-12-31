@@ -41,7 +41,7 @@ export function readTools(pool:Pool,a:Actor,section:Section){
    const logs=await c.query<{data:ToolData['records'][number]}>(`SELECT data FROM teaching.capability_versions
     WHERE iss=$1 AND kind='test' AND revision=2 AND data->>'source'='school-mcp' AND ($2 OR actor=$3 AND role=$4) ORDER BY created_at DESC LIMIT 500`,
     [a.iss,a.role==='管理端',a.sub,a.role]);
-   result.records=logs.rows.map(({data:{id,actorId,time,ref,durationMs,status}})=>({id,actorId,time,ref,durationMs,status}));
+   result.records=logs.rows.map(({data:{id,actorId,time,ref,durationMs,status,origin}})=>({id,actorId,time,ref,durationMs,status,origin}));
   }else{
    const {entries,...settings}=await studio(c,a.iss);
    Object.assign(result,settings);

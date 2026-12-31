@@ -5,7 +5,7 @@ import {canManageAdminPage} from './admin-roles.ts';
 export type McpTool={name:string;description:string;inputSchema:Record<string,unknown>;enabled:boolean;roles:('教师端'|'学生端')[];readOnly:boolean};
 export type McpService={revision?:number;id:string;name:string;endpoint:string;enabled:boolean;tools:McpTool[];updatedAt:string};
 export type McpRef={serviceId:string;toolName:string};
-export type McpCallRecord={id:string;actorId:string;avatarId?:number;ref:McpRef;time:string;durationMs:number;status:'成功'|'失败'};
+export type McpCallRecord={id:string;actorId:string;origin?:'admin'|'avatar';avatarId?:number;ref:McpRef;time:string;durationMs:number;status:'成功'|'失败'};
 export function validMcpEndpoint(value:string){
  try{const u=new URL(value);return !u.username&&!u.password&&!u.search&&!u.hash&&(u.protocol==='https:'||u.protocol==='http:'&&['localhost','127.0.0.1','[::1]'].includes(u.hostname))}catch{return false}
 }

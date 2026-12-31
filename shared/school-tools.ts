@@ -27,7 +27,7 @@ const version=z.strictObject({n:revision,note:text.max(500),date:text,data:draft
 const categories=z.array(z.strictObject({name:text.trim().min(1).max(40),enabled:z.boolean()})).min(1).max(100)
  .refine(rows=>new Set(rows.map(r=>r.name.toLowerCase())).size===rows.length);
 const skillId=text.regex(/^builtin-[0-9a-f-]{36}$/).refine(v=>id.safeParse(v.slice(8)).success);
-const record=z.strictObject({id,actorId:text,time:text,ref:toolPin,durationMs:z.int().nonnegative(),status:z.enum(['成功','失败'])});
+const record=z.strictObject({id,actorId:text,origin:z.enum(['admin','avatar']).optional(),time:text,ref:toolPin,durationMs:z.int().nonnegative(),status:z.enum(['成功','失败'])});
 export const toolsData=z.strictObject({
  services:z.array(mcp.extend({revision,updatedAt:text})),records:z.array(record),
  entries:z.array(z.strictObject({id:skillId,revision,data:draft,history:z.array(version),draft:z.boolean(),off:z.boolean(),updated:text})),
