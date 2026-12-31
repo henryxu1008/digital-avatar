@@ -36,7 +36,7 @@ try{
  await btn('查看记录').click();await p.getByRole('dialog',{name:'实验详情'}).waitFor();
  await p.getByRole('button',{name:'关闭实验详情'}).click();
  await p.getByRole('tab',{name:'覆盖评估'}).click();
- assert.ok(await p.getByText('未验证',{exact:true}).count()>0);
+ assert.ok(await p.getByText('覆盖未达标',{exact:true}).count()>0);
  await p.getByRole('tab',{name:/待终验/}).click();
  await btn('平台终验').waitFor();
  await p.getByRole('tab',{name:'课程总览'}).click();
