@@ -37,14 +37,17 @@ export function VisitorAccountLedger({ledger,orderNames,usageNames,onOpen,onBrow
       </select>
     </div>}
     {filtered.length?<div className="visitor-table-wrap"><table className="visitor-ledger">
+      <colgroup><col className="visitor-ledger-time-col"/><col className="visitor-ledger-amount-col"/><col/></colgroup>
       <thead><tr><th>{t('时间')}</th><th>{t('变动积分')}</th><th>{t('关联记录')}</th></tr></thead>
       <tbody>{filtered.slice((current-1)*pageSize,current*pageSize).map((row,i)=><tr key={row.orderId+':'+row.time+':'+i}>
-        <td>{new Date(row.time).toLocaleString(getLanguage()==='zh'?'zh-CN':'en-GB',{hour12:false})}</td>
-        <td className={row.amount>0?'ledger-income':row.amount<0?'ledger-expense':''}>{row.amount>0?'+':''}{row.amount.toFixed(4)}</td>
-        <td>{label(row.orderId)&&<small className="visitor-ledger-source">{label(row.orderId)}</small>}
-          {usageNames.has(row.orderId)?<button onClick={()=>onOpen('usageId',row.orderId)}>{t('查看会话计量')}</button>:
-          orderNames.has(row.orderId)?<button onClick={()=>onOpen('orderId',row.orderId)}>{t('查看订单')}</button>:
-          <span title={row.orderId}>{t(source(row.orderId))}</span>}</td>
+        <td><time dateTime={row.time}>{new Date(row.time).toLocaleString(getLanguage()==='zh'?'zh-CN':'en-GB',{hour12:false})}</time></td>
+        <td><strong className={`visitor-ledger-amount ${row.amount>0?'ledger-income':row.amount<0?'ledger-expense':''}`}>{row.amount>0?'+':''}{row.amount.toFixed(4)}</strong></td>
+        <td><div className="visitor-ledger-record">
+          <span className="visitor-ledger-kind">{t(source(row.orderId))}</span>
+          <span className="visitor-ledger-record-name" title={label(row.orderId)||row.orderId}>{label(row.orderId)||row.orderId}</span>
+          {usageNames.has(row.orderId)?<button className="visitor-ledger-detail" onClick={()=>onOpen('usageId',row.orderId)}>{t('查看会话计量')} <span aria-hidden="true">→</span></button>:
+          orderNames.has(row.orderId)?<button className="visitor-ledger-detail" onClick={()=>onOpen('orderId',row.orderId)}>{t('查看订单')} <span aria-hidden="true">→</span></button>:null}
+        </div></td>
       </tr>)}</tbody>
     </table></div>:<div className="visitor-empty">
       <p>{t(ledger.length?'没有匹配的积分流水。':'暂无积分流水。充值或使用服务后可查看积分变动。')}</p>
