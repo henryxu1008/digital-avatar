@@ -285,12 +285,12 @@ export async function runStudioCardDeck(ctx:BatchControl,files:Parameters<typeof
  if(!sources.length||new Set(sources.map(s=>s.material)).size!==task.materials.length)
   throw Error('每次最多引用12份有可核实原文的课程资料。');
  const course=store.courses.find(c=>c.id===task.courseId);
- const sourceRefs=task.materials.map(material=>{
-  const asset=course?.materialAssets?.[material],meta=asset?.school;
-  if(!asset||asset.id!==task.versions[material]||!meta||meta.courseId!==task.courseId||meta.file?.fileId!==asset.id)
-   throw Error('课程原件版本不可用：'+material);
-  return {material,edition:meta.resourceId,revision:meta.revision,fileId:asset.id};
- });
+ const sourceRefs=task.sourceRefs;
+ if(sourceRefs?.length!==task.materials.length||!sourceRefs.every(ref=>{
+  const asset=course?.materialAssets?.[ref.material],meta=asset?.school;
+  return !!asset&&asset.id===task.versions[ref.material]&&asset.id===ref.fileId&&
+   meta?.courseId===task.courseId&&meta.resourceId===ref.edition&&meta.revision===ref.revision&&meta.file?.fileId===ref.fileId;
+ }))throw Error('课程原件版本已变更，请核对原资料。');
  const run=task.run??await configure(ctx);
  if(run.backend!=='queue'||!run.library)throw Error('当前任务需要平台生成队列和作品归档。');
  const plan:StudioPlan={id:task.id,courseId:task.courseId,kind:task.kind,count:1,goal:'',avoidQuestion:'',sources,

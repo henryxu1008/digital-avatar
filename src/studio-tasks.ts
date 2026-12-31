@@ -50,7 +50,11 @@ export function studioScope(s:Store,u:User){
   if(t.run?.restored)return t.run.backend==='queue'&&actor?.role===t.run.restored.role&&t.run.restored.localSources.every(m=>names.has(m))&&(!isCardDeckPlan(t)||!!t.sourceRefs?.every(ref=>{
    const asset=c.materialAssets?.[ref.material];return names.has(ref.material)&&(!asset||asset.id===ref.fileId&&asset.school?.resourceId===ref.edition&&asset.school?.revision===ref.revision);
   }));
-  return t.materials.every(m=>names.has(m)&&c.materialAssets?.[m]?.id===t.versions[m]);
+  return t.materials.every(m=>names.has(m)&&c.materialAssets?.[m]?.id===t.versions[m])&&
+   (!s.school||!isCardDeckPlan(t)||t.sourceRefs?.length===t.materials.length&&t.sourceRefs.every(r=>{
+    const asset=c.materialAssets?.[r.material];return !!asset&&asset.id===r.fileId&&
+     asset.school?.resourceId===r.edition&&asset.school?.revision===r.revision;
+   }));
  });
  let byId:Map<string,StudioTask>|undefined;
  function allowsArtifact(a:LearningArtifact){
@@ -82,9 +86,14 @@ export function createStudioTasks(s:Store,u:User,input:{courseId:number;kinds:St
  const {outlinePreviewDigest}=input;
  if(outlinePreviewDigest!==undefined&&!/^[0-9a-f]{64}$/.test(outlinePreviewDigest))return s;
  const versions=Object.fromEntries(materials.map(m=>[m,c.materialAssets![m].id]));
+ // Pin the selected edition now, not when an asynchronous runner reads it.
+ const sourceRefs=s.school&&isCardDeckPlan({kind:kinds[0]})?materials.map(material=>{
+  const asset=c.materialAssets![material],source=asset.school!;
+  return {material,edition:source.resourceId,revision:source.revision,fileId:asset.id};
+ }):undefined;
  // Only link actual authorized turns whose selected sources belong to this generation scope.
  const chatTurnIds=visibleCourseChats(s,a,c.id).filter(m=>m.sources.every(name=>materials.includes(name))).map(m=>m.time);
- const tasks:StudioTask[]=kinds.map(kind=>({id:s.school&&input.schoolIntent&&kinds.length===1?input.batchId:randomId(),batchId:input.batchId,...(s.school&&input.schoolIntent?{schoolIntent:input.schoolIntent}:{}),courseId:c.id,courseName:c.name,kind,mode:input.mode,materials,versions,goal:input.goal.trim(),difficulty:input.difficulty,template:'课程资料与模型',
+ const tasks:StudioTask[]=kinds.map(kind=>({id:s.school&&input.schoolIntent&&kinds.length===1?input.batchId:randomId(),batchId:input.batchId,...(s.school&&input.schoolIntent?{schoolIntent:input.schoolIntent}:{}),courseId:c.id,courseName:c.name,kind,mode:input.mode,materials,versions,...(sourceRefs?{sourceRefs}:{}),goal:input.goal.trim(),difficulty:input.difficulty,template:'课程资料与模型',
   ...(isOutlineKind(kind)&&!input.batchId.startsWith('demo-artifact-v1-')?
    {templateVersion:2 as const,outlinePart,...(input.courseVersion?{courseVersion:input.courseVersion}:{}),
     ...(input.courseVersion===2&&c.studioReview?{useCourseReview:true as const}:{}),
