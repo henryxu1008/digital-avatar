@@ -561,7 +561,8 @@ export async function studioBatches(pool:Pool,connectionString:string,issuer:str
       await requireStudioCardSources(client,actor,course,plan);
       // A second device cannot buy the same pending or uncertain work under
       // a fresh UUID. A deliberately new task after completion is allowed.
-      deckBusinessDigest=hash(studioPlanInput({...plan,id:'',sources:plan.sources.map((s,i)=>({...s,section:'片段'+(i+1)}))}));
+      deckBusinessDigest=hash(JSON.stringify([plan.kind,plan.deckMode,plan.modelId,plan.revision,
+       plan.sourceRefs.map(r=>[r.edition,r.revision,r.fileId]).sort((a,b)=>String(a[0]).localeCompare(String(b[0])))]));
       await client.query('SELECT pg_advisory_xact_lock(hashtextextended($1,0))',[JSON.stringify(['studio-deck',actor.iss,actor.sub,actor.role,courseId,deckBusinessDigest])]);
       if((await client.query(`SELECT 1 FROM teaching.studio_batches
        WHERE iss=$1 AND owner_id=$2 AND owner_role=$3 AND course_id=$4 AND state<>'completed'

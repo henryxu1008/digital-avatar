@@ -12,6 +12,8 @@ import {studioTasksFor,startStudioTask,failStudioTask,completeAIStudioCards,type
 import {runningTask,runEvent,setStudioRun,batchTitles} from './studio-batch-state';
 import {runStudioBatch,runStudioDocument,runStudioCardDeck} from './studio-batch-client';
 import {isCardDeckPlan} from '../shared/studio-batch.mjs';
+import {listStudioRecords} from './studio-library';
+import {CourseGatewayError} from './course-ai-gateway';
 
 type Props={store:Store;user:User;setStore:Dispatch<SetStateAction<Store>>;notify:(s:string)=>void};
 export function StudioTaskRunner({store,user,setStore,notify}:Props){
@@ -19,6 +21,57 @@ export function StudioTaskRunner({store,user,setStore,notify}:Props){
  // A wallet refresh can suspend or be discarded. Async replies must only
  // compare against a committed snapshot, never a render in progress.
  useLayoutEffect(()=>{latest.current={store,notify}},[store,notify]);
+ // A hold can change without advancing the roster or the material bank.
+ // Reuse the existing successful school authorization heartbeat. The list
+ // checks original-file pins before pagination, so one scoped query can
+ // invalidate cached decks without requesting their receipt bodies.
+ useEffect(()=>{
+  if(!store.school)return;
+  let pending:AbortController|undefined;
+  async function verifyDecks(){
+   const me=latest.current.store.school;
+   if(!me||me.userId!==user.id||me.role!==user.role||pending)return;
+   const groups=new Map<number,Map<string,string>>();
+   for(const task of studioTasksFor(latest.current.store,user)){
+    if(!isCardDeckPlan(task)||task.run?.backend!=='queue'||!task.run.queued||task.status!=='已完成')continue;
+    if(!groups.has(task.courseId))groups.set(task.courseId,new Map());
+    groups.get(task.courseId)!.set(task.id,task.run.digest);
+   }
+   if(!groups.size)return;
+   const controller=pending=new AbortController(),{signal}=controller;
+   try{
+    for(const [courseId,unseen] of groups){
+     let before:string|undefined;
+     try{
+      do{
+       const page=await listStudioRecords(user.id,courseId,signal,before);
+       if(!Array.isArray(page.rows)||page.rows.some(r=>r.courseId!==courseId)||page.next&&page.next===before)
+        throw Error('云端课程记录不匹配。');
+       for(const row of page.rows)unseen.delete(row.id);
+       before=page.next;
+      }while(before&&unseen.size);
+     }catch(error){
+      if(!(error instanceof CourseGatewayError)||![403,404].includes(error.status))continue;
+     }
+     if(signal.aborted||!unseen.size)continue;
+     setStore(current=>{
+      const session=current.school,p=current.personal[user.id];
+      if(signal.aborted||!session||session.school!==me.school||session.userId!==me.userId||session.role!==me.role||!p)return current;
+      const removed=new Set(p.studioTasks?.filter(t=>t.courseId===courseId&&t.status==='已完成'&&
+       isCardDeckPlan(t)&&unseen.has(t.id)&&t.run?.digest===unseen.get(t.id)).map(t=>t.id)??[]);
+      if(!removed.size)return current;
+      return {...current,personal:{...current.personal,[user.id]:{...p,
+       studioTasks:p.studioTasks?.filter(t=>!removed.has(t.id)),
+       learningArtifacts:p.learningArtifacts?.filter(a=>!a.taskId||!removed.has(a.taskId))}}};
+     });
+    }
+   }finally{if(pending===controller)pending=undefined}
+  }
+  const checked=()=>{void verifyDecks()};
+  window.addEventListener('school-authority-checked',checked);
+  return ()=>{pending?.abort();window.removeEventListener('school-authority-checked',checked)};
+ },[store.school?.school,user.id,user.role,setStore]);
+
  // Only drive one task per wallet. The oldest task keeps its place when
  // another task is created or an unrelated part of the store changes.
  const next=studioTasksFor(store,user).filter(t=>t.status==='待生成'||t.status==='生成中').at(-1);
@@ -60,7 +113,7 @@ export function StudioTaskRunner({store,user,setStore,notify}:Props){
    if(value.school){
     // A locally prepared plan is not a server admission. Only acknowledge
     // the first validated worker view of this particular campus request.
-    if(!previouslyQueued&&expected?.schoolIntent&&expected.run?.queued&&!expected.run.restored&&
+    if(!previouslyQueued&&expected?.schoolIntent&&expected.run?.queued&&
      expected.status!=='失败'&&latest.current.store.school===value.school)latest.current.notify('已提交生成任务');
     if(expected?.schoolIntent&&expected.status==='已完成')await confirmAction(expected.schoolIntent,expected.id);
    }else await flushLearningWrites();
