@@ -199,7 +199,19 @@
 .tsa-overview-tab:hover{border-color:#cfc7f5;background:#faf9ff;color:#5549aa}
 .tsa-overview-tab.is-active{border-color:#ddd6fa;background:#f2efff;color:#5549aa}
 .tsa-class-analysis-dialog{width:min(900px,calc(100vw - 36px))!important}
-.tsa-class-analysis-content{padding:18px 4px 4px;color:#34384e;font-size:14px;line-height:1.75}
+.tsa-dialog.ui-dialog{display:flex;flex-direction:column;max-height:min(88dvh,900px);padding:0!important;overflow:hidden;border:1px solid #e5e4ef;border-radius:18px!important;box-shadow:0 24px 72px #20213b2b!important}
+.tsa-dialog.ui-dialog .tsa-dialog-footer{margin:0;padding:14px 26px 20px}
+.tsa-class-analysis-dialog .tsa-dialog-head{flex:none;margin:0;padding:24px 30px 18px;border-bottom:1px solid #e9eaf1}
+.tsa-class-analysis-dialog .ui-dialog-body{padding:20px 30px;}
+.tsa-class-analysis-content{color:#34384e;font-size:14px;line-height:1.8}
+.tsa-class-analysis-content .response-markdown{max-width:78ch;color:#41475c;font-size:14px;line-height:1.8}
+.tsa-class-analysis-content .response-markdown h4{margin:20px 0 8px;padding:8px 12px;border-left:3px solid #6957d3;border-radius:0 8px 8px 0;background:#f6f4ff;color:#3c347b;font-size:15px;line-height:1.5}
+.tsa-class-analysis-content .response-markdown p{margin:9px 0;color:#4b5267}
+.tsa-class-analysis-content .response-markdown ol,.tsa-class-analysis-content .response-markdown ul{margin:10px 0;padding-left:1.5em}
+.tsa-class-analysis-content .response-markdown li{margin:6px 0;line-height:1.75}
+.tsa-class-analysis-content .response-markdown li::marker{color:#6754cb;font-weight:700}
+.tsa-class-analysis-dialog .tsa-dialog-footer{margin:0;padding:14px 30px 20px;border-top:1px solid #e9eaf1}
+@media(max-width:760px){.tsa-dialog.ui-dialog{border-radius:15px!important}.tsa-dialog.ui-dialog .tsa-dialog-head{padding:17px 16px 14px}.tsa-dialog.ui-dialog .ui-dialog-body{padding:16px}.tsa-dialog.ui-dialog .tsa-dialog-footer{padding:12px 16px 16px}}
 .tsa-class-analysis-empty{margin-top:22px;min-height:112px}
 .tsa-panel-title p{margin-top:5px;color:#7d8497;font-size:13px}
 .tsa-filters{width:min(520px,56%);gap:9px}

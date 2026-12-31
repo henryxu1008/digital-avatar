@@ -3757,4 +3757,31 @@ CSV 名单预览|CSV roster preview
 输入 10 至 128 位密码|Enter a password of 10 to 128 characters
 账号可使用校园账号和密码登录；短信服务接入后，也可使用绑定手机号验证登录。班级权限需在班级管理中分配。|Accounts can sign in with their campus ID and password. Once SMS is configured, they can also sign in using their linked phone number and a verification code. Assign class access in class management.
 设置初始密码|Set initial password
+从课程题库选题|Choose from course question bank
+选一道或多道都可以；题干和答案会自动带入，满分按 100 分分配|Choose one or more questions. Question text and answers are added automatically, with points distributed across 100 total.
+已选题目的分值合计须为 100 分|The selected questions must total 100 points.
+请从课程题库至少选择一道题目|Choose at least one question from the course question bank.
+发布作业 ·|Publish assignment ·
+发布测验 ·|Publish quiz ·
+发布测验|Publish quiz
+切换课程会清空已选题目，确定继续？|Changing the course will clear selected questions. Continue?
+有题目已失效或不允许用于作业，请移除后重新选择|A question is unavailable or cannot be used in an assignment. Remove it and choose another.
+请填写作业标题|Enter an assignment title.
+全部题型|All question types
+按题型筛选题目|Filter questions by type
+搜索课程题库题目|Search course question bank
+搜索题目或知识点|Search questions or concepts
+输入题目关键词或知识点|Enter question keywords or a concept
+· 已按关键词筛选|· Filtered by keyword
+没有符合当前筛选条件的题目。|No questions match these filters.
+找到|Found
+选择作业题目|Choose assignment questions
+可按题型筛选，也可以搜索题目或知识点；支持一次选择多道题。|Filter by type or search questions and concepts. You can select multiple questions.
+关闭题库选题|Close question picker
+从课程题库中选择题目，题干和答案会自动带入。|Choose questions from the course bank. Question text and answers are added automatically.
+题目已加入作业，可继续添加或调整分值。|Questions added. You can add more or adjust their points.
+还没有选择题目，点击“从题库添加题目”开始选择。|No questions selected. Click “Add from question bank” to begin.
+＋ 从题库添加题目|＋ Add from question bank
+条，共|entries, total
+题库分页|Question bank pagination
 `;

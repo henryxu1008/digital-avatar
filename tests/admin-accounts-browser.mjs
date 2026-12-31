@@ -24,9 +24,9 @@ try{
  await page.getByRole('button',{name:'保存权限'}).click();
  await page.goto(origin+'/#/'+encodeURIComponent('管理端')+'/'+encodeURIComponent('管理员账号'));
  await page.getByRole('button',{name:'新增管理员'}).click();const dialog=page.getByRole('dialog',{name:'管理员账号设置'});
- await dialog.getByRole('button',{name:'组织',exact:true}).click();
- await dialog.getByRole('textbox',{name:'搜索组织'}).fill('branch-69');
- await dialog.getByRole('button',{name:/管理分支69/}).click();
+ await dialog.getByRole('button',{name:'所属组织',exact:true}).click();
+ await page.getByRole('textbox',{name:'搜索组织'}).fill('branch-69');
+ await page.getByRole('button',{name:/管理分支69/}).click();
  await dialog.getByLabel('管理员账号').fill('A-TEST');await dialog.getByLabel('姓名').fill('测试管理员');await dialog.getByLabel('手机号').fill('19900009998');
  await dialog.getByLabel('登录密码',{exact:true}).fill('StrongPassword123');await dialog.getByLabel('确认密码',{exact:true}).fill('StrongPassword123');
  await dialog.getByRole('button',{name:'保存'}).click();

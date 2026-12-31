@@ -113,17 +113,47 @@
   font-size: 14px;
 }
 .visitor-finance-page .visitor-ledger .ledger-income { color: #237052; font-weight: 600; }
-.visitor-finance-page .visitor-ledger .ledger-expense { color: #7541a2; font-weight: 600; }
-.visitor-finance-page .visitor-ledger-source {
-  display: block;
-  color: #555f78;
-  font-size: 13px;
-  margin-bottom: 5px;
-  overflow-wrap: anywhere;
+.visitor-finance-page .visitor-ledger .ledger-expense { color: #b5475a; font-weight: 600; }
+.visitor-finance-page .visitor-ledger {
+  width: min(100%, 1180px);
+  table-layout: fixed;
+  border: 1px solid #e9e6f2;
+  border-radius: 12px;
+  overflow: hidden;
 }
-.visitor-finance-page .visitor-ledger td { overflow-wrap: anywhere; }
+.visitor-finance-page .visitor-ledger .visitor-ledger-time-col { width: 27%; }
+.visitor-finance-page .visitor-ledger .visitor-ledger-amount-col { width: 18%; }
 .visitor-finance-page .visitor-ledger th,
-.visitor-finance-page .visitor-ledger td { text-align: left; }
+.visitor-finance-page .visitor-ledger td { text-align: left; vertical-align: middle; }
+.visitor-finance-page .visitor-ledger th { padding: 11px 14px; }
+.visitor-finance-page .visitor-ledger td { padding: 12px 14px; overflow-wrap: anywhere; }
+.visitor-finance-page .visitor-ledger td time,
+.visitor-finance-page .visitor-ledger-amount { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.visitor-finance-page .visitor-ledger-amount { font-size: 14px; }
+.visitor-ledger-record { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.visitor-ledger-kind {
+  flex: none;
+  padding: 3px 8px;
+  border-radius: 999px;
+  background: #f2f0fa;
+  color: #615785;
+  font-size: 12px;
+  line-height: 1.5;
+}
+.visitor-ledger-record-name { min-width: 0; overflow: hidden; color: #41485e; text-overflow: ellipsis; white-space: nowrap; }
+.visitor-finance-page .visitor-ledger-detail {
+  flex: none;
+  min-height: 0;
+  height: auto;
+  padding: 3px 0;
+  border: 0;
+  background: transparent;
+  color: #5946c8;
+  font-size: 13px;
+  white-space: nowrap;
+}
+.visitor-finance-page .visitor-ledger-detail:hover { text-decoration: underline; }
+.visitor-finance-page .visitor-ledger-detail:focus-visible { outline: 2px solid #7969df; outline-offset: 3px; border-radius: 3px; }
 .visitor-finance-page > .visitor-page-heading:not(:first-child) {
   margin: 28px 0 16px;
 }
@@ -143,6 +173,8 @@
   }
   .visitor-finance-page .visitor-account-ledger { margin-top: 16px; }
   .visitor-finance-page > .visitor-page-heading:first-child { margin-bottom: 16px; }
+  .visitor-finance-page .visitor-ledger { min-width: 620px; }
+  .visitor-ledger-record { align-items: flex-start; flex-wrap: wrap; gap: 5px 8px; }
 }
 
 /* Customer-facing service usage */
