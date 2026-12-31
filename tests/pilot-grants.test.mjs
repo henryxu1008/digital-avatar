@@ -86,7 +86,7 @@ test('DBA grants bind one school, initialize each role atomically and detect pri
   issuedAt:new Date().toISOString(),accounts,classes,
   courses:courses.map(({questions,materials,resources,faqs,...section})=>section)}));
  assert.equal(await as('web',db=>teachingDatabaseReady(db,iss,false,true)),true);
- for(const [permission,table] of [['INSERT','avatar_receipts'],['SELECT','avatar_revisions'],['UPDATE(archived)','avatars'],['INSERT','teacher_task_dispatches'],['SELECT','teacher_task_quiz_counts'],['INSERT','teacher_task_qa']]){
+ for(const [permission,table] of [['INSERT','avatar_receipts'],['SELECT','avatar_revisions'],['UPDATE(archived)','avatars'],['INSERT','teacher_task_dispatches'],['SELECT','teacher_task_quiz_counts'],['INSERT','teacher_task_qa'],['INSERT','teacher_task_business_refs'],['SELECT(active)','school_holds']]){
   await pool.query('REVOKE '+permission+' ON teaching.'+table+' FROM school_web');
   assert.equal(await as('web',db=>teachingDatabaseReady(db,iss,false,true)),false);
   await pool.query('GRANT '+permission+' ON teaching.'+table+' TO school_web');

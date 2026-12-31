@@ -343,7 +343,7 @@ async function courseAIAction(b,actor,env,db,fetcher,{deadline=Date.now()+gatewa
  }
  const indexRaw=await db(['GET','platform-models:v1:'+hash(actor.iss).toString('hex')]);
  const index=indexRaw?JSON.parse(indexRaw):null;
- const routingEvidence=enforceRoute(index,actor,b);
+ let routingEvidence=b.teacherTask?undefined:enforceRoute(index,actor,b),teacherRoute;
  if(b.action==='course-ai-available'){
   if(!['学生端','教师端','访客端'].includes(actor.role)&&!canReviewServices(actor))throw fail(403,'需要师生、访客或服务审核权限。');
   // Read live revisions from the same slots used by execution. A catalog
@@ -435,15 +435,17 @@ async function courseAIAction(b,actor,env,db,fetcher,{deadline=Date.now()+gatewa
  }
  if(b.teacherTask!==undefined){
   if(!teaching||!index||!config.managedIssuer||!['备课','出题','批阅','答疑'].includes(input.mode))throw fail(409,'此任务需要学校发布的教学模型。');
-  const {teacherTaskModelInput}=await import('../shared/teacher-tasks.ts');
+  const {teacherTaskModelInput,teacherTaskTransportInput,teacherTaskScene}=await import('../shared/teacher-tasks.ts');
   const schema=teacherTaskModelInput.safeParse(input);
   if(!schema.success||b.input!==JSON.stringify(input))throw fail(400,'教学任务必须使用唯一、已核对的原件字段。');
   input=schema.data;
+  teacherRoute={action:b.action,courseId:b.courseId,modelId:b.modelId,revision:b.revision,scene:teacherTaskScene[input.mode]};
+  routingEvidence=enforceRoute(index,actor,teacherRoute);
   verifyReview=teacherTaskAccess(b,actor,env,teacherTask,digest,input);
   teacherProof=await verifyReview();
   // Material headings supplied by the browser are navigation labels, not
   // authenticated excerpts. Do not transmit arbitrary section labels.
-  modelInput=JSON.stringify({...input,sources:input.sources.map((s,i)=>({...s,section:'片段'+(i+1)}))});
+  modelInput=JSON.stringify(teacherTaskTransportInput(input));
  }else if(assignment){
   if(!review||input.mode!=='批阅'||input.sources.length||
    b.input!==JSON.stringify({question:input.question,mode:'批阅',sources:[]})||!parseAssignmentQuestion(input.question))
@@ -479,7 +481,7 @@ async function courseAIAction(b,actor,env,db,fetcher,{deadline=Date.now()+gatewa
  const coverage=input.coverageScope,invalidCoverageScope=coverage!==undefined&&(input.mode!=='备课'||!coverage||![coverage.fileCount,coverage.sectionCount,coverage.totalChunks,coverage.sentChunks].every(Number.isSafeInteger)||coverage.fileCount<1||coverage.sectionCount<1||coverage.totalChunks<1||coverage.sentChunks<1||coverage.sentChunks!==input.sources.length||coverage.totalChunks<coverage.sentChunks||typeof coverage.exhaustive!=='boolean'||coverage.exhaustive!==(coverage.sentChunks===coverage.totalChunks));
  const invalidRecentContext=input.recentContext!==undefined&&(!Array.isArray(input.recentContext)||input.recentContext.length>3||input.recentContext.some(row=>!row||typeof row!=='object'||typeof row.question!=='string'||row.question.length>300||typeof row.answer!=='string'||row.answer.length>1200||row.review!==undefined&&(typeof row.review!=='string'||row.review.length>8000)||row.lesson!==undefined&&(typeof row.lesson!=='string'||row.lesson.length>12000)||row.continueRequested!==undefined&&typeof row.continueRequested!=='boolean'));
  if(teaching&&!experiment&&!assignment&&(actor.role!=='教师端'||!['备课','出题','答疑','批阅','学情分析'].includes(input.mode)||!studyInsight&&!input.sources.length||input.sources.some(s=>typeof s.material!=='string'||s.material.length>250||typeof s.section!=='string'||s.section.length>150||typeof s.text!=='string'||!s.text.trim()||s.text.length>800)||input.currentLessonDraft!==undefined&&(input.mode!=='备课'||typeof input.currentLessonDraft!=='string'||input.currentLessonDraft.length>20000)||input.previousReview!==undefined&&(input.mode!=='备课'||typeof input.previousReview!=='string'||input.previousReview.length>8000)||invalidInsightData||invalidCoverageScope||invalidRecentContext))throw fail(400,'教学请求或资料无效。');
- if(teaching&&coverage){
+ if(teaching&&coverage&&!b.teacherTask){
   const coverageMaterialNames=[...new Set(input.sources.map(source=>source.material))];
   modelInput=JSON.stringify({...input,sources:input.sources.map((source,index)=>({...source,id:index+1,material:'资料'+(coverageMaterialNames.indexOf(source.material)+1),...(b.teacherTask?{section:'片段'+(index+1)}:{})}))});
  }
@@ -508,6 +510,13 @@ async function courseAIAction(b,actor,env,db,fetcher,{deadline=Date.now()+gatewa
  if(chat&&/[\u0000\ud800-\udfff]/u.test(input.question))throw fail(400,'课程问题格式无效。');
  const teachingScope=teaching?teachingRequestScope(b,actor):undefined;
  const studioScope=quiz||studio?studioScopeKey(actor,b,b.action,!!verifyStudio):undefined;
+ async function checkTeacherRoute(){
+  const latest=await db(['GET',slot]),catalog=await db(['GET','platform-models:v1:'+hash(actor.iss).toString('hex')]);
+  const current=latest&&JSON.parse(latest),published=catalog&&JSON.parse(catalog);
+  if(!current||current.revision!==config.revision||!current.enabled||current.managedIssuer!==config.managedIssuer||!published||!published.ids.includes(b.modelId))
+   throw fail(409,'课程 AI 配置已更新，本次未发送。');
+  routingEvidence=enforceRoute(published,actor,teacherRoute);
+ }
  const holdId=id+':'+randomBytes(16).toString('hex');
  const lease=JSON.stringify({teachingScope,studioScope,digest,holdId,streaming:stream?true:undefined});
  function savedResult(raw){
@@ -596,6 +605,7 @@ async function courseAIAction(b,actor,env,db,fetcher,{deadline=Date.now()+gatewa
   if(Number(counter)>20)throw fail(429,'请求过于频繁，请稍后重试。');
   // Wallet and rate-limit requests can outlast the teacher's access to this paper.
   if(assignment||b.teacherTask)await verifyReview();
+  if(b.teacherTask)await checkTeacherRoute();
   await tutor?.verify();
   onModel?.();
   await verifyStudio?.();
@@ -624,9 +634,7 @@ async function courseAIAction(b,actor,env,db,fetcher,{deadline=Date.now()+gatewa
     beforeDispatch:conversation?()=>conversation.begin(digest):undefined,
     dispatch:b.teacherTask?async send=>{
      const proof=await verifyReview(undefined,async check=>{
-      const latest=await db(['GET',slot]),catalog=await db(['GET','platform-models:v1:'+hash(actor.iss).toString('hex')]);
-      if(!latest||JSON.parse(latest).revision!==config.revision||!JSON.parse(latest).enabled||!catalog||!JSON.parse(catalog).ids.includes(b.modelId))
-       throw fail(409,'课程 AI 配置已更新，本次未发送。');
+      await checkTeacherRoute();
       check();const response=send();response.catch(()=>{});return {response};
      });
      return proof.response;
@@ -876,13 +884,14 @@ async function courseAIAction(b,actor,env,db,fetcher,{deadline=Date.now()+gatewa
   if(Number(settled[0])===0&&settled[1]==='changed')throw fail(409,'考点记录已更新，请核对原任务。本次不扣积分。');
   if(Number(settled[0])===0)throw fail(402,'结算时积分不足，请核对用量。');
   if(resumable)await partial.clear();
-  if(b.teacherTask)await verifyReview(receipt.text);else await verifyReview?.();
+  const original=b.teacherTask&&Number(settled[0])===2?savedResult(settled[1]):receipt;
+  if(b.teacherTask){if(!original)throw fail(409,'原回执无法匹配教学任务。');await verifyReview(original.text)}else await verifyReview?.();
   if(chat){
    const saved=await chat.open(actor,b.courseId,b.id,digest);
    if(!saved)throw fail(503,'课程答复正在同步，请稍后查看答疑记录。');
    return saved;
   }
-  return Number(settled[0])===2?savedResult(settled[1]):receipt;
+  return b.teacherTask?original:Number(settled[0])===2?savedResult(settled[1]):receipt;
  }catch(error){
   // Received usage survives safety, schema, citation and answer failures.
   // After validation a settlement failure must not relabel the content.

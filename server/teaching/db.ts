@@ -152,6 +152,7 @@ export async function teachingDatabaseReady(pool:Pool,issuer:string,studioEnable
    AND has_table_privilege('teaching.receipts','INSERT')
    AND has_table_privilege('teaching.receipts','UPDATE')
    AND has_table_privilege('teaching.events','INSERT')
+   AND NOT EXISTS(SELECT FROM unnest('{iss,target,active}'::text[]) col WHERE NOT has_column_privilege('teaching.school_holds',col,'SELECT'))
    -- Graph publication is also available without Studio generation. A
    -- migration alone does not grant a school's existing Web role access.
    AND NOT EXISTS (
@@ -170,7 +171,7 @@ export async function teachingDatabaseReady(pool:Pool,issuer:string,studioEnable
      ('teaching.market_settlement_claims'),('teaching.market_settlement_payments'),
      ('teaching.wallet_automation'),('teaching.wallet_automation_awards'),
      ('teaching.teacher_task_refs'),('teaching.teacher_task_settlements'),('teaching.teacher_task_quiz_refs'),
-     ('teaching.teacher_task_dispatches'),('teaching.teacher_task_quiz_counts'),('teaching.teacher_task_qa')) AS writable(rel)
+     ('teaching.teacher_task_dispatches'),('teaching.teacher_task_quiz_counts'),('teaching.teacher_task_qa'),('teaching.teacher_task_business_refs')) AS writable(rel)
     WHERE NOT has_table_privilege(rel,'SELECT') OR NOT has_table_privilege(rel,'INSERT')
    )
    AND has_table_privilege('teaching.market_visitor_sessions','DELETE')
