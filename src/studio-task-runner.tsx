@@ -13,7 +13,6 @@ import {runningTask,runEvent,setStudioRun,batchTitles} from './studio-batch-stat
 import {runStudioBatch,runStudioDocument,runStudioCardDeck} from './studio-batch-client';
 import {isCardDeckPlan} from '../shared/studio-batch.mjs';
 import {listStudioRecords} from './studio-library';
-import {CourseGatewayError} from './course-ai-gateway';
 
 type Props={store:Store;user:User;setStore:Dispatch<SetStateAction<Store>>;notify:(s:string)=>void};
 export function StudioTaskRunner({store,user,setStore,notify}:Props){
@@ -41,6 +40,7 @@ export function StudioTaskRunner({store,user,setStore,notify}:Props){
    const controller=pending=new AbortController(),{signal}=controller;
    try{
     for(const [courseId,unseen] of groups){
+     const original=new Map(unseen);
      let before:string|undefined;
      try{
       do{
@@ -50,8 +50,12 @@ export function StudioTaskRunner({store,user,setStore,notify}:Props){
        for(const row of page.rows)unseen.delete(row.id);
        before=page.next;
       }while(before&&unseen.size);
-     }catch(error){
-      if(!(error instanceof CourseGatewayError)||![403,404].includes(error.status))continue;
+     }catch{
+      // A failed authority recheck cannot keep showing a previously cached
+      // original indefinitely. Hide only this course's formal deck projection;
+      // the server still owns every original result and paid receipt.
+      if(signal.aborted)continue;
+      unseen.clear();for(const [id,digest] of original)unseen.set(id,digest);
      }
      if(signal.aborted||!unseen.size)continue;
      setStore(current=>{

@@ -72,6 +72,10 @@ export function createStudioTasks(s:Store,u:User,input:{courseId:number;kinds:St
  const a=owner(s,u),c=s.courses.find(c=>c.id===input.courseId),p=a&&s.personal[a.id];if(!a||!p||!c||!courseIds(s,a).includes(c.id)||!input.batchId||!modes.includes(input.mode)||!['基础','进阶','综合'].includes(input.difficulty)||input.goal.length>300||(input.quizCount!==undefined&&!validQuizCount(input.quizCount))||(input.cardCount!==undefined&&(!Number.isSafeInteger(input.cardCount)||input.cardCount<1||input.cardCount>20)))return s;
  const kinds=[...new Set(input.kinds)],materials=[...new Set(input.materials)];if(!kinds.length||kinds.some(k=>!studioKinds.includes(k))||!materials.length||materials.some(m=>!c.materials.includes(m)||!c.materialAssets?.[m]))return s;
  if(s.school&&(s.school.userId!==u.id||!input.schoolIntent||kinds.length!==1||!schoolStudioKind(kinds[0])))return s;
+ if(s.school&&isCardDeckPlan({kind:kinds[0]})&&(input.goal||materials.some(name=>{
+  const asset=c.materialAssets![name],source=asset.school;
+  return source?.courseId!==c.id||!source.resourceId||source.file?.fileId!==asset.id;
+ })))return s;
  const existing=p.studioTasks||[];if(existing.some(t=>t.batchId===input.batchId))return s;
  const outlinePart=input.outlinePart===undefined?0:input.outlinePart;
  if(!Number.isSafeInteger(outlinePart)||outlinePart<0)return s;

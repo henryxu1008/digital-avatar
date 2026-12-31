@@ -39,7 +39,14 @@ test('campus task preparation rejects unsupported outputs and never recreates th
  const input={batchId:id,schoolIntent:'pending-receipt',courseId:course.id,materials:[name],
   mode:'课后复习',goal:'复习',difficulty:'基础'};
  for(const kinds of [['音频播客'],['知识信息图'],['知识卡片与学习笔记'],['记忆闪卡','自测题']])
-  assert.equal(createStudioTasks(s,user,{...input,kinds}),s);
+  assert.equal(createStudioTasks(s,user,{...input,kinds,goal:''}),s);
+ const fileId=crypto.randomUUID();
+ course.materialAssets[name]={id:fileId,school:{courseId:course.id,resourceId:'teacher-'+crypto.randomUUID(),revision:1,file:{fileId}}};
+ for(const kind of ['知识信息图','知识卡片与学习笔记']){
+  const request={...input,kinds:[kind],goal:''},pending=createStudioTasks(s,user,request);
+  assert.equal(studioTasksFor(pending,user).find(t=>t.id===id)?.status,'待生成');
+  assert.equal(createStudioTasks(pending,user,request),pending);
+ }
  const valid={...input,kinds:['记忆闪卡']};
  assert.equal(createStudioTasks(s,user,{...valid,schoolIntent:undefined}),s);
  const switched={...s,school:{...s.school,userId:'S002'}};
