@@ -42,9 +42,9 @@ try{
   return route.continue();
  });
  await page.addInitScript(()=>sessionStorage.setItem('digital-avatar-session-v2','T001'));
- const classTab=page.getByRole('button',{name:'班级学情',exact:true});
- await openDemoPage(page,origin+pagePath('教师端','学情分析'),page.getByRole('heading',{name:'班级学情概览'}),{key:'digital-avatar-demo-v2',store:s});
- assert.equal(await classTab.getAttribute('aria-pressed'),'true');
+ const openClass=async()=>{await page.getByRole('button',{name:'班级学习情况',exact:true}).click();await page.getByRole('button',{name:'班级明细',exact:true}).first().click()};
+ await openDemoPage(page,origin+pagePath('教师端','学情分析'),page.getByRole('heading',{name:'学习数据概览'}),{key:'digital-avatar-demo-v2',store:s});
+ await openClass();
  const courseSelect=page.getByLabel('选择课程',{exact:true}),classSelect=page.getByLabel('选择班级',{exact:true});
  assert.equal(await classSelect.inputValue(),'C01');
  assert.equal(await courseSelect.inputValue(),'fixture-course-1');
@@ -83,8 +83,8 @@ try{
  await detail.getByRole('heading',{name:/学生甲/}).waitFor();
  await detail.getByRole('button',{name:'关闭学情详情'}).click();
  await detail.waitFor({state:'hidden'});
- await classTab.click();
- await page.getByRole('button',{name:'学生学情',exact:true}).click();
+ await openClass();
+ await page.getByRole('button',{name:'返回学习数据概览',exact:true}).click();
  await page.getByRole('heading',{name:'学习数据概览'}).waitFor();assert.equal(await detail.count(),0);
  const scope=page.getByRole('group',{name:'学情查看范围'});
  await scope.getByRole('button',{name:'班级学习情况',exact:true}).click();
@@ -104,7 +104,7 @@ try{
  await page.getByRole('button',{name:'查看学情'}).first().click();
  await detail.getByRole('heading',{name:/学生甲/}).waitFor();
  await detail.getByRole('button',{name:'关闭学情详情'}).click();
- await classTab.click();
+ await openClass();
  await page.setViewportSize({width:1440,height:900});
  await page.getByRole('button',{name:/发起全班教学干预/}).click();
  const intervention=page.getByRole('dialog',{name:'发起教学干预'});await intervention.waitFor();
@@ -158,7 +158,7 @@ try{
  const arrived=new Promise(resolve=>heldStatusArrived=resolve);
  page.once('dialog',d=>d.accept());await teaching.getByRole('button',{name:'发送',exact:true}).click();
  await Promise.race([arrived,new Promise((_,reject)=>setTimeout(()=>reject(Error('fixture model status not requested')),5000))]);
- await switchWorkspacePage(page,origin,'教师端','学情分析');await page.getByRole('heading',{name:'班级学情概览'}).waitFor();await teaching.waitFor({state:'detached'});
+ await switchWorkspacePage(page,origin,'教师端','学情分析');await openClass();await page.getByRole('heading',{name:'班级学情概览'}).waitFor();await teaching.waitFor({state:'detached'});
  const delivered=page.waitForResponse(r=>r.url()===origin+'/api/skill-gateway'&&r.request().postDataJSON()?.action==='course-ai-status');
  releaseStatus();await delivered;mockStatus=false;holdStatus=undefined;
  await page.getByRole('button',{name:/打开 AI 学情分析/}).click();await teaching.getByRole('heading',{name:'教学工作台'}).waitFor();

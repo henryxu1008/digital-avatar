@@ -59,10 +59,8 @@ test('a course unlinked in another tab cannot receive an open draft or follow-up
  assert.equal((await read()).studyInterventions.length,1);
 
  await page.getByRole('button',{name:/返回学情分析/}).click();
- await page.getByRole('heading',{name:'班级学情概览'}).waitFor();
- assert.equal(await page.getByLabel('班级课程').locator('option[value="1"]').count(),0);
- await page.getByRole('button',{name:'学生学情',exact:true}).click();
- assert.equal(await page.getByLabel('授课课程').locator('option[value="1"]').count(),0);
+ await page.getByRole('heading',{name:'学习数据概览'}).waitFor();
+ assert.equal(await page.getByLabel('选择课程',{exact:true}).locator('option[value="fixture-course-1"]').count(),0);
  await go('教学干预');
  await page.getByText('历史干预内容',{exact:true}).waitFor();
  await start.click();

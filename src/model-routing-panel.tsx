@@ -5,7 +5,7 @@ import {useEffect,useRef,useState} from 'react';
 import {RoutingTabs,RoutingPanel} from './routing-tabs';
 import type {RoutingTab} from './routing-tabs';
 import type {Course,Store,User} from './identity';
-import {courseDisplayLabel} from './course-display';
+import {courseDisplayLabel,scopedCourseGroup} from './course-display';
 import {routingFor,routingScenes,saveRouting,previewConversationRoute,routingReferenceIssues,pruneRoutingReferences} from './model-routing';
 import {smartGroupLabels,automaticTextModels,emptySmartRouting,smartGroups} from './smart-model-routing';
 import type {ModelRouting} from './model-routing';
@@ -91,7 +91,7 @@ export function ModelRoutingPanel({store,user,setStore,notify,onModels,leaveGuar
  const validTestUser=eligibleUsers.some(u=>u.id===testUser);
  const invalidTestCourse=!!testCourse&&!store.courses.some(c=>c.id===+testCourse);
  const invalidPreviewSource=previewSource==='draft'&&(conflict||!!validation.length);
- const courseGroups=Array.from(store.courses.reduce((groups,c)=>{const key=c.courseGroupId||['legacy',c.name,c.academicYear||'',c.semester||''].join('|');groups.set(key,[...(groups.get(key)||[]),c]);return groups},new Map<string,Course[]>()).entries());
+ const courseGroups=Array.from(store.courses.reduce((groups,c)=>{const key=scopedCourseGroup(c,!!store.school);groups.set(key,[...(groups.get(key)||[]),c]);return groups},new Map<string,Course[]>()).entries());
  const courseRows:ModelAssignmentRow[]=courseGroups.map(([key,group])=>{const classRows=[...new Map(group.map(c=>[c.id,{id:c.id,label:courseDisplayLabel(store,c),model:draft.courseModels?.[c.id]||0,sensitive:draft.sensitiveCourseIds.includes(c.id)}])).values()],values=[...new Set(classRows.map(c=>c.model))],mixed=values.length>1;return {id:classRows.length>1?'course-group:'+key:'course:'+classRows[0].id,scope:'courses',name:group[0].name,model:mixed?-1:values[0]||0,sensitive:classRows.some(c=>c.sensitive),courseIds:classRows.map(c=>c.id),classRows,mixed}});
  const serviceRows:ModelAssignmentRow[]=(store.platformServices||[]).map(p=>({id:'service:'+p.id,scope:'products',name:p.name,model:draft.productModels?.[p.id]||0,sensitive:false}));
  const rows=tab==='courses'?courseRows:tab==='products'?serviceRows:[...courseRows,...serviceRows];

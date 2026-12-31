@@ -51,8 +51,11 @@ try{
    const courses=(await queryDirectory(store,actor,'courses',{by:'classId',value:'C01'})).rows;
    const first={name:'学生丁',phone:'19900008802',line:2,issue:''};
    const duplicate={name:'学生戊',phone:paged?'19900003500':'19900000001',line:3,issue:''};
+   const {makeAccountCredential}=await import('/src/account-credentials.ts');
+   const credentials=await Promise.all([first,duplicate].map(()=>makeAccountCredential('Isolated-Conflict-2027')));
+   if(!(await byPhone(duplicate.phone)).length)throw Error('Conflict fixture must already exist.');
    let rejected=false;
-   try{await importDirectoryUsers(store,actor,'学生端','O01',[first,duplicate],['C01'])}catch{rejected=true}
+   try{await importDirectoryUsers(store,actor,'学生端','O01',[first,duplicate],['C01'],credentials)}catch{rejected=true}
    const after=(await queryDirectory(repo.currentProject(),actor,'classes',{by:'id',value:'C01'})).rows[0].row;
    return {teacherId:teacher.id,teacher:teacher?.employeeNumber,inClass:cls.teacherIds.includes(teacher.id),
     allCourses:courses.length>0&&courses.every(({row})=>row.teacherIds.includes(teacher.id)),

@@ -1,3 +1,4 @@
+import {scopedCourseGroup} from './course-display';
 import {useEffect,useMemo,useState} from 'react';
 import {readCourseStudy} from './school-study';
 import {useStudyDay} from './use-study-day';
@@ -16,7 +17,7 @@ const chartLabel=(i:number,days:ClassStudyDays)=>days<=7||i===0||i===days-1||(i%
 
 export function TeacherClassStudyAnalysis({store,user,classId,courseId,days,onClass,onCourse,onDays,onStudent,onIntervention,onAIInsight}:Props){
  const {classes,courses}=useMemo(()=>classStudyScope(store,user),[store,user]);
- const courseKey=(c:typeof courses[number])=>store.school?JSON.stringify([c.courseGroupId||'course:'+c.id,c.semester]):c.courseGroupId||'course:'+c.id;
+ const courseKey=(c:typeof courses[number])=>scopedCourseGroup(c,!!store.school);
  const courseChoices=[...new Map(courses.map(c=>[courseKey(c),c] as const)).values()];
  const activeCourse=courses.find(c=>c.id===courseId),activeCourseKey=activeCourse?courseKey(activeCourse):courseChoices[0]?courseKey(courseChoices[0]):'';
  const classOptions=courses.filter(c=>courseKey(c)===activeCourseKey);
@@ -42,7 +43,7 @@ export function TeacherClassStudyAnalysis({store,user,classId,courseId,days,onCl
  const [expanded,setExpanded]=useState(false),[allPoints,setAllPoints]=useState(false);
  return <div className="tsa-class">
   <section className="tsa-panel tsa-class-scope">
-   <div><h2>班级学情概览</h2><p>按当前教师授权的单个班级与课程统计，查看参与、作业、自测及知识点进展。</p><p className="tsa-class-source">统计来源：当前工作台可见的已保存记录，部分数据仅保存在本浏览器，不代表全校或其他设备的完整数据。</p></div>
+   <div><h2>班级学情概览</h2><p>按当前教师授权的单个班级与课程统计，查看参与、作业、自测及知识点进展。</p><p className="tsa-class-source">{store.school?'统计来源：当前授权班级与课程的服务端记录。':'统计来源：当前工作台可见的已保存记录，部分数据仅保存在本浏览器，不代表全校或其他设备的完整数据。'}</p></div>
    <div className="tsa-class-selects"><label><span>第一步 · 选择课程</span><select aria-label="选择课程" value={activeCourseKey} disabled={!courseChoices.length} onChange={e=>{const next=courses.find(c=>courseKey(c)===e.target.value);if(next){const nextClass=courses.find(c=>courseKey(c)===e.target.value&&c.classId===classId)||next;onClass(nextClass.classId);onCourse(nextClass.id)}setExpanded(false);setAllPoints(false)}}>{!courseChoices.length&&<option value="">暂无授权课程</option>}{courseChoices.map(c=><option key={courseKey(c)} value={courseKey(c)}>{c.name}{c.academicYear?' · '+c.academicYear:''}{c.semester?' · '+c.semester:''}</option>)}</select></label>
     <label><span>第二步 · 选择班级</span><select aria-label="选择班级" value={classId} disabled={!classOptions.length} onChange={e=>{const next=classOptions.find(c=>c.classId===e.target.value);if(next){onClass(next.classId);onCourse(next.id)}setExpanded(false);setAllPoints(false)}}>{!classOptions.length&&<option value="">当前课程暂无授权班级</option>}{[...new Map(classOptions.map(c=>[c.classId,c] as const)).values()].map(c=><option key={c.classId} value={c.classId}>{classes.find(row=>row.id===c.classId)?.name||c.classId}</option>)}</select></label></div>
   </section>

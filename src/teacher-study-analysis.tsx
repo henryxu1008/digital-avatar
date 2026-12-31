@@ -1,9 +1,8 @@
-import {assignmentCourseKey} from './assignment-items';
 import {useMemo,useState} from 'react';
 import type {Store,User} from './identity';
 import {visibleCourseChats} from './identity';
 import {ModelTestResponse} from './model-test-response';
-import {courseDisplayLabel} from './course-display';
+import {courseDisplayLabel,scopedCourseGroup} from './course-display';
 import {useDialogKeyboard} from './use-dialog-keyboard';
 import {classStudyScope,publishedGradeSummary,teacherCourseActivity,teacherQuizSummary} from './class-study-analysis';
 import {useStudyDay} from './use-study-day';
@@ -12,23 +11,23 @@ import {TeacherClassStudyAnalysis} from './teacher-class-study-analysis';
 import './teacher-study-analysis.css';
 
 type StudyProps={store:Store;user:User;initialCourse?:number;onIntervention:(courseId:number,studentId:string,context?:{material?:string;point:string})=>void};
-export function TeacherStudyAnalysis({store,user,initialCourse,initialView='class',onIntervention,onAIInsight}:StudyProps&{initialView?:'class'|'student';onAIInsight:(courseId:number,days:ClassStudyDays)=>void}){
+export function TeacherStudyAnalysis({store,user,initialCourse,initialView='student',onIntervention,onAIInsight}:StudyProps&{initialView?:'class'|'student';onAIInsight:(courseId:number,days:ClassStudyDays)=>void}){
  const scope=useMemo(()=>classStudyScope(store,user),[store,user]),initial=scope.courses.find(c=>c.id===initialCourse);
  const [view,setView]=useState(initialView),[classId,setClassId]=useState(initial?.classId??scope.classes[0]?.id??''),[selectedCourse,setSelectedCourse]=useState<number|undefined>(initial?.id),[days,setDays]=useState<ClassStudyDays>(7);
  const [studentTarget,setStudentTarget]=useState<{courseId?:number;id?:string}>({courseId:initial?.id});
  const currentClass=scope.classes.find(c=>c.id===classId)?.id??scope.classes[0]?.id??'';
  const classCourses=scope.courses.filter(c=>c.classId===currentClass);
  const course=classCourses.find(c=>c.id===selectedCourse)??classCourses[0];
- return <div className="tsa"><div className="tsa-view-tabs" role="group" aria-label="学情分析视图"><button aria-pressed={view==='class'} onClick={()=>setView('class')}>班级学情</button><button aria-pressed={view==='student'} onClick={()=>{if(view!=='student'){setStudentTarget({courseId:course?.id});setView('student')}}}>学生学情</button></div>
+ return <div className="tsa">{view==='class'&&<button type="button" onClick={()=>{setStudentTarget({courseId:course?.id});setView('student')}}>返回学习数据概览</button>}
   {view==='class'||!scope.teacher?<TeacherClassStudyAnalysis store={store} user={user} classId={currentClass} courseId={course?.id} days={days} onClass={id=>{setClassId(id);setSelectedCourse(undefined)}} onCourse={setSelectedCourse} onDays={setDays} onIntervention={onIntervention} onAIInsight={onAIInsight} onStudent={(courseId,id)=>{setStudentTarget({courseId,id});setView('student')}}/>:
-   <StudentStudyAnalysis key={(studentTarget.courseId??'all')+':'+(studentTarget.id??'all')} store={store} user={scope.teacher} initialCourse={studentTarget.courseId} initialStudent={studentTarget.id} onIntervention={onIntervention}/>}
+   <StudentStudyAnalysis key={(studentTarget.courseId??'all')+':'+(studentTarget.id??'all')} store={store} user={scope.teacher} initialCourse={studentTarget.courseId} initialStudent={studentTarget.id} onClassDetail={(id)=>{const target=scope.courses.find(c=>c.id===id);if(target){setClassId(target.classId);setSelectedCourse(target.id);setView('class')}}} onIntervention={onIntervention}/>}
  </div>;
 }
 
-function StudentStudyAnalysis({store,user,initialCourse,onIntervention,initialStudent}:StudyProps&{initialStudent?:string}){
+function StudentStudyAnalysis({store,user,initialCourse,onIntervention,initialStudent,onClassDetail}:StudyProps&{initialStudent?:string;onClassDetail:(id:number)=>void}){
  const data=useMemo(()=>classStudyScope(store,user),[store,user]);
  const day=useStudyDay();
- const courseGroupKey=(c:typeof data.courses[number])=>store.school?JSON.stringify([c.courseGroupId||'course:'+c.id,c.semester]):c.courseGroupId||'course:'+c.id;
+ const courseGroupKey=(c:typeof data.courses[number])=>scopedCourseGroup(c,!!store.school);
  const initial=initialCourse?data.courses.find(c=>c.id===initialCourse):undefined;
  const initialCourseGroup=initial?courseGroupKey(initial):'全部',initialCourseRows=data.courses.filter(c=>initialCourseGroup==='全部'||courseGroupKey(c)===initialCourseGroup);
  const [courseId,setCourseId]=useState(initialCourseGroup),[selectedClassIds,setSelectedClassIds]=useState<string[]>([...new Set(initialCourseRows.map(c=>c.classId))]);
@@ -88,9 +87,9 @@ function StudentStudyAnalysis({store,user,initialCourse,onIntervention,initialSt
  // Keep only the selection, so a changed roster or revoked receipt also
  // revokes the open dialog. Never classify a student's report by its text.
  const currentClass=classRows.find(r=>r.classId===selectedClass);
- const groups=new Set(data.courses.filter(c=>currentClass?.courseIds.includes(c.id)).map(assignmentCourseKey));
+ const groups=new Set(data.courses.filter(c=>currentClass?.courseIds.includes(c.id)).map(courseGroupKey));
  const selectedClassAnalysis=currentClass&&{className:currentClass.name,report:data.courses
-  .filter(c=>groups.has(assignmentCourseKey(c))).flatMap(c=>visibleCourseChats(store,user,c.id,{includeStudyInsight:true}))
+  .filter(c=>groups.has(courseGroupKey(c))).flatMap(c=>visibleCourseChats(store,user,c.id,{includeStudyInsight:true}))
   .filter(chat=>{
    if(chat.mode!=='学情分析')return false;
    const target=chat.studyInsightTarget;
@@ -99,8 +98,8 @@ function StudentStudyAnalysis({store,user,initialCourse,onIntervention,initialSt
    if(target.classIds){
     const source=data.courses.find(c=>c.id===chat.courseId);
     if(!source)return false;
-    const group=assignmentCourseKey(source);
-    return target.classIds.includes(currentClass.classId)&&target.classIds.every(id=>data.courses.some(c=>c.classId===id&&assignmentCourseKey(c)===group));
+    const group=courseGroupKey(source);
+    return target.classIds.includes(currentClass.classId)&&target.classIds.every(id=>data.courses.some(c=>c.classId===id&&courseGroupKey(c)===group));
    }
    return target.classNames?.includes(currentClass.name)&&target.classNames.every(name=>
     data.classes.filter(c=>c.name===name).length===1);
@@ -128,7 +127,7 @@ function StudentStudyAnalysis({store,user,initialCourse,onIntervention,initialSt
     <tbody>{filtered.slice((current-1)*10,current*10).map(r=><tr key={r.key}><td><b>{r.name}</b><small>{r.id}</small></td><td>{r.c.name}<small>{courseDisplayLabel(store,r.c)}</small></td>
      <td>{r.questions}</td><td>{r.published.length}</td><td>{percent(r)}</td><td>{r.pending?<span className="tsa-pending">{r.pending} 项</span>:'—'}</td><td>{r.last!==null?date(r.last):r.hasRecord?'时间未知':'暂无记录'}</td>
      <td><div className="tsa-actions"><button onClick={()=>setSelected(r.key)}>查看学情</button><button onClick={()=>onIntervention(r.c.id,r.id)}>定向干预</button></div></td></tr>)}</tbody></table></div>:
-    <div className="tsa-empty">{data.courses.length?'暂无匹配的学生学情。':'暂无授权课程，请联系管理员分配课程。'}{(query||view!=='全部')&&<button onClick={reset}>清除筛选</button>}</div>:classRows.length?<><div className="tsa-list-toolbar"><span className="tsa-result-count">{classRows.length} 个班级 · 汇总当前筛选课程</span></div><div className="tsa-table"><table><thead><tr><th>班级</th><th>课程</th><th>学生</th><th>自测作答</th><th>自测正确率</th><th>已发布成绩</th><th>平均分</th><th>待复习</th><th>最近活动</th><th>操作</th></tr></thead><tbody>{classRows.slice((current-1)*10,current*10).map(r=><tr key={r.classId}><td><b>{r.name}</b></td><td>{r.courses.join('、')}</td><td>{r.students}</td><td>{r.attempts}</td><td>{r.accuracy===null?'—':r.accuracy+'%'}</td><td>{r.gradeCount}</td><td>{r.average===null?'—':r.average.toFixed(1)}</td><td>{r.pending?r.pending+' 项':'—'}</td><td>{r.last!==null?date(r.last):'暂无记录'}</td><td><button type="button" onClick={()=>setSelectedClass(r.classId)}>查看</button></td></tr>)}</tbody></table></div></>:<div className="tsa-empty">{data.courses.length?'暂无匹配的班级学情。':'暂无授权课程，请联系管理员分配课程。'}{query&&<button onClick={reset}>清除筛选</button>}</div>}
+    <div className="tsa-empty">{data.courses.length?'暂无匹配的学生学情。':'暂无授权课程，请联系管理员分配课程。'}{(query||view!=='全部')&&<button onClick={reset}>清除筛选</button>}</div>:classRows.length?<><div className="tsa-list-toolbar"><span className="tsa-result-count">{classRows.length} 个班级 · 汇总当前筛选课程</span></div><div className="tsa-table"><table><thead><tr><th>班级</th><th>课程</th><th>学生</th><th>自测作答</th><th>自测正确率</th><th>已发布成绩</th><th>平均分</th><th>待复习</th><th>最近活动</th><th>操作</th></tr></thead><tbody>{classRows.slice((current-1)*10,current*10).map(r=><tr key={r.classId}><td><b>{r.name}</b></td><td>{r.courses.join('、')}</td><td>{r.students}</td><td>{r.attempts}</td><td>{r.accuracy===null?'—':r.accuracy+'%'}</td><td>{r.gradeCount}</td><td>{r.average===null?'—':r.average.toFixed(1)}</td><td>{r.pending?r.pending+' 项':'—'}</td><td>{r.last!==null?date(r.last):'暂无记录'}</td><td><button type="button" onClick={()=>setSelectedClass(r.classId)}>查看</button><button type="button" onClick={()=>onClassDetail(r.courseIds[0])}>班级明细</button></td></tr>)}</tbody></table></div></>:<div className="tsa-empty">{data.courses.length?'暂无匹配的班级学情。':'暂无授权课程，请联系管理员分配课程。'}{query&&<button onClick={reset}>清除筛选</button>}</div>}
    {pages>1&&<div className="tsa-pagination"><button disabled={current===1} onClick={()=>setPage(current-1)}>上一页</button><span>{current} / {pages}</span><button disabled={current===pages} onClick={()=>setPage(current+1)}>下一页</button></div>}
   </section>
   {detail&&<div className="overlay" onClick={()=>setSelected(null)}><div className="modal ui-dialog tsa-dialog" ref={dialog} role="dialog" aria-modal="true" aria-label="学生学情详情" onClick={e=>e.stopPropagation()}>

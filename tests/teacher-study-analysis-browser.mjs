@@ -15,8 +15,7 @@ try{
  browser=await chromium.launch(process.env.DIGITAL_AVATAR_BROWSER_CHANNEL?{channel:process.env.DIGITAL_AVATAR_BROWSER_CHANNEL}:{});const page=await browser.newPage(),errors=[];
  page.on('pageerror',e=>errors.push(e.message));
  await page.addInitScript(()=>{if(!sessionStorage.getItem('digital-avatar-session-v2'))sessionStorage.setItem('digital-avatar-session-v2','T001')});
- await openDemoPage(page,origin+pagePath('教师端','学情分析'),page.getByRole('heading',{name:'班级学情概览'}),{key:'digital-avatar-demo-v2',store:s});
- await page.getByRole('button',{name:'学生学情',exact:true}).click();
+ await openDemoPage(page,origin+pagePath('教师端','学情分析'),page.getByRole('heading',{name:'学习数据概览'}),{key:'digital-avatar-demo-v2',store:s});
  await page.getByRole('button',{name:/待复习/}).click();
  await page.getByLabel('搜索学生学情').fill('S001');
  await page.getByRole('button',{name:'查看学情'}).first().click();

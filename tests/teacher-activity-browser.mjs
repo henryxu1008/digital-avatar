@@ -28,7 +28,8 @@ test('a single-class teacher can drill into submission activity and versioned sh
   localStorage.setItem(key,JSON.stringify(store));sessionStorage.setItem(session,'T001');
  },{key:STORE_KEY,session:SESSION_KEY,store});
  await page.goto(origin+'/#/'+encodeURIComponent('教师端')+'/'+encodeURIComponent('学情分析'));
- const classView=page.locator('.tsa-class');
+ const openClass=async()=>{await page.getByRole('button',{name:'班级学习情况',exact:true}).click();await page.getByRole('button',{name:'班级明细',exact:true}).first().click()};
+ await openClass();const classView=page.locator('.tsa-class');
  await classView.getByText('2/4 人有时间可核的学习或提交记录',{exact:true}).waitFor();
  await classView.getByRole('button',{name:'查看全部学生学情'}).click();
  const students=page.locator('.tsa-table tbody');
@@ -51,7 +52,7 @@ test('a single-class teacher can drill into submission activity and versioned sh
  assert.equal(await detail.locator('article').filter({hasText:second}).getByRole('button',{name:/安排复习/}).count(),0);
  assert.doesNotMatch(await detail.innerText(),/PRIVATE_|TEACHER_EXPLANATION|COURSE_QUESTION/);
  await detail.getByRole('button',{name:'关闭学情详情'}).click();
- await page.getByRole('button',{name:'班级学情',exact:true}).click();
+ await openClass();
  await classView.getByText('跨班知识点',{exact:true}).first().waitFor();
  assert.equal(await classView.getByText('跨班知识点',{exact:true}).count(),2);
  assert.equal(await classView.getByText(unknown,{exact:true}).count(),2);
