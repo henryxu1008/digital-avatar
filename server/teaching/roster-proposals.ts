@@ -13,7 +13,7 @@ export function rosterReviewer(a:Actor){
 const forbidden=()=>fail(403,'无权查看或处理这个班级的名册申请。');
 const stale=()=>fail(409,'名册、申请状态或候选范围已变化，请刷新后核对。');
 async function classScope(c:PoolClient,a:Actor,s:Scope){
- let classId:string;
+ let classId:string,ended=false;
  if('classId' in s){
   if(!rosterReviewer(a))return forbidden();
   await lockDirectoryReader(c,a,'courses:read');
@@ -25,7 +25,7 @@ async function classScope(c:PoolClient,a:Actor,s:Scope){
  }else{
   if(a.role!=='教师端')return forbidden();
   await lockSchool(c,a);
-  await authorizeCourse(c,a,s.courseId,false);
+  ended=(await authorizeCourse(c,a,s.courseId,false)).phase==='已结束';
   const {rows:[section]}=await c.query(`SELECT c.class_id FROM teaching.courses c JOIN teaching.class_members m
    ON m.iss=c.iss AND m.class_id=c.class_id AND m.account_id=$3
    WHERE c.iss=$1 AND c.course_id=$2 AND c.directory_current AND c.linked`,[a.iss,s.courseId,a.sub]);
@@ -34,7 +34,7 @@ async function classScope(c:PoolClient,a:Actor,s:Scope){
  const {rows:[row]}=await c.query(`SELECT s.revision FROM teaching.schools s JOIN teaching.classes k USING(iss)
   WHERE s.iss=$1 AND k.id=$2 AND k.directory_current`,[a.iss,classId]);
  if(!row)return forbidden();
- return {classId,revision:Number(row.revision)};
+ return {classId,revision:Number(row.revision),ended};
 }
 
 const fromProjection=`FROM teaching.roster_proposals p LEFT JOIN teaching.roster_reviews r USING(iss,id)
@@ -64,14 +64,14 @@ async function candidates(c:PoolClient,a:Actor,classId:string,studentIds:string[
 
 export async function saveRosterProposal(pool:Pool,a:Actor,s:Scope,key:string,input:RosterProposalInput){
  return inTransaction(pool,async c=>{
-  const {classId,revision}=await classScope(c,a,s);
+  const {classId,revision,ended}=await classScope(c,a,s);
   if(a.role==='教师端'?(input.kind!=='propose'):(input.kind!=='review'))return forbidden();
   const hash=digest({s,classId,input});
   await c.query('SELECT pg_advisory_xact_lock(hashtextextended($1,0))',[JSON.stringify(['roster-proposal-request',a.iss,a.sub,key])]);
   await c.query('SELECT pg_advisory_xact_lock(hashtextextended($1,0))',[JSON.stringify(['roster-proposal-class',a.iss,classId])]);
   const {rows:[old]}=await c.query('SELECT digest,id FROM teaching.roster_proposal_receipts WHERE iss=$1 AND actor=$2 AND request_id=$3',[a.iss,a.sub,key]);
   if(old){if(old.digest!==hash)stale();return {id:old.id as string,requestId:key}}
-  if(input.expectedRevision!==revision)stale();
+  if(input.expectedRevision!==revision||input.kind==='propose'&&ended)stale();
   let id:string;
   if(input.kind==='propose'){
    await candidates(c,a,classId,input.studentIds);

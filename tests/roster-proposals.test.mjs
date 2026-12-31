@@ -97,7 +97,10 @@ test('roster proposal, review and official observation are separate transactions
  assert.equal((await listRosterProposals(web,teacher,sc)).items.find(r=>r.id===partial.id).status,'stale');
  const remain=await submit(teacher,sc,randomUUID(),propose(['S004'],8));
  assert.ok(remain.id);
- const s7=source(9);s7.accounts.find(r=>r.id==='A').oidcPermissions=['courses:read'];
+ const ended=source(9);ended.courses[0].phase='已结束';await applySchoolFeed(directory,iss,feed(ended));
+ assert.equal((await listRosterProposals(web,teacher,sc)).items.some(r=>r.id===partial.id),true);
+ await assert.rejects(submit(teacher,sc,randomUUID(),propose(['S003'],9)),status(409));
+ const s7=source(10);s7.accounts.find(r=>r.id==='A').oidcPermissions=['courses:read'];
  await applySchoolFeed(directory,iss,feed(s7));
  await assert.rejects(listRosterProposals(web,admin,cl),status(403));
  assert.deepEqual((await web.query("SELECT has_table_privilege(current_user,'teaching.roster_reviews','UPDATE,DELETE') AS edit,has_table_privilege(current_user,'teaching.roster_observations','INSERT') AS mark")).rows[0],{edit:false,mark:false});
