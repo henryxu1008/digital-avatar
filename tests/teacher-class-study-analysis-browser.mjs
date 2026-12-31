@@ -45,9 +45,11 @@ try{
  const classTab=page.getByRole('button',{name:'班级学情',exact:true});
  await openDemoPage(page,origin+pagePath('教师端','学情分析'),page.getByRole('heading',{name:'班级学情概览'}),{key:'digital-avatar-demo-v2',store:s});
  assert.equal(await classTab.getAttribute('aria-pressed'),'true');
- assert.equal(await page.getByLabel('授课班级',{exact:true}).inputValue(),'C01');
- assert.equal(await page.getByLabel('班级课程').inputValue(),'1');
- assert.deepEqual(await page.getByLabel('授课班级',{exact:true}).locator('option').evaluateAll(es=>es.map(x=>x.value)),['C01','C04']);
+ const courseSelect=page.getByLabel('选择课程',{exact:true}),classSelect=page.getByLabel('选择班级',{exact:true});
+ assert.equal(await classSelect.inputValue(),'C01');
+ assert.equal(await courseSelect.inputValue(),'fixture-course-1');
+ assert.deepEqual(await classSelect.locator('option').evaluateAll(es=>es.map(x=>x.value)),['C01']);
+ assert.ok(!(await courseSelect.locator('option').evaluateAll(es=>es.map(x=>x.value))).includes('fixture-course-2'));
  await page.getByText('2/3 份已提交，分母为已分配记录',{exact:true}).waitFor();
  await page.getByText('1/4 道最近作答 · 2/2 人参加',{exact:true}).waitFor();
  await page.getByText('1/2 人有时间可核的学习或提交记录',{exact:true}).waitFor();
@@ -63,12 +65,14 @@ try{
  await page.getByRole('button',{name:'中文',exact:true}).click();
  await page.getByRole('heading',{name:'班级学情概览'}).waitFor();
  // Class+course selection cannot cross the teacher's class boundary.
- await page.getByLabel('授课班级',{exact:true}).selectOption('C04');
- assert.equal(await page.getByLabel('班级课程').inputValue(),'9');
+ await courseSelect.selectOption('fixture-course-9');
+ assert.equal(await classSelect.inputValue(),'C04');
  await page.getByText('当前课程暂无可分析的学习记录',{exact:true}).waitFor();
  assert.equal(await page.getByRole('button',{name:/打开 AI 学情分析/}).isDisabled(),true);
- await page.getByLabel('授课班级',{exact:true}).selectOption('C01');
- assert.equal(await page.getByLabel('班级课程').inputValue(),'1');
+ await courseSelect.selectOption('fixture-course-3');
+ assert.equal(await classSelect.inputValue(),'C01');assert.equal(await courseSelect.inputValue(),'fixture-course-3');
+ await courseSelect.selectOption('fixture-course-1');
+ assert.equal(await classSelect.inputValue(),'C01');
  await page.setViewportSize({width:390,height:844});
  await page.getByRole('button',{name:'近 30 天',exact:true}).click();
  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+2),'class page should not require horizontal scrolling at 390px');

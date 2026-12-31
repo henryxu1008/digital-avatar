@@ -113,7 +113,7 @@ function StudentStudyAnalysis({store,user,initialCourse,onIntervention,initialSt
  const percent=(r:typeof rows[number])=>r.quiz.answered?Math.round(r.quiz.correct/r.quiz.answered*100)+'%':'—';
  const reset=()=>{setQuery('');setView('全部');setSort('待复习优先');setPage(1)};
  return <div className="tsa">
-  <div className="tsa-toolbar"><div><h2>学生学情</h2><p>选择课程和班级，查看授权学生的学习情况。</p></div>
+  <div className="tsa-toolbar"><div><h2>学习数据概览</h2><p>汇总学生课程表现，快速发现需要关注的学习进展。</p></div>
     <div className="tsa-scope-controls"><label className="tsa-course-select"><span>第一步 · 选择课程</span><select aria-label="选择课程" value={courseId} onChange={e=>{const next=e.target.value,allowed=data.courses.filter(c=>next==='全部'||courseGroupKey(c)===next);setCourseId(next);setSelectedClassIds([...new Set(allowed.map(c=>c.classId))]);setPage(1);setSelected(null)}}><option value="全部">全部授课课程</option>{courseChoices.map(c=><option key={courseGroupKey(c)} value={courseGroupKey(c)}>{c.name}{c.academicYear?' · '+c.academicYear:''}{c.semester?' · '+c.semester:''}</option>)}</select></label><fieldset className="tsa-class-filter"><legend>第二步 · 选择班级 <small>已选 {selectedClassIds.filter(id=>availableClassIds.includes(id)).length} / {availableClassIds.length}</small></legend><div>{classes.map(cls=><label key={cls.id} className={selectedClassIds.includes(cls.id)?'is-selected':''}><input type="checkbox" checked={selectedClassIds.includes(cls.id)} onChange={e=>{setSelectedClassIds(current=>e.target.checked?[...new Set([...current,cls.id])]:current.filter(id=>id!==cls.id));setPage(1);setSelected(null)}}/><span><b>{cls.name}</b><small>{cls.id}</small></span></label>)}</div></fieldset></div>
   </div>
   <div className="tsa-metrics">

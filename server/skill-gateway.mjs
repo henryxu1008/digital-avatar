@@ -1455,6 +1455,13 @@ async function providerAction(b,actor,env,db,fetcher,onModel,deadline){
   }));
   return {saved:saved.filter(Boolean)};
  }
+ // School probe recovery is a read only operation. Never dispatch a provider call to check an uncertain result.
+ const trialReceipt=id=>'school-route-trial:'+hash(JSON.stringify([actor.iss,actor.sub,id])).toString('hex');
+ if(b.action==='provider-trial-status'){
+  if(typeof b.id!=='string'||!/^[-\w]{16,80}$/.test(b.id))throw fail(400,'无效的试调编号。');
+  const prior=await db(['GET',trialReceipt(b.id)]);if(!prior)throw fail(404,'尚无本次试调回执；没有重新请求模型。');
+  return JSON.parse(prior).result;
+ }
  const p=providers.find(p=>p.name===b.provider);
  if(!p)throw fail(400,'未知供应商。');
  const id=slot(p);
@@ -1473,19 +1480,19 @@ async function providerAction(b,actor,env,db,fetcher,onModel,deadline){
  if(!raw)throw fail(409,'供应商密钥已清除，请重新配置。');
  const {secret,workspace}=JSON.parse(raw);
  const credential=decrypt(secret,env,id);
- if(b.action==='provider-chat'){
+ if(b.action==='provider-chat'||b.action==='provider-trial'){
    const id=typeof b.id==='string'?b.id:'provider-'+randomBytes(12).toString('hex');
    if(b.id!==undefined&&(typeof b.id!=='string'||!/^[-\w]{16,80}$/.test(b.id))||typeof b.model!=='string'||!/^[a-zA-Z0-9][a-zA-Z0-9._:/-]{0,149}$/.test(b.model)||p.kind==='gemini'&&b.model.includes('/')||
     typeof b.system!=='string'||typeof b.input!=='string'||!b.input.trim()||b.input.length+b.system.length>100000)throw fail(400,'模型或请求内容无效。');
   const endpoint=workspace&&p.region?'https://'+workspace+'.'+p.region+'.maas.aliyuncs.com/api/v1':p.endpoint;
-   const requestId=actor.sub+':'+id,receiptKey='provider-chat:receipt:'+requestId,partialKey='provider-chat:partial:'+requestId,lockKey='provider-chat:lock:'+requestId;
-  const trial=b.revision!==undefined||b.modelId!==undefined;
+   const schoolProbe=b.action==='provider-trial',requestId=schoolProbe?trialReceipt(id):actor.sub+':'+id,receiptKey=schoolProbe?requestId:'provider-chat:receipt:'+requestId,partialKey='provider-chat:partial:'+requestId,lockKey='provider-chat:lock:'+requestId;
+  const trial=schoolProbe||b.revision!==undefined||b.modelId!==undefined;
   const digest=hash(JSON.stringify([p.name,b.model,b.system,b.input,...(trial?[b.modelId,b.revision]:[])])).toString('hex'),previous=await db(['GET',receiptKey]);
   if(previous){const receipt=JSON.parse(previous);if(receipt.digest!==digest)throw fail(409,'请求编号已被使用。');return receipt.result}
   if(trial){
    const state=await workspaceSettings({action:'platform-workspace-settings'},actor,db);
    if(!Number.isSafeInteger(b.modelId)||b.revision!==state.revision||
-    !state.models?.some(m=>m.id===b.modelId&&m.provider===p.name&&m.name===b.model))
+    !state.models?.some(m=>m.id===b.modelId&&(!schoolProbe||m.enabled)&&m.provider===p.name&&m.name===b.model))
     throw fail(409,'模型目录已变化，请重新核对试调模型。');
   }
   if(await db(['SET',lockKey,'1','NX','EX',180])!=='OK')throw fail(409,'请求正在处理中。');

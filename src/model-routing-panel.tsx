@@ -1,3 +1,4 @@
+import {providerCall} from './provider-storage';
 import {publishWorkspace} from './workspace-settings';
 import {translate as tr, formatMessage} from './i18n';
 import {useEffect,useRef,useState} from 'react';
@@ -32,7 +33,7 @@ type ModelAssignmentRow={id:string;scope:'courses'|'products';name:string;model:
 export function ModelRoutingPanel({store,user,setStore,notify,onModels,leaveGuard}:{store:Store;user:User;setStore:(s:Store)=>void;notify:(s:string)=>void;onModels:()=>void;leaveGuard?:{current:(()=>boolean)|null}}){
  const [activeTab,setActiveTab]=useState<RoutingTab>('basic');
  const [previewOpen,setPreviewOpen]=useState(false);
- const closePreview=()=>{testAbort.current?.abort();testAbort.current=undefined;setBusy(false);setPreviewOpen(false)};
+ const closePreview=()=>{if(!store.school){testAbort.current?.abort();testAbort.current=undefined;setBusy(false)}setPreviewOpen(false)};
  const previewDialog=useDialogKeyboard(previewOpen,closePreview);
  const previewResultRef=useRef<HTMLDivElement>(null);
  const [previewSource,setPreviewSource]=useState<'saved'|'draft'>('saved');
@@ -44,6 +45,15 @@ export function ModelRoutingPanel({store,user,setStore,notify,onModels,leaveGuar
  const [testUser,setTestUser]=useState(()=>{const route=routingFor(store),users=store.users.filter(u=>u.status==='启用'&&['学生端','教师端'].includes(u.role));return (route.restrictUsers?users.find(u=>route.allowedUserIds.includes(u.id)):undefined)?.id||users.find(u=>u.role==='教师端')?.id||users[0]?.id||''}),[testCourse,setTestCourse]=useState(''),[testScene,setTestScene]=useState<typeof routingScenes[number]>('通用对话'),[result,setResult]=useState<PreviewResult>('');
  const [testText,setTestText]=useState('你好，请用两句话介绍你能提供的帮助。'),[testUserQuery,setTestUserQuery]=useState(''),[testCourseQuery,setTestCourseQuery]=useState(''),[busy,setBusy]=useState(false);
  const testAbort=useRef<AbortController|undefined>(undefined);
+ const receiptSlot='avatar:school-route-trial:'+JSON.stringify([store.school?.school,user.id]);
+ const [trial,setTrial]=useState<string>(()=>{try{return store.school?sessionStorage.getItem(receiptSlot)||'':''}catch{return ''}});
+ const [complete,setComplete]=useState(false);
+ async function recoverTrial(){
+  if(!trial||busy||testAbort.current)return;const controller=new AbortController();testAbort.current=controller;setBusy(true);
+  try{const r=await providerCall<{text:string;model:string;inputTokens:number;outputTokens:number}>(user.id,'trial-status',{id:trial},controller.signal);
+   setResult({model:r.model,location:'服务端',details:['已核对服务器回执 · 输入 '+r.inputTokens+' / 输出 '+r.outputTokens+' tokens'],answer:r.text});setComplete(true)
+  }catch(e){setResult(e instanceof Error?e.message:'尚未收到服务端回执；不会重发模型请求。')}finally{testAbort.current=undefined;setBusy(false)}
+ }
  const savedSnapshot=JSON.stringify([routingFor(store),store.models,store.courses.map(c=>[c.id,c.classId]),store.classes,store.users]);
  useEffect(()=>{setResult('')},[savedSnapshot,draft,previewSource]);
  useEffect(()=>{if(result&&previewOpen)previewResultRef.current?.scrollIntoView({block:'nearest'})},[result,previewOpen]);
@@ -134,7 +144,7 @@ export function ModelRoutingPanel({store,user,setStore,notify,onModels,leaveGuar
   else{const productModels={...(draft.productModels||{})},productId=editing.id.slice('service:'.length);if(editing.model)productModels[productId]=editing.model;else delete productModels[productId];patch({productModels})}closeEdit();
  }
  function move(i:number,delta:number){const ids=[...failover.modelIds];[ids[i],ids[i+delta]]=[ids[i+delta],ids[i]];setFail({modelIds:ids})}
- async function check(){const u=eligibleUsers.find(u=>u.id===testUser);if(busy)return;if(!u||invalidTestCourse){setResult('请检查模拟身份和课程。');return}
+ async function check(){const u=eligibleUsers.find(u=>u.id===testUser);if(busy||testAbort.current)return;if(store.school&&trial){await recoverTrial();return}if(!u||invalidTestCourse){setResult('请检查模拟身份和课程。');return}
   if(previewSource==='draft'&&(validation.length||conflict)){setResult('草稿存在待处理问题，请先修正配置。');return}
   const source=previewSource==='draft'?{...store,modelRouting:draft}:store;
   const courseId=testCourse?+testCourse:undefined;
@@ -145,9 +155,18 @@ export function ModelRoutingPanel({store,user,setStore,notify,onModels,leaveGuar
   const connection=model&&modelConnection(model);
   if(!model||!connection){setResult('路由选中的模型接入配置不可用。');return}
   const authorization=authorizeToken(store,user,model.id,'模型路由测试','平台');
-  if(!authorization){setResult('模型路由已选中，但模型未配置有效的平台计费费率，无法发送实际测试。');return}
+  if(!store.school&&!authorization){setResult('模型路由已选中，但模型未配置有效的平台计费费率，无法发送实际测试。');return}
   const controller=new AbortController();testAbort.current=controller;setBusy(true);setResult('正在请求模型回答…');
   try{
+   if(store.school){
+    if(!canManageAdminPage(store,user,'模型管理')||store.workspaceRevision===undefined)throw Error('请先读取有管理权限的学校模型目录。');
+    await refreshProviders(user.id,controller.signal);
+    const provider=serverModel(user.id,model);if(!provider)throw Error('学校模型试调只能使用已配置的服务端供应商。');
+    const id=crypto.randomUUID();sessionStorage.setItem(receiptSlot,id);setTrial(id);setComplete(false);
+    const answer=await providerCall<{text:string;model:string;inputTokens:number;outputTokens:number}>(user.id,'trial',{id,modelId:model.id,revision:store.workspaceRevision,model:model.name,provider:provider.name,system:'',input:testText},controller.signal);
+    setResult({model:answer.model,location:r.local?'本地':'外部',details:['服务端回执 · 输入 '+answer.inputTokens+' / 输出 '+answer.outputTokens+' tokens'],answer:answer.text});setComplete(true);return;
+   }
+   if(!authorization)throw Error('没有有效费率。');
    let routedProvider=serverModel(user.id,model);
    const clientKey=providerKey(user.id,model);
    if(!routedProvider&&!clientKey&&!isLocalConnection(connection)){
@@ -168,6 +187,7 @@ export function ModelRoutingPanel({store,user,setStore,notify,onModels,leaveGuar
   finally{if(!controller.signal.aborted){setBusy(false);testAbort.current=undefined}}
  }
  function openPreview(){
+  if(store.school&&(trial||busy)){setPreviewOpen(true);return}
   const sourceRouting=dirty&&!conflict&&!validation.length?draft:routingFor(store);
   const representative=sourceRouting.restrictUsers?eligibleUsers.find(u=>sourceRouting.allowedUserIds.includes(u.id)):undefined;
   setTestUser(representative?.id||eligibleUsers.find(u=>u.role==='教师端')?.id||eligibleUsers[0]?.id||'');
@@ -247,7 +267,7 @@ export function ModelRoutingPanel({store,user,setStore,notify,onModels,leaveGuar
  {eligibleUsers.length>0&&!validTestUser&&<p className="muted" role="status">请在「模拟特殊使用条件」中选择有效的学生或教师账号。</p>}
  {invalidTestCourse&&<p className="muted" role="status">所选课程已删除，请重新选择或选择不指定课程。</p>}
  {invalidPreviewSource&&<p className="muted" role="status">草稿已失效，请在高级设置中切换至已保存配置。</p>}
- <div className="routing-preview-footer"><small className="muted">{busy?'正在等待模型响应…':'实际调用模型并按平台用量规则记账'}</small><button className="primary routing-preview-submit" disabled={busy||!validTestUser||invalidTestCourse||!testText.trim()||invalidPreviewSource} onClick={()=>void check()}>{busy?'请求中…':'发送测试并查看回答'}</button></div>
+ <div className="routing-preview-footer"><small className="muted">{busy?'正在等待模型响应…':store.school?'学校试调由服务端执行和记录':'实际调用模型并按平台用量规则记账'}</small><button className="primary routing-preview-submit" disabled={busy||(!trial&&(!validTestUser||invalidTestCourse||!testText.trim()||invalidPreviewSource))} onClick={()=>void check()}>{busy?'请求中…':trial?'核对此次服务端回执':'发送测试并查看回答'}</button>{store.school&&trial&&complete&&<button type="button" onClick={()=>{sessionStorage.removeItem(receiptSlot);setTrial('');setComplete(false);setResult('')}}>开始另一项测试</button>}</div>
  {result&&<div ref={previewResultRef} className={'routing-preview-result'+(typeof result==='string'&&!busy?' is-error':'')} role="status">
   {typeof result!=='string'?<><small>本次使用模型</small><div className="routing-preview-model"><strong>{result.model}</strong><span>{tr(result.location)}</span></div>
    {result.details.map((part,i)=><p key={i}>{tr(part)}</p>)}{result.points!==undefined&&<p>本次平台用量 · {result.points.toFixed(4)} 积分</p>}{result.answer&&<div className="routing-preview-answer"><h3>模型回答</h3><ModelTestResponse text={result.answer}/></div>}</>:<><strong>{busy?'正在处理':'测试未完成'}</strong><p>{tr(result)}</p></>}

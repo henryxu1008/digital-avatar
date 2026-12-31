@@ -10,7 +10,7 @@ export async function providerCall<T>(owner:string,action:string,params:object={
  if(url.protocol!=='https:'&&!['localhost','127.0.0.1','[::1]'].includes(url.hostname))throw Error('网关需要 HTTPS')
  const body=gatewayBody({owner,action:'provider-'+action,...params})
  for(let attempt=0;;attempt++){
-  const timeout=AbortSignal.timeout(action==='chat'?gatewayClientTimeoutMs:30000)
+  const timeout=AbortSignal.timeout(action==='chat'||action==='trial'?gatewayClientTimeoutMs:30000)
   let res:Response
   try{res=await schoolFetch(url,{method:'POST',credentials:'include',redirect:'error',cache:'no-store',headers:{'Content-Type':'application/json'},
    signal:signal?AbortSignal.any([timeout,signal]):timeout,body})}
