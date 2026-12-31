@@ -171,8 +171,12 @@ try{
  await page.reload();await teaching.getByText('离线合成学情建议（非真实模型）',{exact:true}).waitFor();assert.equal(await teaching.getByRole('button',{name:'编辑教案草稿'}).count(),0);
  assert.equal(modelRequests.length,0,'prefill must not request any model');
  assert.equal(outside.length,0,'no external calls');
- const after=await page.evaluate(()=>JSON.parse(localStorage.getItem('digital-avatar-demo-v2')));
+ const after=await readPersistedStore(page);
  assert.equal((after.studyInterventions||[]).length,0,'no test intervention published');
+ // A class can have no active learners but still belongs to the authenticated teacher.
+ const empty=await readPersistedStore(page);empty.classes.find(c=>c.id==='C01').studentIds=[];
+ await seedPersistedStore(page,empty);await switchWorkspacePage(page,origin,'教师端','学情分析');
+ await openClass();await page.getByText('暂无启用的在班学生。',{exact:true}).waitFor();
  assert.deepEqual(errors,[]);
  console.log('Class study scope/denominators, 1440 & 390, student drilldown, full-class draft, anonymous AI prefill/revocation/legacy/handoff and settled readback passed');
 }finally{await browser?.close();await server.close()}

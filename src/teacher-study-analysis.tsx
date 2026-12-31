@@ -70,17 +70,18 @@ function StudentStudyAnalysis({store,user,initialCourse,onIntervention,initialSt
    grouped.set(row.c.classId,members);
   }
   return data.classes.flatMap(({id:classId,name})=>{
-   const members=grouped.get(classId);
-   if(!members)return [];
+   const courses=availableCourses.filter(c=>c.classId===classId&&selectedClassIds.includes(classId));
+   if(!courses.length)return [];
+   const members=grouped.get(classId)??[];
    const attempts=members.reduce((n,r)=>n+r.quiz.answered,0),correct=members.reduce((n,r)=>n+r.quiz.correct,0);
    const {published,average}=publishedGradeSummary(members.flatMap(r=>r.published));
    const times=members.flatMap(r=>r.last===null?[]:[r.last]);
-   return [{classId,name,courses:[...new Set(members.map(r=>r.c.name))],courseIds:[...new Set(members.map(r=>r.c.id))],
+   return [{classId,name,courses:[...new Set(courses.map(c=>c.name))],courseIds:courses.map(c=>c.id),
     students:new Set(members.map(r=>r.id)).size,attempts,accuracy:attempts?Math.round(correct/attempts*100):null,
     gradeCount:published.length,average,
     pending:members.reduce((n,r)=>n+r.pending,0),last:times.length?Math.max(...times):null}];
   });
- },[rows,data]).filter(r=>(r.name+' '+r.courses.join(' ')).toLowerCase().includes(query.trim().toLowerCase()))
+ },[rows,data,courseId,selectedClassIds]).filter(r=>(r.name+' '+r.courses.join(' ')).toLowerCase().includes(query.trim().toLowerCase()))
   .sort((a,b)=>sort==='班级名称'||sort==='姓名'?a.name.localeCompare(b.name,'zh-CN'):
    (sort==='待复习优先'?b.pending-a.pending:0)||(b.last??-Infinity)-(a.last??-Infinity));
  const pages=Math.max(1,Math.ceil((overviewMode==='学生'?filtered.length:classRows.length)/10)),current=Math.min(page,pages);

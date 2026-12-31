@@ -76,9 +76,11 @@ test('upstream me returns only the assigned roster and admits non-teaching opera
 
 test('two gateway instances share one atomic model revision, replay receipts and enforce routing and rollback',async t=>{
  const redis=await teachingTestWallet(t);
- let probes=0;
- const make=()=>createSkillGateway({env,redis,fetcher:async()=>{
-  probes++;
+ const {pool,connectionString}=await teachingDatabase(t);await migrate(pool);
+ const {schoolProbeKey}=await import('../server/ai-accounting.mjs');
+ let probes=0,transportFails=false;
+ const make=(db=redis)=>createSkillGateway({env:{...env,TEACHING_DATABASE_URL:connectionString},accountingPool:async()=>pool,redis:db,fetcher:async()=>{
+  probes++;if(transportFails)throw Error('isolated response lost');
   return Response.json({choices:[{message:{content:'OK'},finish_reason:'stop'}],usage:{prompt_tokens:3,completion_tokens:1}});
  }});
  const a=make(),b=make();
@@ -115,12 +117,29 @@ test('two gateway instances share one atomic model revision, replay receipts and
  const invalid={...routeProbe,revision:undefined,id:randomUUID()};assert.equal((await call(a,invalid)).body.trialState,'rejected-before-dispatch');assert.equal((await call(b,{...lookup,id:invalid.id})).body.trialState,'rejected-before-dispatch');
  assert.equal((await call(b,{...routeProbe,id:randomUUID(),modelId:18})).status,409);
  assert.equal((await call(a,{...routeProbe,id:randomUUID()},[])).status,403);assert.equal(probes,1);
- const performed=await call(a,routeProbe);assert.equal(performed.status,200);
+ const absent=await call(a,{...routeProbe,id:undefined});assert.equal(absent.status,400);
+ const denied={...routeProbe,id:randomUUID()};assert.equal((await call(a,denied,[])).body.trialState,'rejected-before-dispatch');
+ assert.equal((await call(b,{...lookup,id:denied.id})).body.trialState,'rejected-before-dispatch');
+ // Both workers read an empty receipt. Delay B *after* this read; A finishes and releases
+ // its ordinary request lock first. Redis's durable NX dispatch fence still prevents a second call.
+ let seen,unpause;const readEmpty=new Promise(r=>seen=r),resume=new Promise(r=>unpause=r);
+ const slower=make(async command=>{const value=await redis(command);if(command[0]==='GET'&&command[1].startsWith('school-route-trial:')&&!value){seen();await resume}return value});
+ t.after(()=>slower.close());
+ const delayed=call(slower,routeProbe);await readEmpty;
+ let performed;try{performed=await call(a,routeProbe)}finally{unpause()}
+ assert.deepEqual((await delayed).body,performed.body);
+assert.equal(performed.status,200);
  assert.equal((await call(b,{...lookup,owner:'A002'})).status,403);
  assert.equal((await call(b,lookup,[])).status,403);
  assert.deepEqual((await call(b,lookup)).body,performed.body);
  assert.deepEqual((await call(b,routeProbe)).body,performed.body);
  assert.equal(probes,2);assert.equal(performed.body.inputTokens,3);
+ const scoped=schoolProbeKey(env.SKILL_SESSION_ISSUER,'A001',routeProbe.id);
+ const audit=await pool.query('SELECT channel,outcome FROM teaching.studio_provider_calls WHERE batch_key=$1',[scoped]);assert.deepEqual(audit.rows,[{channel:'probe',outcome:'validated'}]);
+ const uncertain={...routeProbe,id:randomUUID()};transportFails=true;
+ assert.equal((await call(a,uncertain)).body.trialState,'dispatch-unknown');assert.equal(probes,3);
+ assert.equal((await call(b,{...lookup,id:uncertain.id})).body.trialState,'dispatch-unknown');
+ assert.equal((await call(b,uncertain)).body.trialState,'dispatch-unknown');assert.equal(probes,3);transportFails=false;
  const publish={action:'platform-workspace-publish',expectedRevision:1,requestId:randomUUID(),
   routing:{automaticRouting:false,scenes:{'课堂答疑':17},sensitiveCourseIds:[],localEndpoints:{},
    defaultModelId:17,restrictUsers:true,allowedUserIds:['S001','S002']}};
@@ -129,7 +148,7 @@ test('two gateway instances share one atomic model revision, replay receipts and
  assert.equal((await call(b,publish)).body.revision,2);
  assert.equal((await call(b,{...trial,id:randomUUID()})).status,409);
  assert.equal((await call(b,{...routeProbe,id:randomUUID()})).status,409);
- assert.equal(probes,2);
+ assert.equal(probes,3);
  const routing={...publish.routing,failover:{enabled:true,modelIds:[18]}};
  const trace=modelId=>enforceRoute({revision:2,routing},{role:'学生端',sub:'S001'},{action:'course-ai-chat',modelId,revision:1});
  assert.deepEqual(trace(17),{workspaceRevision:2,modelRevision:1,modelId:17,scene:'课堂答疑',route:'scene'});
