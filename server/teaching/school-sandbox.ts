@@ -93,6 +93,7 @@ export async function schoolSandbox(pool:Pool,a:Actor,url:URL,method:string,raw:
     await registry.request(a,path,method,body,admission?admission.nonce:undefined)}
    catch{if(path==='snapshot')return recoverHistory();return fail(503,'执行服务未返回可核验回执。')}
    if(path==='snapshot'&&rawResponse.status>=500)return recoverHistory();
+   if(admission&&!admission.fresh&&rawResponse.status===404)fail(503,'尚无可核验的原任务回执；本次未重新执行。');
    if(admission&&admission.fresh&&[400,403,429].includes(rawResponse.status)){
     // These statuses from the trusted execution store are emitted before dispatch.
     // A transport error/5xx/unknown never grants permission for another submission.

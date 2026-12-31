@@ -39,7 +39,10 @@ function localRequest(url,{method,headers,body,signal}){
    let size=0;res.on('error',reject);res.on('data',chunk=>{
     size+=chunk.length;if(size>max){call.destroy(Error('学校执行响应超出上限'));return}chunks.push(chunk);
    });
-   res.on('end',()=>resolve(new Response(Buffer.concat(chunks),{status:res.statusCode,headers:{'content-type':type}})));
+   res.on('end',()=>{try{
+    const data=[204,205,304].includes(res.statusCode)?null:Buffer.concat(chunks);
+    resolve(new Response(data,{status:res.statusCode,headers:{'content-type':type}}));
+   }catch(error){reject(error)}});
   });
   call.on('error',reject);call.end(body);
  });
