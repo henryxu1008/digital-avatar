@@ -28,8 +28,7 @@ export function AvatarMcpPanel({store,user,avatarId,refs,onChange,commit}:{store
   finally{
    const current=latest.current;
    try{
-    if(store.school)await (await import('./school-tools')).recordSchoolTest(store,test,status,Date.now()-start,avatarId);
-    else{
+    if(!store.school){
      const next=recordMcpCall(current.store,user,test,avatarId,status,Date.now()-start);
      if(next!==current.store)current.commit(next,'工具调用记录已保存');
     }

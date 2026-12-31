@@ -39,9 +39,9 @@ export function readTools(pool:Pool,a:Actor,section:Section){
   if(section==='mcp'){
    result.services=await services(c,a);
    const logs=await c.query<{data:ToolData['records'][number]}>(`SELECT data FROM teaching.capability_versions
-    WHERE iss=$1 AND kind='test' AND ($2 OR actor=$3 AND role=$4) ORDER BY created_at DESC LIMIT 500`,
+    WHERE iss=$1 AND kind='test' AND revision=2 AND data->>'source'='school-mcp' AND ($2 OR actor=$3 AND role=$4) ORDER BY created_at DESC LIMIT 500`,
     [a.iss,a.role==='管理端',a.sub,a.role]);
-   result.records=logs.rows.map(r=>r.data);
+   result.records=logs.rows.map(({data:{id,actorId,time,ref,durationMs,status}})=>({id,actorId,time,ref,durationMs,status}));
   }else{
    const {entries,...settings}=await studio(c,a.iss);
    Object.assign(result,settings);
@@ -97,7 +97,7 @@ export function writeTool(pool:Pool,a:Actor,requestId:string,v:ToolInput,policy?
  return inTransaction(pool,async c=>{
   await grant(c,a,v.kind==='skill'||v.kind==='categories'?'skill':'mcp',v.kind!=='test');
   await lockToolCatalog(c,a.iss,true);
-  // Test receipts are not proof of a current tool or avatar grant.
+  // A browser report cannot attest an external execution, even on replay.
   if(v.kind==='test'){
    await requireMcpPins(c,a,[v.ref]);
    if(a.role!=='管理端'){
@@ -105,6 +105,7 @@ export function writeTool(pool:Pool,a:Actor,requestId:string,v:ToolInput,policy?
     const current=await avatarMounts(c,a,v.avatarId,policy);
     if(!current.mcp?.some(ref=>digest(ref)===digest(v.ref)))fail(403,'工具授权已撤回。');
    }
+   return fail(400,'不接受客户端申报的执行结果。请从原页发起服务端调用。');
   }
   const hash=digest(v),key=[a.iss,a.sub,a.role,requestId];
   const {rows:[prior]}=await c.query<{revision:number;digest:string}>(`
@@ -113,8 +114,8 @@ export function writeTool(pool:Pool,a:Actor,requestId:string,v:ToolInput,policy?
    if(prior.digest!==hash)fail(409,'请求编号已被占用。');
    return toolAck.parse({requestId,revision:prior.revision});
   }
-  const id=v.kind==='skill'?v.id:v.kind==='categories'?'categories':v.kind==='mcp'?v.service.id:requestId;
-  const revision=v.kind==='test'?1:v.expectedRevision+1;
+  const id=v.kind==='skill'?v.id:v.kind==='categories'?'categories':v.service.id;
+  const revision=v.expectedRevision+1;
   let data:unknown;
   if(v.kind==='skill')data=await changeSkill(c,a,requestId,v,policy);
   else if(v.kind==='categories'){
@@ -124,14 +125,12 @@ export function writeTool(pool:Pool,a:Actor,requestId:string,v:ToolInput,policy?
    if(entries.some(r=>!r.deleted&&[r.data,...r.history.map(h=>h.data)].some(d=>!!d.category&&!names.includes(d.category))))
     fail(409,'已使用的分类请先在技能中解除引用。');
    data={categories:v.categories};
-  }else if(v.kind==='mcp'){
+  }else{
    const current=(await services(c,a)).find(s=>s.id===id);
    if((current?.revision??0)!==v.expectedRevision)return stale();
    if(current&&current.endpoint!==v.service.endpoint&&v.service.tools.some(t=>t.enabled||t.roles.length))
     fail(409,'更改地址后必须重新发现并授权工具。');
    data=v.service;
-  }else{
-   data={id,actorId:a.sub,time:new Date().toISOString(),ref:v.ref,durationMs:v.durationMs,status:v.status};
   }
   await c.query(`INSERT INTO teaching.capability_versions (iss,actor,role,request_id,kind,id,digest,data,revision)
    VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)`,[...key,v.kind,id,hash,data,revision]);

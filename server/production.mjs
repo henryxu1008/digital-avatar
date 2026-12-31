@@ -45,7 +45,7 @@ const types={'.html':'text/html; charset=utf-8','.js':'text/javascript; charset=
  '.css':'text/css; charset=utf-8','.json':'application/json','.svg':'image/svg+xml','.png':'image/png','.jpg':'image/jpeg',
  '.jpeg':'image/jpeg','.webp':'image/webp','.wasm':'application/wasm','.woff2':'font/woff2','.ico':'image/x-icon','.pdf':'application/pdf'};
 const json=(res,status,data)=>{res.writeHead(status,{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff'});res.end(JSON.stringify(data))};
-export function createProductionServer({env=process.env,dist=root,redis,gateway:providedGateway,grsai=handleGrsai,verify=verification.fetch}={}){
+export function createProductionServer({env=process.env,dist=root,redis,gateway:providedGateway,schoolMcpProvider,grsai=handleGrsai,verify=verification.fetch}={}){
  const shared=sharedState(env);
  if(shared)env={...env};
  const pilot=pilotIdentity(env,{service:true});
@@ -71,7 +71,7 @@ export function createProductionServer({env=process.env,dist=root,redis,gateway:
    onConnect,
    gateway.conversation&&(teachingWallet||providedGateway)&&env.SKILL_SESSION_ISSUER?{issuer:env.SKILL_SESSION_ISSUER,gateway:gateway.conversation,
     concurrency:consumers.external?0:consumers.concurrency,enabled:!restricted&&env.TEACHING_CONVERSATION_DISPATCH!=='false',
-    accepting:()=>server.listening,allowed:canDeliver,market:market?.authorize}:undefined,poolMax))
+    accepting:()=>server.listening,allowed:canDeliver,market:market?.authorize}:undefined,poolMax,schoolMcpProvider))
   .catch(error=>{teaching=undefined;bootstrap.failure('teaching',error);throw error});
  const teachingPool=async()=>(await teachingService()).accountingPool();
  const school=schoolLogin(env,redis,teachingPool);

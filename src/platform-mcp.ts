@@ -108,8 +108,9 @@ export function validateMcpInput(raw:string,schema:Record<string,unknown>){
 export function mcpResultFailed(value:unknown){return !!value&&typeof value==='object'&&(value as {isError?:boolean}).isError===true}
 export async function callAuthorizedMcp(s:Store,u:User,avatarId:number,ref:McpRef,raw:string){
  const match=mountedMcpTools(s,u,avatarId).find(x=>mcpRefKey(x.ref)===mcpRefKey(ref));if(!match)throw Error('工具未授权或未挂载。');
- const endpoint=s.school?await (await import('./school-tools.ts')).liveTool(s,ref,avatarId):match.service.endpoint;
- return requestMcp(endpoint,'tools/call',{name:match.tool.name,arguments:validateMcpInput(raw,match.tool.inputSchema)});
+ const args=validateMcpInput(raw,match.tool.inputSchema);
+ if(s.school)return (await import('./school-tools.ts')).invokeSchoolTool(s,ref,args,avatarId);
+ return requestMcp(match.service.endpoint,'tools/call',{name:match.tool.name,arguments:args});
 }
 export function recordMcpCall(s:Store,u:User,ref:McpRef,avatarId:number|undefined,status:McpCallRecord['status'],durationMs:number):Store{
  const actor=activeUser(s,u.id),service=s.mcpServices?.find(x=>x.id===ref.serviceId&&x.tools.some(t=>t.name===ref.toolName));

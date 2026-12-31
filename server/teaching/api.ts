@@ -8,6 +8,8 @@ import {readEditions,writeEdition,findEdition,editionFile} from './teaching-edit
 import {registerResourceFiles,downloadResourceFile} from './resource-files.ts';
 import {registerResources} from './resource-routes.ts';
 import {toolsPath,toolInput,toolAck,toolsData} from '../../shared/school-tools.ts';
+import {schoolMcpPath,mcpCallInput,mcpCallReceipt} from '../../shared/school-mcp-call.ts';
+import {schoolMcpCall,type SchoolMcpProvider} from './school-mcp-calls.ts';
 import {readTools,writeTool} from './school-tools.ts';
 import {readSelf,writeSelf} from './self-experiments.ts';
 import {selfPath,selfSnapshot,selfInput,selfReceipt} from '../../shared/self-experiment-api.ts';
@@ -79,7 +81,7 @@ const directoryQuery=pageQuery.extend({
  q:z.string().trim().max(256).refine(s=>!s.includes('\0')).optional()
 }).strict();
 
-export function createTeachingApp(pool:Pool,authenticate:Auth,publicOrigin:string,recoverRewards?:()=>void,publicationCheck?:PublicationPolicy,conversations?:Conversations){
+export function createTeachingApp(pool:Pool,authenticate:Auth,publicOrigin:string,recoverRewards?:()=>void,publicationCheck?:PublicationPolicy,conversations?:Conversations,schoolMcp?:SchoolMcpProvider){
  const app=new OpenAPIHono<Env>({defaultHook:result=>{
   if(!result.success)fail(400,'请求参数无效，请核对后重试。');
  }}).basePath(prefix);
@@ -109,6 +111,7 @@ export function createTeachingApp(pool:Pool,authenticate:Auth,publicOrigin:strin
    c.req.path===prefix+'/directory/classes'&&coursesReader(actor));
   const toolManager=actor.role==='管理端'&&(
    (actor.permissions?.includes('skills:manage')||actor.permissions?.includes('mcp:manage'))&&c.req.path===prefix+toolsPath||
+   actor.permissions?.includes('mcp:manage')&&c.req.path===prefix+schoolMcpPath||
    actor.permissions?.includes('skills:manage')&&/^\/resource-files(?:\/|$)/.test(c.req.path.slice(prefix.length)));
   if(!toolManager&&!directory&&!profile&&!['教师端','学生端'].includes(actor.role)&&!experimentAdmin(actor)&&!knowledgeAdmin(actor)&&!creditAdmin(actor)&&!marketAdmin(actor)||!Array.isArray(actor.courseIds)||
     !actor.courseIds.every(n=>Number.isSafeInteger(n)&&n>=1&&n<=2147483647))
@@ -145,6 +148,8 @@ export function createTeachingApp(pool:Pool,authenticate:Auth,publicOrigin:strin
  registerStudioArchive(app,pool,publicationCheck);
  registerConversations(app,pool,publicationCheck,conversations);
  registerResourceReview(app,pool);
+ app.openapi(createRoute({method:'post',path:schoolMcpPath,request:{headers:write,body:payload(mcpCallInput)},responses:response(mcpCallReceipt)}),
+  async c=>c.json(await schoolMcpCall(pool,c.get('actor'),c.req.valid('header')['idempotency-key'],c.req.valid('json'),schoolMcp,publicationCheck),200));
  app.openapi(createRoute({method:'get',path:toolsPath,request:{headers,query:z.strictObject({section:z.enum(['mcp','skill'])})},
   responses:response(toolsData)}),async c=>c.json(await readTools(pool,c.get('actor'),c.req.valid('query').section),200));
  app.openapi(createRoute({method:'post',path:toolsPath,request:{headers:write,body:payload(toolInput)},responses:response(toolAck)}),

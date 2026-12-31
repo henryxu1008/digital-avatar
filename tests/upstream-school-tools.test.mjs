@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import {createHash,randomUUID} from 'node:crypto';
 import test from 'node:test';
+import {schoolMcpCall} from '../server/teaching/school-mcp-calls.ts';
 import {teachingTestServer} from './teaching-test-server.mjs';
 import {beginResourceFile,putResourcePart,completeResourceFile} from '../server/teaching/resource-uploads.ts';
 import {makeSkillPackage,exportSkillPackage} from '../src/skill-package.ts';
@@ -87,12 +88,30 @@ test('school catalog versions, private originals and tool grants survive reconne
  assert.deepEqual((await check(student,mount)).mcp,[ref]);
  const event={kind:'test',avatarId:avatar.avatarId,ref,status:'成功',durationMs:13};
  const testKey=randomUUID();
- const eventAck=await check(student,tools,event,200,testKey);
- assert.deepEqual(await check(student,tools,event,200,testKey),eventAck);
+ await check(student,tools,event,400,testKey);
+ await check(student,tools+'/call',{avatarId:avatar.avatarId,ref,arguments:{}},503,testKey);
+ assert.equal((await check(mcp,tools+'?section=mcp')).records.length,0);
+ // Controlled in-process registry and lookup; no live MCP or payment.
+ const actor={iss,sub:student,role:'学生端',courseIds:[api.courseId]};
+ const invocation={avatarId:avatar.avatarId,ref,arguments:{}},callId=randomUUID();
+ let sends=0,evidence,proofVisible=false,badProof=false;
+ const adapter={accepts:b=>b.school===iss&&b.endpoint===service.endpoint&&b.ref.revision===1,
+  submit:async(_b,operation,requestDigest)=>{sends++;evidence={operation,requestDigest,receipt:'fixture-verified-1',outcome:'succeeded',output:'fixture'};throw Error('lost response')},
+  lookup:async()=>proofVisible?(badProof?{...evidence,operation:'unrelated'}:evidence):undefined};
+ const invoke=()=>schoolMcpCall(pool,actor,callId,invocation,adapter);
+ const [one,two]=await Promise.all([invoke(),invoke()]);
+ assert.equal(one.state,'pending');assert.equal(two.state,'pending');assert.equal(sends,1);
+ assert.equal((await check(mcp,tools+'?section=mcp')).records.length,0);
+ proofVisible=true;badProof=true;assert.equal((await invoke()).state,'pending');badProof=false;
+ const mcpReceipt=await invoke();
+ assert.deepEqual(mcpReceipt,{requestId:callId,state:'succeeded',providerReceipt:'fixture-verified-1',output:'fixture',charged:false});
+ assert.deepEqual(await invoke(),mcpReceipt);assert.equal(sends,1);
  assert.equal((await check(mcp,tools+'?section=mcp')).records.length,1);
+ await assert.rejects(schoolMcpCall(pool,actor,callId,{...invocation,arguments:{different:1}},adapter),e=>e.status===409);
  const change={...configure,expectedRevision:1,service:{...service,enabled:false}};
  const edits=await Promise.all([req(mcp,tools,change),req(mcp,tools,change)]);
  assert.deepEqual(edits.map(r=>r.status).sort(),[200,409]);
+ await assert.rejects(invoke(),e=>e.status===409);assert.equal(sends,1);
  await check(student,mount,{...input,expectedRevision:1},409);
  await check(student,tools,event,409);
  await check(student,tools,event,409,testKey);

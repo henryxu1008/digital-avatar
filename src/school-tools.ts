@@ -1,8 +1,8 @@
 import {useEffect,useRef} from 'react';
 import {toolInput,toolsData,toolsPath,toolAck,type ToolInput,type ToolData,type McpPin} from '../shared/school-tools.ts';
-import {mountsSchema} from '../shared/resource-api.ts';
+import {mcpCallReceipt,schoolMcpPath} from '../shared/school-mcp-call.ts';
 import {actorKey,request,TeachingError,errorMessage} from './remote-teaching/client.ts';
-import {mountsPath} from './remote-teaching/resource-journal.ts';
+
 import {reserveOperation,fingerprintOf} from './operation-receipt.ts';
 import {uploadOriginal} from './school-assets.ts';
 import {exportSkillPackage} from './skill-package.ts';
@@ -90,24 +90,16 @@ export function toolPin(store:Store,ref:McpRef):McpPin{
  if(!service?.revision||!service.enabled||!service.tools.some(t=>t.name===ref.toolName))throw Error('工具授权已失效。');
  return {...ref,revision:service.revision};
 }
-export async function liveTool(s:Store,ref:McpRef,avatarId?:number){
+export async function invokeSchoolTool(s:Store,ref:McpRef,args:Record<string,unknown>,avatarId?:number){
  const me=s.school!,pin=toolPin(s,ref);
- const avatar=avatarId!==undefined?s.personal[me.userId]?.avatars.find(a=>a.id===avatarId)?.school:undefined;
- if(avatarId!==undefined){
-  if(!avatar)throw Error('分身权限已失效。');
-  const mount=await request(mountsPath(avatar.avatarId),mountsSchema,me);
-  if(mount.revision!==avatar.mountRevision||mount.avatarRevision!==avatar.revision||
-    !mount.mcp?.some(r=>r.serviceId===pin.serviceId&&r.toolName===pin.toolName&&r.revision===pin.revision))
-   throw Error('工具挂载已更新。');
- }
- const item=(await readTools(me,'mcp')).services.find(x=>x.id===pin.serviceId&&x.enabled&&x.revision===pin.revision);
- if(!item?.tools.some(t=>t.name===pin.toolName)||item.endpoint!==s.mcpServices?.find(x=>x.id===pin.serviceId)?.endpoint)
-  throw Error('工具授权已更新，请重新选择。');
- return item.endpoint;
-}
-export async function recordSchoolTest(s:Store,ref:McpRef,status:'成功'|'失败',durationMs:number,avatarId?:number){
- const me=s.school!,avatar=avatarId!==undefined?s.personal[me.userId]?.avatars.find(a=>a.id===avatarId)?.school:undefined;
- const ack=await send(me,{kind:'test',ref:toolPin(s,ref),status,durationMs,avatarId:avatar?.avatarId});
- await ack.confirm();
- return {...s,mcpCallRecords:(await readTools(me,'mcp')).records};
+ const avatar=avatarId===undefined?undefined:s.personal[me.userId]?.avatars.find(a=>a.id===avatarId)?.school;
+ if(avatarId!==undefined&&!avatar)throw Error('分身权限已失效。');
+ const body={ref:pin,arguments:args,...(avatar?{avatarId:avatar.avatarId}:{})};
+ const attempt=await reserveOperation('school-mcp/'+actorKey(me)+'/'+await fingerprintOf(body));
+ const receipt=await request(schoolMcpPath,mcpCallReceipt,me,undefined,{id:attempt.id,command:{kind:'schoolMcpCall',body}});
+ if(receipt.requestId!==attempt.id)throw Error('调用回执不匹配，请核对。');
+ if(receipt.state==='pending')throw Error('调用待核对；再次查看只核对原回执，不会重发。');
+ await attempt.confirm();
+ if(receipt.state==='failed')throw Error('服务端已核实调用失败。');
+ return {回执:receipt.providerReceipt,结果:receipt.output,扣费:'未扣费'};
 }
