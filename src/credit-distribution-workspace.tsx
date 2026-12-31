@@ -21,7 +21,8 @@ const roles:AllocationRole[]=['教师端','学生端','访客端'];
 const points=(n:number)=>n.toLocaleString('zh-CN',{maximumFractionDigits:4});
 const roleLabel=(r:AllocationRole)=>r.replace('端','');
 
-export function useDistributionRunner({store,user,setStore,notify}:Props){
+type ReviewedRequest=JobRequest&{previous?:number};
+export function useDistributionRunner({store,user,setStore,notify}:Props,reload?:()=>void){
  const latest=useRef(store),running=useRef(''),mounted=useRef(true);
  const [runningId,setRunningId]=useState('');
  useEffect(()=>{latest.current=store},[store]);
@@ -74,8 +75,23 @@ export function useDistributionRunner({store,user,setStore,notify}:Props){
   }catch(e){if(mounted.current)notify('发放已暂停。'+(e instanceof Error?e.message:'请核对记录后继续。'))}
   finally{running.current='';if(mounted.current)setRunningId('')}
  }
- async function start(request:JobRequest){
+ async function start(request:ReviewedRequest){
   if(running.current)throw new Error('已有发放任务正在处理，请稍后再试。');
+  if(store.school){
+   if(request.recipientIds.length>1000)throw Error('每次最多发放 1000 个账户，请分批核对。');
+   if(request.previous===undefined)throw Error('请重新核对发放记录。');
+   running.current=request.id;setRunningId(request.id);
+   try{
+    const result=await grantAccountCredits(user.id,request.id,request.recipientIds,request.amount,request.note,
+     {role:request.role,previous:request.previous});
+    if(result.id!==request.id||result.count!==request.recipientIds.length)throw Error('发放结果待核对。');
+    if(mounted.current){notify('积分发放完成，共 '+result.count+' 个账户。');creditsChanged();reload?.()}
+   }catch(e){
+    if((e as {status?:number}).status===409&&mounted.current){notify('发放记录已更新，请重新核对。');reload?.()}
+    throw e;
+   }finally{running.current='';if(mounted.current)setRunningId('')}
+   return;
+  }
   if(request.draft||activityPartial(latest.current,'creditDistributionJobs')){
    await startJob(latest.current,request);
    latest.current=currentProject();
@@ -113,7 +129,7 @@ export function ScopeAllocationForm({store,runner}:{store:Store;runner:Runner}){
  const [selected,setSelected]=useState<Set<string>>(new Set()),[onlySelected,setOnlySelected]=useState(false),[page,setPage]=useState(0);
  const [draft,setDraft]=useState<RosterDraft>();
  const [clearedSelection,setClearedSelection]=useState<{selected:Set<string>;draft?:RosterDraft}|null>(null);
- const [amount,setAmount]=useState(''),[note,setNote]=useState(''),[pending,setPending]=useState<JobRequest|null>(null),[error,setError]=useState(''),[previewPage,setPreviewPage]=useState(0);
+ const [amount,setAmount]=useState(''),[note,setNote]=useState(''),[pending,setPending]=useState<ReviewedRequest|null>(null),[error,setError]=useState(''),[previewPage,setPreviewPage]=useState(0);
  const [repeatConfirmed,setRepeatConfirmed]=useState(false);
  const confirming=useRef(false),allBox=useRef<HTMLInputElement>(null),dialog=useDialogKeyboard(!!pending,()=>setPending(null));
  const switchDialog=useDialogKeyboard(!!switchRole,()=>setSwitchRole(null));
@@ -175,10 +191,11 @@ export function ScopeAllocationForm({store,runner}:{store:Store;runner:Runner}){
  function toggle(id:string){setClearedSelection(null);if(filter){void editDraft({id,checked:!request.data?.checked.has(id)});return}setSelected(prev=>{const next=new Set(prev);if(next.has(id))next.delete(id);else next.add(id);return next})}
  function preview(){
   if(!selectionSize||!validAmount)return;
+  if(store.school&&selectionSize>1000){setError('每次最多发放 1000 个账户，请分批核对。');return}
   if(missing){setError('部分已选账户已停用，请在已选名单中移除后重试。');return}
   confirming.current=false;setError('');setPreviewPage(0);setRepeatConfirmed(false);
   try{
-   setPending({id:randomId(),role,amount:Number(amount),note:note.trim(),scopeLabel:'筛选与勾选 · '+selectionSize+' 人',recipientIds:[...selected],draft});
+   setPending({id:randomId(),role,...(store.school?{previous:store.creditDistributionJobs?.length??0}:{}),amount:Number(amount),note:note.trim(),scopeLabel:'筛选与勾选 · '+selectionSize+' 人',recipientIds:[...selected],draft});
   }catch(e){setError(e instanceof Error?e.message:'无法打开核对窗口，请重试。')}
  }
  async function confirm(){
@@ -220,16 +237,16 @@ export function ScopeAllocationForm({store,runner}:{store:Store;runner:Runner}){
    <label>每人积分<input type="number" min="0.0001" max="1000000" step="0.0001" placeholder="输入积分数量" value={amount} onChange={e=>setAmount(e.target.value)}/></label>
    {amount&&!validAmount&&<small className="cw-error">请输入有效数值，最多四位小数。</small>}
    <label>发放备注（选填）<input maxLength={200} placeholder="如：学期实训额度" value={note} onChange={e=>setNote(e.target.value)}/></label>
-   <div className="cw-totals"><div><span>发放人数</span><b>{points(selectionSize)}</b></div><div><span>分批数量</span><b>{Math.ceil(selectionSize/DISTRIBUTION_BATCH_SIZE)}</b></div><div><span>发放总额</span><strong>{points(validAmount?roundPoints(Number(amount)*selectionSize):0)} <small>积分</small></strong></div></div>
+   <div className="cw-totals"><div><span>发放人数</span><b>{points(selectionSize)}</b></div><div><span>分批数量</span><b>{Math.ceil(selectionSize/(store.school?1000:DISTRIBUTION_BATCH_SIZE))}</b></div><div><span>发放总额</span><strong>{points(validAmount?roundPoints(Number(amount)*selectionSize):0)} <small>积分</small></strong></div></div>
    <button className="cw-primary" disabled={selecting!==undefined||request.loading||!!request.error||!selectionSize||!validAmount||!!missing||!!runner.runningId} onClick={preview}>核对发放</button>
-   {runner.runningId&&<small>正在分批发放，请保持页面打开。</small>}
+   {runner.runningId&&<small>{store.school?'正在提交发放，请保持页面打开。':'正在分批发放，请保持页面打开。'}</small>}
   </section>
   {switchRole&&<div className="overlay" onClick={()=>setSwitchRole(null)}><div ref={switchDialog} className="modal cw-dialog" role="dialog" aria-modal="true" aria-label="切换账户类型" onClick={e=>e.stopPropagation()}>
    <h2>切换账户类型</h2><p>切换至{roleLabel(switchRole)}将清空已选的 {points(selectionSize)} 位人员。已填写的积分和备注将保留，请核对。</p>
    <div className="modal-actions"><button onClick={()=>setSwitchRole(null)}>取消</button><button className="cw-primary" onClick={()=>applyRole(switchRole)}>确认切换</button></div>
   </div></div>}
   {pending&&<div className="overlay" onClick={()=>setPending(null)}><div ref={dialog} className="modal cw-dialog" role="dialog" aria-modal="true" aria-label="确认批量发放" onClick={e=>e.stopPropagation()}>
-   <h2>确认批量发放</h2><p>确认后将锁定名单并分批入账。重复创建任务会再次发放。</p>
+   <h2>确认批量发放</h2><p>{store.school?'确认后将核对名单并整批入账。':'确认后将锁定名单并分批入账。'}重复创建任务会再次发放。</p>
    <div className="cw-totals"><div><span>账户类型</span><b>{roleLabel(pending.role)}</b></div><div><span>人数</span><b>{points(previewTotal)}</b></div><div><span>每人积分</span><b>{points(pending.amount)}</b></div><div><span>发放总额</span><strong>{points(roundPoints(pending.amount*previewTotal))}</strong></div></div>
    <div className="cw-preview-names">{previewIds.slice(previewPage*20,(previewPage+1)*20).map(id=><div key={id}>{byId.get(id)?.name||check.data?.known.get(id)||'账户已失效'} · {id}</div>)}</div>
    {previewLast>0&&<div className="cw-pagination"><span>名单 {previewPage+1} / {previewLast+1}</span><div><button disabled={!previewPage} onClick={()=>setPreviewPage(previewPage-1)}>上一页</button><button disabled={previewPage===previewLast} onClick={()=>setPreviewPage(previewPage+1)}>下一页</button></div></div>}

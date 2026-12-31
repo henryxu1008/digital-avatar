@@ -8,7 +8,7 @@ import './knowledge-graph.css';
 type CourseScope={scope:'course';courseId:number;user:User;onQuiz?:(ids:string[])=>void};
 export type GraphProps=(CourseScope|BaseScope)&{
  store:Store;onSource:(id:string)=>void;
- commitGraph?:(next:Store)=>void;
+ commitGraph?:(next:Store)=>void|Promise<void>;
  leaveGuard?:ManagementLeaveGuard;
 };
 

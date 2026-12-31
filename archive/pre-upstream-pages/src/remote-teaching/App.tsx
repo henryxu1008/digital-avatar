@@ -7,6 +7,7 @@ import {Action} from 'history';
 import {browser} from '../browser-history.ts';
 import {appHref,relativePath} from '../app-paths.ts';
 import {mode} from '../teaching-mode.ts';
+import {marketEnabled} from '../service-market-route';
 import {campusPath,readCampusView,readTeachingView,teachingHome,teachingPath,type Page,type TeachingView} from './routes.ts';
 import {BarChart3,BellRing,BookOpen,ChevronRight,ClipboardList,Cloud,CloudOff,FileText,FlaskConical,Inbox,MessagesSquare,Plus,RefreshCw,Target} from 'lucide-react';
 import {alertsPath,alertsSchema,type AlertsQuery,type TeachingAlerts} from '../../shared/teaching-alerts';
@@ -27,6 +28,14 @@ import {StudyPage} from './Study';
 import './remote.css';
 
 const Campus=lazy(()=>import('./Campus'));
+const CampusCredit=lazy(()=>import('./CampusCredit'));
+const ServerCreditAutomation=lazy(()=>import('../server-credit-automation'));
+const PrivateAvatars=lazy(()=>import('./PrivateAvatars'));
+const ResourcePanel=lazy(()=>import('./Resources'));
+const Conversations=lazy(()=>import('./Conversations'));
+const ServiceMarket=lazy(()=>import('../service-market'));
+const StudioArchive=lazy(()=>import('./StudioArchive'));
+const ResourceReview=lazy(()=>import('./ResourceReview'));
 const heartbeat=15000;
 const campusFor=(me:Me)=>mode==='campus'&&me.role!=='管理端';
 const campusPreview=import.meta.env.VITE_TEACHING_MODE!=='campus';
@@ -102,6 +111,11 @@ function Drafts({sync,course,work,learning,open,openQuestion,current,intervene,e
 }
 
 function Board({me,refresh,online,tick,disconnected,account}:{me:Me;refresh:()=>void;online:boolean;tick:number;disconnected:boolean;account?:ReactNode}){
+ const [avatarsOpen,setAvatarsOpen]=useState(false);
+ const [resourcesOpen,setResourcesOpen]=useState(false);
+ const [chatsOpen,setChatsOpen]=useState(false);
+ const [marketOpen,setMarketOpen]=useState(false);
+ const [studioOpen,setStudioOpen]=useState(false);
  const [view,setView]=useState(()=>readView(me));
  const {courseId,page}=view,course=me.courses.find(c=>c.id===courseId);
  const admin=me.role==='管理端',home=teachingHome(me),campus=campusFor(me);
@@ -245,13 +259,43 @@ function Board({me,refresh,online,tick,disconnected,account}:{me:Me;refresh:()=>
    <div className="rt-row rt-end rt-course">
     <div>{course?<><label>当前教学班<select aria-label="当前教学班" value={course.id} onChange={e=>reset({courseId:Number(e.target.value),page:home},false)}>
       {me.courses.map(c=><option key={c.id} value={c.id}>{courseLabel(c)}</option>)}
-     </select></label><small>{course.phase}</small></>:<h2>{me.knowledgeManager?'官方知识库':'暂无授权课程'}</h2>}</div>
+     </select></label><small>{course.phase}</small></>:<h2>{me.knowledgeManager?'官方知识库':me.creditManager?'积分发放':'暂无授权课程'}</h2>}</div>
     <div className="rt-row">
      <span className="rt-online">{online&&!interrupted&&!disconnected?<Cloud/>:<CloudOff/>}{!online?'离线':disconnected||interrupted?'正在尝试重连':sync.busy?'正在同步':sync.saving?'正在保存草稿':sync.storageError?'本机存储异常':'已连接教学服务'}</span>
-     {!campus&&(!admin||me.knowledgeManager)&&<LibraryButton me={me} tick={tick}/>}
+     {(!admin||me.knowledgeManager)&&<LibraryButton me={me} tick={tick}/>}
+     {(!admin||me.knowledgeManager)&&<button aria-haspopup="dialog" onClick={()=>setResourcesOpen(true)}>资源与挂载</button>}
+     {!admin&&<button aria-haspopup="dialog" onClick={()=>setAvatarsOpen(true)}>我的分身</button>}
+     {!admin&&<button aria-haspopup="dialog" onClick={()=>setChatsOpen(true)}>会话与智能体</button>}
+     {marketEnabled&&<button aria-haspopup="dialog" onClick={()=>setMarketOpen(true)}>服务市场</button>}
+     {marketEnabled&&admin&&<a href="/admin/">服务市场管理</a>}
+     {!admin&&course&&<button aria-haspopup="dialog" onClick={()=>setStudioOpen(true)}>Studio 任务与作品</button>}
+     {campus&&course&&me.role==='教师端'&&<Suspense fallback={null}>
+      <CampusCredit key={actorKey(me)+'/'+course.id} me={me} course={course}/>
+     </Suspense>}
+     {course&&course.phase==='进行中'&&me.role==='教师端'&&<Suspense fallback={null}>
+      <ResourceReview key={actorKey(me)+'/'+course.id} me={me} course={course} tick={tick}/>
+     </Suspense>}
      <button onClick={refresh} disabled={sync.busy||!online}><RefreshCw/>刷新</button>
     </div>
    </div>
+   {marketEnabled&&marketOpen&&<Suspense fallback={<p role="status">正在核对市场授权…</p>}>
+    <ServiceMarket key={actorKey(me)} actorId={me.userId} close={()=>setMarketOpen(false)}/>
+   </Suspense>}
+   {me.creditManager&&<Suspense fallback={null}>
+    <ServerCreditAutomation key={actorKey(me)} actorId={me.userId}/>
+   </Suspense>}
+   {(!admin||me.knowledgeManager)&&resourcesOpen&&<Suspense fallback={<p role="status">正在读取资源…</p>}>
+    <ResourcePanel me={me} tick={tick} close={()=>setResourcesOpen(false)} refresh={refresh}/>
+   </Suspense>}
+   {!admin&&chatsOpen&&<Suspense fallback={<p role="status">正在读取会话…</p>}>
+    <Conversations key={actorKey(me)} me={me} tick={tick} close={()=>setChatsOpen(false)} refresh={refresh}/>
+   </Suspense>}
+   {!admin&&course&&studioOpen&&<Suspense fallback={<p role="status">正在读取作品…</p>}>
+    <StudioArchive key={actorKey(me)+'/'+course.id} me={me} courseId={course.id} tick={tick} close={()=>setStudioOpen(false)}/>
+   </Suspense>}
+   {!admin&&avatarsOpen&&<Suspense fallback={<p role="status">正在打开我的分身…</p>}>
+    <PrivateAvatars me={me} close={()=>setAvatarsOpen(false)} refresh={refresh}/>
+   </Suspense>}
    {sync.storageError&&<p role="alert">{sync.storageError}</p>}
    {scopeMessage&&<div className="rt-row rt-end" role="alert">{scopeMessage}<button onClick={()=>setScopeMessage('')}>知道了</button></div>}
    {sync.notice&&<p role="status">{sync.notice}</p>}

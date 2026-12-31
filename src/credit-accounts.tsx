@@ -3,7 +3,7 @@ import type {Store,User} from './identity';
 import {canManageAdminPage} from './admin-roles';
 import {ReconciliationPanel} from './credit-governance-panel';
 import {useDialogKeyboard} from './use-dialog-keyboard';
-import {remoteAccountCredits,accountBalances,accountLedger,initializeAccountCredits,creditsChanged,remoteAccountId,type AccountLedgerEntry} from './account-credits-client';
+import {creditDirectory,remoteAccountCredits,accountBalances,accountLedger,initializeAccountCredits,creditsChanged,remoteAccountId,type AccountLedgerEntry} from './account-credits-client';
 import {directoryState} from './directory-state';
 import {ledgerLabels} from './directory-finance';
 import {useRead} from './artifact-reader';
@@ -28,10 +28,10 @@ export function CreditAccounts({store,user,setStore,notify,initialReconcile=fals
  const labels=useRead(useMemo(()=>wallet&&detail&&directoryState(store)?.partial?
   (signal:AbortSignal)=>ledgerLabels(store,detail,signal):undefined,[wallet,store,detail]));
  const dialog=useDialogKeyboard(!!detail,()=>setDetail(null));
- const term=query.trim().toLowerCase(),paged=!!directoryState(store);
+ const term=query.trim().toLowerCase(),paged=!!store.school||!!directoryState(store);
  const [selected,setSelected]=useState<{id:string;name:string;role:string}>();
  const overview=useHistoryRead(useMemo(()=>paged&&wallet&&tab==='账户总览'?
-  (signal:AbortSignal)=>accountsPage(store,page+1,role,term,signal):undefined,[paged,wallet,tab,store,page,role,term]));
+  (signal:AbortSignal)=>store.school?creditDirectory(user.id,page+1,role,term,signal):accountsPage(store,page+1,role,term,signal):undefined,[paged,wallet,tab,store,page,role,term]));
  const accounts=useMemo(()=>paged?overview.data?.rows??[]:[
   ...store.users.filter(u=>u.role==='教师端'||u.role==='学生端').map(u=>({id:u.id,name:u.name,role:u.role,balance:store.personal[u.id]?.points||0})),
   ...(store.visitorAccounts||[]).map(v=>({id:v.id,name:v.name,role:'访客端',balance:v.points}))
@@ -44,8 +44,8 @@ export function CreditAccounts({store,user,setStore,notify,initialReconcile=fals
   let live=true,sequence=0;
   const load=()=>{const n=++sequence;accountLedger(user.id,remoteAccountId(ledgerAccount,selected?.role||'')).then(data=>{if(live&&n===sequence)setRemoteLedger({id:ledgerAccount,...data})})
    .catch(e=>{if(live&&n===sequence)setRemoteLedger({id:ledgerAccount,error:e instanceof Error?e.message:'流水读取失败。'})})};
-  load();window.addEventListener('account-credits-changed',load);window.addEventListener('focus',load);
-  return()=>{live=false;window.removeEventListener('account-credits-changed',load);window.removeEventListener('focus',load)};
+  load();window.addEventListener('account-credits-changed',load);window.addEventListener('focus',load);window.addEventListener('online',load);
+  return()=>{live=false;window.removeEventListener('account-credits-changed',load);window.removeEventListener('focus',load);window.removeEventListener('online',load)};
  },[ledgerAccount,user.id,wallet,selected]);
  async function initialize(id:string,amount:number){
   if(initializing||!Number.isFinite(amount)||amount<=0)return;
@@ -62,13 +62,13 @@ export function CreditAccounts({store,user,setStore,notify,initialReconcile=fals
   const load=()=>{const n=++sequence;const keys:{id:string;key:string}[]=JSON.parse(accountIds);accountBalances(user.id,keys.map(k=>k.key)).then(rows=>{
    if(live&&n===sequence){const byKey=new Map(rows.map(r=>[r.id,r.balance]));setRemote({balances:new Map(keys.flatMap(k=>byKey.has(k.key)?[[k.id,byKey.get(k.key)!] as const]:[]))})}
   }).catch(e=>{if(live&&n===sequence)setRemote({balances:new Map(),error:e instanceof Error?e.message:'账户余额读取失败。'})})};
-  load();window.addEventListener('account-credits-changed',load);window.addEventListener('focus',load);
-  return()=>{live=false;window.removeEventListener('account-credits-changed',load);window.removeEventListener('focus',load)};
+  load();window.addEventListener('account-credits-changed',load);window.addEventListener('focus',load);window.addEventListener('online',load);
+  return()=>{live=false;window.removeEventListener('account-credits-changed',load);window.removeEventListener('focus',load);window.removeEventListener('online',load)};
  },[accountIds,user.id,wallet]);
  const {source,size,matches,filter}=useMemo(()=>{
   const matches=(a:{id:string;name:string;role:string;reason?:string})=>
    (!role||a.role===role)&&(!term||[a.id,a.name,a.reason||''].join(' ').toLowerCase().includes(term));
-  const filter=(a:AccountEntry)=>matches(a)&&(!direction||(direction==='收入'?a.amount>0:a.amount<0));
+  const filter=(a:AccountEntry)=>matches({...a,reason:a.reason+' '+(a.reference??'')})&&(!direction||(direction==='收入'?a.amount>0:a.amount<0));
   if(paged||!wallet||remoteAccountCredits||tab!=='积分流水')return {matches,filter};
   const names=new Map(store.users.map(u=>[u.id,u]));
   const visitors=new Map(store.visitorAccounts?.map(v=>[v.id,v]));

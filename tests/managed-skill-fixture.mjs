@@ -25,6 +25,12 @@ export function memory(){
   if(op==='LRANGE')return (lists.get(a[0])||[]).slice(a[1],a[2]+1);
   if(op==='EVAL'){
    let [script,count,...args]=a;
+   if(script.includes('-- upstream-catalog-v1')){
+    const keys=args.slice(0,count);
+    if(keys.some((key,i)=>(data.get(key)??'')!==args[count+i]))return 0;
+    keys.forEach((key,i)=>{if(args[2*count+i])data.set(key,args[2*count+i])});
+    return 1;
+   }
    if(script.includes('ai:proof:')&&String(args[count-1]).startsWith('ai:proof:')){
     args.splice(--count,1);
     args.pop();

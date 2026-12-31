@@ -9,9 +9,11 @@ import {type AllocationRole} from './credit-allocation';
 import {persistEditorStore} from './local-persistence';
 import {useDialogKeyboard} from './use-dialog-keyboard';
 import {CreditCodeWorkspace} from './credit-code-workspace';
+import {marketWorkspace} from './market-workspace-data.ts';
 import {commissionPolicy,saveCommissionPolicy} from './settlement-policy';
 import {ScopeAllocationForm,DistributionJobs,useDistributionRunner} from './credit-distribution-workspace';
 import {CreditAutomationUI} from './credit-automation-ui';
+import {schoolAllocationData} from './account-credits-client';
 import {canManageAdminPage} from './admin-roles';
 import './credit-workspace.css';
 
@@ -33,24 +35,34 @@ export function CreditWorkspace(props:Props){
   leaveGuard.current=guard;
   return()=>{if(leaveGuard.current===guard)leaveGuard.current=null};
  },[leaveGuard]);
- const runner=useDistributionRunner(props);
+ const read=useMemo(()=>props.store.school&&(tab==='手动发放'||tab==='发放记录')
+  ?(signal:AbortSignal)=>schoolAllocationData(props.store,tab==='发放记录',signal):undefined,[props.store,tab]);
+ const allocation=useHistoryRead(read),source=allocation.data??props.store;
+ const runner=useDistributionRunner({...props,store:source},allocation.retry);
+ useEffect(()=>{
+  if(!read)return;
+  window.addEventListener('online',allocation.retry);
+  return()=>window.removeEventListener('online',allocation.retry);
+ },[read,allocation.retry]);
  return <div className="credit-workspace">
   <header className="cw-heading"><div><h1>积分发放</h1><p>管理手动发放、自动赠送和兑换码。</p></div></header>
   <nav className="cw-tabs" aria-label="积分发放分区">{tabs.filter(t=>t!=='结算规则'||showRules).map(t=><button key={t} aria-current={tab===t?'page':undefined} onClick={()=>setTab(t)}>{t}</button>)}</nav>
   <div hidden={tab!=='手动发放'}>
-   <ScopeAllocationForm key={props.user.id} store={props.store} runner={runner}/>
+   {(!props.store.school||allocation.data)&&<ScopeAllocationForm key={props.user.id} store={source} runner={runner}/>}
   </div>
   <div hidden={tab!=='自动发放'}><CreditAutomationUI {...props} visible={tab==='自动发放'} leaveGuard={automationGuard}/></div>
-  <div hidden={tab!=='兑换码'}><CreditCodeWorkspace {...props}/></div>
+  <div hidden={tab!=='兑换码'}>{(!props.store.school||tab==='兑换码')&&<CreditCodeWorkspace {...props}/>}</div>
   {showRules&&<div hidden={tab!=='结算规则'}><CreditRules {...props} leaveGuard={rulesGuard}/></div>}
-  {tab==='发放记录'&&<div><DistributionJobs store={props.store} runner={runner}/><AllocationRecords {...props}/></div>}
+  {read&&!allocation.data&&<HistoryReadStatus {...allocation}/>}
+  {tab==='发放记录'&&(!props.store.school||allocation.data)&&<div><DistributionJobs store={source} runner={runner}/><AllocationRecords {...props} store={source}/></div>}
  </div>
 }
 
 export function CreditRules({store,user,setStore,notify,leaveGuard}:Props){
  const policy=commissionPolicy(store),[draft,setDraft]=useState<{rate:string;version:string}|null>(null);
- const rate=draft?.rate??String(policy.rate),conflict=!!draft&&draft.version!==policy.version;
- const dirty=!!draft&&Number(draft.rate)!==policy.rate;
+ const schoolRate=store.school?marketWorkspace(store)?.state.commissionRate:undefined;
+ const rate=store.school?String(schoolRate??''):draft?.rate??String(policy.rate),conflict=!!draft&&draft.version!==policy.version;
+ const dirty=!store.school&&!!draft&&Number(draft.rate)!==policy.rate;
  useEffect(()=>{
   if(!dirty)return;
   const guard=()=>window.confirm('结算规则尚未保存，确认离开？');
@@ -58,6 +70,7 @@ export function CreditRules({store,user,setStore,notify,leaveGuard}:Props){
   return()=>{if(leaveGuard?.current===guard)leaveGuard.current=null};
  },[dirty,leaveGuard]);
  function save(){
+  if(store.school){notify('校园结算规则由服务端维护，无法写入本机。');return}
   if(conflict){notify('规则已在其他页面更新，请载入最新规则。');return}
   const next=saveCommissionPolicy(store,user,Number(rate));
   if(next===store){notify('规则未更新，请检查比例');return}
@@ -66,9 +79,9 @@ export function CreditRules({store,user,setStore,notify,leaveGuard}:Props){
  }
  return <section className="cw-panel"><h2>平台抽成规则</h2><p>倍数定价服务先扣除平台基础费，再对加价部分抽成。原有定价服务按总扣费抽成。本人使用仍扣费，作者不获得自有收益。</p>
   <form className="cw-rule-form" onSubmit={e=>{e.preventDefault();save()}}>
-   <label>抽成比例（%）<input required type="number" min="0" max="100" step="0.01" value={rate} disabled={conflict} onChange={e=>setDraft({rate:e.target.value,version:draft?.version??policy.version})}/></label>
-   <button className="cw-primary" disabled={conflict||rate.trim()===''||Number(rate)===policy.rate}>保存规则</button>
-  </form><small>当前 {policy.rate}% · 仅影响后续调用</small>
+   <label>抽成比例（%）<input required type="number" min="0" max="100" step="0.01" value={rate} disabled={!!store.school||conflict} onChange={e=>setDraft({rate:e.target.value,version:draft?.version??policy.version})}/></label>
+   <button className="cw-primary" disabled={!!store.school||conflict||rate.trim()===''||Number(rate)===policy.rate}>保存规则</button>
+  </form><small>{store.school?(schoolRate===undefined?'未读取到校园结算规则。':'当前 '+schoolRate+'% · 由服务端统一配置'):'当前 '+policy.rate+'% · 仅影响后续调用'}</small>
   {conflict&&<div className="cw-inline-warning" role="alert">规则已在其他页面更新。<button onClick={()=>setDraft(null)}>载入最新规则</button></div>}
  </section>
 }

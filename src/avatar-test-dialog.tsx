@@ -14,11 +14,11 @@ import {readCourseAttachment} from './course-chat-attachment';
 import {runtimeValues} from './runtime-settings';
 import {skillsFor} from './student-skills';
 import {isInstructionSkill,grsaiSkillInstruction} from './grsai-skill-text';
-import {avatarTestQuote,avatarTestEstimate,settleAvatarTest} from './avatar-test-billing';
+import {avatarTestQuote,avatarTestEstimate,avatarTestReceipt,settleAvatarTest} from './avatar-test-billing';
 import {courseAIAvailable} from './course-ai-gateway';
 import {managedChatTurn} from './managed-chat-turn';
 import {ChatStreamPreview,useChatPreview} from './chat-stream-preview';
-import {creditsChanged} from './account-credits-client';
+import {creditsChanged,remoteAccountCredits} from './account-credits-client';
 import {studentModelReady} from './student-ai-client';
 import type {TrainingProduct} from './training-commerce';
 import {serviceReviewTestQuote,serviceReviewTestMessages,settleServiceReviewTest} from './service-review-test';
@@ -96,7 +96,7 @@ export function AvatarTestDialog({store,user,avatar,setStore,onClose,review}:{st
    const system=[a.identity||defaultSoul.identity,a.values||defaultSoul.values,a.style||defaultSoul.style,a.boundaries||defaultSoul.boundaries,
     '已挂载技能（根据用户问题自动应用相关技能）：',...instructions,...test.hits.map(h=>h.title+'：'+h.content),...test.memories.map(m=>m.title+'：'+m.content)].filter(Boolean).join('\n');
    if(system.length>12000){setError('分身配置与参考资料超出测试上下文长度，请精简后重试。');return}
-   if(q.balance<avatarTestEstimate(q.rates,[system,...messages.map(m=>m.content),question].join('\n'))){setError('可用积分不足以覆盖预估费用。');return}
+   if(!remoteAccountCredits&&q.balance<avatarTestEstimate(q.rates,[system,...messages.map(m=>m.content),question].join('\n'))){setError('可用积分不足以覆盖预估费用。');return}
    const availablePromise=getAvailable();
    // Parsing an attachment and checking the platform catalog can run together.
    void availablePromise.catch(()=>{});
@@ -107,7 +107,7 @@ export function AvatarTestDialog({store,user,avatar,setStore,onClose,review}:{st
     if(!sections.some(s=>s.text.trim()))throw Error('附件没有可提取的正文，请使用包含文字的文档。');
     if(contentBlocked(latest.current,body,'对话输入'))throw Error('附件正文未通过内容安全规则。');
     prompt=question+'\n\n附件：'+file.name+'\n'+body;
-    if(q.balance<avatarTestEstimate(q.rates,[system,...messages.map(m=>m.content),prompt].join('\n')))throw Error('可用积分不足以覆盖附件的预估费用。');
+    if(!remoteAccountCredits&&q.balance<avatarTestEstimate(q.rates,[system,...messages.map(m=>m.content),prompt].join('\n')))throw Error('可用积分不足以覆盖附件的预估费用。');
    }
    const available=await availablePromise;
    if(controller.signal.aborted)return;
@@ -123,14 +123,22 @@ export function AvatarTestDialog({store,user,avatar,setStore,onClose,review}:{st
    let current=latest.current;
 
    if(!isCurrentStore(current))current=currentProject();
-   const next=settleAvatarTest(current,user,avatar.id,{id:turn.id,signature:q.signature},result,question);
-   if(next===current){setError('回复未结算，可能是余额、模型配置或安全规则发生变化。');return}
-   try{persistEditorStore(next,current)}catch{setError('积分流水保存失败，请检查存储空间。');return}
-   turn.complete();latest.current=next;setStore(next);
-   const cost=current.personal[user.id].points-next.personal[user.id].points;
+   const auth={id:turn.id,signature:q.signature};
+   let cost;
+   if(remoteAccountCredits){
+    cost=avatarTestReceipt(current,user,avatar.id,auth,result,question);
+    if(cost===undefined){setError('生成回执与原任务不匹配，请核对积分用量。');return}
+   }else{
+    const next=settleAvatarTest(current,user,avatar.id,auth,result,question);
+    if(next===current){setError('回复未结算，可能是余额、模型配置或安全规则发生变化。');return}
+    try{persistEditorStore(next,current)}catch{setError('积分流水保存失败，请检查存储空间。');return}
+    latest.current=next;setStore(next);
+    cost=current.personal[user.id].points-next.personal[user.id].points;
+   }
+   turn.complete();
    setMessages(old=>[...old,{role:'user',content:question,attachment:file?.name,prompt:file?prompt:undefined},{role:'assistant',content:result.text,cost,seconds:(result.requestMs??(performance.now()-started))/1000}]);
    completed=true;setPending(null);
-  }catch(e){availableCache.current=null;if(!controller.signal.aborted)setError(e instanceof Error?e.message:'模型调用失败，本次未扣积分。')}
+  }catch(e){availableCache.current=null;if(!controller.signal.aborted)setError(e instanceof Error?e.message:'服务端可能已完成调用并结算，请在积分用量中核对。')}
   finally{finish(controller,completed)}
  }
  async function sendReview(){

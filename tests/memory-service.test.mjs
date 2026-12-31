@@ -16,6 +16,22 @@ function memory(t,{persistent,beforeFetch}={}){
  });
  return f;
 }
+test('a stale settings editor cannot restore withdrawn memory consent or policy after reconnect',async t=>{
+ const f=memory(t,{persistent:true});
+ for(const [actor,op] of [[alice,'prefs'],[admin,'policy']]){
+  const current=async()=>(await f.request(actor,'state')).body[op];
+  const initial=await current();
+  const update={...initial,read:!initial.read};
+  assert.equal((await f.request(actor,op,update)).status,200);
+  await f.restart();
+  assert.equal((await f.request(actor,op,update)).status,200);
+  assert.equal((await current()).version,initial.version+1);
+  const active=await current();
+  assert.equal((await f.request(actor,op,{...active,read:initial.read})).status,200);
+  assert.equal((await f.request(actor,op,{...active,auto:!active.auto})).status,409);
+  assert.equal((await current()).read,initial.read);
+ }
+});
 test('authenticated persistent memory: filtered cosine, ranking, extraction, no cross-owner or temporary recall',async t=>{
  const f=memory(t,{persistent:true}),req=f.request;
  await f.configure();

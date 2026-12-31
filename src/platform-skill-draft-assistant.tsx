@@ -16,7 +16,7 @@ export function PlatformSkillDraftAssistant({store,user,startOpen=false,initialR
  const [expanded,setExpanded]=useState(startOpen),[request,setRequest]=useState(initialRequest);
  const [preview,setPreview]=useState<InstructionDraft|null>(null);
  const [status,setStatus]=useState<ManagedSkillStatus|null>(null),[error,setError]=useState('');
- const generation=useManagedSkillGeneration(user.id),{busy,pending}=generation;
+ const generation=useManagedSkillGeneration(store.school?JSON.stringify([store.school.school,user.role,user.id]):user.id),{busy,pending}=generation;
  const [refresh,setRefresh]=useState(0);
  const dirty=!!request.trim()||!!preview||!!pending;
  useEffect(()=>{onActivityChange({dirty,busy})},[dirty,busy,onActivityChange]);

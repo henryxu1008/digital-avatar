@@ -1,3 +1,7 @@
+import type {Me} from '../shared/teaching-api.ts';
+import {schoolSandboxTransport} from './school-sandbox-transport.ts';
+import {canonicalJson} from '../shared/canonical-json.ts';
+import {reserveOperation,fingerprintOf} from './operation-receipt.ts';
 import {requestBody} from '../shared/request-limits.mjs';
 import {useEffect,useMemo,useRef,useState} from 'react';
 import {executionBackends,loadFilePage,loadExecutionSnapshot,submitExecution,loadVerifiedExecutionFile,readExecutionBytes,cancelExecution,executionTransport} from './execution-service';
@@ -46,31 +50,44 @@ const examples:Record<ExecutionBackend,string>={
 const scriptNames:Record<ExecutionBackend,string>={JavaScript:'main.js',Python:'main.py','Node.js':'main.cjs','无头浏览器':'browser.js'};
 type Drafts=Partial<Record<ExecutionBackend,string>>;
 const pendingKey=(principalId:string,context:string,digest:string)=>'digital-avatar:sandbox-pending:'+encodeURIComponent(principalId)+':'+encodeURIComponent(context)+':'+digest;
-async function fingerprintOf(value:unknown){return Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(JSON.stringify(value))))).map(x=>x.toString(16).padStart(2,'0')).join('')}
-
 function draftKey(principalId:string,context:string){return 'digital-avatar:sandbox-draft:'+encodeURIComponent(principalId)+':'+encodeURIComponent(context)}
 function readDrafts(principalId:string,context:string):Drafts{try{const value=JSON.parse(sessionStorage.getItem(draftKey(principalId,context))||'{}');return Object.fromEntries(executionBackends.filter(b=>typeof value?.[b]==='string'&&value[b].length<=20000).map(b=>[b,value[b]]))}catch{return {}}}
 type SandboxContext={runId:string;title:string;onBack:()=>void};
-export function SandboxPanel({principalId,notify,experiment}:{principalId:string;notify:(s:string)=>void;experiment?:SandboxContext}){
- return <SandboxBody key={principalId+':'+(experiment?.runId||'personal')} principalId={principalId} notify={notify} experiment={experiment}/>;
+export function SandboxPanel({principalId,notify,experiment,school}:{school?:Me;principalId:string;notify:(s:string)=>void;experiment?:SandboxContext}){
+ return <SandboxBody school={school} key={JSON.stringify([school?.school,school?.role,principalId,experiment?.runId])} principalId={principalId} notify={notify} experiment={experiment}/>;
 }
-function SandboxBody({principalId,notify,experiment}:{principalId:string;notify:(s:string)=>void;experiment?:SandboxContext}){
- const context=experiment?.runId||'personal';
+function SandboxBody({principalId,notify,experiment,school}:{school?:Me;principalId:string;notify:(s:string)=>void;experiment?:SandboxContext}){
+ const context=school?JSON.stringify([school.school,school.role,experiment?.runId||'personal']):experiment?.runId||'personal';
  const [tokenDraft,setTokenDraft]=useState(''),[token,setToken]=useState('');
- const transport=useMemo(()=>token?executionTransport(token):fetch,[token]),service=useExecutionService(principalId,transport);
+ const transport=useMemo(()=>school?schoolSandboxTransport(school):token?executionTransport(token):fetch,[school,token]),service=useExecutionService(principalId,transport);
  const [backend,setBackend]=useState<ExecutionBackend>('Python'),[workspace,setWorkspace]=useState<ExecutionReceipt['workspace']>('临时实例'),[drafts,setDrafts]=useState<Drafts>(()=>readDrafts(principalId,context)),[busy,setBusy]=useState(false),[detail,setDetail]=useState<string|null>(null),[tab,setTab]=useState<'运行结果'|'运行日志'|'历史记录'>('运行结果'),[query,setQuery]=useState(''),[page,setPage]=useState(1),[draftError,setDraftError]=useState(false),[submitted,setSubmitted]=useState<ExecutionSnapshot|null>(null),[paramsOpen,setParamsOpen]=useState(false),[params,setParams]=useState('{}'),[paramError,setParamError]=useState(''),[actionError,setActionError]=useState(''),[cancelBusy,setCancelBusy]=useState(false);
- const pending=useRef(new Map<string,string>()),inFlight=useRef(false),live=useRef(false);
+ const inFlight=useRef(false),live=useRef(false);
  useEffect(()=>{live.current=true;return()=>{live.current=false}},[]);
  const script=drafts[backend]??examples[backend],connected=!!service.snapshot?.backends.includes(backend);
  const snapshot=service.snapshot,capabilities=snapshot?.capabilities,linked=!!experiment&&!!capabilities?.experimentLink,receipts=(snapshot?.receipts||[]).filter(t=>!linked||t.experimentRunId===experiment?.runId).slice().sort((a,b)=>b.createdAt.localeCompare(a.createdAt)),receipt=receipts.find(t=>t.id===detail);
+ const [sourceId,pickSource]=useState('');
+ const sources=snapshot?.ownedFiles?.filter(f=>f.available)??[];
+ const source=workspace==='持久工作区'&&capabilities?.workspaceInputs?sources.find(f=>f.id===sourceId):undefined;
+ const needsFile=workspace==='持久工作区'&&!source;
+ useEffect(()=>{pickSource('');setWorkspace('临时实例')},[principalId,transport,context]);
  const matches=receipts.filter(t=>[t.id,t.backend,t.status,t.workspace,...t.files.map(f=>f.name)].join(' ').toLowerCase().includes(query.trim().toLowerCase()));
  const pages=Math.max(1,Math.ceil(matches.length/8)),current=Math.min(page,pages);
  function edit(value:string){const next={...drafts,[backend]:value};setDrafts(next);try{sessionStorage.setItem(draftKey(principalId,context),JSON.stringify(next));setDraftError(false)}catch{setDraftError(true)}}
- const run=async()=>{if(!connected||!script.trim()||inFlight.current||service.loading||cancelBusy)return;let parameters:Record<string,unknown>|undefined;
+ const run=async()=>{if(!connected||needsFile||!script.trim()||inFlight.current||service.loading||cancelBusy)return;let parameters:Record<string,unknown>|undefined;
  if(capabilities?.parameters&&(paramsOpen||params.trim()!=='{}')){try{const value=JSON.parse(params);if(!value||typeof value!=='object'||Array.isArray(value)||params.length>8000)throw Error();parameters=value;setParamError('')}catch{setParamError('请输入有效的 JSON 对象（最多 8000 字符）');setParamsOpen(true);return}}
- const input={backend,workspace,script,parameters,experimentRunId:linked?experiment?.runId:undefined};inFlight.current=true;setBusy(true);setActionError('');
- try{const digest=await fingerprintOf(input),storageKey=pendingKey(principalId,context,digest);let key=pending.current.get(digest);try{key=key||sessionStorage.getItem(storageKey)||undefined}catch{}if(!key||!/^[A-Za-z0-9_-]{1,100}$/.test(key))key=crypto.randomUUID();pending.current.set(digest,key);try{sessionStorage.setItem(storageKey,key)}catch{}
- const result=await submitExecution(principalId,{...input,idempotencyKey:key},transport);pending.current.delete(digest);try{sessionStorage.removeItem(storageKey)}catch{}if(!live.current)return;
+ const input={backend,workspace,script,parameters,...(source?{sourceFileId:source.id,sourceDigest:source.sha256}:{}),experimentRunId:linked?experiment?.runId:undefined};inFlight.current=true;setBusy(true);setActionError('');
+ try{
+ const started=Date.now(),digest=await fingerprintOf(school?canonicalJson(input):input),storageKey=pendingKey(principalId,context,digest);
+ let legacy:string|undefined;
+ try{legacy=sessionStorage.getItem(storageKey)??undefined}catch{}
+ const intent=await reserveOperation(storageKey,started,legacy);
+ if(!live.current)return;
+ const result=await submitExecution(principalId,{...input,idempotencyKey:intent.id},transport);
+ if(result.submittedTaskId){
+  await intent.confirm();
+  try{sessionStorage.removeItem(storageKey)}catch{}
+ }
+ if(!live.current)return;
  const taskId=result.submittedTaskId||null;setSubmitted(result);setDetail(taskId);setTab(taskId?'运行结果':'历史记录');notify(taskId?'执行服务已接收请求，请查看任务回执':'请求已接收，请从历史记录确认对应任务');service.refresh()
  }catch(e){if(live.current){const message=e instanceof Error?e.message:'提交失败，可使用原参数重试';setActionError(message+'。如需重试，请保留原脚本和参数。');notify(message)}}finally{inFlight.current=false;if(live.current)setBusy(false)}};
  const shownReceipt=receipt||(!service.error&&service.loading?submitted?.receipts.find(t=>t.id===detail):undefined);
@@ -86,7 +103,7 @@ function SandboxBody({principalId,notify,experiment}:{principalId:string;notify:
   }catch{notify('产物操作失败，请刷新后重试')}
  }
  return <div className="sandbox-workspace">
- <details className="profile-panel"><summary>执行服务连接</summary><p className="muted">使用独立执行服务时输入本人令牌。令牌仅在当前页面内存中保留。</p><label className="field">执行服务令牌<input type="password" autoComplete="off" maxLength={512} value={tokenDraft} disabled={busy||cancelBusy} onChange={e=>setTokenDraft(e.target.value)}/></label><div className="actions"><button disabled={busy||cancelBusy||!tokenDraft.trim()} onClick={()=>{setToken(tokenDraft.trim());setTokenDraft('')}}>连接服务</button>{token&&<button disabled={busy||cancelBusy} onClick={()=>{setToken('');setTokenDraft('')}}>断开连接</button>}</div></details>
+ {school?<p className="muted">{snapshot?.mode==='history'?'执行服务暂不可用，当前只显示已保存的学校回执。':'使用当前校园身份访问沙盒。'}</p>:<details className="profile-panel"><summary>执行服务连接</summary><p className="muted">使用独立执行服务时输入本人令牌。令牌仅在当前页面内存中保留。</p><label className="field">执行服务令牌<input type="password" autoComplete="off" maxLength={512} value={tokenDraft} disabled={busy||cancelBusy} onChange={e=>setTokenDraft(e.target.value)}/></label><div className="actions"><button disabled={busy||cancelBusy||!tokenDraft.trim()} onClick={()=>{setToken(tokenDraft.trim());setTokenDraft('')}}>连接服务</button>{token&&<button disabled={busy||cancelBusy} onClick={()=>{setToken('');setTokenDraft('')}}>断开连接</button>}</div></details>}
  {snapshot?.ownedFiles?.length?<details className="profile-panel"><summary>我的文件与有效期</summary>
  <p>更新有效期或移入回收站会撤销已有授权。到期或删除满 7 天后永久清理。</p>
  {snapshot.ownedFiles.map(f=><div className="actions" key={f.id}><span>{f.name} · {f.trashed!==null?'回收站':new Date(f.expires).toLocaleString()+' 到期'}</span>
@@ -102,7 +119,11 @@ function SandboxBody({principalId,notify,experiment}:{principalId:string;notify:
  <div className="actions">{!r.approved&&<button onClick={()=>void grant(r.fileId,r.actor,'approve')}>允许预览与下载</button>}
  <button onClick={()=>void grant(r.fileId,r.actor,'revoke')}>{r.approved?'撤销授权':'拒绝申请'}</button></div></div>)}</section>}
  {experiment&&<section className="profile-panel sandbox-context"><div><strong>{experiment.title}</strong><p className="muted">{linked?'来自我的实验 · 运行记录按当前实验展示，成果仍需单独提交。':'来自我的实验 · 当前服务未开放实验绑定，历史记录为本人全部执行记录。'}</p></div><button disabled={busy||cancelBusy} onClick={experiment.onBack}>返回实验</button></section>}
- <section className="profile-panel sandbox-toolbar"><div className="sandbox-controls"><label className="field">运行环境<select aria-label="运行环境" value={backend} disabled={busy} onChange={e=>{setBackend(e.target.value as ExecutionBackend);setDetail(null);setTab('运行结果');setParamsOpen(false);setParamError('');setActionError('')}}>{executionBackends.map(b=><option key={b} disabled={!!snapshot&&!snapshot.backends.includes(b)}>{b}</option>)}</select></label><label className="field">工作区类型<select aria-label="工作区类型" value={workspace} disabled={busy} onChange={e=>{setWorkspace(e.target.value as ExecutionReceipt['workspace']);setDetail(null);setTab('运行结果');setActionError('')}}><option>临时实例</option></select></label></div><div className="sandbox-run"><span role="status" className="muted">{service.loading?'正在检查执行服务…':connected?'执行环境已连接':service.error||'当前运行环境未开放'}</span>{!service.loading&&!snapshot&&<button disabled={busy} onClick={service.refresh}>重新连接</button>}<button className="primary" disabled={!connected||busy||cancelBusy||service.loading||!script.trim()||!!activeTask} onClick={()=>void run()}>{busy?'正在提交…':activeTask?'任务执行中':'运行'}</button></div></section>
+ <section className="profile-panel sandbox-toolbar"><div className="sandbox-controls"><label className="field">运行环境<select aria-label="运行环境" value={backend} disabled={busy} onChange={e=>{setBackend(e.target.value as ExecutionBackend);setDetail(null);setTab('运行结果');setParamsOpen(false);setParamError('');setActionError('')}}>{executionBackends.map(b=><option key={b} disabled={!!snapshot&&!snapshot.backends.includes(b)}>{b}</option>)}</select></label><label className="field">工作区类型<select aria-label="工作区类型" value={workspace} disabled={busy} onChange={e=>{setWorkspace(e.target.value as ExecutionReceipt['workspace']);setDetail(null);setTab('运行结果');setActionError('')}}><option>临时实例</option>{capabilities?.workspaceInputs&&<option>持久工作区</option>}</select></label>
+ {workspace==='持久工作区'&&<label className="field">工作区输入文件<select aria-label="工作区输入文件" value={source?.id??''} disabled={busy} onChange={e=>pickSource(e.target.value)}>
+  <option value="">请选择本人保存的文件版本</option>
+  {sources.map(f=><option key={f.id} value={f.id}>{f.name} · {f.sha256.slice(0,10)}</option>)}
+ </select><small>在本次临时目录通过 inputs/source 读取副本。新产物独立保存，原件不变。</small></label>}</div><div className="sandbox-run"><span role="status" className="muted">{service.loading?'正在检查执行服务…':connected?'执行环境已连接':service.error||'当前运行环境未开放'}</span>{!service.loading&&!snapshot&&<button disabled={busy} onClick={service.refresh}>重新连接</button>}<button className="primary" disabled={!connected||needsFile||busy||cancelBusy||service.loading||!script.trim()||!!activeTask} onClick={()=>void run()}>{busy?'正在提交…':activeTask?'任务执行中':'运行'}</button></div></section>
  <section className="profile-panel sandbox-editor sandbox-editor-single"><div className="sandbox-main"><div className="sandbox-editor-head"><strong>{scriptNames[backend]}</strong><small role="status" className="muted">{draftError?'草稿未能保存':drafts[backend]===undefined?'示例脚本':'草稿已保存至本会话'}</small></div><textarea className="sandbox-code" aria-label="脚本编辑器" spellCheck={false} maxLength={20000} disabled={busy} value={script} onChange={e=>{edit(e.target.value);setActionError('')}}/><div className="sandbox-editor-head"><small className="muted">{script.length}/20000 · 当前仅编辑脚本草稿，不是服务器文件。</small>{script!==examples[backend]&&<button disabled={busy} onClick={()=>{if(window.confirm('用示例脚本覆盖当前草稿？')){edit(examples[backend]);setActionError('')}}}>恢复示例</button>}</div>
  {capabilities?.parameters&&<div className="sandbox-parameters"><button aria-expanded={paramsOpen} disabled={busy||cancelBusy} onClick={()=>{setParamsOpen(!paramsOpen);setParamError('')}}>{paramsOpen?'收起测试参数':params.trim()!=='{}'?'编辑测试参数（已填写）':'设置测试参数'}</button>{paramsOpen&&<label className="field">测试参数（JSON）<textarea aria-label="测试参数" maxLength={8000} value={params} disabled={busy} onChange={e=>{setParams(e.target.value);setParamError('');setActionError('')}} placeholder='{"name":"example"}'/></label>}{paramError&&<p role="alert">{paramError}</p>}</div>}
  </div></section>

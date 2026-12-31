@@ -1,13 +1,13 @@
-import {spawn} from 'node:child_process';
+import {startDemoServer} from './demo-vite.mjs';
 import {chromium} from 'playwright';
 import assert from 'node:assert/strict';
 import {legacySeedStore as seedStore} from './legacy-demo-store.ts';
-const origin='http://127.0.0.1:4268';
-const server=spawn(process.execPath,['node_modules/vite/bin/vite.js','--host','127.0.0.1','--port','4268','--strictPort'],{stdio:'ignore',env:{...process.env,VITE_PAYMENT_SERVICE:'true'}});
+process.env.VITE_PAYMENT_SERVICE='true';
+const server=await startDemoServer('payments-remote');
+const {origin}=server;
 let browser;
 try{
- for(let i=0;i<100;i++){try{if((await fetch(origin)).ok)break}catch{}await new Promise(r=>setTimeout(r,200))}
- browser=await chromium.launch();const p=await browser.newPage(),errors=[];p.on('pageerror',e=>errors.push(e.message));
+ browser=await chromium.launch({channel:process.env.DIGITAL_AVATAR_BROWSER_CHANNEL});const p=await browser.newPage(),errors=[];p.on('pageerror',e=>errors.push(e.message));
  const config={channels:{alipay:true,wechat:true},packages:[{id:'basic',name:'基础充值',fen:1000,points:1000}],custom:{enabled:true,minFen:100,maxFen:100000,pointsPerYuan:100}};
  const pending={id:'pending-order',channel:'wechat',fen:1000,points:1000,name:'基础充值',status:'pending',created:new Date().toISOString()};
  const paid={...pending,id:'paid-order',status:'credited'};let calls=[],saved=false;
@@ -27,6 +27,8 @@ try{
   else if(b.op==='admin-state')result={...admin,orders:b.query?[{...paid,owner:'visitor:V001'}]:admin.orders,total:b.query?1:21};
   else if(b.op==='save'){saved=true;Object.assign(config,b.config);result=admin}
   else if(b.op==='review-refund'){paid.refund={...paid.refund,status:'forwarded'};result=admin}
+  else if(b.op==='refund-receipt'){paid.refund={...paid.refund,status:'received'};paid.external={reference:b.reference};result=admin}
+  else if(b.op==='reverse-refund'){paid.refund={...paid.refund,status:'reversed'};result=admin}
   else if(b.op==='record-refund'){paid.refund={...paid.refund,status:'recorded'};result=admin}
   else if(b.op==='save-merchant')result=admin;
   else throw Error('Unexpected '+b.op);
@@ -58,8 +60,17 @@ try{
  assert.equal(calls.findLast(c=>c.op==='save').config.custom.minFen,125);
  await btn('充值订单').click();await btn('刷新订单').click();await p.getByPlaceholder('输入订单号或账户').fill('paid-order');await btn('查询').click();await p.getByText('共 1 笔',{exact:true}).waitFor();
  await btn('审核').click();await p.getByLabel('处理说明').fill('转交核对');await btn('转交财务').click();
+ await btn('核对退款回单').click();await p.getByLabel('渠道退款回单编号').fill('EXTERNAL-001');
+ await p.getByLabel('退款金额（元）').fill('9.99');await p.getByLabel('已核实原渠道全额退款回单').check();
+ assert.equal(await btn('保存退款回单').isDisabled(),true);
+ await p.getByLabel('退款金额（元）').fill('10.00');await btn('保存退款回单').click();
+ await btn('冲正积分').click();assert.equal(await btn('确认积分冲正').isDisabled(),true);
+ await p.getByLabel('已核对原账户和待冲正积分').check();await btn('确认积分冲正').click();
+ await p.getByText('积分冲正已确认。').waitFor();
+ assert.equal(calls.find(c=>c.op==='refund-receipt').fen,1000);assert.equal(calls.find(c=>c.op==='reverse-refund').points,1000);
+ assert.ok(attempts.every(c=>c.expectedOwner==='visitor:V001'));
  await btn('登记财务处理').click();await p.getByLabel('财务凭证编号').fill('FIN_123');await p.getByLabel('处理说明').fill('已完成线下核对');
  await p.getByLabel('已核对外部退款结果和钱包账本').check();await btn('保存财务记录').click();await p.getByText('财务处理记录已登记。').waitFor();
  await btn('收款方式').click();await btn('配置收款方式').first().click();await p.getByRole('dialog',{name:'配置支付宝'}).waitFor();await btn('取消').click();
  assert.deepEqual(errors,[]);console.log('Remote payment UI flow passed');
-}finally{await browser?.close();server.kill()}
+}finally{await browser?.close();await server.close()}

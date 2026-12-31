@@ -6,7 +6,7 @@ import {schoolDispatchStopped} from '../server/teaching/ai-limits.ts';
 import {Pool} from 'pg';
 import {grantPlan,verifyGrants,verifyGrantReports} from '../deploy/pilot-grants.mjs';
 import {context} from '../deploy/pilot-evidence.mjs';
-import {teachingDatabase} from './teaching-postgres.mjs';
+import {teachingDatabase,installTeachingRelease} from './teaching-postgres.mjs';
 import {teachingSnapshot,seedTeaching} from './teaching-fixture.ts';
 import {web} from './deployment-fixture.mjs';
 import {grantFixture} from './pilot-grants-fixture.mjs';
@@ -39,10 +39,15 @@ test('independent login inventory and evidence are specific to this school and r
 
 test('DBA grants bind one school, initialize each role atomically and detect privilege drift',async t=>{
  const {pool,connectionString}=await teachingDatabase(t);
- await migrate(pool);
+ const previousRelease=await installTeachingRelease(t,pool,69);
  await initializePilotDatabase({...web,...env,PILOT_BINDING_KEY:randomUUID(),SKILL_SESSION_SECRET:randomUUID(),
-  SKILL_CONFIG_ENCRYPTION_KEY:randomUUID()},pool);
+  SKILL_CONFIG_ENCRYPTION_KEY:randomUUID()},pool,previousRelease);
  await seedTeaching(pool);
+ const oldVersions=(await pool.query('SELECT version,filename,digest FROM teaching.migrations ORDER BY version')).rows;
+ await migrate(pool);
+ const installed=(await pool.query('SELECT version,filename,digest FROM teaching.migrations ORDER BY version')).rows;
+ assert.deepEqual(installed.slice(0,oldVersions.length),oldVersions);
+ assert.deepEqual(installed.slice(oldVersions.length).map(row=>row.version),[70,71,72,73,76]);
  const {roles}=grantFixture(site);
  const credentials={};
  for(const [duty,user] of Object.entries(roles)){
@@ -85,6 +90,33 @@ test('DBA grants bind one school, initialize each role atomically and detect pri
  await as('directory',db=>applySchoolFeed(db,iss,{kind:'snapshot',iss,revision:2,
   issuedAt:new Date().toISOString(),accounts,classes,
   courses:courses.map(({questions,materials,resources,faqs,...section})=>section)}));
+ assert.equal(await as('web',db=>teachingDatabaseReady(db,iss,false,true)),true);
+ for(const [permission,table] of [['INSERT','avatar_receipts'],['SELECT','avatar_revisions'],['UPDATE(archived)','avatars'],['INSERT','teacher_task_dispatches'],['SELECT','teacher_task_quiz_counts'],['INSERT','teacher_task_qa'],['INSERT','teacher_task_business_refs'],['SELECT(active)','school_holds'],
+  ['SELECT','school_execution_requests'],['INSERT','school_execution_requests'],['UPDATE(receipt)','school_execution_requests'],
+  ['UPDATE(task_id)','school_execution_requests'],['UPDATE(retryable)','school_execution_requests'],
+  ['SELECT','roster_candidates'],['SELECT','roster_observations'],['INSERT','roster_reviews'],['INSERT','roster_proposals'],['INSERT','roster_proposal_receipts']]){
+  await pool.query('REVOKE '+permission+' ON teaching.'+table+' FROM school_web');
+  assert.equal(await as('web',db=>teachingDatabaseReady(db,iss,false,true)),false);
+  await pool.query('GRANT '+permission+' ON teaching.'+table+' TO school_web');
+ }
+ await assert.rejects(as('web',db=>db.query('UPDATE teaching.avatars SET owner_id=owner_id')),{code:'42501'});
+ await assert.rejects(as('directory',db=>db.query('SELECT * FROM teaching.avatar_revisions')),{code:'42501'});
+ // Verify forbidden write edges at the actual SQL boundary, not only API role claims.
+ for(const [key,query] of [
+  ['web','DELETE FROM teaching.class_members'],
+  ['web','DELETE FROM teaching.roster_candidates'],
+  ['web',"INSERT INTO teaching.roster_observations SELECT 'example',gen_random_uuid(),true,1"],
+  ['web','UPDATE teaching.roster_reviews SET approve=true'],
+  ['web','UPDATE teaching.teacher_task_refs SET digest=digest'],
+  ['web','UPDATE teaching.school_execution_requests SET digest=digest'],
+  ['directory','UPDATE teaching.roster_reviews SET approve=true'],
+  ['directory','SELECT reason FROM teaching.roster_reviews'],
+  ['directory','DELETE FROM teaching.roster_observations'],
+  ['directory','SELECT * FROM teaching.school_execution_requests'],
+  ['worker','UPDATE teaching.roster_proposals SET teacher=teacher'],
+  ['worker','UPDATE teaching.school_execution_requests SET receipt=receipt'],
+  ['worker','DELETE FROM teaching.teacher_task_settlements']
+ ])await assert.rejects(as(key,db=>db.query(query)),{code:'42501'});
  assert.equal(await as('web',db=>teachingDatabaseReady(db,iss,false,true)),true);
  const pause=db=>controlSchool(db,iss,{action:'suspend',scope:'school',ticket:'STOP-1'});
  await assert.rejects(as('web',pause));

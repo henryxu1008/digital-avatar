@@ -25,7 +25,8 @@ import {openClassroom} from './teaching-test-server.mjs';
 
 // Only session issuance is synthetic. The two browser contexts use separate
 // cookies, the school middleware, the web role and real PostgreSQL notifications.
-test('operator signout reaches two stationary browser sessions before their next heartbeat',{timeout:240000},async t=>{
+for(const feature of ['我的分身','资源与挂载','会话与智能体'])
+test('operator signout clears two stationary browser sessions before their next heartbeat · '+feature,{timeout:240000},async t=>{
  const cleanup=[],scope={after:close=>cleanup.unshift(close)};
  t.after(async()=>{for(const close of cleanup)await close()});
  const dir=await mkdtemp(join(tmpdir(),'school-revocation-'));
@@ -94,14 +95,51 @@ test('operator signout reaches two stationary browser sessions before their next
   await openClassroom(page,origin);
   await opened;
   assert.equal(await page.locator('[data-teaching-board]').count(),1);
-  await page.evaluate(()=>{
-   window.wakeEvents=[];
-   for(const name of ['focus','click','online','visibilitychange'])
-    window.addEventListener(name,()=>window.wakeEvents.push(name),true);
-  });
   return page;
  }
  const pages=await Promise.all([device(1280),device(390)]);
+ const avatarName='私人记录-'+randomUUID();
+ const button=(scope,name)=>scope.getByRole('button',{name,exact:true});
+ const avatars=page=>page.getByRole('dialog',{name:feature,exact:true});
+ const [desktop,mobile]=pages;
+ const waitForAvatar=async page=>{
+  const row=avatars(page).getByRole('heading',{name:avatarName,exact:true});
+  const error=avatars(page).getByRole('alert').first();
+  await row.or(error).first().waitFor();
+  assert.equal(await row.isVisible(),true,await error.allTextContents().then(messages=>messages.join(' ')));
+ };
+ // Leave both the collection and an open editor on screen during signout.
+ const resource=feature==='资源与挂载';
+ const label=resource?'资源标题':'分身名称';
+ await button(desktop,feature).click();
+ if(feature==='会话与智能体'){
+  await button(avatars(desktop),'新建会话').click();
+  await avatars(desktop).getByLabel('会话名称').fill(avatarName);
+  await button(avatars(desktop),'创建会话').click();
+  await waitForAvatar(desktop);
+  await button(mobile,feature).click();
+  await avatars(mobile).getByText(avatarName,{exact:true}).click();
+  await waitForAvatar(mobile);
+  await avatars(mobile).getByLabel('消息内容').fill(avatarName+' 草稿');
+ }else{
+ await button(avatars(desktop),resource?'新建资源':'新建分身').click();
+ if(resource){
+  await avatars(desktop).getByLabel('资源类型',{exact:true}).selectOption('note');
+  await avatars(desktop).getByLabel('正文与说明',{exact:true}).fill(avatarName+' 原始笔记');
+ }
+ await avatars(desktop).getByLabel(label,{exact:true}).fill(avatarName);
+ await button(avatars(desktop),resource?'保存资源':'保存分身').click();
+ await waitForAvatar(desktop);
+ await button(mobile,feature).click();
+ await waitForAvatar(mobile);
+ await button(avatars(mobile),'编辑').click();
+ assert.equal(await avatars(mobile).getByLabel(label,{exact:true}).inputValue(),avatarName);
+ }
+ await Promise.all(pages.map(page=>page.evaluate(()=>{
+  window.wakeEvents=[];
+  for(const name of ['focus','click','online','visibilitychange'])
+   window.addEventListener(name,()=>window.wakeEvents.push(name),true);
+ })));
  assert.equal(waiting.size,2);
  const start=performance.now();
  const observed=pages.map(async page=>{
@@ -110,6 +148,10 @@ test('operator signout reaches two stationary browser sessions before their next
   assert.deepEqual(await wake.json(),{changed:true});
   await page.getByRole('link',{name:'使用学校账号登录',exact:true}).waitFor({timeout:15000});
   assert.equal(await page.locator('[data-teaching-board]').count(),0);
+  // Check removal, including hidden nodes and form values left outside the board.
+  assert.equal(await page.locator('dialog').count(),0);
+  assert.equal(await page.evaluate(name=>document.body.textContent.includes(name)||
+   [...document.querySelectorAll('input,textarea')].some(el=>el.value.includes(name)),avatarName),false);
   assert.deepEqual(await page.evaluate(()=>window.wakeEvents),[]);
   return Math.round(performance.now()-start);
  });

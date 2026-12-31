@@ -65,9 +65,9 @@ export function PublicAvatarPage({store,route,setStore,visitorId,embedded=false,
 export function LeadWorkspace({store,user,setStore,page,navigate,navigateBusiness,initialDetail,initialStatus}:{store:Store;user:User;setStore:SetStore;page:string;navigate:(page:string)=>void;navigateBusiness:(page:string,target?:BusinessTarget)=>void;initialDetail?:string;initialStatus?:string}){
  const [status,setStatus]=useState<'全部'|LeadStatus>(statuses.includes(initialStatus as LeadStatus)?initialStatus as LeadStatus:'全部'),[avatar,setAvatar]=useState('全部'),[query,setQuery]=useState(''),[detail,setDetail]=useState<string|null>(initialDetail||null),[note,setNote]=useState(''),[next,setNext]=useState<LeadStatus>('跟进中'),[error,setError]=useState('');
  const draftTag=useRef<string|undefined>(undefined);
- const [index,selectPage]=useState(1),[saving,setSaving]=useState(false);
- const listRequest=useMemo(()=>page!=='线索管理'?undefined:(signal:AbortSignal)=>leadPage(store,user,{source:avatar,status,term:query.trim(),page:index},signal),[page,avatar,status,query,index,store,user]);
- const detailRequest=useMemo(()=>page!=='线索管理'||!detail?undefined:(signal:AbortSignal)=>leadDetail(store,user,detail,signal),[page,detail,store,user]);
+ const [index,selectPage]=useState(1),[saving,setSaving]=useState(false),[revision,reload]=useState(0);
+ const listRequest=useMemo(()=>page!=='线索管理'?undefined:(signal:AbortSignal)=>leadPage(store,user,{source:avatar,status,term:query.trim(),page:index},signal),[page,avatar,status,query,index,store,user,revision]);
+ const detailRequest=useMemo(()=>page!=='线索管理'||!detail?undefined:(signal:AbortSignal)=>leadDetail(store,user,detail,signal),[page,detail,store,user,revision]);
  const list=useHistoryRead(listRequest),record=useHistoryRead(detailRequest);
  const rows=list.data?.list.rows??[],all=list.data?.counts??{total:0,pending:0,following:0,waiting:0,won:0,completed:0,closed:0};
  const selected=record.data?.row,pages=list.data?.list.pages??1,current=list.data?.list.current??1;
@@ -84,7 +84,7 @@ export function LeadWorkspace({store,user,setStore,page,navigate,navigateBusines
   setSaving(true);
   try{await updateLead(store,user,record.data.cell,target,note);draftTag.current=undefined;setNote('');setError('')}
   catch{setError('当前状态不允许此操作，请刷新后重试。')}
-  finally{setSaving(false)}
+  finally{setSaving(false);if(store.school)reload(n=>n+1)}
  }
  const mask=(s:string)=>s.length<5?'•••':s.slice(0,3)+'••••'+s.slice(-2);
  const icons={'全部':Inbox,'待跟进':Clock3,'跟进中':MessagesSquare,'待成交':Clock3,'已成交':CheckCircle2,'已完成':CheckCircle2,'已关闭':Archive};
@@ -116,7 +116,7 @@ export function LeadWorkspace({store,user,setStore,page,navigate,navigateBusines
    {pages>1&&<div className="sw-pages"><button disabled={current===1} onClick={()=>selectPage(current-1)}>上一页</button><span>{current}/{pages}</span><button disabled={current===pages} onClick={()=>selectPage(current+1)}>下一页</button></div>}
   </section>
   <HistoryReadStatus {...record}/>
- <SharedLeadInbox ownerId={user.id}/>
+ {!store.school&&<SharedLeadInbox ownerId={user.id}/>}
  {selected&&<div className="overlay" onClick={closeDetail}><div ref={dialogRef} className="modal consultation-modal" role="dialog" aria-modal="true" aria-label="线索详情" onClick={e=>e.stopPropagation()}><div className="modal-head"><h2>线索详情</h2><button disabled={saving} onClick={closeDetail} aria-label="关闭详情">×</button></div><div className="lead-detail-grid"><div><small>咨询编号</small><b>{selected.id}</b></div><div><small>状态</small><b>{selected.status}</b></div><div><small>客户称呼</small><b>{selected.name}</b></div><div><small>{selected.contactType}</small><b>{selected.contact}</b></div><div><small>来源服务</small><b>{selected.productName||selected.avatarName}</b></div><div><small>咨询来源</small><b>{selected.source}</b></div><div><small>授权时间</small><b>{time(selected.consentAt)}</b></div></div><h3>咨询需求</h3><p className="lead-note">{selected.need}</p><h3>跟进记录</h3>{!selected.followups.length?<p className="muted">暂无跟进记录</p>:selected.followups.map(f=><div className="lead-history" key={f.id}><small>{time(f.time)} · {f.status}</small><p>{f.note}</p></div>)}{error&&<p role="alert" className="consult-error">{error}</p>}{leadNextStates(selected).length>0&&<><label className="field">更新状态<select disabled={saving} value={leadNextStates(selected).includes(next)?next:leadNextStates(selected)[0]} onChange={e=>setNext(e.target.value as LeadStatus)}>{leadNextStates(selected).map(s=><option key={s}>{s}</option>)}</select></label><label className="field">跟进内容<textarea disabled={saving} maxLength={1000} value={note} onChange={e=>{if(!note)draftTag.current=record.data?.cell.tag;setNote(e.target.value)}} placeholder="记录沟通结果；关闭时填写原因"/></label><div className="modal-actions"><button className="primary" disabled={saving} onClick={save}>保存跟进</button></div></>}</div></div>}
  </div>;
 }

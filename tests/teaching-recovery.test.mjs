@@ -11,6 +11,12 @@ import {Pool} from 'pg';
 import {digest,execute} from '../server/teaching/commands.ts';
 import {quizHistory} from '../server/teaching/learning-read.ts';
 import {getWork} from '../server/teaching/read.ts';
+import {executeAvatar,getAvatar,getAvatarReceipt} from '../server/teaching/avatars.ts';
+import {executeResource,resourceReceipt} from '../server/teaching/resource-write.ts';
+import {avatarMounts,retrieve} from '../server/teaching/resource-read.ts';
+import {readRoom,writeRoom} from '../server/teaching/conversations.ts';
+import {readTask} from '../server/teaching/conversation-tasks.ts';
+import {inTransaction} from '../server/teaching/db.ts';
 import {databaseCheckpoint,verifyCheckpoint} from '../server/teaching/recovery.ts';
 import {replaceRoster} from '../server/teaching/roster.ts';
 import {buildPaper,gradePaper} from '../shared/assignment-rules.ts';
@@ -134,10 +140,42 @@ test('restore both generations without losing a published grade or rolling past 
   const cutover=await databaseCheckpoint(candidate);
   const attempt={kind:'quiz',courseId,body:{questionId:'calc',version:1,format:2,answer:'0.4',expectedRevision:0}};
   const key=randomUUID(),receipt=await execute(candidate,student,key,attempt);
+  const sourceAlias={space:'a'.repeat(64),legacyId:17};
+  const create={kind:'create',body:{name:'恢复样本',intro:'',identity:'',style:'',values:'',boundaries:'',
+   source:sourceAlias,expectedRevision:0}};
+  const saved=await executeAvatar(candidate,student,randomUUID(),create);
+  const edit={kind:'save',avatarId:saved.avatarId,body:{name:'第二版',intro:'',identity:'',style:'',values:'',
+   boundaries:'',expectedRevision:1}};
+  const revised=await executeAvatar(candidate,student,randomUUID(),edit);
+  const note={kind:'resource',body:{kind:'note',title:'恢复的笔记',text:'recoverycitation 复核记录',
+   indexed:true,published:false,links:[],expectedRevision:0}};
+  const created=await executeResource(candidate,student,randomUUID(),note);
+  const links=[{resourceId:created.resourceId,revision:1}];
+  const attach={kind:'mount',avatarId:saved.avatarId,body:{avatarRevision:2,expectedRevision:0,links}};
+  const mounted=await executeResource(candidate,student,randomUUID(),attach);
+  const {conversationId}=await writeRoom(candidate,student,randomUUID(),{kind:'create',body:{title:'恢复的会话',courseId,participants:[]}});
+  const message={kind:'send',id:conversationId,body:{expectedRevision:1,text:'恢复后核对任务',
+   generate:{modelId:91,revision:1,selection:{avatar:{avatarId:saved.avatarId,avatarRevision:2,mountRevision:1},memory:true}}}};
+  const queued=await writeRoom(candidate,student,randomUUID(),message,undefined,true);
   await assert.rejects(verifyCheckpoint(candidate,cutover),/checkpoint mismatch/i);
   const after=await backup(candidate,'after');
   const retained=await restore(after,'retained');
   await verify(retained);
+  assert.deepEqual(await getAvatarReceipt(retained,student,saved.requestId),saved);
+  assert.deepEqual(await resourceReceipt(retained,student,mounted.requestId),mounted);
+  assert.deepEqual(await writeRoom(retained,student,queued.requestId,message),queued);
+  assert.equal((await readTask(retained,student,queued.taskId,0)).status,'queued');
+  assert.equal((await readRoom(retained,student,conversationId)).messages[0].text,message.body.text);
+  assert.deepEqual(await executeResource(retained,student,created.requestId,note),created);
+  assert.deepEqual(await executeResource(retained,student,mounted.requestId,attach),mounted);
+  const pins=await inTransaction(retained,client=>avatarMounts(client,student,saved.avatarId));
+  assert.deepEqual(pins.links,links);
+  assert.equal(pins.unavailable,0);
+  assert.equal((await retrieve(retained,student,'recoverycitation','text',5,saved.avatarId)).items[0].resourceId,created.resourceId);
+  assert.deepEqual(await executeAvatar(retained,student,revised.requestId,edit),revised);
+  assert.equal((await getAvatar(retained,student,saved.avatarId)).name,'第二版');
+  assert.deepEqual(await executeAvatar(retained,student,saved.requestId,create),saved);
+  assert.equal((await retained.query('SELECT count(*)::int AS n FROM teaching.avatar_revisions')).rows[0].n,2);
   assert.deepEqual(await execute(retained,student,key,attempt),receipt);
   const history=await quizHistory(retained,student,courseId,1,10);
   assert.equal(history.total,1);

@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {createHash} from 'node:crypto';
+import {createHash,randomUUID} from 'node:crypto';
 import test from 'node:test';
 import {setTimeout as delay} from 'node:timers/promises';
 import {createPostgresBackend,withBackend} from 'bullmq';
@@ -184,17 +184,45 @@ test('A fresh device discovers and restores a Studio batch after disconnect and 
  await request(peer,'restore',{id},{user:'S002'},404);
  await request(peer,'list',null,{user:'S002',fields:{ownerId:'S001'}},403);
  await request(peer,'restore',{id},{fields:{courseId:999999}},403);
+ // Two independent servers compete for one attempt. A lost response can
+ // be replayed without duplicating the attempt, even after a later retry.
+ const [q0,q1]=stored.output.quiz;
+ const answers={0:q0.answer,1:q1.answer};
+ const submit={requestId:randomUUID(),expectedRevision:0,answers};
+ const other={...submit,requestId:randomUUID(),answers:{...answers,0:q0.options.find(x=>x!==q0.answer)}};
+ const study=(change,post=peer,status=200)=>request(post,'study',task,{fields:{change}},status);
+ assert.equal((await study()).studyProgress.revision,0);
+ await study({...submit,answers:{0:'不是原题选项',1:q1.answer}},peer,400);
+ await study({...submit,answers:{0:q0.answer},partial:true},peer,400);
+ const results=await Promise.all([f.post(task,{op:'study',fields:{change:submit}}),peer(task,{op:'study',fields:{change:other}})]);
+ assert.deepEqual(results.map(r=>r.status).sort(),[200,409]);
+ const winner=results[0].ok?submit:other;
+ const first=await study(winner);
+ assert.deepEqual(first.studyProgress.answers,winner.answers);
+ assert.equal(first.studyProgress.quizHistory.length,1);
+ await study({...winner,answers:{0:'改写原回执'}},peer,409);
+ const retry={requestId:randomUUID(),expectedRevision:1,answers:{1:q1.options.find(x=>x!==q1.answer)},partial:true};
+ const latest=await study(retry,f.post);
+ assert.equal(latest.studyProgress.revision,2);
+ assert.deepEqual(latest.studyProgress.answers,{...winner.answers,...retry.answers});
+ assert.deepEqual(latest.studyProgress.quizHistory.map(x=>x.answers),[winner.answers,retry.answers]);
+ assert.deepEqual((await study(winner)).studyProgress,latest.studyProgress);
+ assert.deepEqual((await request(peer,'restore',{id})).studyProgress,latest.studyProgress);
+ await request(peer,'study',task,{user:'S002'},404);
+ await request(peer,'study',task,{fields:{digest:'0'.repeat(64)}},409);
  // The server must recheck the current roster even with an unexpired
  // login. First remove the sources, then revoke enrollment altogether.
  await replaceRoster(f.pool,teachingSnapshot(3));
  assert.deepEqual((await request(peer,'list')).rows,[]);
  await request(peer,'restore',{id},{},404);
+ await study(winner,peer,404);
  const revoked=teachingSnapshot(4);
  revoked.classes[0].studentIds=['S002'];
  await replaceRoster(f.pool,revoked);
  await request(peer,'list',null,{},404);
  await request(peer,'restore',{id},{},404);
 
+ await study(undefined,f.post,404);
  assert.deepEqual(model.calls,[[],[examples[0].item.question]]);
  await assertTwoCharges(f,model,2);
 });

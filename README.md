@@ -2,6 +2,24 @@
 
 湖北经济学院数字分身项目 · 独立交互原型 V1
 
+[上游原页面与统一后端审计](docs/platform-audit-20261230/README.md) 以 upstream/main 的 7e67483 为准，核对 108 个角色入口和访客标签、99 项需求及 [7 项上游业务问题](docs/platform-audit-20261230/logic.md)。只对接上游原有界面。
+
+[统一后端 P0 / P1](docs/unified-backend-p01.md) 说明本机资料清点、校园私人分身跨设备使用、教师积分授权，以及升级、恢复和回归测试。普通工作台的数据需要本人选择后导入。
+
+[统一后端 P2](docs/unified-backend-p2.md) 说明如何在校园端上传原件、检索引文、复核教务资料并给分身挂载固定版本的资源。包含 PostgreSQL 与 S3 存储配置、恢复步骤和跨设备回归入口。
+
+[统一后端 P3](docs/unified-backend-p3.md) 介绍校园会话、分身与工具编排、后台生成及作品版本管理。包括增量续读、模型收费回执、撤权、上线与恢复验收。
+
+[统一后端 P4](docs/unified-backend-p4.md) 说明全量核账、影子账本、积分交易、后台发放、充值与退款的交接顺序和异常恢复。
+
+[统一后端 P5](docs/unified-backend-p5.md) 说明如何启用服务市场与独立管理端，从商品审核、版本分享、应用授权到会话交付、积分扣款和绩效分成核对，并列出撤权和恢复测试。
+
+[统一后端 P6](docs/unified-backend-p6.md) 汇总全平台复审、联合迁移恢复、联调压测、故障注入、绩效积分结算和发布回退的实测结果与现场准入条件。
+
+[P6 共享存储与多路推理](docs/p6-shared-state.md) 记录开放平台及审核迁移、容器故障接管、首段延迟和未完成的生产验收。
+
+[P6 性能整改](docs/p6-performance.md) 记录 500 在线定位、独立扩缩容、模型实测、计费保护和复测命令。
+
 ## 本地启动
 
 ```bash
@@ -17,19 +35,11 @@ npm run dev
 
 学生学习工作台使用 `/student/studio`，教师课程管理使用 `/teacher/courses`，管理端模型管理使用 `/admin/models`。支持直接访问、刷新与浏览器前进后退。原有 `/#/角色/页面` 和 `/index.html#/角色/页面` 书签会在原历史记录上转换。详见[页面路由、访问范围与部署](docs/semantic-urls.md)。
 
-### 跨设备教学与学情统计
+### 上游原页面与学校数据
 
-新建单校试点可启用[学校 OIDC 登录与账号管理](docs/school-login.md)。学校提供身份服务，教务完整快照登记账号和授权。校园工作台和远程教学共用同一校内账号，在每个设备上分别登录。
+本分支只构建上游工作台。学校站点沿用[学校 OIDC 登录](docs/school-login.md)和[教务名册](docs/school-directory.md)，由学校会话和服务端权限决定可见范围。`/teaching` 和 `?teaching=campus` 等旧地址只选择数据源。市场启用后，原资源广场、商品管理和分享入口使用同一应用。
 
-学校可在首次导入后接入[教务增量同步](docs/school-directory.md)，按[定时任务与告警](docs/school-feed.md)配置来源和时限。校方服务中断时按[应急与审计](docs/school-emergency.md)处理。[模型值班授权](docs/school-model-ops.md)与师生身份分开管理。以上任务均需独立配置，安装依赖不会启动任务。
-
-自托管站点构建前设置 `VITE_TEACHING_MODE=campus`，师生登录后从默认工作台的「作业与测验」进入。也可以在已配置教学服务的普通构建打开 `/?teaching=campus` 试用。工作台和 `/teaching` 共用正式答卷、批阅记录、发布状态与回执。部署要求和回归步骤见[跨设备教学服务与验收](docs/teaching-data-service.md)。
-
-自托管服务提供 `/?teaching=remote` 入口。已接入校园会话和 PostgreSQL 的师生可以跨设备完成作业发布、交卷、批阅、成绩反馈和课程答疑。学生可接续阅读、参加自主测验并回看作答历史。教师可从学情统计向个人或全班发送教学干预，学生在学习收件箱确认接收、学习、复测和反馈，教师可查看前后作答变化并继续跟进。默认本地演示和静态预览保留各自的浏览器数据。配置、校方数据导入、断网恢复及隔离回归见[跨设备教学](docs/teaching-data-service.md)。
-
-在[实验教学](docs/teaching-experiments.md)中，教师可发布实验、答疑和初验，学生可上传成果并按反馈重新提交，管理端负责终验。教师初验可使用 [AI 辅助验收](docs/student-course-ai.md#实验成果的-ai-辅助验收)。AI 只提供原文核对和反馈草稿，正式结论由教师和管理端分别提交。
-
-自动积分规则、预算、定时调度及部署限制见[自动积分发放](docs/credit-automation.md)。
+接入情况、五项业务修复、测试命令和仍需上游确认的操作见 [P0 实施记录](docs/platform-audit-20261230/p0-implementation.md) 和 [P1 原页接入记录](docs/platform-audit-20261230/p1-implementation.md)。独立教学、市场和市场管理应用已[归档](archive/pre-upstream-pages/README.md)。早期文档中的独立页面步骤仅供历史版本参考。教学、实验、挂载、会话、账务和结算服务保留，尚未迁回的操作不计入原页面验收。
 
 ### Studio 批量生成
 

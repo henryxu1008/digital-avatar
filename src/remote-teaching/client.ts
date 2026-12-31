@@ -2,6 +2,11 @@ import {schoolFetch} from '../school-session.ts';
 import type {ReviewRequestInput} from '../../shared/assignment-requests.ts';
 import {requestBody,teachingBase} from '../../shared/request-limits.mjs';
 import type {LibraryCommand} from '../../shared/library-api.ts';
+import type {AvatarCommand} from '../../shared/avatar-api.ts';
+import type {ResourceCommand} from '../../shared/resource-api.ts';
+import type {ResourceReviewCommand} from '../../shared/resource-review.ts';
+import type {ConversationCommandBody} from '../../shared/conversation-api.ts';
+import type {StudioArchiveCommand} from '../../shared/studio-archive.ts';
 import {courseGraphSchema,graphPath,type GraphCommand} from '../../shared/knowledge-api.ts';
 import {interventionSchema,interventionsSchema,learningSchema,meSchema,receiptSchema,workSchema} from '../../shared/teaching-api.ts';
 import type {Command,Me,Receipt} from '../../shared/teaching-api.ts';
@@ -20,7 +25,11 @@ export class TeachingError extends Error{
 }
 
 export async function request<T>(path:string,schema:{parse:(data:unknown)=>T},me?:Me,
- signal?:AbortSignal,write?:{id:string;command:Command|LibraryCommand|{kind:'reviewRequest';body:ReviewRequestInput}},current?:{tag:string;data:T}):Promise<T>{
+ signal?:AbortSignal,write?:{id:string;command:Command|LibraryCommand|AvatarCommand|ResourceCommand|ResourceReviewCommand|StudioArchiveCommand|
+  {kind:'teacherTask';body:import('../../shared/teacher-tasks.ts').TeacherTaskInput}|{kind:'schoolTool';body:import('../../shared/school-tools.ts').ToolInput}|{kind:'selfExperiment';body:import('../../shared/self-experiment-api.ts').SelfInput}|
+  {kind:'schoolMcpCall';body:import('../../shared/school-mcp-call.ts').SchoolMcpCall}|
+  {kind:'qaRequest';body:import('../../shared/teaching-editions.ts').QARequestBody}|
+  {kind:'reviewProgress';body:import('../../shared/teaching-editions.ts').ReviewStep}|{kind:'edition';body:import('../../shared/teaching-editions.ts').EditionBody}|{kind:'conversation';body:ConversationCommandBody}|{kind:'reviewRequest';body:ReviewRequestInput}|{kind:'rosterProposal';body:import('../../shared/roster-proposals.ts').RosterProposalInput}},current?:{tag:string;data:T},timeoutMs=20000):Promise<T>{
  const headers:Record<string,string>={Accept:'application/json'};
  if(!write)headers['X-Teaching-Format']='2';
  if(me)headers['X-Teaching-Actor']=actorKey(me);
@@ -29,7 +38,7 @@ export async function request<T>(path:string,schema:{parse:(data:unknown)=>T},me
   headers['Content-Type']='application/json';
   headers['Idempotency-Key']=write.id;
  }
- const timeout=AbortSignal.timeout(20000);
+ const timeout=AbortSignal.timeout(timeoutMs);
  const response=await schoolFetch(base+path,{
   method:write?'POST':'GET',credentials:'same-origin',cache:'no-store',redirect:'error',
   headers,body:write?requestBody(base+path,write.command.body,()=>new TeachingError(413,'教学请求过大。')):undefined,
@@ -129,6 +138,11 @@ export function matchesReceipt(receipt:Receipt,attempt:Attempt,context:Context){
    target.revision===next&&!target.learningId&&!target.workId&&!target.assignmentId&&!target.version;
  }
  if(isExperiment(command)&&!experimentContext(command,context))return false;
+ if(command.kind==='expAssign'&&command.body.additional){
+  const expected=[{courseId,assignmentId:command.body.assignmentId},...command.body.additional];
+  return expected.length===receipt.targets.length&&receipt.targets.every((t,i)=>
+   t.courseId===expected[i].courseId&&t.learningId===expected[i].assignmentId&&t.revision===1&&!t.workId&&!t.assignmentId);
+ }
  if('courseId' in command){
   const {body}=command;
   return receipt.targets.length===1&&target.courseId===courseId&&command.courseId===courseId&&
@@ -228,7 +242,9 @@ export async function verifyScope(me:Me,attempt:Attempt,context:Context){
   }
  }else if(attempt.command.kind==='batch'){
   const active=await request('/me',meSchema,me);
-  if(actorKey(active)===actorKey(me)&&attempt.command.body.targets.every(t=>active.courses.some(c=>t.courseId===c.id)))return;
+  const {targets,sourceCourse}=attempt.command.body;
+  const required=sourceCourse?[...targets,sourceCourse]:targets;
+  if(actorKey(active)===actorKey(me)&&required.every(t=>active.courses.some(c=>t.courseId===c.id)))return;
  }
  throw new TeachingError(404,'当前身份无法查看原请求对应的教学记录。');
 }

@@ -1,3 +1,4 @@
+import {schoolSession} from './school-session';
 import {useState,useRef,useEffect,useMemo} from 'react';
 import {MANAGEMENT_PAGE_SIZE,managementPageSlice} from './management-pagination';
 import {publicationServerMode as remote,loadPublications,loadPublicationComments,publicationAction} from './community-publication-client';
@@ -44,6 +45,8 @@ const adminPage=(page:string)=>page==='内容审核';
 const date=(s:string)=>new Date(s).toLocaleString('zh-CN',{hour12:false});
 const shortDate=(s:string)=>new Date(s).toLocaleDateString('zh-CN',{year:'numeric',month:'2-digit',day:'2-digit'});
 export function CommunityPanel({store,user,setStore,notify,page,navigate}:Props){
+ const draftIdentity=useRef({id:'',revision:0});
+ const [schoolSources,setSchoolSources]=useState<CommunityContentSource[]>([]);
  const [tab,setTab]=useState('全部作品'),[query,setQuery]=useState(''),[detail,setDetail]=useState(''),[draft,setDraft]=useState<{id?:string;sourceId:string;sourceType:'学习产物'|'学习笔记'|'附件';sourceContent?:string;sourceFileNames?:string[];title:string;description:string}|null>(null);
  const [courseFilter,setCourseFilter]=useState('全部'),[kindFilter,setKindFilter]=useState('全部'),[sourceSearch,setSearch]=useState(''),[sourcePage,setSourcePage]=useState(0),[publishPreviewOpen,setPublishPreviewOpen]=useState(false);
  const [pageIndex,setPageIndex]=useState(0),[reviewVersion,setReviewVersion]=useState('');
@@ -82,10 +85,19 @@ export function CommunityPanel({store,user,setStore,notify,page,navigate}:Props)
  ],communityInteractions:[...favorites.map(id=>({id:'favorite-'+id,workId:id,userId:user.id,kind:'收藏' as const,time:''})),...remoteComments]}:store;
  const mine=myCommunityWorks(viewStore,user),publicRows=publicCommunityWorks(viewStore,user),queue=communityReviewQueue(viewStore,user);
  const choosing=!!draft&&draft.sourceType!=='附件'&&['学生端','教师端'].includes(user.role);
- const sourceChoices=useMemo<CommunityContentSource[]>(()=>choosing?[
+ useEffect(()=>{
+  if(!choosing||!schoolSession)return;
+  let active=true;
+  setSchoolSources([]);
+  void learningView(user.id,'','sources').then(r=>{
+   if(active)setSchoolSources(r.sources??[]);
+  },e=>{if(active)setConnection(e instanceof Error?e.message:'学习来源读取失败。')});
+  return ()=>{active=false};
+ },[choosing,user.id,reload]);
+ const sourceChoices=useMemo<CommunityContentSource[]>(()=>choosing?schoolSession?schoolSources:[
   ...artifactsFor(store,user).map(a=>({id:a.id,type:'学习产物' as const,title:a.title,kind:a.kind,content:a.content,courseId:a.courseId,courseName:a.courseName,artifact:a})),
   ...notesFor(store,user).filter(n=>noteSourceAllowed(store,user,n)).map(n=>({id:n.id,type:'学习笔记' as const,title:n.title,kind:'学习笔记',content:n.content,courseId:n.courseId,courseName:n.courseName,note:n}))
- ]:[],[choosing,store,user]);
+ ]:[],[choosing,store,user,schoolSources]);
  const rows=page==='社区动态'?(tab==='我的收藏'?savedCommunityWorks(viewStore,user):publicRows):page==='我的作品'?mine:page==='内容审核'?queue:[];
  const selected=rows.find(w=>w.id===detail),selectedQuiz=selected?publishedQuizItems(selected.content):undefined,activity=selected?communityActivity(viewStore,user,selected.id):{comments:[],saved:false};
  const selectedContent=selected?.content;
@@ -148,6 +160,23 @@ export function CommunityPanel({store,user,setStore,notify,page,navigate}:Props)
  const commit=(next:Store,msg:string)=>{if(next===store){notify('操作未保存，请检查授权和当前状态');return false}setStore(next);notify(msg);return true};
  const saveDraft=async()=>{
   if(!draft||busy||!chosenSource||!sourceLoaded)return;
+  if(schoolSession){
+   const intent=draftIdentity.current;
+   const work={sourceId:draft.sourceId,sourceType:draft.sourceType,content:chosenSource.content,kind:chosenSource.kind,
+    title:draft.title.trim(),description:draft.description.trim(),...(chosenSource.courseId?{courseId:chosenSource.courseId}:{}),
+    ...(draft.sourceType==='附件'?{sourceFileNames:draft.sourceFileNames}:{})};
+   if(!ready||!work.title||!work.description||!work.content){
+    notify('请检查作品服务、来源、标题、简介和公开授权。');return;
+   }
+   setBusy(true);
+   try{
+    const snapshotId=await saveLearningSnapshot(user.id,'',work);
+    await perform({action:submitPublic?'submit':'draft',id:intent.id,expectedRevision:intent.revision,
+     consent:submitPublic,snapshotId,work},submitPublic?'作品已提交资源广场审核':'作品草稿已保存',()=>setDraft(null));
+   }catch(e){notify(e instanceof Error?e.message:'保存学习快照失败。')}
+   finally{setBusy(false)}
+   return;
+  }
   let next:Store;
   try{
    next=chosenSource.artifact
@@ -181,7 +210,9 @@ export function CommunityPanel({store,user,setStore,notify,page,navigate}:Props)
  };
  const dialogRef=useDialogKeyboard(draft?'draft':selected?'detail':'',requestClose),publishPreviewRef=useDialogKeyboard(publishPreviewOpen,()=>setPublishPreviewOpen(false));
  const open=(w:CommunityWork)=>{close();setDetail(w.id);setReviewVersion(w.updatedAt)};
- const edit=(w?:CommunityWork)=>{const next=w?{id:w.id,sourceId:w.sourceId,sourceType:w.sourceType||'学习产物' as const,sourceContent:w.sourceType==='附件'?w.content:undefined,sourceFileNames:w.sourceFileNames,title:w.title,description:w.description}:{sourceId:'',sourceType:'学习产物' as const,title:'',description:''};draftBaseline.current=JSON.stringify(next);setDraft(next);setSourceSearch('');setConsent(false);setSubmitPublic(false);setPublishPreviewOpen(false)};
+ const edit=(w?:CommunityWork)=>{
+  draftIdentity.current={id:w?.id??crypto.randomUUID(),revision:w?.serverRevision??0};
+  const next=w?{id:w.id,sourceId:w.sourceId,sourceType:w.sourceType||'学习产物' as const,sourceContent:w.sourceType==='附件'?w.content:undefined,sourceFileNames:w.sourceFileNames,title:w.title,description:w.description}:{sourceId:'',sourceType:'学习产物' as const,title:'',description:''};draftBaseline.current=JSON.stringify(next);setDraft(next);setSourceSearch('');setConsent(false);setSubmitPublic(false);setPublishPreviewOpen(false)};
  const filter=(w:CommunityWork)=>[w.title,w.description,store.users.find(u=>u.id===w.ownerId)?.name,store.courses.find(c=>c.id===w.courseId)?.name].join(' ').toLowerCase().includes(query.trim().toLowerCase());
  const visible=rows.filter(w=>filter(w)&&(courseFilter==='全部'||String(w.courseId||'个人')===courseFilter)&&(kindFilter==='全部'||w.kind===kindFilter)&&(page!=='内容审核'||tab==='全部作品'||w.status===tab));
  const pageSize=12,currentPage=Math.min(pageIndex,Math.max(0,Math.ceil(visible.length/pageSize)-1));
@@ -217,6 +248,7 @@ export function CommunityPanel({store,user,setStore,notify,page,navigate}:Props)
   finally{setBusy(false)}
  };
  const copyWork=(w:CommunityWork)=>{
+  draftIdentity.current={id:crypto.randomUUID(),revision:0};
   const next={sourceId:w.sourceId,sourceType:w.sourceType||'学习产物' as const,...(w.sourceType==='附件'?{sourceContent:w.content,sourceFileNames:w.sourceFileNames}:{}),title:w.title,description:w.description};
   close();draftBaseline.current=JSON.stringify(next);setDraft(next);setSourceSearch('');setSubmitPublic(false);
  };
@@ -233,7 +265,7 @@ export function CommunityPanel({store,user,setStore,notify,page,navigate}:Props)
  {remotePage&&!ready&&<section className="community-box" role="status">
   <b>{connection?'作品服务未连接':'正在加载作品服务…'}</b>
   {connection&&<><p>{connection} 请使用平台服务端会话，或输入对应账号的会话令牌。</p>
-  <div className="community-toolbar"><input type="password" aria-label="服务端会话令牌" autoComplete="off" placeholder="会话令牌（已有登录会话可留空）" value={token} onChange={e=>setToken(e.target.value)}/>
+  <div className="community-toolbar">{!schoolSession&&<input type="password" aria-label="服务端会话令牌" autoComplete="off" placeholder="会话令牌（已有登录会话可留空）" value={token} onChange={e=>setToken(e.target.value)}/>}
   <button onClick={()=>{setSession(token.trim());setReload(n=>n+1)}}>连接并重试</button></div></>}
  </section>}
  {(!remotePage||ready)&&(community||ownPage||admin)&&<div className="community-tabs">{(community?['全部作品','我的收藏']:ownPage?['全部作品']:['全部作品','待审核','已公开','审核未通过','已撤回']).map(t=><button key={t} aria-pressed={tab===t} className={tab===t?'selected':''} onClick={()=>{setTab(t);setQuery('');setCourseFilter('全部');setKindFilter('全部');setPageIndex(0)}}>{t}</button>)}</div>}
@@ -261,8 +293,10 @@ export function CommunityPanel({store,user,setStore,notify,page,navigate}:Props)
  {(ownPage||admin)&&publishIssue&&<p role="status">{publishIssue}</p>}
  {(ownPage||admin)&&selected.reviewReason&&<p>审核意见：{selected.reviewReason}</p>}
   {ownPage&&<>
-  {['草稿','审核未通过','已撤回'].includes(selected.status)&&<button onClick={()=>{const w=selected;close();w.serverManaged?copyWork(w):edit(w)}}>{selected.serverManaged?'基于此作品新建':'编辑作品'}</button>}
-  {selected.status==='草稿'&&!selected.serverManaged&&!selected.history.length&&<button onClick={()=>confirmAction('确定删除此草稿？删除后无法恢复。',()=>{if(commit(deleteCommunityDraft(store,user,selected.id),'草稿已删除'))close()})}>删除草稿</button>}
+  {['草稿','审核未通过','已撤回'].includes(selected.status)&&<button onClick={()=>{const w=selected;close();w.serverManaged&&w.status!=='草稿'?copyWork(w):edit(w)}}>{selected.serverManaged&&selected.status!=='草稿'?'基于此作品新建':'编辑作品'}</button>}
+  {selected.status==='草稿'&&(!selected.serverManaged||!!schoolSession)&&!selected.history.length&&<button onClick={()=>confirmAction('确定删除此草稿？删除后无法恢复。',()=>{
+   if(selected.serverManaged){void perform({action:'delete-draft',id:selected.id,expectedRevision:selected.serverRevision},'草稿已删除',close);return}
+   if(commit(deleteCommunityDraft(store,user,selected.id),'草稿已删除'))close()})}>删除草稿</button>}
  {['草稿','审核未通过','已撤回'].includes(selected.status)&&<><label className="source"><input type="checkbox" checked={consent} onChange={e=>setConsent(e.target.checked)}/>我确认作品内容可公开并同意提交审核</label>{!selected.snapshotId&&!sourceReady&&<p className="muted">原学习内容已不可访问，无法提交公开审核。</p>}<button className="primary" disabled={busy||!consent||!sourceReady||!!publishIssue} onClick={()=>submitWork(selected)}>提交公开审核</button></>}
  {['待审核','已公开'].includes(selected.status)&&<button onClick={()=>confirmAction(selected.status==='已公开'?'撤回后作品将立即停止公开展示。确定撤回？':'确定撤回本次公开申请？',()=>withdrawWork(selected))}>{selected.status==='已公开'?'撤回公开':'撤回申请'}</button>}
  {selected.history.length>0&&<details><summary>审核记录（{selected.history.length}）</summary>{selected.history.map((h,i)=><p key={i}>{h.status} · {date(h.time)} {h.reason}</p>)}</details>}</>}

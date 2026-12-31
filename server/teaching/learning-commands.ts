@@ -19,12 +19,15 @@ export async function authorizeLearning(client:PoolClient,actor:Actor,command:Le
  return authorizeCourse(client,actor,command.courseId,false);
 }
 
-async function ask(client:PoolClient,studentId:string,courseId:number,{questionId,question}:AskInput){
+async function ask(client:PoolClient,studentId:string,courseId:number,{questionId,question,publishedOnly}:AskInput){
  const normalized=normalizeCourseQAQuestion(question);
  if(!normalized)fail(400,'请填写有效的课程问题。');
  const {rows:[faq]}=await client.query<{id:string;version:number;answer:string}>(`
   SELECT id,version,answer FROM teaching.faqs WHERE course_id=$1 AND enabled AND normalized=$2`,
   [courseId,normalized]);
+ // A lookup from the original learning composer must not turn a private
+ // draft into a question for teachers or authorize a paid model fallback.
+ if(publishedOnly&&!faq)fail(422,'没有匹配的已发布标准问答。');
  // Keep the actual published answer. Editing the FAQ must not rewrite the
  // student's history, and a pending question is unique for this student only.
  const {rows}=await client.query<{revision:number}>(`

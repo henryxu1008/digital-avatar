@@ -11,17 +11,19 @@ export {quizTypes,quizIsAutoGradable} from '../shared/question-types.ts';
 export {upstreamPracticeEnabled as quizSelfTestEnabled,upstreamAssignmentEnabled as quizAssignmentEnabled} from '../shared/upstream-questions.ts';
 export type QuizType=BankQuestion['type'];
 export function quizType(q:Pick<QuizQuestion,'type'>):QuizType{return q.type??'单选题'}
-export type QuizQuestion=Partial<BankQuestion>&{id:string;courseId:number;courseGroupId?:string;point:string;material?:string;question:string;options:string[];correct:number;explanation:string;enabled:boolean;version:number};
-export type QuizAttempt=Pick<QuizQuestion,'type'|'matchingLeft'|'matchingRight'|'blankAnswers'|'correctAnswers'>&{submittedAnswer?:string;expectedAnswer?:string;isCorrect?:boolean;id:string;studentId:string;courseId:number;questionId:string;version:number;point:string;material?:string;question:string;options:string[];selected:number;correct:number;explanation:string;createdAt:string};
+export type QuizQuestion=Partial<BankQuestion>&{schoolPractice?:{revision:number;structured:boolean;blankCount?:number};id:string;courseId:number;courseGroupId?:string;point:string;material?:string;question:string;options:string[];correct:number;explanation:string;enabled:boolean;version:number};
+export type QuizAttempt=Pick<QuizQuestion,'type'|'matchingLeft'|'matchingRight'|'blankAnswers'|'correctAnswers'>&{schoolFeedback?:{blankCount?:number};submittedAnswer?:string;expectedAnswer?:string;isCorrect?:boolean;id:string;studentId:string;courseId:number;questionId:string;version:number;point:string;material?:string;question:string;options:string[];selected:number;correct:number;explanation:string;createdAt:string};
 export type QuizInput=Omit<QuizQuestion,'id'|'version'|'courseId'>&{id?:string};
 function authorized(s:Store,u:User,courseId:number,role:User['role']){const actor=activeUser(s,u.id);return actor?.role===role&&courseIds(s,actor).includes(courseId)?actor:undefined}
-function quizCourseGroup(s:Store,courseId:number){const course=s.courses.find(c=>c.id===courseId);return course?.courseGroupId?s.courses.filter(c=>c.courseGroupId===course.courseGroupId&&!c.teachingCancellation):course?[course]:[]}
+function quizCourseGroup(s:Store,courseId:number){const course=s.courses.find(c=>c.id===courseId);return course?.courseGroupId?s.courses.filter(c=>c.courseGroupId===course.courseGroupId&&(!s.school||c.semester===course.semester)&&!c.teachingCancellation):course?[course]:[]}
 function quizApplies(s:Store,q:QuizQuestion,courseId:number){const course=s.courses.find(c=>c.id===courseId),source=s.courses.find(c=>c.id===q.courseId);if(!course||course.teachingCancellation)return false;if(q.courseGroupId)return course.courseGroupId===q.courseGroupId;return q.courseId===courseId||!!course.courseGroupId&&source?.courseGroupId===course.courseGroupId}
 function canManageQuizGroup(s:Store,u:User,courseId:number){const actor=activeUser(s,u.id),allowed=new Set(actor?courseIds(s,actor):[]),group=quizCourseGroup(s,courseId);return actor?.role==='教师端'&&!!group.length&&group.every(c=>allowed.has(c.id))}
 export function sharedQuizMaterials(s:Store,courseId:number){const group=quizCourseGroup(s,courseId),course=s.courses.find(c=>c.id===courseId);return course?course.materials.filter(name=>group.every(c=>c.materials.includes(name))):[]}
 export function quizQuestionsForCourse(s:Store,courseId:number){
  const course=s.courses.find(c=>c.id===courseId);
  if(!course||!quizCourseGroup(s,courseId).length)return [];
+ // School practice is authorized per course, even for sections in the same group.
+ if(s.school)return (s.quizQuestions??[]).filter(q=>q.courseId===courseId&&(s.school?.role==='教师端'||q.schoolPractice));
  const materials=sharedQuizMaterials(s,courseId),seen=new Set<string>(),ids=new Set<string>();
  const rows=(s.quizQuestions??[]).filter(q=>quizApplies(s,q,courseId))
   .sort((a,b)=>Number(b.courseId===courseId)-Number(a.courseId===courseId));
@@ -95,9 +97,10 @@ export function removeQuestion(s:Store,u:User,courseId:number,id:string):Store{
 export function studentQuestions(s:Store,u:User,courseId:number){
  if(!authorized(s,u,courseId,'学生端'))return [];
  return quizQuestionsForCourse(s,courseId).filter(upstreamPracticeEnabled)
-  .map(({correct,correctAnswers,explanation,blankAnswers,answer,tolerance,...q})=>({...q,blankCount:blankAnswers?.length||(q.type==='填空题'?1:undefined)}));
+  .map(({correct,correctAnswers,explanation,blankAnswers,answer,tolerance,...q})=>({...q,blankCount:q.schoolPractice?.blankCount||blankAnswers?.length||(q.type==='填空题'?1:undefined)}));
 }
 export function submitQuiz(s:Store,u:User,courseId:number,questionId:string,version:number,selected:number|string|number[]|string[],attemptId:string):Store{
+ if(s.school)return s;
  const actor=authorized(s,u,courseId,'学生端');
  if(!actor||!attemptId.trim()||attemptId.length>100)return s;
  const q=quizQuestionsForCourse(s,courseId).find(x=>x.id===questionId&&upstreamPracticeEnabled(x)&&x.version===version);
@@ -146,7 +149,7 @@ export function latestQuizAttempts(attempts:QuizAttempt[]){
  for(const attempt of attempts){
   const time=studyTime(attempt.createdAt);
   if(!Number.isFinite(time))continue;
-  const key=attempt.studentId+':'+attempt.questionId;
+  const key=JSON.stringify([attempt.studentId,attempt.courseId,attempt.questionId]);
   if(time>(latest.get(key)?.time??-Infinity))latest.set(key,{attempt,time});
  }
  return [...latest.values()].sort((a,b)=>b.time-a.time).map(row=>row.attempt);

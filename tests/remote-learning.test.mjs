@@ -112,6 +112,12 @@ test('course learning across HTTP clients, PostgreSQL transactions and service r
  });
 
  const faqKey=randomUUID(),askKey=randomUUID();
+ await t.test('course composer exact lookup never silently creates a teacher question on a miss',async()=>{
+  const input={...ask('没有这条标准问答'),publishedOnly:true};
+  const before=await pool.query('SELECT count(*) FROM teaching.discussions');
+  await expect(422,S,questions,{body:input});
+  assert.deepEqual((await pool.query('SELECT count(*) FROM teaching.discussions')).rows,before.rows);
+ });
  let faqReceipt,reply,firstQuiz,completion;
  await t.test('questions are private to their owner and teachers, with exact FAQ matching and a scoped pending queue',async()=>{
   const submit=()=>request(S,questions,{key:faqKey,body:faq});

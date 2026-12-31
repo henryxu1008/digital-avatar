@@ -1,3 +1,5 @@
+import {marketEnabled} from './service-market-route';
+import {useSchoolOfficial} from './school-official-product';
 import {serviceProductUsed} from './commerce-index.ts';
 import {quoteTokenPoints} from '../shared/token-points.mjs';
 import {revokeProductShare} from './service-sharing-client';
@@ -34,18 +36,21 @@ import './official-management.css';
 import {useManagementLeaveGuard} from './use-management-leave-guard';
 import type {ManagementLeaveGuard} from './use-management-leave-guard';
 import {syncPlatformServices} from './platform-service-sync';
-import {serverAvailable} from './provider-catalog';
+import {serverAvailable,serverChat,serverModel} from './provider-catalog';
+import {confirmAction,operationKey,reserveAction} from './school-paid-action';
 
 type Product=NonNullable<Store['platformServices']>[number];
 type Draft={id?:string;agent:PlatformAgentInput;description:string;category:string;inputRate:string;outputRate:string;pricingMode:'model'|'product'};
 const tabs=['基本信息','人格','能力配置','声音设置','对话测试','发布设置'] as const;
 const tabDescriptions=['名称、用途与任务指引','身份、风格与行为边界','模型、知识库、技能与协作能力','选择官方预制音色','验证当前配置的回答','分类与积分费率'];
-export function OfficialAvatarPanel({store,user,agents,setStore,notify,leaveGuard}:{store:Store;user:User;agents:DiscoverAgent[];setStore:(s:Store)=>void;notify:(m:string)=>void;leaveGuard?:ManagementLeaveGuard}){
+export function OfficialAvatarPanel({store:base,user,agents,setStore,notify,leaveGuard}:{store:Store;user:User;agents:DiscoverAgent[];setStore:(s:Store)=>void;notify:(m:string)=>void;leaveGuard?:ManagementLeaveGuard}){
+ const {store,commit:commitSchool,publishing}=useSchoolOfficial(base,user,notify);
+ const revision=useRef(0);
  const [draft,setDraft]=useState<Draft|null>(null),[creating,setCreating]=useState(false),[tab,setTab]=useState(0),[query,setQuery]=useState(''),[status,setStatus]=useState('全部'),[error,setError]=useState(''),[question,setQuestion]=useState(''),[key,setKey]=useState(''),[consent,setConsent]=useState(false),[answer,setAnswer]=useState(''),[busy,setBusy]=useState(false),[estimateInputTokens,setEstimateInputTokens]=useState('1000'),[estimateOutputTokens,setEstimateOutputTokens]=useState('1000');
  const items=store.platformServices||[],categories=enabledServiceCategories(store);
  const sharedServices=import.meta.env.PROD&&import.meta.env.VITE_STATIC_PREVIEW!=='true'||serverAvailable(user.id);
  useEffect(()=>{
-  if(import.meta.env.VITE_STATIC_PREVIEW!=='true'&&items.some(p=>p.published))void syncPlatformServices(store,true).catch(()=>{});
+  if(!marketEnabled&&import.meta.env.VITE_STATIC_PREVIEW!=='true'&&items.some(p=>p.published))void syncPlatformServices(store,true).catch(()=>{});
  },[sharedServices,user.id]);
  const original=useRef(''),request=useRef<AbortController|null>(null);
  const bodyRef=useRef<HTMLDivElement>(null),errorRef=useRef<HTMLParagraphElement>(null);
@@ -56,6 +61,7 @@ export function OfficialAvatarPanel({store,user,agents,setStore,notify,leaveGuar
  useManagementLeaveGuard(!!draft&&(JSON.stringify(draft)!==original.current||busy||imageBusy),leaveGuard,{busy:busy||imageBusy,notify,stop:imageBusy?undefined:()=>request.current?.abort('cancelled')});
  useEffect(()=>()=>request.current?.abort(),[]);
  const open=(p?:Product)=>{
+  revision.current=Number(p?.version??0);
   const a=p&&store.platformAgents?.find(x=>x.id===p.agentId),legacy=p&&agents.find(x=>x.id===p.agentId);
   const value:Draft={id:p?.id,agent:a?{...a,personality:a.personality||personalitySnapshot(defaultSoul),knowledgeIds:a.knowledgeIds||[]}:{name:legacy?.name||'',intro:legacy?.intro||'',prompt:'',modelId:0,knowledge:'',skillIds:[],knowledgeIds:[],welcome:legacy?.welcome||'',personality:personalitySnapshot(defaultSoul),image:legacy?.image},description:p?.description||'',category:p?.category||categories[0]||'',inputRate:p?.inputRate||'',outputRate:p?.outputRate||'',pricingMode:p?.pricingMode||(hasPricedModels(store)?'model':'product')};
   original.current=JSON.stringify(value);setDraft(value);setCreating(!p);
@@ -80,7 +86,7 @@ export function OfficialAvatarPanel({store,user,agents,setStore,notify,leaveGuar
   if(items.some(p=>p.id!==draft.id&&p.name.trim().toLocaleLowerCase()===draft.agent.name.trim().toLocaleLowerCase())){reject(0,'已有同名官方分身，请使用其他名称。');return}
   if(publish&&(!draft.agent.intro.trim()||!draft.agent.prompt.trim())){reject(0,'请填写用途说明和任务指引。');return}
   if(Object.values(draft.agent.personality||defaultSoul).some(v=>typeof v==='string'&&!v.trim())){reject(1,'请填写完整的人格设定。');return}
-  const selectedModel=store.models.find(m=>m.id===draft.agent.modelId&&m.enabled&&configuredModel(m));
+  const selectedModel=store.models.find(m=>m.id===draft.agent.modelId&&m.enabled&&(marketEnabled||configuredModel(m)));
   if((publish||draft.agent.modelId)&&!selectedModel){reject(3,'请选择已启用且完成接入配置的对话模型。');return}
   if(officialMcpIssue(store,draft.agent.mcpTools)||officialAgentLinksIssue(store,draft.agent.childAgentIds,store.platformServices?.find(p=>p.id===draft.id)?.agentId)){reject(3,'关联工具或智能体已失效，或存在循环关联，请重新选择。');return}
   if(officialKnowledgeIssue(store,draft.agent.knowledgeIds||[],publish)){reject(3,'关联知识库已失效或不可公开，请取消关联并选择可用知识库。');return}
@@ -89,6 +95,20 @@ export function OfficialAvatarPanel({store,user,agents,setStore,notify,leaveGuar
   if(!publish&&(draft.category&&!categories.includes(draft.category)||draft.pricingMode==='product'&&(!!draft.inputRate&&!validTokenRate(draft.inputRate)||!!draft.outputRate&&!validTokenRate(draft.outputRate)))){reject(5,'请检查分类和费率。费率须大于 0，最多 4 位整数和 4 位小数。');return}
   if(publish&&contentBlocked(store,[draft.agent.name,draft.agent.intro,draft.agent.prompt,draft.agent.welcome,...Object.values(draft.agent.personality||defaultSoul)].join(' '),'公开发布')){reject(0,'配置未通过公开内容安全规则，请检查名称、用途、任务指引及人格设定。');return}
   if(!publish&&items.some(p=>p.id===draft.id&&p.published)&&!window.confirm('保存草稿将下架当前公开版本，继续？'))return;
+  if(marketEnabled){
+   setBusy(true);
+   try{
+    const result=await commitSchool(publish?'publish':'draft',draft.id,revision.current,draft);
+    revision.current=result.revision;
+    notify(publish?'官方分身已提交发布':'官方分身草稿已保存');
+    if(!publish&&nextTab!==undefined){
+     const continued={...draft,id:result.id};
+     original.current=JSON.stringify(continued);setDraft(continued);setTab(nextTab);setError('');setKey('');
+    }else{setDraft(null);setCreating(false);setKey('')}
+   }catch(e){setError(e instanceof Error?e.message:'保存失败')}
+   finally{setBusy(false)}
+   return;
+  }
   if(publish&&draft.agent.voicePresetId){
    setBusy(true);
    try{const catalog=await getAdminVoicePresets(AbortSignal.timeout(15000));
@@ -117,11 +137,41 @@ export function OfficialAvatarPanel({store,user,agents,setStore,notify,leaveGuar
  };
  const unpublish=async(id:string)=>{
   if(!window.confirm('下架后将停止新的资源广场会话，确认下架？'))return;
+  if(marketEnabled){await retire(id,'withdraw');return}
   const next=unpublishPlatformService(store,user,id);
   try{if(next!==store&&import.meta.env.VITE_STATIC_PREVIEW!=='true'){if(sharedServices)await syncPlatformServices(next);else try{await syncPlatformServices(next)}catch{notify('当前为本地预览，下架尚未同步到网关。')}}if(commit(next,'已下架'))revokeProductShare('platform',id,notify)}
   catch(e){notify(e instanceof Error?e.message:'服务目录同步失败，请重试。')}
  };
+ const retire=async(id:string,operation:'remove'|'withdraw')=>{
+  const row=items.find(p=>p.id===id);
+  if(!row)return;
+  try{await commitSchool(operation,id,Number(row.version));notify(operation==='remove'?'已删除':'已下架')}
+  catch(e){notify(e instanceof Error?e.message:'保存失败')}
+ };
+ const schoolModel=marketEnabled&&base.school?.permissions?.includes('models:manage')&&base.workspaceRevision!==undefined?
+  base.models.find(m=>m.enabled&&m.id===draft?.agent.modelId&&!!serverModel(user.id,m)&&
+   store.models.some(active=>active.id===m.id&&active.name===m.name)):undefined;
  const test=async()=>{
+  if(marketEnabled){
+   if(!draft||request.current||!question.trim()||!schoolModel||!base.school||base.workspaceRevision===undefined)return;
+   const a=draft.agent;
+   if(a.knowledgeIds?.length||a.skillIds.length||a.mcpTools?.length||a.childAgentIds?.length||a.voicePresetId){
+    setError('官方商品暂不支持这些挂载，未保存。');return;
+   }
+   const controller=new AbortController();request.current=controller;
+   const timer=window.setTimeout(()=>controller.abort(),60000);
+   setBusy(true);setError('');setAnswer('');
+   try{
+    const system=officialSystemInstruction(store,a,a.intro,question,officialReferenceContext(undefined,a.knowledge));
+    const key=operationKey(base.school,'official-trial',[base.workspaceRevision,schoolModel.id,system,question]);
+    const id=await reserveAction(key,crypto.randomUUID());
+    const result=await serverChat(user.id,schoolModel,system,question,controller.signal,base.workspaceRevision,id);
+    await confirmAction(key,id);
+    if(!controller.signal.aborted)setAnswer(result.text);
+   }catch(e){setError(e instanceof Error?e.message:'模型调用失败')}
+   finally{window.clearTimeout(timer);request.current=null;setBusy(false)}
+   return;
+  }
   if(!draft||request.current)return;const a=draft.agent,m=store.models.find(x=>x.id===a.modelId&&x.enabled&&configuredModel(x)),c=m&&modelConnection(m);
   if(!m||!c||!question.trim()||!isLocalConnection(c)&&(!key.trim()||!consent)){setError('请选择已配置模型，填写问题；云端测试还需密钥及发送授权。');return}
   if(contentBlocked(store,question,'对话输入')){setError('测试问题未通过内容安全规则。');return}
@@ -135,12 +185,12 @@ export function OfficialAvatarPanel({store,user,agents,setStore,notify,leaveGuar
    setAnswer(result.text+(hits.length?'\n\n参考来源：'+hits.map(h=>h.label).join('；'):''));
   }catch(e){setError(controller.signal.aborted?(controller.signal.reason==='timeout'?'已停止等待，请检查服务状态后重试。':'已停止等待，服务商可能已处理请求。'):e instanceof Error?e.message:'模型调用失败')}finally{window.clearTimeout(timer);request.current=null;setBusy(false);setKey('');setConsent(false)}
  };
- const listingStatus=(p:Product)=>!p.published?'草稿或已下架':officialAvatarUnavailableReason(store,p)?'待修复':'已发布';
+ const listingStatus=(p:Product)=>publishing(p.id)?'发布中':!p.published?'草稿或已下架':officialAvatarUnavailableReason(store,p)?'待修复':'已发布';
  const filtered=items.filter(p=>(status==='全部'||listingStatus(p)===status)&&[p.name,p.description,p.category].join(' ').toLowerCase().includes(query.toLowerCase().trim()));
  const unchanged=!!draft&&JSON.stringify(draft)===original.current;
- const a=draft?.agent,model=store.models.find(m=>m.id===a?.modelId&&m.enabled&&configuredModel(m)),connection=model&&modelConnection(model);
+ const a=draft?.agent,model=store.models.find(m=>m.id===a?.modelId&&m.enabled&&(marketEnabled||configuredModel(m))),connection=!marketEnabled&&model?modelConnection(model):undefined;
  const routing=routingFor(store),pricingModelId=draft?.id?routing.productModels?.[draft.id]:undefined;
- const pricingModel=pricingModelId===undefined?automaticTextModels(store,'general',false,true)[0]:store.models.find(m=>m.id===pricingModelId&&m.enabled&&configuredModel(m));
+ const pricingModel=pricingModelId===undefined?automaticTextModels(store,'general',false,true)[0]:store.models.find(m=>m.id===pricingModelId&&m.enabled&&(marketEnabled||configuredModel(m)));
  const estimateRates=draft?.pricingMode==='model'?modelPointRates(store,pricingModel?.id):draft?{inputRate:draft.inputRate,outputRate:draft.outputRate}:undefined;
  const estimateInput=Number(estimateInputTokens),estimateOutput=Number(estimateOutputTokens);
  const estimatedTurnPoints=estimateRates&&validModelPointRates(estimateRates)?quoteTokenPoints(estimateRates,estimateInput,estimateOutput):undefined;
@@ -153,7 +203,7 @@ export function OfficialAvatarPanel({store,user,agents,setStore,notify,leaveGuar
   <div className="official-grid">{managementPageSlice(filtered,page).map(p=>{const a=store.platformAgents?.find(x=>x.id===p.agentId);return <article className="official-card" key={p.id}>
    <div className="official-card-top"><span className="official-icon">{a?.image?<img className="official-avatar-image" src={a.image} alt=""/>:<Bot size={22}/>}</span><span className={'official-status '+(listingStatus(p)==='已发布'?'live':listingStatus(p)==='待修复'?'warning':'')}>{listingStatus(p)}</span></div>
    <h3>{p.name}</h3><p>{p.description||'尚未填写用途说明'}</p><div className="official-meta"><span><BookOpen size={15}/> {a?.knowledgeIds?.length||0} 个知识库</span><span><Layers size={15}/> {a?.skillIds.length||0} 项技能</span></div>{p.published&&officialAvatarUnavailableReason(store,p)&&<p className="official-error" role="status">广场暂不可见 · {officialAvatarUnavailableReason(store,p)}</p>}
-   <div className="official-actions"><button onClick={()=>open(p)}>编辑分身</button>{p.published?<button onClick={()=>void unpublish(p.id)}>下架</button>:serviceProductUsed(store,'platform',p.id)?<small>已有使用记录</small>:<button onClick={()=>{if(window.confirm('删除此未使用的分身商品？'))commit(removePlatformService(store,user,p.id),'已删除')}}>删除</button>}</div>
+   <div className="official-actions"><button onClick={()=>open(p)}>编辑分身</button>{p.published?<button onClick={()=>void unpublish(p.id)}>下架</button>:serviceProductUsed(store,'platform',p.id)?<small>已有使用记录</small>:<button onClick={()=>{if(window.confirm('删除此未使用的分身商品？'))marketEnabled?void retire(p.id,'remove'):commit(removePlatformService(store,user,p.id),'已删除')}}>删除</button>}</div>
    <details><summary>发布详情与评价</summary><p>{p.category||'未分类'} · {p.pricingMode==='model'?'模型费率':'输入 '+p.inputRate+' / 输出 '+p.outputRate+' 积分 / 1000 Token'}</p><ProductFeedbackAdmin store={store} user={user} setStore={setStore} ownerId="platform" productId={p.id} legacyAgentIds={[p.agentId]}/></details>
   </article>})}</div>
   <ManagementPagination page={page} total={filtered.length} onChange={setPage}/>
@@ -166,13 +216,13 @@ export function OfficialAvatarPanel({store,user,agents,setStore,notify,leaveGuar
     <label className="field">开场白<input maxLength={500} placeholder="用户进入对话时看到的问候语" value={a.welcome} onChange={e=>agent({welcome:e.target.value})}/></label>{creating&&!draft.id&&<p className="official-note">切换到其他配置页时会先保存为未发布草稿，之后可继续配置。</p>}</>}
    {tab===1&&<><AvatarPersonalityFields value={a.personality||defaultSoul} onChange={value=>agent({personality:{...personalitySnapshot(defaultSoul),...value}})}/><p className="official-note">人格设定会用于后续对话，平台安全规则始终有效。</p></>}
    {tab===2&&<>
-    <label className="field">对话模型<select aria-required="true" value={a.modelId||""} onChange={e=>agent({modelId:Number(e.target.value)})}><option value="">选择已配置模型</option>{!!a.modelId&&!store.models.some(m=>m.id===a.modelId&&m.enabled&&configuredModel(m))&&<option value={a.modelId} disabled>原模型已失效</option>}{store.models.filter(m=>m.enabled&&configuredModel(m)).map(m=><option key={m.id} value={m.id}>{m.provider} · {m.name}</option>)}</select></label>
-    {!store.models.some(m=>m.enabled&&configuredModel(m))&&<p className="official-note" role="status">暂无可用模型，请先在模型管理中完成接入并启用。</p>}
+    <label className="field">对话模型<select aria-required="true" value={a.modelId||""} onChange={e=>agent({modelId:Number(e.target.value)})}><option value="">选择已配置模型</option>{!!a.modelId&&!store.models.some(m=>m.id===a.modelId&&m.enabled&&(marketEnabled||configuredModel(m)))&&<option value={a.modelId} disabled>原模型已失效</option>}{store.models.filter(m=>m.enabled&&(marketEnabled||configuredModel(m))).map(m=><option key={m.id} value={m.id}>{m.provider} · {m.name}</option>)}</select></label>
+    {!store.models.some(m=>m.enabled&&(marketEnabled||configuredModel(m)))&&<p className="official-note" role="status">暂无可用模型，请先在模型管理中完成接入并启用。</p>}
     <OfficialCapabilities store={store} agent={a} selfId={store.platformServices?.find(p=>p.id===draft.id)?.agentId} onChange={agent}/></>}
    {tab===3&&<OfficialVoiceSelect value={a.voicePresetId} onChange={voicePresetId=>agent({voicePresetId})}/>}
    {tab===4&&<><p className="muted">测试将使用当前未保存的配置。云端调用可能产生服务商费用，临时密钥不会保存。</p><label className="field">测试问题<textarea disabled={busy} value={question} maxLength={2000} onChange={e=>{setQuestion(e.target.value);setConsent(false);setAnswer('');setError('')}}/></label>
-    {connection&&<p className="muted">请求地址 · {modelDestination(connection,model?.name||'')}</p>}{!connection&&<p className="muted">请先在能力配置中选择已接入的模型。</p>}{connection&&!isLocalConnection(connection)&&<><label className="field">临时 API Key<input type="password" autoComplete="off" disabled={busy} value={key} onChange={e=>{setKey(e.target.value);setConsent(false)}}/></label><label><input type="checkbox" disabled={busy} checked={consent} onChange={e=>setConsent(e.target.checked)}/> 同意将问题、人格、技能及命中的知识资料发送至所选模型服务</label></>}
-    <div className="official-actions"><button className="primary" disabled={busy||!question.trim()||!connection||!isLocalConnection(connection)&&(!key.trim()||!consent)} onClick={()=>void test()}><MessageSquare size={16}/> {busy?'测试中…':'运行对话测试'}</button>{busy&&<button onClick={()=>request.current?.abort('cancelled')}>停止等待</button>}</div>{answer&&<pre className="official-answer">{answer}</pre>}</>}
+    {connection&&<p className="muted">请求地址 · {modelDestination(connection,model?.name||'')}</p>}{!connection&&!schoolModel&&<p className="muted">{marketEnabled?'校内试调需使用已授权的模型服务。':'请先在能力配置中选择已接入的模型。'}</p>}{connection&&!isLocalConnection(connection)&&<><label className="field">临时 API Key<input type="password" autoComplete="off" disabled={busy} value={key} onChange={e=>{setKey(e.target.value);setConsent(false)}}/></label><label><input type="checkbox" disabled={busy} checked={consent} onChange={e=>setConsent(e.target.checked)}/> 同意将问题、人格、技能及命中的知识资料发送至所选模型服务</label></>}
+    <div className="official-actions"><button className="primary" disabled={busy||!question.trim()||(marketEnabled?!schoolModel:!connection||!isLocalConnection(connection)&&(!key.trim()||!consent))} onClick={()=>void test()}><MessageSquare size={16}/> {busy?'测试中…':'运行对话测试'}</button>{busy&&<button onClick={()=>request.current?.abort('cancelled')}>停止等待</button>}</div>{answer&&<pre className="official-answer">{answer}</pre>}</>}
    {tab===5&&<><ServiceCategorySelect store={store} value={draft.category} label="广场分类" onChange={category=>patch({category})}/>
     <label className="field">计费方式<select value={draft.pricingMode} onChange={e=>patch({pricingMode:e.target.value as Draft['pricingMode']})}><option value="product">分身商品单独定价</option><option value="model" disabled={!hasPricedModels(store)}>使用模型积分费率</option></select></label>
     {draft.pricingMode==='product'&&(['inputRate','outputRate'] as const).map((k,i)=><label className="field" key={k}>{i?'输出':'输入'}费率（积分 / 1000 Token）<input inputMode="decimal" value={draft[k]} onChange={e=>patch({[k]:e.target.value})}/></label>)}

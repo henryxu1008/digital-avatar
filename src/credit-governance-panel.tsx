@@ -6,7 +6,7 @@ import type {Store,User} from './identity';
 import {creditCodesFor,codeUses,createCreditCode,toggleCreditCode,reconciliationRows,saveReconciliationReview,campusDateTime} from './credit-governance';
 import type {WalletKind} from './student-wallet';
 import {useDialogKeyboard} from './use-dialog-keyboard';
-import {remoteAccountCredits,accountCreditCode} from './account-credits-client';
+import {remoteAccountCredits,accountCreditCode,creditDifferences,reviewDifference} from './account-credits-client';
 type Props={store:Store;user:User;setStore:(s:Store)=>void;notify:(s:string)=>void};
 export function CreditCodesPanel({store,user,setStore,notify}:Props){
  const [code,setCode]=useState(''),[amount,setAmount]=useState(''),[kind,setKind]=useState<WalletKind>('赠送'),[limit,setLimit]=useState(''),[expiry,setExpiry]=useState('');
@@ -49,8 +49,9 @@ export function CreditCodesPanel({store,user,setStore,notify}:Props){
 }
 export function ReconciliationPanel({store,user,setStore,notify}:Props){
  const [page,setPage]=useState(1);
- const history=useHistoryRead(useMemo(()=>directoryState(store)?(signal:AbortSignal)=>differencesPage(store,page,signal):undefined,[store,page]));
- const rows=directoryState(store)?history.data?.rows??[]:reconciliationRows(store,user);
+ const history=useHistoryRead(useMemo(()=>store.school?(signal:AbortSignal)=>creditDifferences(user.id,page,signal):
+  directoryState(store)?(signal:AbortSignal)=>differencesPage(store,page,signal):undefined,[store,page,user.id]));
+ const rows=store.school||directoryState(store)?history.data?.rows??[]:reconciliationRows(store,user);
  const [selected,setSelected]=useState(''),[reason,setReason]=useState('');
  const dialogRef=useDialogKeyboard(!!selected,()=>setSelected('')),current=rows.find(r=>JSON.stringify([r.ownerId,r.fingerprint])===selected);
  return <section className="table-wrap"><h2>账本差异核查</h2><p className="muted">比较当前余额与历史流水合计。人工核查仅记录意见，不自动修改历史账单或余额。</p>
@@ -58,5 +59,11 @@ export function ReconciliationPanel({store,user,setStore,notify}:Props){
  <HistoryReadStatus {...history}/>
  {history.data&&history.data.pages>1&&<div className="cw-pagination"><button disabled={history.data.current===1} onClick={()=>setPage(history.data!.current-1)}>上一页</button><span>{history.data.current}/{history.data.pages}</span><button disabled={history.data.current===history.data.pages} onClick={()=>setPage(history.data!.current+1)}>下一页</button></div>}
  {!history.loading&&!history.failed&&!rows.length&&<p className="muted">当前未发现余额与流水合计差异</p>}
- {selected&&<div className="overlay" onClick={()=>setSelected('')}><div ref={dialogRef} className="modal" role="dialog" aria-modal="true" aria-label="记录核查" onClick={e=>e.stopPropagation()}><h2>记录人工核查</h2>{current?<p>{current.name} · 余额 {current.balance} · 流水 {current.ledgerTotal} · 差额 {current.difference}</p>:<p role="status">差异已消失，请关闭窗口。</p>}<label className="field">核查说明<textarea maxLength={1000} value={reason} onChange={e=>setReason(e.target.value)}/></label><div className="modal-actions"><button onClick={()=>setSelected('')}>取消</button><button className="primary" disabled={!reason.trim()||!current||!!current.review} onClick={()=>{const next=saveReconciliationReview(store,user,current,reason);if(next===store){notify('核查记录未保存');return}setStore(next);setSelected('');notify('核查意见已保存')}}>保存核查</button></div></div></div>}</section>
+ {selected&&<div className="overlay" onClick={()=>setSelected('')}><div ref={dialogRef} className="modal" role="dialog" aria-modal="true" aria-label="记录核查" onClick={e=>e.stopPropagation()}><h2>记录人工核查</h2>{current?<p>{current.name} · 余额 {current.balance} · 流水 {current.ledgerTotal} · 差额 {current.difference}</p>:<p role="status">差异已消失，请关闭窗口。</p>}<label className="field">核查说明<textarea maxLength={1000} value={reason} onChange={e=>setReason(e.target.value)}/></label><div className="modal-actions"><button onClick={()=>setSelected('')}>取消</button><button className="primary" disabled={!reason.trim()||!current||!!current.review} onClick={async()=>{if(store.school&&current){
+   try{await reviewDifference(user.id,current.ownerId,current.fingerprint,reason);setSelected('');notify('核查意见已保存')}
+   catch(e){notify(e instanceof Error?e.message:'核查记录未保存')}
+   finally{history.retry()}
+   return;
+  }
+  const next=saveReconciliationReview(store,user,current,reason);if(next===store){notify('核查记录未保存');return}setStore(next);setSelected('');notify('核查意见已保存')}}>保存核查</button></div></div></div>}</section>
 }

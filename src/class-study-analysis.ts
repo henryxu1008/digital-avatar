@@ -134,6 +134,24 @@ export function classStudyReport(store:Store,viewer:User,classId:string,courseId
  const submittedCount=works.filter(submitted).length;
  const pending=students.reduce((n,s)=>n+s.pending,0);
  const trend=dates.map(({active:seen,...day})=>({...day,active:seen.size}));
+ const official=store.schoolStudy?.reports[courseId];
+ if(official&&official.days===days&&official.trend.length){
+  const byStudent=new Map(official.students.map(s=>[s.studentId,s]));
+  const participating=official.students.filter(s=>s.quizAnswered>0).length;
+  return {course,cls,total:official.students.length,active:official.active,days,
+   from:official.trend[0].date,to:official.trend.at(-1)!.date,trend:official.trend,
+   submission:{assigned:official.assigned,submitted:official.submitted,rate:rate(official.submitted,official.assigned)},
+   quiz:{answered:official.quizAnswered,correct:official.quizCorrect,accuracy:rate(official.quizCorrect,official.quizAnswered),
+    participants:participating,notParticipated:official.students.length-participating},
+   grades:{published:official.published,valid:official.published,average:official.average,bands},
+   pending,knowledge:official.knowledge.map(p=>({...p,accuracy:rate(p.correct,p.answered)!,enough:enoughClassAnswers(p)})),
+   students:students.flatMap(s=>{
+    const row=byStudent.get(s.id);
+    if(!row)return [];
+    const date=row.lastActivityAt?new Intl.DateTimeFormat('sv-SE',{timeZone:official.timeZone}).format(new Date(row.lastActivityAt)):'';
+    return [{...s,active:date>=official.trend[0].date,quizAnswered:row.quizAnswered,submitted:row.submitted,assigned:row.assigned}];
+   }),hasData:official.assigned>0||official.quizAnswered>0||official.active>0||pending>0};
+ }
  return {course,cls,total:students.length,active:active.size,days,from:dayKey(from),to:dayKey(now),trend,
   submission:{assigned:works.length,submitted:submittedCount,rate:rate(submittedCount,works.length)},
   quiz:{answered:quiz.answered,correct:quiz.correct,accuracy:rate(quiz.correct,quiz.answered),participants,notParticipated:students.length-participants},

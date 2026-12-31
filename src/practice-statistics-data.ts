@@ -28,10 +28,13 @@ export function countPractice(assignments:ExperimentAssignment[],runs:Experiment
   attachments:records.filter(hasPracticeEvidence).length,
   questions:records.reduce((n,r)=>n+(r.questions?.length||0),0)};
 }
-export function buildPracticeGroups(courses:Course[],classes:Classroom[],assignments:ExperimentAssignment[],runs:ExperimentRun[]):PracticeGroup[]{
+export function buildPracticeGroups(courses:Course[],classes:Classroom[],assignments:ExperimentAssignment[],runs:ExperimentRun[],school=false):PracticeGroup[]{
  const groups=new Map<string,PracticeGroup>();
  for(const course of courses){
-  const year=yearOf(course.academicYear),key=practiceGroupKey(course);
+  const year=yearOf(course.academicYear);
+  // A school term is opaque. Without an explicit academic year, do not
+  // merge runs from separate terms or infer a year from local dates.
+  const key=school&&!year?JSON.stringify([practiceGroupKey(course),course.semester]):practiceGroupKey(course);
   let group=groups.get(key);
   if(!group){group={key,name:course.name,year,classes:[],counts:countPractice([],[]),records:[],assignments:[]};groups.set(key,group)}
   const own=assignments.filter(a=>practiceCourses(a).includes(course.id)&&!a.demo);

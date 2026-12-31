@@ -5,6 +5,7 @@ import {templatesFor,canFinalizeExperiment,platformRewardIssue,creditPlatformRew
 import type {ExperimentTemplate} from './experiments.ts';
 
 export type SelfExperimentRun={
+ revision?:number;participantName?:string;
  id:string;studentId:string;participantRole?:'学生端'|'教师端';templateId:string;title:string;references:string;guide:string;acceptance:string;
  startedAt:string;updatedAt:string;status:'进行中'|'待平台终验'|'需补充'|'已完成'|'已放弃';result:string;completedAt?:string;
  rewardPoints?:number;feedback?:string;reviews?:{reviewerId:string;passed:boolean;feedback:string;time:string}[];
@@ -19,7 +20,7 @@ export function selfExperimentCatalog(s:Store,u:User):ExperimentTemplate[]{
 }
 export function openExperimentClaimInfo(s:Store,t:ExperimentTemplate,userId:string){
  const records=(s.selfExperimentRuns||[]).filter(r=>r.templateId===t.id);
- const used=experimentContext(s)?.claims.get(t.id)?.open??new Set(records.map(r=>r.studentId)).size,limit=t.openClaimLimit||undefined;
+ const used=(s.school?s.experimentTemplates?.find(row=>row.id===t.id)?.schoolOpen?.used:undefined)??experimentContext(s)?.claims.get(t.id)?.open??new Set(records.map(r=>r.studentId)).size,limit=t.openClaimLimit||undefined;
  return {used,limit,full:!!limit&&used>=limit,own:records.find(r=>r.studentId===userId)};
 }
 export function startSelfExperiment(s:Store,u:User,templateId:string):Store{

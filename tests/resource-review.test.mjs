@@ -1,0 +1,63 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import {randomUUID} from 'node:crypto';
+import {teachingSnapshot} from './teaching-fixture.ts';
+import {teachingTestServer} from './teaching-test-server.mjs';
+import {contend} from './teaching-postgres.mjs';
+import {replaceRoster} from '../server/teaching/roster.ts';
+import {reviewPath} from '../shared/resource-review.ts';
+
+test('teacher revisions survive a competing school snapshot without editing the directory or leaking across access changes',async t=>{
+ const {pool,request,courseId,restart}=await teachingTestServer(t,{browser:false});
+ const path=reviewPath(courseId),key=randomUUID();
+ const check=async(status,teacher,options={},suffix='')=>{
+  const reply=await request(teacher,path+suffix,options);
+  assert.equal(reply.status,status,JSON.stringify(reply.data).slice(0,180));
+  assert.equal(reply.cache,'no-store');return reply.data;
+ };
+ const teacher='T001',peer='T002';
+ const initial=await check(200,teacher);
+ assert.equal(initial.current.resourceId,'r1');
+ await check(403,'S001');
+ const body={resourceId:'r1',baseVersion:1,expectedRevision:0,reviewed:false,body:'教师补充：判断泛化能力。'};
+ await check(403,'S001',{body});
+ const saved=await check(200,teacher,{key,body});
+ assert.equal(saved.revision,1);
+ assert.equal((await check(200,peer)).review,undefined);
+ await check(404,peer,{},'/receipts/'+key);
+ await check(409,teacher,{key,body:{...body,body:'被替换'}});
+ const snapshot=teachingSnapshot(2),fresh=snapshot.courses[0].resources[0];
+ fresh.version=2;fresh.content='教务新版：误差与方差分析';
+ await replaceRoster(pool,snapshot);
+ await restart();
+ const current=await check(200,teacher);
+ assert.equal(current.current.content,fresh.content);
+ assert.equal(current.review.baseVersion,1);
+ assert.equal(current.review.body,body.body);
+ assert.ok(!JSON.stringify(current).includes(initial.current.content));
+ assert.deepEqual(await check(200,teacher,{key,body}),saved);
+ assert.deepEqual(await check(200,teacher,{},'/receipts/'+key),saved);
+ await check(409,teacher,{body:{...body,expectedRevision:1}});
+ await check(409,teacher,{body:{...body,baseVersion:2,expectedRevision:1}});
+ const next={...body,expectedRevision:1,baseVersion:2,reviewed:true};
+ const attempts=['本机复核','另一台复核'].map(body=>()=>request(teacher,path,{body:{...next,body}}));
+ const responses=await contend(pool,'LOCK TABLE teaching.resource_reviews IN SHARE MODE',attempts);
+ assert.deepEqual(responses.map(r=>r.status).sort(),[200,409]);
+ assert.equal((await check(200,teacher)).review.revision,2);
+ assert.equal((await pool.query('SELECT count(*) AS n FROM teaching.resource_reviews')).rows[0].n,'2');
+ assert.equal((await check(200,peer)).current.content,fresh.content);
+
+ // The material is removed while the requesting teacher remains assigned.
+ snapshot.revision=3;fresh.enabled=false;
+ await replaceRoster(pool,snapshot);
+ assert.deepEqual((await check(200,teacher)).resources,[]);
+ await check(404,teacher,{},'?resourceId=r1');
+ await check(404,teacher,{},'/receipts/'+key);
+ await check(409,teacher,{key,body});
+ snapshot.revision=4;fresh.enabled=true;
+ snapshot.courses[0].teacherIds=[peer];
+ await replaceRoster(pool,snapshot);
+ await check(404,teacher);
+ await check(404,teacher,{body:next});
+ await check(404,teacher,{},'/receipts/'+key);
+});

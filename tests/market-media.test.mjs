@@ -19,6 +19,27 @@ function fixture(){
  s.models[0]={...s.models[0],enabled:true,inputs:['text'],outputs:['image'],tasks:['image-generation'],mediaBilling:{scope:'external',protocol:'openai-image',endpoint:'https://example.com/v1',roles:['教师端','学生端','访客端'],rates:{'image-generation':'2'}}};
  return {s,key:'service:S001:'+id,p:{visitorId:'V001'},seller};
 }
+test('平台语音只采纳原收费回执，不回扣买家缓存或把分成支付给作者',()=>{
+ const {s,key,seller}=fixture(),text='请朗读：你好',p={userId:'T001'},task='speech-synthesis';
+ s.models=[{id:98765,provider:'阿里云百炼（北京）',name:'qwen-audio-3.1-tts-flash',enabled:true,
+  inputs:['text'],outputs:['audio'],tasks:[task],features:[],
+  mediaBilling:{scope:'external',protocol:'qwen-audio-tts',endpoint:'https://dashscope.aliyuncs.com/compatible-mode/v1',
+   voice:'longanhuan_v3.1',tokenRates:{inputRate:'1',outputRate:'2'},rates:{}}}];
+ s.personal.T001.points=0;
+ const quote=marketMediaQuote(s,p,[],key,task,1,text,undefined,true);
+ assert.ok(quote.signature,quote.error);
+ const receipt={points:2,inputTokens:1000,outputTokens:500};
+ const apply=(view,usage)=>settleMarketMedia(view,p,[],key,task,1,1,text,undefined,quote.signature,
+  {id:'file',name:'result.wav',size:12,type:'audio/wav'},'paid-speech',usage,true);
+ assert.equal(apply(s,{...receipt,points:3}),s);
+ const result=apply(s,receipt);
+ assert.equal(result.mediaUsage[0].id,'paid-speech');
+ assert.equal(result.mediaUsage[0].points,2);
+ assert.equal(result.mediaUsage[0].authorShare,undefined);
+ assert.equal(result.personal.T001,s.personal.T001);
+ assert.equal(result.personal[seller.id],s.personal[seller.id]);
+ assert.equal(apply(result,receipt),result);
+});
 test('仅明确生成请求触发媒体，知识问答保持文本',()=>{
  assert.equal(marketMediaIntent('请生成一张图片：经济学图示'),'image-generation');
  assert.equal(marketMediaIntent('请生成一张供需曲线图：展示均衡价格'),'image-generation');

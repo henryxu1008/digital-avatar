@@ -47,6 +47,7 @@ async function send(client:PoolClient,teacherId:string,course:CourseRow,body:Int
    [courseId,resource.id,resource.version]);
   if(!current.rowCount)fail(409,'学习资料已变更或停用，请刷新后核对。');
  }
+ if(body.adviceOnly&&(quiz||body.alertVersion))fail(400,'复测和预警干预需要完整的学习流程。');
  const q=quiz?await practiceQuestion(client,courseId,quiz.id,quiz.version):undefined;
  if(q)await checkRetestDisclosure(client,courseId,q);
  const link=await prepareAlertIntervention(client,course,body);
@@ -60,8 +61,8 @@ async function send(client:PoolClient,teacherId:string,course:CourseRow,body:Int
    VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12::jsonb,$13,$14,$15,$16,$19::jsonb)
    ON CONFLICT (id) DO NOTHING RETURNING id,course_id,question_id,question_version
   )
-  INSERT INTO teaching.interventions(id,course_id,batch_id,student_id,parent_id,baseline_id)
-  SELECT gen_random_uuid(),b.course_id,b.id,s.student_id,$18,baseline.id
+  INSERT INTO teaching.interventions(id,course_id,batch_id,student_id,parent_id,baseline_id,advice_only)
+  SELECT gen_random_uuid(),b.course_id,b.id,s.student_id,$18,baseline.id,$20
   FROM publication b CROSS JOIN unnest($17::text[]) AS s(student_id)
   LEFT JOIN LATERAL (
    SELECT a.id FROM teaching.quiz_attempts a
@@ -72,7 +73,7 @@ async function send(client:PoolClient,teacherId:string,course:CourseRow,body:Int
   ON CONFLICT (parent_id) DO NOTHING RETURNING id`,
   [interventionId,courseId,teacherId,wholeClass===true,body.kind,body.message,resource?.id??null,resource?.version??null,
    q?.id??null,q?.version??null,q?.question??null,q&&!q.definition?JSON.stringify(q.options):null,q?.definition?null:q?.correct??null,
-   q?.explanation??null,q?.point??null,q?.material??null,students,parentId??null,q?.definition?JSON.stringify(q.definition):null]);
+   q?.explanation??null,q?.point??null,q?.material??null,students,parentId??null,q?.definition?JSON.stringify(q.definition):null,body.adviceOnly===true]);
  if(inserted.rowCount!==students.length)fail(409,'干预或后续跟进已经发送，请刷新后核对。');
  if(link)await link(teacherId,inserted.rows[0].id);
  return {courseId,learningId:interventionId,revision:1};
@@ -123,10 +124,11 @@ async function advance(client:PoolClient,studentId:string,command:Step){
    RETURNING revision`,[...key,attempt.id]);
  }else{
   updated=await client.query<Revision>(`
-   UPDATE teaching.interventions i SET feedback=$5,feedback_at=statement_timestamp(),revision=i.revision+1
+   UPDATE teaching.interventions i SET feedback=$5,feedback_at=statement_timestamp(),accepted_at=coalesce(i.accepted_at,statement_timestamp()),revision=i.revision+1
    FROM teaching.intervention_batches b
    WHERE i.id=$1 AND i.course_id=$2 AND i.student_id=$3 AND i.revision=$4 AND i.batch_id=b.id
-    AND i.learned_at IS NOT NULL AND (b.question_id IS NULL OR i.attempt_id IS NOT NULL) AND i.feedback_at IS NULL
+    AND (i.learned_at IS NOT NULL OR i.advice_only AND b.question_id IS NULL)
+    AND (b.question_id IS NULL OR i.attempt_id IS NOT NULL) AND i.feedback_at IS NULL
    RETURNING i.revision`,[...key,command.body.feedback]);
  }
  if(!updated.rows.length)fail(409,'请核对干预进度，并按顺序完成各项任务。');

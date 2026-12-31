@@ -34,9 +34,9 @@ export default function GraphDialog(props:DialogProps){
  const discard=()=>!dirty||window.confirm('放弃尚未保存的图谱修改？');
  const close=()=>{if(discard())onClose()};
  useManagementLeaveGuard((!!editingNow||reviewOpen)&&dirty,props.leaveGuard,{busy:false,notify:()=>{}});
- const finish=(next?:KnowledgeModel)=>{
+ const finish=async(next?:KnowledgeModel)=>{
   if(next){
-   props.commitGraph!(saveKnowledgeModel(store,props,next));
+   await props.commitGraph!(saveKnowledgeModel(store,props,next));
    setPaths(!!next.relations.length);setSaved(true);
   }else if(!discard())return;
   setDirty(false);setEditing(undefined);

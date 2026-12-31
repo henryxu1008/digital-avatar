@@ -14,12 +14,12 @@ import {skillsFor} from './student-skills';
 import {isInstructionSkill} from './grsai-skill-text';
 import {searchCourseFiles} from './course-assistant-retrieval';
 import {teachingQuote} from './teaching-intelligence';
-import {courseAvatarSkillInstructions,studentAICandidates,studentAIMessages,parseStudentAIResult} from './student-ai-qa';
+import {courseAvatarSkillInstructions,studentAICandidates,studentAIMessages,parseStudentAIResult,courseReceiptPoints} from './student-ai-qa';
 import {readCourseKnowledge} from './course-knowledge-reader';
 import {requireCurrentResourceRead} from './resource-reader';
 import {loadStudentAIConfig,requestStudentAI,selectedStudentModel} from './student-ai-client';
 import {modelPointRates} from './model-point-pricing';
-import {serviceCost} from './service-policy';
+import {creditsChanged,remoteAccountCredits} from './account-credits-client';
 import {courseIds} from './identity';
 import {ModelTestResponse} from './model-test-response';
 import './course-avatar-dialog.css';
@@ -95,12 +95,13 @@ export function CourseAvatarDialog({store,user,courses,initial,onClose,onLink,on
    const finalRead=await readCourseKnowledge(finalStore,user,target.id,q,controller.signal);
    if(controller.signal.aborted||latestStore.current!==finalStore||JSON.stringify(studentAICandidates(finalRead,user,target.id,q,hits,nextLink))!==JSON.stringify(candidates)||
     JSON.stringify(courseAvatarSkillInstructions(finalRead,target.id,nextLink,q))!==JSON.stringify(skillInstructions))throw Error('试问期间知识资料或权限已变化，请核对用量后重新试问。');
+   const points=courseReceiptPoints(rates,result,remoteAccountCredits);
+   if(points===undefined)throw Error('课程分身试问用量未能记录，请核对积分用量');
    const recorded=previewUsageRef.current({id,courseId:target.id,ownerId:user.id,avatarId:avatarAtStart.id,question:q,candidates,modelId:model.id,modelFingerprint:JSON.stringify(model),result,knowledgeRead:finalRead});
-   const points=serviceCost({...rates,category:'课堂答疑',freeCourseIds:[]},result.inputTokens,result.outputTokens);
    setLiveAnswer({answer:parsed.answer,citations:parsed.citations,candidates,points,model:result.model});
    if(!recorded)setLiveError('模型已返回回答，但本地试问用量未能记账；请先核对积分用量，重复试问将沿用同一请求编号。');else complete();
   }catch(error){if(!controller.signal.aborted)setLiveError(error instanceof Error?error.message:'试问失败，请稍后重试。')}
-  finally{if(liveAbort.current===controller)liveAbort.current=null;setLiveBusy(false)}
+  finally{if(liveAbort.current===controller)liveAbort.current=null;setLiveBusy(false);if(remoteAccountCredits)creditsChanged()}
  };
  return <div className="overlay" onClick={onClose}><div className="modal" ref={ref} role="dialog" aria-modal="true" aria-label="关联课程分身" onClick={e=>e.stopPropagation()}>
   <div className="modal-head"><h2>关联课程分身</h2><button type="button" aria-label="关闭" onClick={onClose}>×</button></div>

@@ -15,7 +15,7 @@ export function officialAvatarUnavailableReason(s:Store,p:PlatformService):strin
  if(!a&&p.agentId.startsWith('platform-agent-'))return '关联官方分身配置已丢失';
  if(a){
   if(!a.name.trim()||!a.intro.trim()||!a.prompt.trim())return '关联分身缺少名称、用途或任务指引';
-  const model=s.models.find(m=>m.id===a.modelId&&m.enabled&&configuredModel(m));
+  const model=s.models.find(m=>m.id===a.modelId&&m.enabled&&(s.school?validModelPointRates(m.pointRates):configuredModel(m)));
   if(!model)return '关联模型已停用或接入配置失效';
   if(officialKnowledgeIssue(s,a.knowledgeIds||[],true))return '关联知识库已停用、限制公开或未通过安全规则';
   if(officialMcpIssue(s,a.mcpTools))return '关联 MCP 工具已停用或授权失效';

@@ -1,3 +1,5 @@
+import {voicePostgres} from './voice-postgres.mjs';
+import {sharedState} from './shared-state.mjs';
 import {DatabaseSync} from 'node:sqlite';
 import {createHash,createCipheriv,createDecipheriv,randomBytes} from 'node:crypto';
 import {mkdirSync} from 'node:fs';
@@ -14,15 +16,18 @@ const key=env=>{if(!env.SKILL_CONFIG_ENCRYPTION_KEY)throw fail(503,'请先配置
 function seal(value,env){const iv=randomBytes(12),c=createCipheriv('aes-256-gcm',key(env),iv);const data=Buffer.concat([c.update(value,'utf8'),c.final()]);return [iv,data,c.getAuthTag()].map(x=>x.toString('base64')).join('.')}
 function open(value,env){const [iv,data,tag]=value.split('.').map(x=>Buffer.from(x,'base64'));const c=createDecipheriv('aes-256-gcm',key(env),iv);c.setAuthTag(tag);return Buffer.concat([c.update(data),c.final()]).toString('utf8')}
 export function createVoiceConfigStore(env){
+ const pg=sharedState(env)?voicePostgres(env):undefined;
  let db;
  function storage(){if(!env.VOICE_DB)throw fail(503,'请先配置服务端声音数据库路径。');if(!db){
   if(env.VOICE_DB!==':memory:')mkdirSync(dirname(env.VOICE_DB),{recursive:true,mode:0o700});
   db=new DatabaseSync(env.VOICE_DB);db.exec(`CREATE TABLE IF NOT EXISTS voice_config(id INTEGER PRIMARY KEY CHECK(id=1), revision INTEGER NOT NULL, data TEXT NOT NULL, secret TEXT NOT NULL, actor TEXT NOT NULL, updated TEXT NOT NULL);
    CREATE TABLE IF NOT EXISTS voice_config_history(revision INTEGER PRIMARY KEY, actor TEXT NOT NULL, updated TEXT NOT NULL);`)}return db}
- function read(){if(!env.VOICE_DB)return null;const row=storage().prepare('SELECT * FROM voice_config WHERE id=1').get();
+ function read(){return pg?pg.read().then(decode):decode(env.VOICE_DB&&storage().prepare('SELECT * FROM voice_config WHERE id=1').get())}
+ function decode(row){
   if(!row)return null;return {...JSON.parse(row.data),revision:row.revision,secret:open(row.secret,env),updated:row.updated,actor:row.actor}}
- function runtime(){const saved=read();if(!saved)return env;
-  return {...env,VOICE_PROVIDER:saved.provider,VOICE_GATEWAY_URL:saved.endpoint,VOICE_GATEWAY_KEY:saved.secret,
+ function runtime(){return pg?read().then(configured):configured(read())}
+ function configured(saved){if(!saved)return env;
+  return {...env,VOICE_CONFIG_REVISION:saved.revision,VOICE_PROVIDER:saved.provider,VOICE_GATEWAY_URL:saved.endpoint,VOICE_GATEWAY_KEY:saved.secret,
    VOICE_MODEL_REF:saved.modelRef?JSON.stringify({...saved.modelRef,owner:saved.modelOwner,issuer:saved.modelIssuer}):'',
    VOICE_PRESETS_JSON:JSON.stringify(saved.presets.filter(p=>p.enabled)),VOICE_CLONE_POINTS:saved.clonePoints,
    VOICE_PREVIEW_POINTS:saved.previewPoints,VOICE_ENABLED:saved.enabled?'true':'false',VOICE_CLONE_ENABLED:cloneSupported(saved)?'true':'false'}}
@@ -31,7 +36,10 @@ export function createVoiceConfigStore(env){
   req.method==='POST'&&!req.headers.origin&&!req.headers.authorization)throw fail(403,'请求来源无效。');
   const actor=authenticate(req,env);if(actor.role!=='管理端'||!Array.isArray(actor.permissions)||
    !actor.permissions.some(p=>p==='voice:manage'||p==='*'))throw fail(403,'无声音库管理权限。');return actor}
- function save(actor,b){const current=read();if(!Number.isSafeInteger(b.revision)||b.revision!==(current?.revision||0))throw fail(409,'配置已被其他管理员更新，请重新加载。');
+ function save(actor,b){
+  return pg?pg.save((row,count)=>prepare(actor,b,decode(row),count)):prepare(actor,b,read(),privateCount());
+ }
+ function prepare(actor,b,current,count){if(!Number.isSafeInteger(b.revision)||b.revision!==(current?.revision||0))throw fail(409,'配置已被其他管理员更新，请重新加载。');
   const c=b.config;if(!c||!['elevenlabs','gateway','model'].includes(c.provider)||typeof c.enabled!=='boolean'||typeof c.cloneEnabled!=='boolean'||
    !(rate(c.clonePoints)||c.clonePoints==='0')||
    !(c.provider==='model'?c.previewPoints==='0':rate(c.previewPoints))||!Array.isArray(c.presets)||c.presets.length>100||
@@ -54,8 +62,7 @@ export function createVoiceConfigStore(env){
    (c.provider!=='model'||JSON.stringify(current.modelRef)===JSON.stringify(modelRef));
   if(current&&c.presets.some(p=>{const old=current.presets.find(x=>x.id===p.id);return old&&(!same||old.providerId!==p.providerId)}))
    throw fail(409,'已有音色的渠道标识不能直接替换，请移除旧音色并添加新音色。');
-  const database=storage(),hasVoices=database.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name='voices'").get()&&
-   database.prepare('SELECT COUNT(*) AS n FROM voices').get().n>0;
+  const hasVoices=count>0;
   const previousProvider=current?.provider||(env.VOICE_PROVIDER==='elevenlabs'?'elevenlabs':'gateway');
   const previousEndpoint=current?.endpoint||(previousProvider==='gateway'?(env.VOICE_GATEWAY_URL||'').replace(/\/+$/,''):'');
   if(hasVoices&&(previousProvider!==c.provider||previousEndpoint!==endpoint||
@@ -69,6 +76,9 @@ export function createVoiceConfigStore(env){
    previewPoints:c.previewPoints,presets:c.presets.map(p=>({id:p.id,providerId:p.providerId,name:p.name.trim(),description:p.description.trim(),enabled:p.enabled}))};
   if(data.enabled&&!data.presets.some(p=>p.enabled)&&!data.cloneEnabled)throw fail(400,'启用服务时请开放预制音色或私人音色。');
   const rev=(current?.revision||0)+1,time=new Date().toISOString(),encrypted=seal(secret,env);
+  if(pg)return {values:[rev,JSON.stringify(data),encrypted,actor.sub,time],
+   result:publicConfig({...data,secret,revision:rev,actor:actor.sub,updated:time})};
+  const database=storage();
   database.exec('BEGIN IMMEDIATE');try{
    const actual=database.prepare('SELECT revision FROM voice_config WHERE id=1').get()?.revision||0;if(actual!==rev-1)throw fail(409,'配置已被其他管理员更新，请重新加载。');
    database.prepare('INSERT OR REPLACE INTO voice_config VALUES(1,?,?,?,?,?)').run(rev,JSON.stringify(data),encrypted,actor.sub,time);
@@ -76,6 +86,6 @@ export function createVoiceConfigStore(env){
   }catch(e){database.exec('ROLLBACK');throw e}
   return publicConfig({...data,secret,revision:rev,actor:actor.sub,updated:time});
  }
- function privateCount(){const database=storage();return database.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name='voices'").get()?database.prepare('SELECT COUNT(*) AS n FROM voices').get().n:0}
- return {read,runtime,authorize,save,publicConfig,privateCount,history(){return storage().prepare('SELECT * FROM voice_config_history ORDER BY revision DESC LIMIT 50').all()},close(){db?.close()}};
+ function privateCount(){if(pg)return pg.count();const database=storage();return database.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name='voices'").get()?database.prepare('SELECT COUNT(*) AS n FROM voices').get().n:0}
+ return {read,runtime,authorize,save,publicConfig,privateCount,history(){if(pg)return pg.history();return storage().prepare('SELECT * FROM voice_config_history ORDER BY revision DESC LIMIT 50').all()},close(){db?.close()}};
 }

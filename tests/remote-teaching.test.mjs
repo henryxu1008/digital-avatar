@@ -313,3 +313,32 @@ test('publication can narrow disclosure, never edit a saved grade, and replays t
  await api('T001','/assignment-batches',issue(questions[0]));
  await api('T001','/assignment-batches',issue(questions[1]),409);
 });
+
+test('an unchecked source class stays authorized and versioned without receiving the assignment',async t=>{
+ const {request,courseId,otherCourseId,pool}=await teachingTestServer(t,{browser:false});
+ const target=courseId=>({courseId,rosterVersion:1,bankVersion:1});
+ const body={title:'跨班作业',paperVersion:2,allowPublished:true,sourceCourse:target(courseId),targets:[target(otherCourseId)],
+  questions:[{question:'',sourceQuestion:{id:'q1',version:1},max:100}]};
+ const issue=(body,key=randomUUID())=>request('T001','/assignment-batches',{key,body});
+ assert.equal((await issue({...body,sourceCourse:{...target(courseId),rosterVersion:2}})).status,409);
+ assert.equal((await request('T002','/assignment-batches',{body:{...body,sourceCourse:target(otherCourseId),targets:[target(courseId)]}})).status,404);
+ const key=randomUUID(),receipt=await issue(body,key);
+ assert.equal(receipt.status,200,JSON.stringify(receipt.data));
+ assert.deepEqual(receipt.data.targets.map(t=>t.courseId),[otherCourseId]);
+ assert.equal((await request('T001','/courses/'+courseId+'/works')).data.total,0);
+ const work=(await request('T001','/courses/'+otherCourseId+'/works')).data.items[0];
+ const detail=await request('T001','/works/'+work.id+'?format=2');
+ assert.equal(detail.status,200,JSON.stringify(detail.data));
+ const item=detail.data.items[0];
+ assert.deepEqual(item.sourceQuestion,body.questions[0].sourceQuestion);
+ assert.equal(item.point,'泛化能力');
+ const changed=teachingSnapshot(2);
+ Object.assign(changed.courses[0].questions[0],{version:2,point:'不同的知识点'});
+ await replaceRoster(pool,changed);
+ const current=(await request('T001','/me')).data.courses.find(c=>c.id===courseId);
+ const result=await issue({...body,sourceCourse:{...target(courseId),bankVersion:current.bankVersion,rosterVersion:current.rosterVersion}});
+ assert.equal(result.status,409);
+ assert.match(JSON.stringify(result.data),/人工智能一班第 1 题/);
+ assert.deepEqual((await issue(body,key)).data,receipt.data);
+ assert.equal((await request('T001','/courses/'+otherCourseId+'/works')).data.total,1);
+});

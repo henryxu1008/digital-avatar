@@ -1,4 +1,5 @@
 import {z} from '@hono/zod-openapi';
+import {fileInfoSchema} from './resource-files.ts';
 import {count,id,text,key,entity,relations,versionPage,graphList} from './graph-schemas.ts';
 
 export const libraryPath='/library-graphs';
@@ -8,7 +9,8 @@ const libraryId=z.uuid();
 const metadata={
  name:text.trim().min(1).max(80),intro:text.trim().max(500),enabled:z.boolean(),visibility,
 };
-const entry=z.strictObject({id:key,title:text.trim().min(1).max(200),content:text.trim().min(1).max(100000),enabled:z.boolean()});
+const entry=z.strictObject({id:key,title:text.trim().min(1).max(200),content:text.trim().min(1).max(100000),enabled:z.boolean(),
+ file:fileInfoSchema.optional(),indexLimited:z.boolean().optional()});
 const fields={...metadata,entries:z.array(entry).max(200).refine(rows=>new Set(rows.map(row=>row.id)).size===rows.length)};
 const graph={
  entities:graphList(z.strictObject({...entity,keyword:text.trim().min(1).max(24).optional()}),'entities'),relations,
@@ -31,8 +33,10 @@ export const libraryVersionsSchema=z.strictObject({
 }).openapi('LibraryVersions');
 export const libraryReceiptSchema=z.strictObject({requestId:z.uuid(),libraryId,revision:id}).openapi('LibraryReceipt');
 export const saveLibrarySchema=z.strictObject({
- scope:libraryScope,...fields,expectedRevision:count,...graph,
-}).refine(v=>v.scope==='official'||(v.enabled&&v.visibility==='internal')).openapi('SaveLibrary');
+ scope:libraryScope,...fields,archived:z.literal(true).optional(),catalog:z.literal(true).optional(),reindex:z.literal(true).optional(),expectedRevision:count,...graph,privateAction:z.enum(['rename','graph','archive']).optional(),
+}).refine(v=>v.scope==='official'?!v.privateAction&&(!v.reindex||v.catalog&&v.expectedRevision>0&&!v.archived)&&(!v.archived||v.expectedRevision>0&&!v.enabled&&v.visibility==='internal'&&
+  !v.entries.length&&!v.entities.length&&!v.relations.length):!v.archived&&!v.catalog&&!v.reindex&&v.entries.every(e=>!e.file&&!e.indexLimited)&&v.visibility==='internal'&&
+  (!v.privateAction?v.enabled:v.expectedRevision>0&&v.enabled===(v.privateAction!=='archive'))).openapi('SaveLibrary');
 export const restoreLibrarySchema=z.strictObject({expectedRevision:id,revision:id}).openapi('RestoreLibrary');
 
 export type LibraryScope=z.infer<typeof libraryScope>;

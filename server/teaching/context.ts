@@ -9,6 +9,26 @@ export function knowledgeAdmin(actor:Actor){
  return actor.role==='管理端'&&Array.isArray(actor.permissions)&&actor.permissions.includes('knowledge:manage');
 }
 
+export function marketAdmin(actor:Actor){
+ return actor.role==='管理端'&&Array.isArray(actor.permissions)&&
+  actor.permissions.some(p=>['products:manage','products:operate','ops:read'].includes(p));
+}
+
+export function coursesReader(actor:Actor){return actor.role==='管理端'&&actor.permissions?.includes('courses:read')===true}
+export function directoryReader(actor:Actor){
+ return actor.role==='管理端'&&Array.isArray(actor.permissions)&&actor.permissions.includes('directory:read');
+}
+
+// This admits only the workspace identity read, never an academic operation.
+export function workspaceAdmin(actor:Actor){
+ return actor.role==='管理端'&&Array.isArray(actor.permissions)&&
+  actor.permissions.some(p=>['content:review','safety:manage','models:manage','open:manage','directory:read','courses:read','memory:manage','voice:manage','payments:manage','payments:finance','skills:manage','mcp:manage','sandbox:manage'].includes(p));
+}
+
+export function creditAdmin(actor:Actor){
+ return actor.role==='管理端'&&Array.isArray(actor.permissions)&&actor.permissions.includes('credits:manage');
+}
+
 export class TeachingError extends Error{
  readonly status:number;
  constructor(status:number,message:string){

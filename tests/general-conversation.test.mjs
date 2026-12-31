@@ -56,4 +56,41 @@ test('按需选择独立复核模型并分别结算',()=>{
  const answer=generalChats(completed.store,u)[0].messages[1];
  assert.equal(answer.text,'复核后的回答');
  assert.equal(answer.reviewUsageId,second.id);
+ assert.equal(completed.store.personal[u.id].ledger.length,s.personal[u.id].ledger.length+2);
+});
+
+test('网关已扣费的主答与复核保留两条回执和最终回答，余额缓存为零也不重复写本地账',()=>{
+ const {s,u}=fixture(),text='请交叉验证这个结论';
+ const local=s.personal[u.id];
+ local.points=0;
+ assert.equal(authorizeToken(s,u,901,'通用对话','个人'),undefined);
+ const opts={remoteAccountCredits:true};
+ const first=authorizeToken(s,u,901,'通用对话','个人','模型管理',opts);
+ const second=authorizeToken(s,u,902,'通用对话复核','个人','模型管理',opts);
+ const result={text:'首次回答',inputTokens:100,outputTokens:50,points:0.2,inputRate:'1',outputRate:'2'};
+ const review={authorization:second,result:{text:'复核回答',inputTokens:120,outputTokens:60,points:0.42,inputRate:'2',outputRate:'3'}};
+ const complete=(store,r,secondTurn)=>completeGeneralTurn(store,u,undefined,901,text,r,undefined,undefined,first,undefined,secondTurn);
+ const {store}=complete(s,result,review);
+ assert.deepEqual(store.tokenUsage.map(r=>[r.id,r.points]),[[second.id,0.42],[first.id,0.2]]);
+ const answer=generalChats(store,u)[0].messages[1];
+ assert.equal(answer.text,review.result.text);
+ assert.equal(answer.usageId,first.id);
+ assert.equal(answer.reviewUsageId,second.id);
+ assert.equal(store.personal[u.id].points,0);
+ assert.equal(store.personal[u.id].ledger,local.ledger);
+ assert.equal(complete(store,result,review),undefined);
+ assert.equal(complete(s,{...result,points:undefined},review),undefined);
+ assert.equal(complete(s,{...result,points:0.3},review),undefined);
+ assert.equal(complete(s,{...result,inputRate:'9'},review),undefined);
+ const fallback=complete(s,result,{...review,result:{...review.result,points:0.2}}).store;
+ assert.equal(fallback.tokenUsage.length,1);
+ assert.equal(generalChats(fallback,u)[0].messages[1].text,'首次回答');
+ assert.equal(fallback.personal[u.id].ledger,local.ledger);
+});
+
+test('自带连接不会因为返回了 points 字段而跳过本地计费',()=>{
+ const {s,u}=fixture(),result={text:'回答',inputTokens:100,outputTokens:50,points:0.2};
+ const turn=completeGeneralTurn(s,u,undefined,901,'你好',result);
+ assert.equal(turn.store.personal[u.id].ledger.length,s.personal[u.id].ledger.length+1);
+ assert.equal(turn.store.personal[u.id].points,s.personal[u.id].points-0.2);
 });

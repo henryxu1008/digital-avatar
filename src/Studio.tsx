@@ -1,3 +1,4 @@
+import {useSchoolTools,saveStudio} from './school-tools'
 import {useProviderAccess} from './provider-access'
 import {creationPolicy} from './skill-creation-policy'
 import {audiences,historyLimit,parseDraft,recentVersions} from './skill-studio-policy'
@@ -30,6 +31,8 @@ type Props=React.ComponentProps<typeof PlatformSkillsPanel>&{openModels:()=>void
 type Selection=Entry & {item?:Entry;n?:number}
 export function Studio(props:Props){
  const {store,user,setStore,leaveGuard}=props
+ useSchoolTools(store,'skill',setStore,props.notify)
+ const saving=useRef(false)
  const [confirmed,confirmScope]=useState(false)
  const [categoryManager,setCategoryManager]=useState(false)
  const [importDialog,setImportDialog]=useState(false)
@@ -51,8 +54,15 @@ export function Studio(props:Props){
  const usable=!!model
  const picker=<span className="smodel" role="status"><Sparkles size={15}/>平台自动选择{model?' · '+model.name:''}</span>
  const guidance=usable?'平台自动匹配可用文本模型，调用可能产生费用。':!allowed?'请联系具有模型管理权限的管理员。':'暂无可用模型，请检查模型启用状态、积分费率和供应商凭据。'
- function persist(id:string,r?:Entry,next=store){
+ async function persist(id:string,r?:Entry,next=store){
   if(!canManageAdminPage(store,user,'技能管理'))return false
+  if(store.school){
+   if(saving.current)return false
+   saving.current=true
+   try{setStore(await saveStudio(store,id,r));return true}
+   catch(e){err(e instanceof Error?e.message:'技能未保存');return false}
+   finally{saving.current=false}
+  }
   const rest=(store.skillStudio||[]).filter(x=>x.id!==id)
   const updated={...next,skillStudio:(r?[r,...rest]:rest).map(entry=>({...entry,history:recentVersions(entry.history)}))}
   try{persistEditorStore(updated,store);setStore(updated);return true}catch(e){err(e instanceof Error?e.message:'保存失败');return false}
@@ -80,12 +90,12 @@ export function Studio(props:Props){
  function home(){go('list');pop('');more('');alert('');search('');group('全部分类');filter('全部')}
  useEffect(()=>{if(log.current)log.current.scrollTop=log.current.scrollHeight},[chat])
  useEffect(()=>{const keydown=(e:KeyboardEvent)=>{if(!busy&&e.key==='Escape'){if(modal)pop('');else if(menu)more('');else if(screen!=='list')leave()}};window.addEventListener('keydown',keydown);return()=>window.removeEventListener('keydown',keydown)})
- function save(exit=false){
+ async function save(exit=false){
   if(raw)return err('请先应用文件修改')
   if(!d.name.trim())return err('请先填写技能名称')
   if(current&&active&&!dirty){flash('内容未变更，无需保存');if(exit)home();return}
-  const id=current||uid();if(!commit({id,data:d,history:active?.history||[],draft:true,off:active?.off||false,updated:active?.updated||today()}))return
-  select(id);flash(current?'修改已保存为草稿，发布后生效':'草稿已保存到本地');if(exit)home()
+  const id=current||uid();if(store.school&&!current)select(id);if(!await commit({id,data:d,history:active?.history||[],draft:true,off:active?.off||false,updated:active?.updated||today()}))return
+  select(id);flash(current?'修改已保存为草稿，发布后生效':store.school?'草稿已保存':'草稿已保存到本地');if(exit)home()
  }
  async function request(create:boolean,t:string){
   if(controller.current||raw)return
@@ -94,7 +104,7 @@ export function Studio(props:Props){
   if(!create){const issue=validate(d);if(issue)return err(issue)}
   const c=new AbortController();controller.current=c;wait(true);alert('');test('');show('')
   try{
-   const answer=await invoke(user.id,model,d,t,create,c.signal)
+   const answer=await invoke(user.id,model,d,t,create,c.signal,store.school?.school)
    if(c.signal.aborted)return
    if(create){
     const {next,changed}=parseDraft(answer,d)
@@ -114,12 +124,13 @@ export function Studio(props:Props){
  const previous=active?.history[0]?.data.roles||[]
  const added=d.roles.filter(role=>!previous.includes(role))
  const needsApproval=added.length>0&&!confirmed
- function publish(){
+ async function publish(){
   const issue=validate(d);if(issue)return err(issue);if(!d.roles.length)return err('请至少选择一个开放角色')
   if(needsApproval)return err('请确认新增的开放范围')
   if(!passed)return err('请先完成当前版本的调试')
   const n=(active?.history[0]?.n||0)+1
-  if(commit({id:current||uid(),data:d,draft:false,off:false,updated:active?.updated||today(),history:[{n,note:note.trim()||'发布技能',date:today(),data:d},...active?.history||[]]},'publish')){home();flash('已发布 v'+n+'.0')}
+  const id=current||uid();if(store.school&&!current)select(id)
+  if(await commit({id,data:d,draft:false,off:false,updated:active?.updated||today(),history:[{n,note:note.trim()||'发布技能',date:today(),data:d},...active?.history||[]]},'publish')){home();flash('已发布 v'+n+'.0')}
  }
  function download(data:Draft){
   try{const pkg=build(data),issue=validate(data);if(issue)return err(issue);const bytes=exportSkillPackage(pkg),url=URL.createObjectURL(new Blob([new Uint8Array(bytes)],{type:'application/zip'})),a=document.createElement('a');a.href=url;a.download=pkg.slug+'.zip';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);more('')}catch(e){err(e instanceof Error?e.message:"文件处理失败")}
@@ -149,14 +160,14 @@ export function Studio(props:Props){
  }
  const matches=items.filter(r=>(scope==='全部'||status(r)===scope)&&(cat==='全部分类'||r.data.category===cat)&&[r.data.name,r.data.desc].join(' ').toLowerCase().includes(q.trim().toLowerCase()))
  function action(r:Entry,op:string){more('');choose(r);pop(op)}
- function confirm(){
-  if(modal==='remove'){const next=removePlatformSkill(store,user,sel.id);if(next===store){err(platformSkillDeletionIssue(store,sel.id)||'无法删除技能');return}if(persist(sel.id,undefined,next))flash('技能已删除')}
-  if(modal==='delete'){if(sel.history.length||platformSkills(store).some(k=>k.id===sel.id)){err('该技能已有发布版本，请使用丢弃草稿。');return}if(persist(sel.id))flash('草稿已删除')}
+ async function confirm(){
+  if(modal==='remove'){const next=removePlatformSkill(store,user,sel.id);if(next===store){err(platformSkillDeletionIssue(store,sel.id)||'无法删除技能');return}if(await persist(sel.id,undefined,next))flash('技能已删除')}
+  if(modal==='delete'){if(sel.history.length||platformSkills(store).some(k=>k.id===sel.id)){err('该技能已有发布版本，请使用丢弃草稿。');return}if(await persist(sel.id))flash('草稿已删除')}
   if(modal==='discard'){
    if(!sel.history.length||!platformSkills(store).some(k=>k.id===sel.id)){err('未找到已发布版本，无法丢弃草稿。');return}
-   if(persist(sel.id,{...sel,data:sel.history[0].data,draft:false}))flash('草稿已丢弃，已发布版本保留')
+   if(await persist(sel.id,{...sel,data:sel.history[0].data,draft:false}))flash('草稿已丢弃，已发布版本保留')
   }
-  if(modal==='off'){if(commit({...sel,off:!sel.off},"toggle"))flash(sel.off?'已恢复发布版本':'已停用，版本记录已保留')}
+  if(modal==='off'){if(await commit({...sel,off:!sel.off},"toggle"))flash(sel.off?'已恢复发布版本':'已停用，版本记录已保留')}
   if(modal==='restore'){open({...sel.item!,data:sel.data});flash('历史版本已载入，调试后可重新发布')}
   if(modal==='leave')home()
   pop('')
@@ -194,7 +205,7 @@ export function Studio(props:Props){
     {!matches.length&&<div className="skill-empty"><div className="skill-empty-mark"><Blocks/></div><h2>{items.length?'没有匹配的技能':'还没有平台技能'}</h2><p>{items.length?'试试调整搜索词或筛选条件。':'创建技能后，可设置开放范围并发布给师生使用。'}</p>{items.length?<button onClick={home}>清除筛选</button>:<button className="sp" onClick={()=>open(null,'技能配置','create')}><Plus/>创建第一个技能</button>}</div>}
   </section>
  </>:<>
-  <SkillStudioHeading title={current?'编辑技能':screen==='create'?'创建技能':'技能工作台'} subtitle={`${d.name||'未命名技能'} · ${dirty?'尚未保存':active?'已保存到本地':'新草稿'}${active?.history.length?' · 修改将在发布后生效':''}`} onBack={leave} backLabel="返回技能管理" actions={<><button onClick={()=>save()}><Save/>{current?'保存修改':'保存草稿'}</button><button className="sp" onClick={()=>tabTo(tab==='调试'?'发布':'调试')}>{tab==='调试'?<><CloudUpload/>准备发布</>:<><Play/>调试技能</>}</button></>}/>
+  <SkillStudioHeading title={current?'编辑技能':screen==='create'?'创建技能':'技能工作台'} subtitle={`${d.name||'未命名技能'} · ${dirty?'尚未保存':active?store.school?'已保存':'已保存到本地':'新草稿'}${active?.history.length?' · 修改将在发布后生效':''}`} onBack={leave} backLabel="返回技能管理" actions={<><button onClick={()=>save()}><Save/>{current?'保存修改':'保存草稿'}</button><button className="sp" onClick={()=>tabTo(tab==='调试'?'发布':'调试')}>{tab==='调试'?<><CloudUpload/>准备发布</>:<><Play/>调试技能</>}</button></>}/>
   <SkillStudioColumns>
   <div className="sass ss"><div className="asshead"><Sparkles/><strong>创作对话</strong><span className="demo">AI</span></div>
   <div ref={log} className="slog">

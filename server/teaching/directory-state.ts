@@ -8,9 +8,26 @@ type Account=SchoolDirectory['accounts'][number]&{bound:boolean};
 type Group=SchoolDirectory['classes'][number];
 type Section=SchoolDirectory['courses'][number];
 
+// A school can withdraw a section today and its class tomorrow. Keep the
+// historical keys for existing work, out of the next delta's input set.
+export async function markCurrent(client:PoolClient,change:SchoolDirectory,removed?:{accounts:string[];classes:string[];courses:string[]}){
+ const sets=[
+  ['accounts','id',change.accounts.map(a=>a.id)],
+  ['classes','id',change.classes.map(c=>c.id)],
+  ['courses','external_id',change.courses.map(c=>c.externalId)]
+ ] as const;
+ for(const [table,key,updated] of sets){
+  if(removed&&!updated.length&&!removed[table].length)continue;
+  await client.query(`UPDATE teaching.${table} SET directory_current=(${key}=ANY($2::text[]))
+   WHERE iss=$1 AND ($3::text[] IS NULL OR ${key}=ANY($3::text[]))
+    AND directory_current<>(${key}=ANY($2::text[]))`,
+    [change.iss,updated,removed?[...updated,...removed[table]]:null]);
+ }
+}
+
 // Use the teaching relations as the delta base. Never cache a second copy
 // of the school feed, raw OIDC subjects or course content in a sync table.
-export async function readDirectory(client:PoolClient,iss:string,currentOnly=false){
+export async function readDirectory(client:PoolClient,iss:string,currentOnly=false,yearColumn=true){
  const {rows:accounts}=await client.query<Account>(`
   SELECT a.id,a.name,a.enabled,a.role,coalesce(i.active,false) AS bound,
    CASE WHEN i.active THEN i.permissions ELSE '{}' END AS "oidcPermissions"
@@ -25,10 +42,11 @@ export async function readDirectory(client:PoolClient,iss:string,currentOnly=fal
   WHERE c.iss=$1 ${currentOnly?'AND c.directory_current':''} GROUP BY c.iss,c.id ORDER BY c.id`,[iss]);
  const {rows:courses}=await client.query<Section>(`
   SELECT c.external_id AS "externalId",c.class_id AS "classId",c.course_code AS "courseCode",c.term,
-   c.group_id AS "groupId",c.name,c.linked,c.phase,
+   c.group_id AS "groupId",${yearColumn?'c.academic_year AS "academicYear",':''}c.name,c.linked,c.phase,
    coalesce(array_agg(t.teacher_id ORDER BY t.teacher_id) FILTER(WHERE t.teacher_id IS NOT NULL),'{}') AS "teacherIds"
   FROM teaching.courses c LEFT JOIN teaching.course_teachers t ON t.iss=c.iss AND t.course_id=c.course_id
   WHERE c.iss=$1 ${currentOnly?'AND c.directory_current':''} GROUP BY c.course_id ORDER BY c.external_id`,[iss]);
+ for(const c of courses)if(c.academicYear==null)delete c.academicYear;
  return {accounts,classes,courses};
 }
 export type DirectoryState=Awaited<ReturnType<typeof readDirectory>>;
@@ -59,8 +77,8 @@ function accountState(state:DirectoryState){
 
 // Both manual imports and the scheduler write the same redacted, transactional
 // history. Never store names, membership lists or identity-provider claims.
-export async function directoryAudit(client:PoolClient,iss:string,revision:number,before:DirectoryState,action:string){
- const current=await readDirectory(client,iss,action==='roster.delta');
+export async function directoryAudit(client:PoolClient,iss:string,revision:number,before:DirectoryState,action:string,yearColumn=true){
+ const current=await readDirectory(client,iss,action==='roster.delta',yearColumn);
  const old=accountState(before),after=accountState(current);
  const ended=new Set(current.courses.filter(c=>c.phase==='已结束').map(c=>c.externalId));
  for(const c of before.courses)if(c.phase==='已结束')ended.delete(c.externalId);

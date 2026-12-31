@@ -6,7 +6,7 @@ const server=await startDemoServer('payments');
 const {origin}=server;
 let browser;
 try{
- browser=await chromium.launch();const p=await browser.newPage({viewport:{width:1440,height:900}}),errors=[];
+ browser=await chromium.launch({channel:process.env.DIGITAL_AVATAR_BROWSER_CHANNEL});const p=await browser.newPage({viewport:{width:1440,height:900}}),errors=[];
  p.on('pageerror',e=>errors.push(e.message));
  await p.goto(origin+'/#/visitor');
  await p.evaluate(s=>{localStorage.setItem('digital-avatar-demo-v2',JSON.stringify(s));sessionStorage.setItem('digital-avatar-visitor','V001')},seedStore());

@@ -79,11 +79,15 @@ async function templatesFor(client:PoolClient,actor:Actor,courseId:number):Promi
  // personal template, only that assignment's published copy is shared.
  const {rows}=await client.query<ExperimentTemplate>(`
   SELECT id,title,reference_text AS "references",guide,acceptance,enabled,official,owner_id AS "ownerId",
+   lifecycle,teacher_quota AS "claimLimit",student_quota AS "studentsPerTeacher",
+   CASE WHEN $2 AND official THEN publications END AS versions,
+   CASE WHEN official THEN (SELECT count(DISTINCT teacher_id)::int FROM teaching.experiment_assignments a WHERE a.template_id=t.id) END AS claims,
+   CASE WHEN official THEN EXISTS(SELECT 1 FROM teaching.experiment_assignments a WHERE a.template_id=t.id AND teacher_id=$3) END AS claimed,
    revision AS version,reward_points::float8 AS "rewardPoints",teacher_reward_points::float8 AS "teacherRewardPoints"
-  FROM teaching.experiment_templates
+  FROM teaching.experiment_templates t
   WHERE course_id=$1 AND ((official AND ($2 OR enabled)) OR (NOT official AND NOT $2 AND owner_id=$3))
   ORDER BY updated_at DESC,id`,[courseId,actor.role==='管理端',actor.sub]);
- return [...rows,...experimentCatalog];
+ return [...rows.map(row=>Object.fromEntries(Object.entries(row).filter(([,v])=>v!==null)) as ExperimentTemplate),...experimentCatalog];
 }
 
 export function experiments(pool:Pool,actor:Actor,courseId:number,page:number,pageSize:number):Promise<Experiments>{

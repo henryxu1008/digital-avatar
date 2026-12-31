@@ -1,3 +1,4 @@
+import {saveCategories} from './school-tools';
 import {useRef,useState} from 'react';
 import {useDialogKeyboard} from './use-dialog-keyboard';
 import {persistEditorStore} from './local-persistence';
@@ -15,21 +16,21 @@ export function SkillCategoryManager({store,user,setStore,notify,onClose}:{store
  const rows=skillCategorySettings(store);
  const visible=rows.filter(c=>c.name.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase()));
  function reset(){setName('');setEditing('');setError('')}
- function commit(next:Store,message:string){
+ async function commit(next:Store,message:string){
   if(next===store){setError('操作未完成，请检查名称、引用和权限。');return false}
-  try{persistEditorStore(next,store);setStore(next);notify(message);setError('');return true}
+  try{if(store.school)setStore(await saveCategories(store,next));else{persistEditorStore(next,store);setStore(next)}notify(message);setError('');return true}
   catch(e){setError(e instanceof Error?e.message:'保存失败');return false}
  }
- function submit(){
+ async function submit(){
   const value=name.trim();
   if(!value||['全部','全部分类'].includes(value)||rows.some(c=>c.name.toLocaleLowerCase()===value.toLocaleLowerCase()&&c.name!==editing)){
    setError('请输入未使用的分类名称，不能使用“全部”或“全部分类”。');input.current?.focus();return;
   }
   const next=editing?renameSkillCategory(store,user,editing,name):addSkillCategory(store,user,name);
-  if(commit(next,editing?'分类名称已更新':'分类已添加')){reset();setQuery('');input.current?.focus()}
+  if(await commit(next,editing?'分类名称已更新':'分类已添加')){reset();setQuery('');input.current?.focus()}
  }
- function remove(value:string){
-  if(window.confirm('确定删除技能分类“'+value+'”？')&&commit(deleteSkillCategory(store,user,value),'分类已删除')&&editing===value)reset();
+ async function remove(value:string){
+  if(window.confirm('确定删除技能分类“'+value+'”？')&&await commit(deleteSkillCategory(store,user,value),'分类已删除')&&editing===value)reset();
  }
  function startEdit(value:string){
   if(value===editing)return;

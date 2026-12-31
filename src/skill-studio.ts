@@ -53,12 +53,22 @@ export function automaticStudioModel(store:Store,owner:string){
  return automaticTextModels(store,'general',false,true,store.modelRouting?.smartRouting?.preferLowCost??true)
   .find(m=>ready(owner,m));
 }
-export async function invoke(owner:string,m:Model,d:Draft,input:string,create:boolean,signal:AbortSignal){
+export async function invoke(owner:string,m:Model,d:Draft,input:string,create:boolean,signal:AbortSignal,school?:string){
  if(!ready(owner,m))throw Error('请在模型管理中启用文本模型并配置供应商 Key。')
  const system=create?draftPrompt:
  packageRuntimeText(build(d),input)+'\n输出结构：'+(d.schema||'{"type":"object"}')
  const content=create?{需求:input,当前技能:{roles:d.roles,name:d.name,category:d.category,desc:d.desc,instruction:d.instruction,param:d.param,sample:d.sample}}:
  {参数:d.param,输入:input}
+ if(school){
+  if(!serverModel(owner,m))throw Error('校方调试需要已授权的服务端模型。')
+  const {fingerprintOf,reserveOperation}=await import('./operation-receipt.ts')
+  const started=Date.now()
+  const key='studio-invoke/'+await fingerprintOf([school,owner,m.id,m.provider,m.name,system,content])
+  const operation=await reserveOperation(key,started)
+  const reply=await serverChat(owner,m,system,JSON.stringify(content),signal,undefined,operation.id)
+  await operation.confirm()
+  return reply.text
+ }
  if(serverModel(owner,m))return (await serverChat(owner,m,system,JSON.stringify(content),signal)).text
  const result=await requestModelConnection(modelConnection(m)!,m.name,providerKey(owner,m),[{role:'system',content:system},{role:'user',content:JSON.stringify(content)}],signal,false)
  if(!result.text.trim())throw Error('模型没有返回有效内容')

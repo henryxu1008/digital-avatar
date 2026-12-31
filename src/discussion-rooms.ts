@@ -7,7 +7,7 @@ import {contentBlocked} from './content-safety.ts';
 import {classHasTeacher,classTeacherIds} from './class-teachers.ts';
 import {marketEntries} from './market-conversations.ts';
 export type RoomAgent={id:string;addedBy:string;directoryId:string};
-export type RoomMessage={id:string;senderId:string;q:string;time:string;mentions:string[];attachment?:ChatAttachment;serviceReply?:{name:string;image?:string;serviceKey?:string;text:string;usageId:string;points:number}};
+export type RoomMessage={id:string;senderId:string;q:string;time:string;mentions:string[];attachment?:ChatAttachment;serviceReply?:{name:string;image?:string;serviceKey?:string;text:string;usageId?:string;points?:number;courseSource?:import('./market-conversations.ts').MarketMessage['courseSource']}};
 export type DiscussionRoom={id:string;name:string;ownerId:string;createdAt:string;studentIds:string[];agents:RoomAgent[];productKeys?:string[];roles:Record<string,string>;messages:RoomMessage[];courseId?:number;classGroupId?:string;closedAt?:string;origin:'personal'|'class'};
 const student=(s:Store,id:string)=>{const u=activeUser(s,id);return u&&['学生端','教师端'].includes(u.role)?u:undefined};
 export function eligibleRoomStudents(s:Store,u:User,courseId?:number){
@@ -32,6 +32,10 @@ function rawRooms(s:Store):DiscussionRoom[]{
 }
 function authorizedStudents(s:Store,r:DiscussionRoom){
  if(r.closedAt)return [];
+ if(s.school){
+  const room=s.schoolRooms?.find(row=>row.conversationId===r.id&&row.isGroup);
+  return room?.participants.includes(s.school.userId)?room.participants:[];
+ }
  if(r.origin==='class'){const g=s.studentGroups?.find(g=>g.id===r.classGroupId),c=s.classes.find(c=>c.id===g?.classId);return g&&c?[...g.studentIds.filter(id=>c.studentIds.includes(id)&&student(s,id)),...classTeacherIds(c).filter(id=>student(s,id))]:[]}
  const owner=student(s,r.ownerId);if(!owner||r.courseId!==undefined&&!courseIds(s,owner).includes(r.courseId))return [];
  const eligible=r.productKeys!==undefined&&owner.role==='学生端'?discussionInviteStudents(s,owner,r.courseId):eligibleRoomStudents(s,owner,r.courseId);return r.studentIds.filter(id=>id===owner.id||eligible.some(x=>x.id===id));
@@ -53,8 +57,8 @@ export function roomsFor(s:Store,u:User,platform:DiscoverAgent[]){
  const cls=classGroup?s.classes.find(c=>c.id===classGroup.classId):undefined;
  const canAssignRoles=r.origin==='class'?!!cls&&actor.role==='教师端'&&classHasTeacher(cls,actor.id):r.ownerId===actor.id;
  const name=invalid?'授权已失效的群聊':classGroup?.name||r.name||agents.map(a=>a.name).join('、')||'学习讨论';
- const people=members.map(id=>({id,name:s.users.find(u=>u.id===id)!.name,role:r.roles['user:'+id]||(r.origin==='class'?(s.users.find(u=>u.id===id)?.role==='教师端'?'授课教师':'组员'):(id===r.ownerId?'群主':'讨论成员'))}));
- return [{...r,name,studentIds:members,people,agentViews:agents,valid:!invalid,messages:invalid?[]:r.messages,canManage:r.origin==='personal'&&r.ownerId===actor.id,canAssignRoles,canAddAgents:!invalid}];
+ const people=members.map(id=>({id,name:s.users.find(u=>u.id===id)?.name??id,role:r.roles['user:'+id]||(r.origin==='class'?(s.users.find(u=>u.id===id)?.role==='教师端'?'授课教师':'组员'):(id===r.ownerId?'群主':'讨论成员'))}));
+ return [{...r,name,studentIds:members,people,agentViews:agents,valid:!invalid,messages:invalid?[]:r.messages,canManage:r.origin==='personal'&&r.ownerId===actor.id,canAssignRoles,canAddAgents:!s.school&&!invalid}];
  }).sort((a,b)=>(b.messages.at(-1)?.time||b.createdAt).localeCompare(a.messages.at(-1)?.time||a.createdAt));
 }
 export type RoomView=ReturnType<typeof roomsFor>[number];

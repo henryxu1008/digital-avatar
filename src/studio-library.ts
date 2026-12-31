@@ -3,7 +3,7 @@ import {isPersonalUser} from './personal-access.ts';
 import {studioArtifact,studioTasksFor,type StudioTask} from './studio-tasks.ts';
 import {savedCount} from './studio-batch-state.ts';
 import {courseAIGateway} from './course-ai-gateway.ts';
-import {isDocumentPlan,studioMaterials,type StudioRecord,type StudioSummary} from '../shared/studio-batch.mjs';
+import {isDocumentPlan,studioMaterials,type StudioRecord,type StudioSummary,type StudioStudy} from '../shared/studio-batch.mjs';
 import {checkStudioRecord} from './studio-record.ts';
 export {studioHash,checkStudioRecord} from './studio-record.ts';
 
@@ -15,11 +15,27 @@ export async function loadStudioRecord(ownerId:string,courseId:number,id:string,
  return checkStudioRecord(record,id,courseId);
 }
 
-// This is an import, never a generation or a settlement. Leave wallet, usage,
-// study progress, notes and unrelated local work untouched on repeated imports.
+// A delayed acknowledgement must never restore a withdrawn course or
+// replace a fresher revision. An access denial evicts only this batch.
+export function applyStudioStudy(s:Store,user:User,me:NonNullable<Store['school']>,id:string,digest:string,progress?:StudioStudy):Store{
+ if(s.school!==me||me.userId!==user.id||me.role!==user.role)return s;
+ const p=s.personal[user.id],task=studioTasksFor(s,user).find(t=>t.id===id);
+ if(!p||task?.status!=='已完成'||task.run?.backend!=='queue'||task.run.digest!==digest)return s;
+ const rows=p.learningArtifacts??[],item=rows.find(a=>a.taskId===id&&a.id===task.artifactId);
+ if(!item||!['自测题','记忆闪卡'].includes(item.kind))return s;
+ if(!progress)return {...s,personal:{...s.personal,[user.id]:{...p,
+  studioTasks:p.studioTasks?.filter(t=>t.id!==id),learningArtifacts:rows.filter(a=>a!==item)}}};
+ if((item.studyProgress?.revision??-1)>=progress.revision)return s;
+ return {...s,personal:{...s.personal,[user.id]:{...p,
+  learningArtifacts:rows.map(a=>a===item?{...item,studyProgress:progress}:a)}}};
+}
+
+// Importing never regenerates or settles. Campus records may carry a
+// newer study receipt. Demo and unrelated local work remain untouched.
 export function restoreStudioRecord(s:Store,user:User,record:StudioRecord,finishing=false):Store{
  const actor=activeUser(s,user.id),{plan,id,digest,artifact,state,context,steps,createdAt,updatedAt}=record;
  const course=s.courses.find(c=>c.id===plan.courseId),p=s.personal[user.id];
+ if(s.school&&(s.school.userId!==user.id||s.school.role!==user.role))return s;
  if(!p||!isPersonalUser(actor)||actor.role!==user.role||!course||!courseIds(s,actor).includes(course.id))return s;
  const materials=studioMaterials(plan),document=isDocumentPlan(plan)?plan.document:undefined;
  const tasks=p.studioTasks??[],artifacts=p.learningArtifacts??[],prior=tasks.find(t=>t.id===id);
@@ -31,7 +47,8 @@ export function restoreStudioRecord(s:Store,user:User,record:StudioRecord,finish
   // Never overwrite an active runner's checkpoint, even on the same device.
   if(prior.status==='生成中'&&!finishing&&visible)return s;
   if(prior.status==='已完成'&&(!artifact||visible&&
-   artifacts.some(a=>a.id===prior.artifactId&&a.taskId===id)))return s;
+   artifacts.some(a=>a.id===prior.artifactId&&a.taskId===id)))
+   return s.school&&record.studyProgress?applyStudioStudy(s,user,s.school,id,digest,record.studyProgress):s;
   if(savedCount(prior)>steps.length)return s;
  }
  if(artifact&&artifacts.some(a=>a.id===artifact.id&&a.taskId!==id))return s;
@@ -56,7 +73,9 @@ export function restoreStudioRecord(s:Store,user:User,record:StudioRecord,finish
  if(artifact){
   const old=artifacts.find(a=>a.taskId===id);
   const item=studioArtifact(task,artifact.output,artifact.id,artifact.createdAt);
-  if(old?.studyProgress)item.studyProgress=old.studyProgress;
+  if(s.school&&record.studyProgress&&(old?.studyProgress?.revision??-1)<record.studyProgress.revision)
+   item.studyProgress=record.studyProgress;
+  else if(old?.studyProgress)item.studyProgress=old.studyProgress;
   learningArtifacts=[item,...artifacts.filter(a=>a.taskId!==id)];
  }
  return {...s,personal:{...s.personal,[user.id]:{...p,studioTasks:[task,...tasks.filter(t=>t.id!==id)],learningArtifacts}}};

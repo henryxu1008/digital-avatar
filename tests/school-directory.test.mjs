@@ -45,6 +45,26 @@ async function setup(t,automatic=true){
  return {...db,courseIds};
 }
 
+test('046 feed handles full and delta roster writes before the academic-year migration',async t=>{
+ const {pool}=await teachingDatabase(t);
+ await installTeachingRelease(t,pool,46);
+ await replaceRoster(pool,source());
+ await configureSchoolSync(pool,iss,policy);
+ assert.equal((await deliver(pool,snapshot())).revision,2);
+ const course=snapshot().courses[0];
+ const old={...course,name:'前置版本课程'};
+ const accepted=delta(3,{courses:[old]});
+ assert.equal((await deliver(pool,accepted)).revision,3);
+ const row=()=>pool.query('SELECT name FROM teaching.courses WHERE iss=$1 AND external_id=$2',[iss,course.externalId]).then(r=>r.rows[0].name);
+ assert.equal(await row(),old.name);
+ await assert.rejects(deliver(pool,delta(4,{courses:[{...old,academicYear:'2026-2027'}]})),status(409));
+ assert.equal((await schoolSyncStatus(pool,iss)).revision,3);
+ assert.equal(await row(),old.name);
+ await migrate(pool);
+ assert.equal((await deliver(pool,delta(4,{courses:[{...old,academicYear:'2026-2027'}]}))).revision,4);
+ assert.equal((await pool.query('SELECT academic_year FROM teaching.courses WHERE iss=$1 AND external_id=$2',[iss,course.externalId])).rows[0].academic_year,'2026–2027');
+});
+
 test('manual school enrollment, exact replay, time window, heartbeat, missed change and stale recovery',async t=>{
  const {pool}=await setup(t,false);
  const mode=async()=>(await schoolSyncStatus(pool,iss)).mode;
@@ -256,6 +276,9 @@ test('a conflicting batch or audit failure cannot partially revoke access, commi
 test('upgrade 023, restore a current sync checkpoint into another database and honor the original rollback manifest',async t=>{
  const {pool,container,connectionString}=await teachingDatabase(t);
  const previous=await installTeachingRelease(t,pool,23);
+ const withYear=source();
+ withYear.courses[0].academicYear='2026-2027';
+ await assert.rejects(replaceRoster(pool,withYear),status(409));
  await replaceRoster(pool,source());
  const baseline=await databaseCheckpoint(pool);
  const run=async(...args)=>{

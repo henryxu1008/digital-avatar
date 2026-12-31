@@ -7,6 +7,7 @@ import {classHasTeacher,classTeacherIds} from './class-teachers.ts';
 import {courseReferenceLabels} from './course-deletion.ts';
 
 export function classRosterAccess(s:Store,u:User,id:string){
+ if(s.school)return undefined;
  const actor=activeUser(s,u.id),cls=s.classes.find(c=>c.id===id);
  return actor&&cls&&(actor.role==='教师端'&&classHasTeacher(cls,actor.id)||canManageAdminPage(s,actor,'课程与班级'))?{actor,cls}:undefined;
 }

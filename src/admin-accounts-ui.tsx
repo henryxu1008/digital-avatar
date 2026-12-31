@@ -1,4 +1,5 @@
-import {organizationStatus} from './identity';
+import {useSchoolDirectory} from './school-directory';
+import {organizationStatus,canReadSchoolDirectory} from './identity';
 import {useState} from 'react';
 import type {Dispatch,SetStateAction} from 'react';
 import type {Store,User} from './identity';
@@ -17,27 +18,33 @@ function AccountIcon({kind}:{kind:'users'|'active'|'shield'}){
 
 export function AdminAccounts({store,user,setStore,notify}:Props){
  const [query,setQuery]=useState(''),[scope,setScope]=useState('全部'),[status,setStatus]=useState('全部'),[draft,setDraft]=useState<Draft|null>(null);
- const actor=activeUser(store,user.id);if(!actor||!isFull(actor))return <p role="alert">仅完整管理员可以管理管理员账号。</p>;
- const accounts=store.users.filter(u=>u.role==='管理端'),rows=accounts.filter(u=>(scope==='全部'||u.access===scope)&&(status==='全部'||u.status===status)&&[u.name,u.id,u.phone].join(' ').includes(query.trim()));
+ const school=!!store.school;
+ const {data,message}=useSchoolDirectory(store,user,'管理员账号',{pageSize:100,role:'管理端',q:query,status,
+  permission:scope==='全部'?undefined:scope});
+ const actor=activeUser(store,user.id);if(!actor||(school?!canReadSchoolDirectory(store,user,'管理员账号'):!isFull(actor)))return <p role="alert">仅完整管理员可以管理管理员账号。</p>;
+ const grants=new Map(data?.items.map(r=>[r.id,r.permissions.join('、')||'无有效授权']));
+ const accounts=school?[]:store.users.filter(u=>u.role==='管理端');
+ const rows:User[]=school?(data?.items??[]).map(r=>({id:r.id,name:r.name,role:'管理端',orgId:'school',
+  phone:'',status:r.enabled?'启用':'停用',access:'受限管理'})):accounts.filter(u=>(scope==='全部'||u.access===scope)&&(status==='全部'||u.status===status)&&[u.name,u.id,u.phone].join(' ').includes(query.trim()));
  function toggle(u:User){
-  if(u.id===user.id)return;
+  if(school||u.id===user.id)return;
   const nextStatus=u.status==='启用'?'停用':'启用';
   if(!window.confirm(`确认${nextStatus}管理员 ${u.name}？`))return;
   const next=saveAdminAccount(store,user,{...u,status:nextStatus});
   if(next===store){notify('操作失败，请检查权限和账号状态。');return}
   setStore(next);notify(`管理员已${nextStatus}`);
  }
- function create(){setDraft({mode:'create',account:{id:'A-'+crypto.randomUUID().slice(0,8).toUpperCase(),name:'',phone:'',role:'管理端',orgId:'O00',status:'启用',access:'受限管理',adminRoleId:store.adminRoles?.find(r=>r.enabled)?.id}})}
- return <div className="admin-accounts"><div className="heading"><div><h1>管理员账号</h1><p>管理管理员身份、角色和登录凭据。</p></div><button className="primary" onClick={create}><span aria-hidden="true">＋</span> 新增管理员</button></div>
+ function create(){if(school)return;setDraft({mode:'create',account:{id:'A-'+crypto.randomUUID().slice(0,8).toUpperCase(),name:'',phone:'',role:'管理端',orgId:'O00',status:'启用',access:'受限管理',adminRoleId:store.adminRoles?.find(r=>r.enabled)?.id}})}
+ return <div className="admin-accounts"><div className="heading"><div><h1>管理员账号</h1><p>{school?'按校方名册查看管理员及其有效授权。':'管理管理员身份、角色和登录凭据。'}</p></div>{!school&&<button className="primary" onClick={create}><span aria-hidden="true">＋</span> 新增管理员</button>}</div>
  <div className="admin-account-summary">
- {([{kind:'users',label:'管理员总数',value:accounts.length},{kind:'active',label:'启用账号',value:accounts.filter(u=>u.status==='启用').length},{kind:'shield',label:'系统管理员',value:accounts.filter(u=>u.status==='启用'&&isFull(u)).length}] as const).map(item=><div key={item.kind} className={'admin-stat admin-stat-'+item.kind}><span className="admin-stat-icon"><AccountIcon kind={item.kind}/></span><div><small>{item.label}</small><strong>{item.value}</strong></div></div>)}
+ {([{kind:'users',label:'管理员总数',value:school?data?.counts.admins??'—':accounts.length},{kind:'active',label:school?'有效授权账号':'启用账号',value:school?data?.counts.activeAdmins??'—':accounts.filter(u=>u.status==='启用').length},{kind:'shield',label:school?'校方授权项':'系统管理员',value:school?data?.grants.length??'—':accounts.filter(u=>u.status==='启用'&&isFull(u)).length}] as const).map(item=><div key={item.kind} className={'admin-stat admin-stat-'+item.kind}><span className="admin-stat-icon"><AccountIcon kind={item.kind}/></span><div><small>{item.label}</small><strong>{item.value}</strong></div></div>)}
  </div>
- <section className="admin-account-directory"><div className="admin-directory-heading"><h2>账号列表 <span>{rows.length}</span></h2><p>查看和维护管理员账号</p></div>
- <div className="admin-account-filters"><input aria-label="搜索管理员" placeholder="搜索姓名、账号或手机号" value={query} onChange={e=>setQuery(e.target.value)}/><label>管理范围<select aria-label="管理范围筛选" value={scope} onChange={e=>setScope(e.target.value)}><option>全部</option><option value="完整管理">系统管理员</option><option value="受限管理">业务角色</option></select></label><label>账号状态<select aria-label="账号状态筛选" value={status} onChange={e=>setStatus(e.target.value)}>{['全部','启用','停用'].map(v=><option key={v}>{v}</option>)}</select></label>{(query||scope!=='全部'||status!=='全部')&&<button onClick={()=>{setQuery('');setScope('全部');setStatus('全部')}}>重置筛选</button>}</div>
- <div className="admin-account-table-wrap"><table><thead><tr><th>管理员</th><th>账号</th><th>手机号</th><th>管理角色</th><th>状态</th><th>操作</th></tr></thead><tbody>{rows.map(u=><tr key={u.id}><td data-label="管理员"><div className="admin-account-person"><ProfilePhoto className="admin-account-avatar" photo={u.profilePhoto} name={u.name}/><span><b>{u.name}</b>{u.id===user.id&&<small>本人</small>}</span></div></td><td data-label="账号"><span className="admin-account-id">{u.id}</span></td><td data-label="手机号">{u.phone||'—'}</td><td data-label="管理角色">{store.adminRoles?.find(r=>r.id===u.adminRoleId)?.name||(!u.adminRoleId&&u.access==='完整管理'?'系统管理员':'历史查看角色')}</td><td data-label="状态"><span className={'admin-account-status '+(u.status==='启用'?'enabled':'disabled')}>{u.status}</span></td><td data-label="操作"><div className="actions"><button onClick={()=>setDraft({mode:'edit',account:{...u}})}>编辑</button><button onClick={()=>setDraft({mode:'password',account:{...u}})}>重置密码</button>{u.id!==user.id&&<button onClick={()=>toggle(u)}>{u.status==='启用'?'停用':'启用'}</button>}</div></td></tr>)}</tbody></table></div>
- {!rows.length&&<p className="admin-account-empty">没有匹配的管理员账号。</p>}
- <p className="admin-account-hint">业务角色的菜单权限可在「角色与权限」中配置。</p></section>
- {draft&&<AdminAccountDialog key={draft.mode+draft.account.id} {...{store,user,setStore,notify,draft}} onClose={()=>setDraft(null)}/>}
+ <section className="admin-account-directory"><div className="admin-directory-heading"><h2>账号列表 <span>{data?.total??rows.length}</span></h2><p>{school?'按姓名、账号、授权或状态筛选。':'查看和维护管理员账号'}</p></div>
+ <div className="admin-account-filters"><input aria-label="搜索管理员" placeholder={school?'搜索姓名或账号':'搜索姓名、账号或手机号'} value={query} onChange={e=>setQuery(e.target.value)}/><label>管理范围<select aria-label="管理范围筛选" value={scope} onChange={e=>setScope(e.target.value)}><option>全部</option>{school?Array.from(new Set([...(data?.grants??[]).map(g=>g.permission),...(scope==='全部'?[]:[scope])])).map(p=><option key={p}>{p}</option>):<><option value="完整管理">系统管理员</option><option value="受限管理">业务角色</option></>}</select></label><label>账号状态<select aria-label="账号状态筛选" value={status} onChange={e=>setStatus(e.target.value)}>{['全部','启用','停用'].map(v=><option key={v}>{v}</option>)}</select></label>{(query||scope!=='全部'||status!=='全部')&&<button onClick={()=>{setQuery('');setScope('全部');setStatus('全部')}}>重置筛选</button>}</div>
+ <div className="admin-account-table-wrap"><table><thead><tr><th>管理员</th><th>账号</th>{!school&&<th>手机号</th>}<th>管理角色</th><th>状态</th>{!school&&<th>操作</th>}</tr></thead><tbody>{rows.map(u=><tr key={u.id}><td data-label="管理员"><div className="admin-account-person"><ProfilePhoto className="admin-account-avatar" photo={u.profilePhoto} name={u.name}/><span><b>{u.name}</b>{u.id===user.id&&<small>本人</small>}</span></div></td><td data-label="账号"><span className="admin-account-id">{u.id}</span></td>{!school&&<td data-label="手机号">{u.phone||'—'}</td>}<td data-label="管理角色">{school?grants.get(u.id):store.adminRoles?.find(r=>r.id===u.adminRoleId)?.name||(!u.adminRoleId&&u.access==='完整管理'?'系统管理员':'历史查看角色')}</td><td data-label="状态"><span className={'admin-account-status '+(u.status==='启用'?'enabled':'disabled')}>{u.status}</span></td>{!school&&<td data-label="操作"><div className="actions"><button onClick={()=>setDraft({mode:'edit',account:{...u}})}>编辑</button><button onClick={()=>setDraft({mode:'password',account:{...u}})}>重置密码</button>{u.id!==user.id&&<button onClick={()=>toggle(u)}>{u.status==='启用'?'停用':'启用'}</button>}</div></td>}</tr>)}</tbody></table></div>
+ {!rows.length&&<p className="admin-account-empty">{school&&message||'没有匹配的管理员账号。'}</p>}
+ <p className="admin-account-hint">{school?data&&data.total>rows.length?'已显示前 100 个账号，请缩小筛选范围或在用户管理中分页查看。':'校方授权仅供查阅。':'业务角色的菜单权限可在「角色与权限」中配置。'}</p></section>
+ {!school&&draft&&<AdminAccountDialog key={draft.mode+draft.account.id} {...{store,user,setStore,notify,draft}} onClose={()=>setDraft(null)}/>}
  </div>;
 }
 

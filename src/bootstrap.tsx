@@ -1,17 +1,6 @@
-import {createRoot} from 'react-dom/client';
+// Only the upstream application is mounted. Its data source is selected before storage opens.
 import './browser-history.ts';
-import {mode} from './teaching-mode.ts';
-
-// Select the data source before loading any demo state, drafts or styles.
-// A deployment configured for remote teaching cannot downgrade via the URL.
-async function boot(){
- if(mode==='demo'){await import('./main');return}
- const root=createRoot(document.getElementById('root')!);
- try{
-  const {default:RemoteTeaching}=await import('./remote-teaching/App');
-  root.render(<RemoteTeaching/>);
- }catch{
-  root.render(<main role="alert">教学页面加载失败，请检查连接后刷新。</main>);
- }
-}
-void boot();
+// Evaluate the history initializer before loading the large workspace module.
+// A static main import blocks the entire module graph on a slow workspace,
+// leaving its initial replaceState free to race deep links and reloads.
+void import('./main');

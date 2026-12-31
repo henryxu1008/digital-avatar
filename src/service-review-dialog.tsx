@@ -16,18 +16,23 @@ import {skillReferenceLabel} from './skill-reference-label';
 import {KnowledgeDocumentButton} from './knowledge-document-preview';
 import './service-review-dialog.css';
 
+import {marketWorkspace} from './market-workspace-data';
+import {audienceLabel} from './upstream-publication';
+
 function reviewVersionDate(value:string){
  const date=new Date(value);
  return Number.isNaN(date.getTime())?'版本时间未知':new Intl.DateTimeFormat('zh-CN',{year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hour12:false}).format(date);
 }
 
-export function ServiceReviewDialog({store,user,owner,product,setStore,dialogRef,stale,issue,note,setNote,onClose,onReview,onUnpublish}:{
+export function ServiceReviewDialog({store,user,owner,product,setStore,dialogRef,stale,submitting,issue,note,setNote,onClose,onReview,onUnpublish}:{
  store:Store;user:User;owner:User;product:TrainingProduct;setStore:(s:Store)=>void;
- dialogRef:RefObject<HTMLDivElement|null>;stale:boolean;issue?:string;note:string;setNote:(s:string)=>void;
+ dialogRef:RefObject<HTMLDivElement|null>;stale:boolean;submitting?:boolean;issue?:string;note:string;setNote:(s:string)=>void;
  onClose:()=>void;onReview:(approved:boolean)=>void;onUnpublish:()=>void;
 }){
  const [tab,setTab]=useState('服务概览');
- const pending=product.status==='待审核';
+ const offer=marketWorkspace(store)?.state.reviews?.find(p=>p.id===product.id);
+ const label=offer?.state==='publishing'?'发布中':product.status;
+ const pending=label==='待审核';
  const avatar=store.personal[owner.id]?.avatars.find(a=>a.id===product.avatarId);
  const skill=skillsFor(store,owner).find(k=>k.id===product.skillId);
  const grants=product.knowledgeGrants||[];
@@ -36,7 +41,7 @@ export function ServiceReviewDialog({store,user,owner,product,setStore,dialogRef
  const hasKnowledge=!!(grants.length||mounted.length);
  const courseId=product.policy?.courseId;
  const courseSettings=courseId!==undefined?courseAssistantSettings(store,courseId,product):undefined;
- const tabs=['服务概览','技能指令','人格配置',...(hasKnowledge?['知识资料']:[]),...(courseSettings?['课程设置']:[]),...(!pending?['服务评价']:[])];
+ const tabs=offer?['服务概览']:['服务概览','技能指令','人格配置',...(hasKnowledge?['知识资料']:[]),...(courseSettings?['课程设置']:[]),...(!pending?['服务评价']:[])];
  const references=product.skillSnapshot?.packageText?.references||[];
  const renderKnowledgeFile=(g:(typeof grants)[number])=>{
   if(g.entryId==='*'){
@@ -57,7 +62,7 @@ export function ServiceReviewDialog({store,user,owner,product,setStore,dialogRef
   <div ref={dialogRef} className="service-review-dialog" role="dialog" aria-modal="true" aria-label={pending?'服务审核':'服务详情'} onClick={e=>e.stopPropagation()}>
    <header className="service-review-dialog-head"><span className="service-review-dialog-icon"><ClipboardCheck size={22}/></span>
     <div className="service-review-heading-copy"><small>{pending?'服务审核':'服务详情'}</small><h2>{product.name}</h2></div>
-    <span className={'service-review-badge '+(pending?'pending':product.status==='已发布'?'published':'inactive')}>{product.status}</span>
+    <span className={'service-review-badge '+(pending?'pending':product.status==='已发布'?'published':'inactive')}>{label}</span>
     <button type="button" className="service-review-dialog-close" aria-label="关闭审核" onClick={onClose}><X size={19}/></button>
    </header>
    <div className="service-review-dialog-body">
@@ -67,20 +72,20 @@ export function ServiceReviewDialog({store,user,owner,product,setStore,dialogRef
       {tab==='服务概览'&&<><h4>服务介绍</h4><p className="service-review-description">{product.description||'暂无介绍'}</p>
        <h4>关联配置</h4><dl className="service-review-facts">{[
         ['服务作者',owner.name],['业务分类',product.policy?.category||'未配置'],
-        ['关联分身',avatar?.name||'已失效'],['关联技能',product.skillSnapshot?.name||skill?.name||'已失效'],
-        ['发布范围',product.policy?.courseId===undefined?'公开服务':'课程专属'],
+        ['关联分身',offer?.avatarName||avatar?.name||'已失效'],[offer?'挂载资源':'关联技能',offer?offer.resources?.join('、')||'无':product.skillSnapshot?.name||skill?.name||'已失效'],
+        ['发布范围',offer?audienceLabel[offer.audience]+(offer.courseId?' · '+offer.courseId:'')+(offer.allowOpen?' · 允许开放平台调用':''):product.policy?.courseId===undefined?'公开服务':'课程专属'],
         ['服务咨询',serviceConsultationOpen(product)?'开放':'关闭'],
-        ['计费方式',product.policy?pointRateLabel(product.policy):product.price+' 积分（旧版）'],
+        ['计费方式',offer&&product.policy?offer.model+' · '+pointRateLabel(product.policy):product.policy?pointRateLabel(product.policy):product.price+' 积分（旧版）'],
         ['最近更新',new Date(product.updatedAt).toLocaleString('zh-CN',{hour12:false})]
        ].map(([label,value])=><div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>
-       <h4 className="service-review-capability-title">本服务关联能力</h4>
+       {!offer&&<><h4 className="service-review-capability-title">本服务关联能力</h4>
        <div className="service-review-capabilities">
         <button type="button" onClick={()=>setTab('技能指令')}><b>技能指令</b><span>{product.skillSnapshot?.name||skill?.name||'关联失效'} · {references.length} 份参考文件</span></button>
         <button type="button" onClick={()=>setTab('人格配置')}><b>人格配置</b><span>{product.personality?'已固定审核版本':'使用当前分身配置'}</span></button>
         {hasKnowledge?<button type="button" onClick={()=>setTab('知识资料')}><b>知识资料</b><span>{mounted.length} 个挂载知识库 · {grants.length} 项授权</span></button>:<div><b>知识资料</b><span>未挂载、未授权</span></div>}
         {courseSettings&&<button type="button" onClick={()=>setTab('课程设置')}><b>课程设置</b><span>欢迎语与学习场景</span></button>}
-       </div>
-       {!!(avatar?.mcpTools?.length||avatar?.childAgentIds?.length)&&<p className="service-review-scope-note">分身另有 {avatar?.mcpTools?.length||0} 项 MCP 工具、{avatar?.childAgentIds?.length||0} 个子分身配置。当前服务未发布这些能力。</p>}
+       </div></>}
+       {!offer&&!!(avatar?.mcpTools?.length||avatar?.childAgentIds?.length)&&<p className="service-review-scope-note">分身另有 {avatar?.mcpTools?.length||0} 项 MCP 工具、{avatar?.childAgentIds?.length||0} 个子分身配置。当前服务未发布这些能力。</p>}
        {product.reviewNote&&<><h4>最近处理意见</h4><p>{product.reviewNote}</p></>}
       </>}
       {tab==='技能指令'&&(product.skillSnapshot?<><h4>{product.skillSnapshot.name}</h4><p className="service-review-muted">版本 {product.skillSnapshot.version}</p><div className="service-review-instruction"><ModelTestResponse text={product.skillSnapshot.packageText?.instruction||product.skillSnapshot.instruction}/></div>
@@ -108,13 +113,13 @@ export function ServiceReviewDialog({store,user,owner,product,setStore,dialogRef
      {pending&&issue&&<p className="service-review-warning" role="alert">{issue}，仅可驳回。</p>}
      {pending?<><p className="service-review-muted">核对服务内容与关联配置后，可直接审核发布。驳回时须填写修改意见。</p>
       <label className="field">审核意见（发布时选填）<textarea maxLength={1000} value={note} onChange={e=>setNote(e.target.value)} placeholder="填写审核意见或需要修改的内容"/></label></>:
-      <><p className="service-review-muted">当前状态 · {product.status}</p>{product.status==='已发布'&&<label className="field">下架原因<textarea maxLength={1000} value={note} onChange={e=>setNote(e.target.value)} placeholder="填写下架原因"/></label>}</>}
+      <><p className="service-review-muted">当前状态 · {label}</p>{product.status==='已发布'&&<label className="field">下架原因<textarea maxLength={1000} value={note} onChange={e=>setNote(e.target.value)} placeholder="填写下架原因"/></label>}</>}
     </div>
    </div>
    <footer className="service-review-dialog-footer"><button type="button" onClick={onClose}>{pending?'取消':'关闭'}</button>
-    {pending?<><button type="button" disabled={!note.trim()||stale} onClick={()=>onReview(false)}>驳回</button>
-     <button type="button" className="primary" disabled={!!issue||stale} onClick={()=>onReview(true)}>审核发布</button></>:
-     product.status==='已发布'&&<button type="button" disabled={!note.trim()} onClick={onUnpublish}>下架服务</button>}
+    {pending?<><button type="button" disabled={!note.trim()||stale||submitting} onClick={()=>onReview(false)}>驳回</button>
+     <button type="button" className="primary" disabled={!!issue||stale||submitting} onClick={()=>onReview(true)}>审核发布</button></>:
+     product.status==='已发布'&&<button type="button" disabled={!note.trim()||stale||submitting} onClick={onUnpublish}>下架服务</button>}
    </footer>
   </div>
  </div>;

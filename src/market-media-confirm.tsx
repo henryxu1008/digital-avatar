@@ -10,13 +10,14 @@ import {generateMedia} from './media-client';
 import {managedQwenSpeech} from './qwen-speech-client';
 import {mediaDuration} from './media-duration';
 import {storeChatAttachment,removeChatAttachment} from './chat-attachments';
-import {creditsChanged} from './account-credits-client';
+import {creditsChanged,remoteAccountCredits} from './account-credits-client';
+import {pendingChatRequest} from './course-ai-gateway';
 
 export function MarketMediaConfirm({store,setStore,platform,principal,entryKey,sessionId,task,text,onCancel,onDone}:{store:Store;setStore:Dispatch<SetStateAction<Store>>;platform:DiscoverAgent[];principal:MarketPrincipal;entryKey:string;sessionId?:string;task:MediaTask;text:string;onCancel:()=>void;onDone:()=>void}){
  const [units,setUnits]=useState(5),[key,setKey]=useState(''),[consent,setConsent]=useState(false),[busy,setBusy]=useState(false),[error,setError]=useState('');
  const controller=useRef<AbortController|null>(null),latest=useRef(store);latest.current=store;
  const quantity=task==='image-generation'?1:units;
- const quote=marketMediaQuote(store,principal,platform,entryKey,task,quantity,text,sessionId);
+ const quote=marketMediaQuote(store,principal,platform,entryKey,task,quantity,text,sessionId,remoteAccountCredits);
  const tokenSpeech=quote.model?.mediaBilling?.protocol==='qwen-audio-tts';
  useEffect(()=>()=>controller.current?.abort(),[]);
  useEffect(()=>{setKey('');setConsent(false)},[quote.signature]);
@@ -25,15 +26,18 @@ export function MarketMediaConfirm({store,setStore,platform,principal,entryKey,s
   const abort=new AbortController();controller.current=abort;setBusy(true);setError('');
   let attachment;
   try{
-   const managed=tokenSpeech?await managedQwenSpeech(quote.model.id,marketMediaInput(text),abort.signal):undefined;
+   const pending=tokenSpeech&&remoteAccountCredits?await pendingChatRequest(quote.buyer,'managed-qwen-speech',
+    {signature:quote.signature,sessionId},crypto.randomUUID(),true):undefined;
+   const id=pending?.id??crypto.randomUUID();
+   const managed=tokenSpeech?await managedQwenSpeech(quote.model.id,marketMediaInput(text),abort.signal,id):undefined;
    const result=managed||await generateMedia(quote.model.mediaBilling,quote.model.name,task,marketMediaInput(text),quantity,key,abort.signal);
    const actual=managed?1:await mediaDuration(result.blob,task,abort.signal);
    if(abort.signal.aborted||actual>quantity||result.units!==undefined&&result.units!==actual)throw Error('媒体时长无效或已停止。');
    attachment=await storeChatAttachment(new File([result.blob],'生成结果-'+crypto.randomUUID()+'.'+result.extension,{type:result.blob.type}));
    if(abort.signal.aborted)throw Error('已停止等待。');
-   const current=latest.current,next=settleMarketMedia(current,principal,platform,entryKey,task,quantity,actual,text,sessionId,quote.signature,attachment,crypto.randomUUID(),managed);
+   const current=latest.current,next=settleMarketMedia(current,principal,platform,entryKey,task,quantity,actual,text,sessionId,quote.signature,attachment,id,managed,!!pending);
    if(next===current)throw Error('权限、配置或积分已变更。');
-   setStore(next);onDone();
+   setStore(next);pending?.complete();onDone();
   }catch(e){
    if(attachment)await removeChatAttachment(attachment.id).catch(()=>{});
    setError((abort.signal.aborted?'已停止等待。':e instanceof Error?e.message:'生成失败。')+(tokenSpeech?' 请核对积分流水和供应商费用。':' 本轮未扣平台积分，供应商仍可能收费。'));

@@ -1,3 +1,4 @@
+import {faqRows,newEditionId,useSchoolEditions} from './school-editions';
 import {useRef,useState} from 'react';
 import type {CourseQA,Store,User} from './identity';
 import {scopedState,teacherCourseQA,saveCourseQA,removeCourseQA,courseQAReferenced,canManageSharedCourseQA,normalizeCourseQAQuestion} from './identity';
@@ -18,10 +19,13 @@ function tidyAnswer(value:string){
  }).join('\n').replace(/\n{3,}/g,'\n\n').trim();
 }
 
-export function CourseQAPanel({store,user,courseId,onCourse,setStore,notify,reference,seedDraft}:{store:Store;user:User;courseId:number;onCourse:(id:number)=>void;setStore:(next:Store)=>void;notify:(msg:string)=>void;reference?:{id:string;version:number};seedDraft?:{question:string;answer:string;source:string;requestIds?:string[]}}){
+export function CourseQAPanel({store:base,user,courseId,onCourse,setStore,notify,reference,seedDraft}:{store:Store;user:User;courseId:number;onCourse:(id:number)=>void;setStore:(next:Store)=>void;notify:(msg:string)=>void;reference?:{id:string;version:number};seedDraft?:{question:string;answer:string;source:string;requestIds?:string[]}}){
+ const remote=useSchoolEditions(base.school,courseId,'faq',notify);
+ const store=faqRows(base,courseId,remote.rows);
+ const opened=useRef(store.school),itemId=useRef('');
  const courses=scopedState(store,user).courses;
  const course=courses.find(c=>c.id===courseId)||courses[0];
- const groupKey=(c:typeof courses[number])=>c.courseGroupId?'group:'+c.courseGroupId:'id:'+c.id;
+ const groupKey=(c:typeof courses[number])=>c.courseGroupId?'group:'+JSON.stringify([c.courseGroupId,store.school?c.semester:'']):'id:'+c.id;
  const groups=courses.filter((c,i)=>courses.findIndex(x=>groupKey(x)===groupKey(c))===i);
  const members=course?courses.filter(c=>groupKey(c)===groupKey(course)):[];
  const initialReference=reference?teacherCourseQA(store,user,courseId).find(x=>x.id===reference.id):undefined;
@@ -35,27 +39,42 @@ export function CourseQAPanel({store,user,courseId,onCourse,setStore,notify,refe
  const [draftSource,setDraftSource]=useState(seedDraft?.source||'');
  const baseline=useRef(JSON.stringify(draft)),draftCourse=useRef<number|undefined>(draft?course?.id:undefined);
  const requestIds=useRef<string[]>(seedDraft?.requestIds||[]);
- const begin=(value:Draft,keepRequests=false)=>{const formatted={...value,answer:tidyAnswer(value.answer)};setError('');if(!keepRequests){setDraftSource('');requestIds.current=[]}baseline.current=JSON.stringify(formatted);draftCourse.current=course?.id;setDraft(formatted)};
+ const begin=(value:Draft,keepRequests=false)=>{opened.current=store.school;itemId.current=value.id||'';const formatted={...value,answer:tidyAnswer(value.answer)};setError('');if(!keepRequests){setDraftSource('');requestIds.current=[]}baseline.current=JSON.stringify(formatted);draftCourse.current=course?.id;setDraft(formatted)};
  const close=()=>{if(draft&&JSON.stringify(draft)!==baseline.current&&!window.confirm('放弃尚未保存的问答修改？'))return;setDraft(null)};
  const dialog=useDialogKeyboard(!!draft||!!history,()=>{if(draft)close();else setHistory(null)});
  const allRows=course?teacherCourseQA(store,user,course.id):[];
  const rows=allRows.filter(x=>scope==='course'?x.scope==='course':x.scope!=='course');
  const sharedEditable=!!course&&canManageSharedCourseQA(store,user,course.id);
+ const imported=new Set(remote.rows.filter(row=>row.readOnly).map(row=>row.id));
  const editable=scope==='class'||sharedEditable;
  const tags=[...new Set(rows.flatMap(x=>x.tags))];
  const filtered=rows.filter(x=>(status==='全部'||(x.enabled?'启用':'停用')===status)&&(tag==='全部'||x.tags.includes(tag))&&[x.question,x.answer,...x.tags].join(' ').includes(query.trim()));
  const reset=()=>{setQuery('');setTag('全部');setStatus('全部');setPage(1);setReferencedVersion(undefined)};
  const changeCourse=(id:number)=>{onCourse(id);reset();setHistory(null)};
  const changeScope=(value:Scope)=>{setScope(value);reset()};
- const commit=(next:Store)=>{if(next===store){notify('未保存，请检查权限、重复问题及必填内容');return false}setStore(next);notify('已保存');return true};
+ const commit=async(next:Store,editing=false)=>{
+  if(next===store||!course){notify('未保存，请检查权限、重复问题及必填内容');return false}
+  if(store.school){
+   const prior=store.courseQA??[],fresh=next.courseQA??[];
+   const saved=fresh.find(x=>!prior.includes(x)),item=saved??prior.find(x=>!fresh.includes(x));
+   if(!item)return false;
+   if(item.answer.length>2000){notify('标准答案最多 2000 字，请精简后保存。');return false}
+   const old=prior.find(x=>x.id===item.id);
+   const id=old?.id??(editing?(itemId.current||=newEditionId()):newEditionId());
+   const {question,answer,enabled,tags,scope='class'}=item;
+   if(!await remote.commit(editing?opened.current:store.school,id,old?.version??0,{kind:'faq',question,answer,enabled,tags,scope},!saved,
+    undefined,editing&&saved&&enabled?requestIds.current:undefined))return false;
+  }else setStore(next);
+  notify('已保存');return true;
+ };
  const pages=Math.max(1,Math.ceil(filtered.length/10)),currentPage=Math.min(page,pages),shown=filtered.slice((currentPage-1)*10,currentPage*10);
  const duplicate=draft?allRows.find(x=>x.id!==draft.id&&(x.scope==='course'?'course':'class')===draft.scope&&normalizeCourseQAQuestion(x.question)===normalizeCourseQAQuestion(draft.question)&&!!normalizeCourseQAQuestion(draft.question)):undefined;
  const sharedMatch=draft?.scope==='class'&&!draft.id?allRows.find(x=>x.scope==='course'&&x.enabled&&normalizeCourseQAQuestion(x.question)===normalizeCourseQAQuestion(draft.question)&&!!normalizeCourseQAQuestion(draft.question)):undefined;
  const edit=(x:CourseQA)=>begin({id:x.id,question:x.question,answer:x.answer,tags:x.tags.join('、'),enabled:x.enabled,scope});
- const save=()=>{
+ const save=async()=>{
   if(!draft||!course||draftCourse.current!==course.id){notify('课程已切换或失去授权，请重新打开问答');return}
   const answer=tidyAnswer(draft.answer);if(!draft.question.trim()||!answer.trim()){setError('请填写问题和标准答案。');return}
-  if(answer.length>5000){setError('标准答案最多 5000 字，请精简后保存。');return}
+  if(answer.length>(store.school?2000:5000)){setError('标准答案最多 '+(store.school?2000:5000)+' 字，请精简后保存。');return}
   if(duplicate){setError('当前范围已存在相同问题，请编辑原问答。');return}
   let next=saveCourseQA(store,user,course.id,{...draft,answer,tags:draft.tags.split(/[、，,]/)});
   if(next!==store&&draft.enabled&&requestIds.current.length){
@@ -63,7 +82,7 @@ export function CourseQAPanel({store,user,courseId,onCourse,setStore,notify,refe
    const ids=requestIds.current.filter(id=>allowed.has(id));
    if(ids.length)next=handleCourseQARequests(next,user,course.id,ids);
   }
-  if(commit(next)){requestIds.current=[];setScope(draft.scope);reset();setDraft(null)}
+  if(await commit(next,true)){requestIds.current=[];setScope(draft.scope);reset();setDraft(null)}
  };
  const copyShared=(x:CourseQA)=>{
   if(!course)return;
@@ -91,11 +110,11 @@ export function CourseQAPanel({store,user,courseId,onCourse,setStore,notify,refe
    <table><thead><tr><th>问题</th><th>标签</th><th>版本</th><th>状态</th><th>操作</th></tr></thead><tbody>{shown.map(x=><tr key={x.id}>
     <td><strong>{x.question}</strong><p className="qa-answer-preview">{tidyAnswer(x.answer)}</p></td><td>{x.tags.join('、')||'—'}</td><td>V{x.version}</td><td>{x.enabled?'启用':'停用'}</td>
     <td><div className="actions">
-     {editable&&<button onClick={()=>edit(x)}>编辑</button>}
-     <button onClick={()=>{setReferencedVersion(undefined);setHistory(x)}}>版本记录</button>
-     {editable&&<><button onClick={()=>commit(saveCourseQA(store,user,course.id,{...x,enabled:!x.enabled}))}>{x.enabled?'停用':'启用'}</button>
+     {editable&&!imported.has(x.id)&&<button onClick={()=>edit(x)}>编辑</button>}
+     <button disabled={imported.has(x.id)} title={imported.has(x.id)?'校方问答由发布方维护':undefined} onClick={()=>{setReferencedVersion(undefined);setHistory(x)}}>版本记录</button>
+     {editable&&!imported.has(x.id)&&<><button onClick={()=>commit(saveCourseQA(store,user,course.id,{...x,enabled:!x.enabled}))}>{x.enabled?'停用':'启用'}</button>
       <button disabled={courseQAReferenced(store,user,course.id,x.id)} title={courseQAReferenced(store,user,course.id,x.id)?'已有答疑引用，请停用以保留版本':'删除问答及版本记录'} onClick={()=>{if(window.confirm('确认删除该问答及版本记录？'))commit(removeCourseQA(store,user,course.id,x.id))}}>删除</button></>}
-     {scope==='class'&&sharedEditable&&<button onClick={()=>copyShared(x)}>复制到共享库</button>}
+     {scope==='class'&&sharedEditable&&!imported.has(x.id)&&<button onClick={()=>copyShared(x)}>复制到共享库</button>}
     </div></td>
    </tr>)}</tbody></table>
    {pages>1&&<div className="teacher-course-pagination"><span>第 {currentPage} / {pages} 页 · 共 {filtered.length} 条</span><button disabled={currentPage===1} onClick={()=>setPage(currentPage-1)}>上一页</button><button disabled={currentPage===pages} onClick={()=>setPage(currentPage+1)}>下一页</button></div>}
@@ -106,9 +125,9 @@ export function CourseQAPanel({store,user,courseId,onCourse,setStore,notify,refe
    <div className="course-qa-edit-meta">{!draft.id&&<label className="field">适用范围<select value={draft.scope} onChange={e=>{setDraft({...draft,scope:e.target.value as Scope});setError('')}}><option value="course" disabled={!sharedEditable}>课程共享</option><option value="class">班级专用</option></select></label>}<span className="course-qa-scope-pill">{draft.scope==='course'?'课程共享 · 关联班级可使用':'班级专用 · '+courseDisplayLabel(store,course)}</span>{requestIds.current.length>0&&<span className="course-qa-review-hint">保存并启用后会标记对应疑问已处理</span>}</div>
    {draftSource&&<details className="course-qa-source"><summary>核对资料来源</summary><p>{draftSource}</p></details>}
    <div className="course-qa-edit-fields"><label className="field course-qa-question-field"><span>问题</span><input data-dialog-initial-focus maxLength={300} placeholder="输入学生可能提出的问题" value={draft.question} onChange={e=>setDraft({...draft,question:e.target.value})}/></label><label className="field course-qa-tags-field"><span>标签 <small>用逗号分隔，可留空</small></span><input maxLength={300} placeholder="例如：公共物品、外部性" value={draft.tags} onChange={e=>setDraft({...draft,tags:e.target.value})}/></label></div>
-   <section className="course-qa-answer-section"><div className="course-qa-answer-heading"><div><b>标准答案</b><small>纯文本编辑 · 保存后与问答库展示内容一致</small></div><span>{draft.answer.length}/5000</span></div><div className="course-qa-answer-surface"><textarea className="course-qa-answer-editor" aria-label="标准答案，可直接编辑" maxLength={5000} placeholder="填写标准答案；可用空行分段，使用 • 梳理要点。" value={draft.answer} onChange={e=>setDraft({...draft,answer:e.target.value})}/></div></section>
+   <section className="course-qa-answer-section"><div className="course-qa-answer-heading"><div><b>标准答案</b><small>纯文本编辑 · 保存后与问答库展示内容一致</small></div><span>{draft.answer.length}/{store.school?2000:5000}</span></div><div className="course-qa-answer-surface"><textarea className="course-qa-answer-editor" aria-label="标准答案，可直接编辑" maxLength={store.school?2000:5000} placeholder="填写标准答案；可用空行分段，使用 • 梳理要点。" value={draft.answer} onChange={e=>setDraft({...draft,answer:e.target.value})}/></div></section>
    <label className="course-qa-enable"><input type="checkbox" checked={draft.enabled} onChange={e=>setDraft({...draft,enabled:e.target.checked})}/><span><b>启用问答</b><small>启用后，学生可在课堂答疑中使用此答案</small></span></label>
-   {duplicate&&<div className="course-qa-inline-message" role="status">已存在相同问题 · V{duplicate.version} · {duplicate.enabled?'启用':'停用'} {(!draft.id&&(!duplicate.scope||duplicate.scope==='class'||sharedEditable))&&<button type="button" onClick={()=>{if(window.confirm('打开已有问答编辑？当前草稿内容将被替换。')){const next:Draft={id:duplicate.id,scope:draft.scope,question:duplicate.question,answer:duplicate.answer,tags:duplicate.tags.join('、'),enabled:duplicate.enabled};begin(next,true)}}}>编辑已有问答</button>}</div>}
+   {duplicate&&<div className="course-qa-inline-message" role="status">已存在相同问题 · V{duplicate.version} · {duplicate.enabled?'启用':'停用'} {(!draft.id&&!imported.has(duplicate.id)&&(!duplicate.scope||duplicate.scope==='class'||sharedEditable))&&<button type="button" onClick={()=>{if(window.confirm('打开已有问答编辑？当前草稿内容将被替换。')){const next:Draft={id:duplicate.id,scope:draft.scope,question:duplicate.question,answer:duplicate.answer,tags:duplicate.tags.join('、'),enabled:duplicate.enabled};begin(next,true)}}}>编辑已有问答</button>}</div>}
    {sharedMatch&&!duplicate&&<div className="course-qa-inline-message" role="status">课程共享库已有相同问题 · V{sharedMatch.version}。班级专用答案保存启用后将优先使用。</div>}
    {error&&<p className="course-qa-error" role="alert">{error}</p>}<div className="course-qa-edit-footer"><span>问题与答案保存为同一版本，之后可在版本记录中查看。</span><div><button type="button" onClick={close}>取消</button><button type="button" className="primary" onClick={save}>保存问答</button></div></div>
   </div></div>}

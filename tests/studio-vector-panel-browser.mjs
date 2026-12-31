@@ -31,7 +31,10 @@ const {combined,single}=await cases();
 const screenshot='local-data/studio-semantic-graph.png';
 const cache=await studioBrowserCache(),entry='/studio-vector-panel-fixture.js';
 const server=await createServer({configFile:false,envFile:false,publicDir:provisioned?'public':false,cacheDir:cache.cacheDir,logLevel:'error',
- esbuild:{jsx:'automatic'},optimizeDeps:studioReactDeps('src/studio-course-view.tsx'),
+ // The fixture already enumerates the React dependencies. Disable
+ // discovery so an on-demand optimizer cannot outlive the short offline test.
+ esbuild:{jsx:'automatic'},optimizeDeps:{...studioReactDeps('src/studio-course-view.tsx'),
+  include:[...studioReactDeps().include,'react/jsx-dev-runtime'],noDiscovery:true},
  server:{host:'127.0.0.1',port:0,hmr:false,ws:false,watch:null,
   headers:{'Content-Security-Policy':"default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; connect-src 'self'; worker-src 'self'; style-src 'self' 'unsafe-inline'"}},
  plugins:[{name:'studio-vector-panel',resolveId(id){if(id===entry)return id},load(id){

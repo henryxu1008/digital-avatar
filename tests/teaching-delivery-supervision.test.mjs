@@ -39,14 +39,31 @@ test('startup reconnects both delivery scans once before the next minute without
   if(ms===60000)ticks.push(fn);
   return schedule(fn,ms,...args);
  });
- let scans=0,queries=0,accounting=0;
- t.mock.method(Pool.prototype,'query',async sql=>{
+ let scans=0,queries=0,accounting=0,journal=0,authorizations,meter;
+ // The separate wallet automation scheduler also starts on listen. Model
+ // another replica holding its advisory lock without opening a real socket.
+ t.mock.method(Pool.prototype,'connect',async()=>({
+  release(){},
+  async query(sql){
+   if(sql.includes("pg_try_advisory_xact_lock(hashtext('wallet-automation')"))return {rows:[{held:false}]};
+   assert.match(sql,/^(BEGIN|COMMIT|ROLLBACK)/);
+   return {rows:[]};
+  }
+ }));
+ t.mock.method(Pool.prototype,'query',async function(sql){
   if(sql.includes('SKIP LOCKED')){
+   authorizations=this;
    if(++queries===1)throw Error('Connection terminated unexpectedly');
    return {rows:[]};
   }
   if(sql.includes('experiment_rewards'))return {rows:[{pending:0}]};
-  if(sql.includes('LIMIT 100')){
+  // Both sweeps page by 100. Count the actual stores independently.
+  if(sql.includes('FROM teaching.wallet_intents')){
+   journal++;
+   return {rows:[]};
+  }
+  if(sql.includes('FROM teaching.ai_settlements')&&sql.includes('LIMIT 100')){
+   meter=this;
    accounting++;
    return {rows:[]};
   }
@@ -64,12 +81,13 @@ test('startup reconnects both delivery scans once before the next minute without
  try{
   await once(server,'listening');
   await until(()=>logs.filter(row=>row.event==='unavailable').length===2);
-  assert.equal(accounting,1);
+  assert.deepEqual([accounting,journal],[1,1]);
+  assert.ok(meter&&authorizations&&meter!==authorizations);
   for(const tick of ticks){tick();tick()}
   await until(()=>logs.filter(row=>row.event==='recovered').length===2);
   assert.equal(scans,2);
   assert.equal(queries,2);
-  assert.equal(accounting,2); // startup plus the coalesced timer ticks
+  assert.deepEqual([accounting,journal],[2,2]); // startup plus the coalesced timer ticks
   for(const [component,dependency,code] of [['course-chat','redis','UND_ERR_SOCKET'],['experiment-rewards','postgres','PG_CONNECTION_LOST']]){
    const entries=logs.filter(row=>row.component===component);
    assert.deepEqual(entries.map(row=>row.event),['unavailable','recovered']);

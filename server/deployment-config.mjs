@@ -144,15 +144,66 @@ function pilotProcess(env,secrets){
  }
 }
 
+// Budget only the shared teaching HTTP pool. Journal, metering and
+// consumer limits are accounted for separately per process.
+export function teachingWebPoolMax(env){
+ const value=env.TEACHING_WEB_POOL_MAX??'10';
+ if(typeof value!=='string'||!/^(?:[1-9]|[12]\d|3[0-2])$/.test(value))
+  throw Error('TEACHING_WEB_POOL_MAX 必须是 1 到 32 的整数');
+ return Number(value);
+}
+
+// Dispatch is a policy switch, independent of which process owns delivery.
+export function conversationOptions(env){
+ const mode=env.TEACHING_CONVERSATION_MODE??'integrated';
+ const slots=env.TEACHING_CONVERSATION_CONCURRENCY??'1';
+ if(!['integrated','external'].includes(mode))throw Error('TEACHING_CONVERSATION_MODE 必须为 integrated 或 external');
+ if(typeof slots!=='string'||!/^[1-8]$/.test(slots))throw Error('TEACHING_CONVERSATION_CONCURRENCY 必须是 1 到 8 的整数');
+ if(env.TEACHING_CONVERSATION_DISPATCH!==undefined&&!['true','false'].includes(env.TEACHING_CONVERSATION_DISPATCH))
+  throw Error('TEACHING_CONVERSATION_DISPATCH 必须为 true 或 false');
+ if(mode==='external'&&(env.TEACHING_REQUIRED==='false'||!env.TEACHING_DATABASE_URL||restrictedDelivery(env)))
+  throw Error('TEACHING_CONVERSATION_MODE 外置消费需要可运行会话的非受限教学后端');
+ return {external:mode==='external',concurrency:Number(slots)};
+}
+
+export function sharedState(env){
+ const mode=env.PLATFORM_SHARED_STATE??'local';
+ if(!['postgres','local'].includes(mode))throw Error('PLATFORM_SHARED_STATE 必须为 local 或 postgres');
+ if(mode==='local')return false;
+ if(!env.TEACHING_DATABASE_URL||!env.SKILL_SESSION_ISSUER||env.TEACHING_REQUIRED==='false')
+  throw Error('共享状态需要教学数据库和站点签发者');
+ if(env.PAYMENT_DB||env.PAYMENT_STORE==='sqlite')throw Error('共享状态不能使用本机支付库。请先完成订单核账和迁移。');
+ if(env.MEMORY_DB||env.VOICE_DB)throw Error('共享状态不能同时使用本机记忆库或声音库。请先核对旧库。');
+ if(env.SERVICE_SHARING_DB||env.CONTENT_PUBLICATION_DB||env.CONTENT_SAFETY_DB)
+  throw Error('共享状态不能同时使用本机分享、审核和社区库。旧库只允许由迁移命令读取。');
+ return true;
+}
+
 export function parseWebConfig(env,buildMode){
  const errors=[];
  const host=env.HOST||'127.0.0.1';
  if(!isIP(host)&&!/^[A-Za-z0-9.-]+$/.test(host))errors.push('HOST 必须为监听地址或主机名');
  if(buildMode!==undefined&&!['demo','campus','remote'].includes(buildMode))errors.push('站点构建模式无效');
- for(const key of ['TEACHING_REQUIRED','STUDIO_BATCH_ENABLED']){
+ for(const key of ['TEACHING_REQUIRED','STUDIO_BATCH_ENABLED','MARKET_ENABLED','MARKET_PAUSED','MARKET_SETTLEMENT_ENABLED']){
   if(env[key]!==undefined&&!['true','false'].includes(env[key]))errors.push(key+' 必须为 true 或 false');
  }
  const teachingRequired=env.TEACHING_REQUIRED!=='false';
+ try{sharedState(env)}catch(error){errors.push(error.message)}
+ if(env.PAYMENT_STORE&&!['postgres','sqlite'].includes(env.PAYMENT_STORE))errors.push('PAYMENT_STORE 必须为 postgres 或 sqlite');
+ if(env.PAYMENT_STORE==='postgres'&&(env.PLATFORM_SHARED_STATE!=='postgres'||env.MARKET_ENABLED!=='true'))
+  errors.push('共享支付需要启用共享状态与统一市场。');
+ if(env.TEACHING_LOCAL_STREAM_MODELS&&!/^[1-9]\d*(,[1-9]\d*)*$/.test(env.TEACHING_LOCAL_STREAM_MODELS))
+  errors.push('TEACHING_LOCAL_STREAM_MODELS 仅接受逗号分隔的正整数编号');
+ try{teachingWebPoolMax(env)}catch(error){errors.push(error.message)}
+ try{conversationOptions(env)}catch(error){errors.push(error.message)}
+ if(restrictedDelivery(env)&&env.MARKET_SETTLEMENT_ENABLED==='true')errors.push('受限试点禁止绩效结算。');
+ if(env.MARKET_SETTLEMENT_ENABLED==='true'&&env.MARKET_ENABLED!=='true')errors.push('绩效结算需要启用统一服务市场。');
+ if(env.MARKET_PAUSED==='true'&&env.MARKET_ENABLED!=='true')errors.push('暂停市场须保留 MARKET_ENABLED=true 以便撤权。');
+ if(env.MARKET_ENABLED==='true'){
+  if(!teachingRequired)errors.push('统一服务市场需要启用教学后端。');
+  if(env.MARKET_COMMISSION_RATE!==undefined&&(!/^\d{1,3}(?:\.\d{1,2})?$/.test(env.MARKET_COMMISSION_RATE)||Number(env.MARKET_COMMISSION_RATE)>100))
+   errors.push('MARKET_COMMISSION_RATE 须为 0 到 100 的百分数，最多两位小数。');
+ }
  const enabled=env.STUDIO_BATCH_ENABLED==='true';
  if(!teachingRequired){
   if(buildMode!=='demo')errors.push('只有已标记的 demo 构建可设置 TEACHING_REQUIRED=false');
@@ -208,7 +259,8 @@ export function parseWebConfig(env,buildMode){
    throw Error('试点验证码限流必须使用本校已绑定的 Redis 地址和访问凭据');
   pilotProcess(env,[env.SKILL_SESSION_SECRET,env.SKILL_CONFIG_ENCRYPTION_KEY,env.SKILL_REDIS_TOKEN,
    ...(school?[school.secret]:[]),
-   ...(env.SERVICE_SHARING_DB?[env.SERVICE_SHARING_ENCRYPTION_KEY]:[])]);
+   ...(env.MARKET_ENABLED==='true'&&env.MARKET_VISITOR_SECRET?[env.MARKET_VISITOR_SECRET]:[]),
+   ...(env.SERVICE_SHARING_DB||env.PLATFORM_SHARED_STATE==='postgres'&&env.SERVICE_SHARING_ENCRYPTION_KEY?[env.SERVICE_SHARING_ENCRYPTION_KEY]:[])]);
   if([env.SKILL_SESSION_SECRET,env.SKILL_CONFIG_ENCRYPTION_KEY,env.SKILL_REDIS_TOKEN,env.PILOT_BINDING_KEY,school?.secret].includes(decodeURIComponent(database.password)))
    throw Error('试点数据库口令不得与平台凭据复用');
   if(env.CREDIT_AUTOMATION_STATE)throw Error('试点尚不支持未绑定学校的 CREDIT_AUTOMATION_STATE');

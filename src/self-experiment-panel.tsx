@@ -1,3 +1,4 @@
+import {commitSchoolSelf} from './school-self-experiments';
 import {useExperimentPage,ExperimentReadStatus,ExperimentPager} from './experiment-reader';
 import {readExperimentPage,saveExperimentPage} from './experiment-page';
 import {currentProject} from './local-persistence';
@@ -16,7 +17,7 @@ export function SelfExperimentPanel({store:base,user,setStore,notify,onDirtyChan
  const [query,setQuery]=useState(''),[tab,setTab]=useState<'项目'|'我的记录'>('项目');
  const [selected,setSelected]=useState<string|null>(null),[result,setResult]=useState(''),[baseline,setBaseline]=useState('');
  const [page,setPage]=useState(0);
- const read=useExperimentPage(base,user,{view:tab==='项目'?'catalog':'self',query,page,selfId:selected??undefined});
+ const read=useExperimentPage(base,user,{view:tab==='项目'?'catalog':'self',query,page,selfId:selected??undefined},!base.school);
  const store=read.data?.store??base;
  async function commit(next:Store){
   try{
@@ -39,10 +40,22 @@ export function SelfExperimentPanel({store:base,user,setStore,notify,onDirtyChan
  const [saving,setSaving]=useState<'progress'|'finish'|null>(null);
  const close=()=>{if(inFlight.current)return;if(result!==baseline&&!window.confirm('练习记录尚未保存，确定关闭？'))return;setSelected(null)};
  const dialogRef=useDialogKeyboard(!!active,close);
- const open=(id:string,value?:string)=>{setSelected(id);setOpening(value===undefined?id:undefined);setResult(value??'');setBaseline(value??'')};
+ const revision=useRef<number|undefined>(undefined),claiming=useRef(false);
+ const open=(id:string,value?:string,version?:number)=>{revision.current=version??runs.find(r=>r.id===id)?.revision;setSelected(id);setOpening(value===undefined?id:undefined);setResult(value??'');setBaseline(value??'')};
  async function start(id:string){
   const existing=runs.find(r=>r.templateId===id&&(r.status==='进行中'||r.status==='需补充'));
   if(existing){open(existing.id,existing.result);return}
+  if(store.school){
+   const expectedRevision=catalog.find(t=>t.id===id)?.schoolOpen?.revision;
+   if(!expectedRevision||claiming.current)return;
+   claiming.current=true;
+   try{
+    const ack=await commitSchoolSelf(store.school,{kind:'claim',id,expectedRevision});
+    open(ack.id,undefined,ack.revision);
+   }catch(e){notify(e instanceof Error?e.message:'无法领取该项目。')}
+   finally{claiming.current=false}
+   return;
+  }
   const next=startSelfExperiment(store,user,id);
   if(next===store){notify('项目已停用或无法开始练习');return}
   if(!await commit(next))return;
@@ -51,9 +64,15 @@ export function SelfExperimentPanel({store:base,user,setStore,notify,onDirtyChan
  }
  async function discard(){
   if(!active||!window.confirm('确定放弃这次练习？放弃后本项目不能再次领取，名额不再释放。'))return;
-  const next=discardSelfExperiment(store,user,active.id);
-  if(next===store){notify('无法放弃该练习');return}
-  if(!await commit(next))return;
+  if(store.school){
+   if(!revision.current||inFlight.current)return;
+   try{await commitSchoolSelf(store.school,{kind:'discard',id:active.id,expectedRevision:revision.current})}
+   catch(e){notify(e instanceof Error?e.message:'无法放弃该练习');return}
+  }else{
+   const next=discardSelfExperiment(store,user,active.id);
+   if(next===store){notify('无法放弃该练习');return}
+   if(!await commit(next))return;
+  }
   setSelected(null);notify('练习已放弃');
  }
  async function save(complete:boolean){
@@ -67,13 +86,24 @@ export function SelfExperimentPanel({store:base,user,setStore,notify,onDirtyChan
    }
    return;
   }
-  const next=saveSelfExperiment(store,user,active.id,result,complete);
+  if(store.school&&!revision.current){notify('请重新打开练习记录。');return}
+  const next=store.school?undefined:saveSelfExperiment(store,user,active.id,result,complete);
   if(next===store){notify('请填写有效的练习记录');return}
   inFlight.current=complete?'finish':'progress';
   setSaving(inFlight.current);
   try{
-   if(!await commit(next))return;
-   if(!complete&&queued.current!==null&&read.partial){
+   if(store.school){
+    const submit=(value:string,finish:boolean)=>commitSchoolSelf(store.school!,{kind:'save',id:active.id,
+     expectedRevision:revision.current!,result:value,complete:finish},false);
+    revision.current=(await submit(result,complete)).revision;
+    if(!complete&&queued.current!==null){
+     inFlight.current='finish';
+     revision.current=(await submit(queued.current,true)).revision;
+     complete=true;
+    }
+    window.dispatchEvent(new Event('school-experiments'));
+   }else if(!next||!await commit(next))return;
+   if(next&&!complete&&queued.current!==null&&read.partial){
     inFlight.current='finish';
     const expected=next.selfExperimentRuns?.find(r=>r.id===active.id);
     const fresh=await readExperimentPage(currentProject(),user,{view:'detail',selfId:active.id});
@@ -115,7 +145,7 @@ export function SelfExperimentPanel({store:base,user,setStore,notify,onDirtyChan
   <main className="experiment-dialog-main">
    <ExperimentTextSection title="实验指导" text={active.guide}/>
    <ExperimentTextSection title="自查标准" text={active.acceptance}/>
-   <label className="field">练习记录<textarea data-dialog-initial-focus aria-label="练习记录" maxLength={10000} readOnly={saving==='finish'||active.status==='已完成'||active.status==='待平台终验'} value={result} onChange={e=>setResult(e.target.value)}/></label>
+   <label className="field">练习记录<textarea data-dialog-initial-focus aria-label="练习记录" maxLength={10000} readOnly={saving==='finish'||active.status==='已完成'||active.status==='已放弃'||active.status==='待平台终验'} value={result} onChange={e=>setResult(e.target.value)}/></label>
   </main>
   <aside className="experiment-dialog-aside">
    <ExperimentTextSection title="参考资料" text={active.references}/>

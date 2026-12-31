@@ -12,6 +12,7 @@ import {enabledSkillCategories} from './skill-categories.ts';
 export type PlatformSkill={id:string;name:string;description:string;category:string;instruction:string;skillPackage?:SkillPackage;fields:SkillField[];outputSchema:string;roles:('教师端'|'学生端')[];enabled:boolean;updatedAt:string};
 const seed:PlatformSkill={id:'builtin-outline',name:'学习提纲整理',description:'根据主题整理学习目标、知识点与练习建议。',category:'学习辅助',instruction:'根据用户主题整理学习目标、核心知识点、学习顺序和练习建议。信息不足时说明需要补充的内容。',fields:[{name:'topic',type:'string',required:true}],outputSchema:'{"type":"object"}',roles:['教师端','学生端'],enabled:true,updatedAt:''};
 export function platformSkills(s:Store):PlatformSkill[]{
+ if(s.school)return s.platformSkills??[];
  const removed=new Set(s.removedPlatformSkillIds||[]);
  const saved=(s.platformSkills??[seed]).filter(k=>!removed.has(k.id));
  // Add new official templates while preserving edits and disabled states already saved.

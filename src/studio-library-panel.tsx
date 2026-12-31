@@ -30,7 +30,7 @@ export function StudioLibrary({store,user,setStore,notify,courseId}:Props){
   const controller=new AbortController();pending.current=controller;
   setBusy(true);setError('');
   try{
-   if(sessionStorage.getItem(SESSION_KEY)!==user.id)throw Error('请重新登录原账号。');
+   if(store.school?latest.current.school!==store.school||store.school.userId!==user.id:sessionStorage.getItem(SESSION_KEY)!==user.id)throw Error('请重新登录原账号。');
    await action(controller.signal);
   }catch(e){
    if(controller.signal.aborted)return;
@@ -54,11 +54,11 @@ export function StudioLibrary({store,user,setStore,notify,courseId}:Props){
    if(record.plan.kind!==row.kind||record.plan.count!==row.count||record.plan.goal!==row.goal||
     row.selection&&(row.selection.part!==selection?.part||row.selection.available!==selection?.available))
     throw Error('云端生成记录与原任务不匹配。');
-   await flushLearningWrites();
+   if(!store.school)await flushLearningWrites();
    signal.throwIfAborted();
-   if(sessionStorage.getItem(SESSION_KEY)!==user.id)throw Error('请重新登录原账号。');
+   if(store.school?latest.current.school!==store.school||store.school.userId!==user.id:sessionStorage.getItem(SESSION_KEY)!==user.id)throw Error('请重新登录原账号。');
    const local=latest.current;
-   if(!isCurrentStore(local))throw Error('本地记录不可用，请刷新后核对。');
+   if(!local.school&&!isCurrentStore(local))throw Error('本地记录不可用，请刷新后核对。');
    const nextStore=restoreStudioRecord(local,user,record);
    if(nextStore===local){
     if(!studioTasksFor(local,user).some(t=>t.id===record.id&&t.run?.digest===record.digest))
@@ -68,7 +68,7 @@ export function StudioLibrary({store,user,setStore,notify,courseId}:Props){
     // Like the task runner, wait for the IndexedDB transaction before
     // reporting success or refreshing the wallet.
     flushSync(()=>setStore(nextStore));
-    await flushLearningWrites();
+    if(!store.school)await flushLearningWrites();
     signal.throwIfAborted();
     if(remoteAccountCredits)creditsChanged();
     notify('已找回生成记录。');

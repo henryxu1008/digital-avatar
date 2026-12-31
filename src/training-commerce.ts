@@ -93,6 +93,7 @@ export function trainingDraftSaveIssue(s:Store,u:User,d:TrainingProductInput):st
  if(d.price&&!validTokenRate(d.price))return '费率须大于 0，最多 4 位整数和 4 位小数。';
 }
 export function saveTrainingProduct(s:Store,u:User,d:TrainingProductInput,partial=false):Store{
+ if(s.school)return s;
  const owner=own(s,u),all=productsFor(s,u),old=all.find(x=>x.id===d.id),name=d.name.trim(),description=d.description.trim(),price=d.price.trim();
  if(!owner||(partial?trainingDraftSaveIssue(s,u,d):trainingDraftIssue(s,u,d)))return s;
  const prior=old?(({versions,...snapshot})=>snapshot)(old):undefined;
@@ -123,6 +124,7 @@ export function updateCourseAssistant(s:Store,u:User,id:string,name:string,setti
  return audit({...s,personal:{...s.personal,[u.id]:{...owner,trainingProducts:productsFor(s,u).map(p=>p.id===id?nextItem:p)}}},actor,'更新课程 AI 助教 '+nameTrimmed);
 }
 export function changeTrainingProduct(s:Store,u:User,id:string,action:'submit'|'withdraw'|'remove'|'unpublish'):Store{
+ if(s.school)return s;
  const owner=own(s,u),all=productsFor(s,u),item=all.find(x=>x.id===id);
  if(!owner||!item)return s;
  const personality=action==='submit'?personalitySnapshot(owner.avatars.find(a=>a.id===item.avatarId)||{}):undefined;
@@ -137,12 +139,14 @@ export function changeTrainingProduct(s:Store,u:User,id:string,action:'submit'|'
 }
 
 export function reviewTrainingProduct(s:Store,u:User,ownerId:string,id:string,approved:boolean,note:string,expectedVersion?:string):Store{
+ if(s.school)return s;
  const actor=activeUser(s,u.id),owner=s.personal[ownerId],p=owner?.trainingProducts?.find(x=>x.id===id);
  const seller=s.users.find(x=>x.id===ownerId&&isPersonalUser(x));
  if(!actor||!canManageAdminPage(s,actor,'商品管理')||!seller||!p||p.status!=='待审核'||expectedVersion!==undefined&&p.updatedAt!==expectedVersion||!note.trim()||note.length>1000||approved&&(seller.status!=='启用'||trainingPublishIssue(s,seller,p)))return s;
  return audit({...s,personal:{...s.personal,[ownerId]:{...owner,trainingProducts:owner.trainingProducts!.map(x=>x.id===id?{...x,...(approved&&!x.personality?{personality:personalitySnapshot(s.personal[ownerId].avatars.find(a=>a.id===x.avatarId)||{})}:{}),status:approved?'已发布':'审核未通过',reviewNote:note.trim(),updatedAt:productTime(x.updatedAt)}:x)}}},actor,(approved?'审核发布':'审核驳回')+'智能服务 '+id);
 }
 export function adminUnpublishTrainingProduct(s:Store,u:User,ownerId:string,id:string,reason:string):Store{
+ if(s.school)return s;
  const actor=activeUser(s,u.id),owner=s.personal[ownerId],item=owner?.trainingProducts?.find(p=>p.id===id);
  if(!actor||!canManageAdminPage(s,actor,'商品管理')||!owner||!item||item.status!=='已发布'||!reason.trim()||reason.length>1000)return s;
  return audit({...s,personal:{...s.personal,[ownerId]:{...owner,trainingProducts:owner.trainingProducts!.map(p=>p.id===id?{...p,...closePendingPersonality(p),versions:previousVersion(p),status:'已下架',reviewNote:reason.trim(),updatedAt:productTime(p.updatedAt)}:p)}}},actor,'下架智能服务 '+id+' · '+reason.trim());

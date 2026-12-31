@@ -42,6 +42,10 @@ test('school configuration, signed-in navigation and disabled legacy site stay s
   '/teaching/courses/42/experiments','/teaching/courses/1/assignments','/teaching'])assert.equal(route(path),path);
  for(const path of ['https://other.example','//other.example','/api/school/login','/api/school/callback'])assert.equal(route(path),'/');
  assert.equal(route('/teaching?code=unknown&state=tag'),'/teaching');
+ assert.equal(route('/admin/?code=unknown'),'/admin/');
+ assert.equal(route('/?market=1&state=tag'),'/?market=1');
+ assert.equal(route('/?service=a-b&version=3&state=unknown'), '/?service=a-b&version=3');
+ assert.equal(route('/?service=https://untrusted.example'),'/');
 });
 
 function simulate(login,env){

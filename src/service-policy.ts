@@ -6,77 +6,42 @@ import {activeUser,courseIds,isFull,audit} from './identity.ts';
 import type {TrainingProduct} from './training-commerce.ts';
 import {hasPricedModels,validModelPointRates} from './model-point-pricing.ts';
 
-export const serviceCategories=['经济学与管理学'] as const;
-export type ServiceCategorySetting={name:string;enabled:boolean;parent?:string};
+import {categoryTree,categoryPath,enabledCategories,applyCategoryChange,serviceCategories,type ServiceCategorySetting,type CategoryChange} from '../shared/service-categories.ts';
+import {marketWorkspace} from './market-workspace-data.ts';
+export {serviceCategories,type ServiceCategorySetting};
 export const serviceCategorySettings=(s:Store):ServiceCategorySetting[]=>
  s.serviceCategoryRevision===1&&s.serviceCategorySettings?s.serviceCategorySettings:serviceCategories.map(name=>({name,enabled:true}));
-// Names remain stable product references. Parent links support any depth.
-export function serviceCategoryPath(s:Store,name:string):string[]{
- const rows=serviceCategorySettings(s),byName=new Map(rows.map(c=>[c.name,c]));
- const path:string[]=[],seen=new Set<string>();let current:string|undefined=name;
- while(current&&!seen.has(current)){
-  seen.add(current);path.unshift(current);
-  const row=byName.get(current);if(!row)break;
-  current=row.parent;
- }
- return path;
-}
-export function serviceCategoryTree(s:Store):ServiceCategorySetting[]{
- const rows=serviceCategorySettings(s),children=new Map<string,ServiceCategorySetting[]>();
- for(const row of rows){const key=row.parent||'';children.set(key,[...(children.get(key)||[]),row])}
- const stack=[...(children.get('')||[])].reverse(),result:ServiceCategorySetting[]=[],seen=new Set<string>();
- while(stack.length){const row=stack.pop()!;if(seen.has(row.name))continue;seen.add(row.name);result.push(row);
-  stack.push(...[...(children.get(row.name)||[])].reverse());
- }
- return result;
-}
-export const enabledServiceCategories=(s:Store)=>{
- const enabled=new Set<string>(),result:string[]=[];
- for(const row of serviceCategoryTree(s))if(row.enabled&&(!row.parent||enabled.has(row.parent))){enabled.add(row.name);result.push(row.name)}
- return result;
-};
+export const serviceCategoryPath=(s:Store,name:string)=>categoryPath(serviceCategorySettings(s),name);
+export const serviceCategoryTree=(s:Store)=>categoryTree(serviceCategorySettings(s));
+export const enabledServiceCategories=(s:Store)=>enabledCategories(serviceCategorySettings(s));
 // Include drafts and historical product versions so deleting a category cannot orphan them.
 export function serviceCategoryReferences(s:Store,name:string):number{
+ const official=marketWorkspace(s)?.state.categories;
+ if(official)return official.references?.find(r=>r.name===name)?.count??0;
  return (s.platformServices||[]).filter(p=>p.category===name).length+
   (productReference(s,'category',name)??s.users.reduce((n,u)=>n+(s.personal[u.id]?.trainingProducts||[]).filter(p=>
    p.policy?.category===name||p.versions?.some(v=>v.policy?.category===name)).length,0));
 }
-export function deleteServiceCategory(s:Store,u:User,name:string):Store{
- const actor=activeUser(s,u.id),settings=serviceCategorySettings(s),item=settings.find(c=>c.name===name);
- if(!actor||!canManageAdminPage(s,actor,'商品管理')||!item||settings.some(c=>c.parent===name)||serviceCategoryReferences(s,name)>0)return s;
- return audit({...s,serviceCategorySettings:settings.filter(c=>c.name!==name),serviceCategoryRevision:1},actor,'删除业务分类 '+name);
+function change(s:Store,u:User,input:CategoryChange,message:string){
+ const actor=activeUser(s,u.id);
+ if(!actor||!canManageAdminPage(s,actor,'商品管理'))return s;
+ const next=applyCategoryChange(serviceCategorySettings(s),input,name=>serviceCategoryReferences(s,name)>0);
+ return next?audit({...s,serviceCategorySettings:next,serviceCategoryRevision:1},actor,message):s;
 }
-export function updateServiceCategory(s:Store,u:User,name:string,enabled:boolean,create=false,parent?:string):Store{
- const actor=activeUser(s,u.id),settings=serviceCategorySettings(s),value=name.trim();
- if(!actor||!canManageAdminPage(s,actor,'商品管理')||!value||value.length>20||['全部','未分类','群聊'].includes(value))return s;
- const old=settings.find(c=>c.name===value);
- if(create&&parent&&!enabledServiceCategories(s).includes(parent))return s;
- if(!create&&enabled&&old?.parent&&!enabledServiceCategories(s).includes(old.parent))return s;
- if(create?!!old:!old)return s;
- if(old?.enabled===enabled)return s;
- const next=create?[...settings,{name:value,enabled,...(parent?{parent}:{})}]:settings.map(c=>c.name===value?{...c,enabled}:c);
- return audit({...s,serviceCategorySettings:next,serviceCategoryRevision:1},actor,(create?'新增':enabled?'启用':'停用')+'业务分类 '+value);
+export function deleteServiceCategory(s:Store,u:User,name:string){
+ return change(s,u,{kind:'remove',name},'删除业务分类 '+name);
 }
-export function renameServiceCategory(s:Store,u:User,name:string,newName:string):Store{
- const actor=activeUser(s,u.id),rows=serviceCategorySettings(s),value=newName.trim();
- if(!actor||!canManageAdminPage(s,actor,'商品管理')||!rows.some(c=>c.name===name)||!value||value.length>20||
-  ['全部','未分类','群聊'].includes(value)||rows.some(c=>c.name===value)||serviceCategoryReferences(s,name)>0)return s;
- return audit({...s,serviceCategoryRevision:1,serviceCategorySettings:rows.map(c=>({...c,name:c.name===name?value:c.name,...(c.parent===name?{parent:value}:{})}))},actor,'重命名业务分类 '+name+' → '+value);
+export function updateServiceCategory(s:Store,u:User,name:string,enabled:boolean,create=false,parent?:string){
+ return change(s,u,create?{kind:'add',name,enabled,parent}:{kind:'toggle',name,enabled},(create?'新增':enabled?'启用':'停用')+'业务分类 '+name.trim());
 }
-export function moveServiceCategory(s:Store,u:User,name:string,direction:-1|1):Store{
- const actor=activeUser(s,u.id),rows=serviceCategorySettings(s),item=rows.find(c=>c.name===name);
- if(!actor||!canManageAdminPage(s,actor,'商品管理')||!item)return s;
- const siblings=rows.filter(c=>c.parent===item.parent),index=siblings.findIndex(c=>c.name===name),other=siblings[index+direction];
- if(!other)return s;
- const next=[...rows],a=next.indexOf(item),b=next.indexOf(other);[next[a],next[b]]=[next[b],next[a]];
- return audit({...s,serviceCategoryRevision:1,serviceCategorySettings:next},actor,'调整业务分类顺序 '+name);
+export function renameServiceCategory(s:Store,u:User,name:string,value:string){
+ return change(s,u,{kind:'rename',name,value},'重命名业务分类 '+name+' → '+value.trim());
 }
-export function reparentServiceCategory(s:Store,u:User,name:string,parent?:string):Store{
- const actor=activeUser(s,u.id),rows=serviceCategorySettings(s),item=rows.find(c=>c.name===name);
- if(!actor||!canManageAdminPage(s,actor,'商品管理')||!item||(item.parent||'')===(parent||''))return s;
- if(parent&&(!enabledServiceCategories(s).includes(parent)||serviceCategoryPath(s,parent).includes(name)))return s;
- const next=rows.map(c=>c.name===name?{...c,parent:parent||undefined}:c);
- return audit({...s,serviceCategorySettings:next,serviceCategoryRevision:1},actor,'调整业务分类上级 '+name);
+export function moveServiceCategory(s:Store,u:User,name:string,direction:-1|1){
+ return change(s,u,{kind:'move',name,direction},'调整业务分类顺序 '+name);
+}
+export function reparentServiceCategory(s:Store,u:User,name:string,parent?:string){
+ return change(s,u,{kind:'parent',name,parent},'调整业务分类上级 '+name);
 }
 export type ServicePolicy={category:string;inputRate:string;outputRate:string;freeCourseIds:number[];courseId?:number;pricingMode?:'model'|'product'|'markup';multiplier?:string};
 export type ServiceUsage={id:string;sessionId:string;productId:string;productName:string;version:string;ownerId:string;buyerId:string;inputRate:string;outputRate:string;inputTokens:number;outputTokens:number;points:number;basePoints?:number;pricingMultiplier?:string;freeReason?:string;commission?:number;authorShare?:number;platformRetained?:number;commissionRate?:number;commissionVersion?:string;courseId?:number;learningMode?:string;assistantConfig?:{welcome:string;thinking:boolean;search:boolean;guidance:string};time:string;estimated:boolean;modelProvider?:string;modelName?:string;fallbackFrom?:string;fallbackReason?:string;requestMs?:number};

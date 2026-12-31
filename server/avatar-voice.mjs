@@ -1,3 +1,5 @@
+import {sharedState} from './shared-state.mjs';
+import {voicePostgres} from './voice-postgres.mjs';
 import {DatabaseSync} from 'node:sqlite';
 import {createHash,randomUUID} from 'node:crypto';
 import {mkdirSync} from 'node:fs';
@@ -48,7 +50,7 @@ function settings(env){
  try{url=new URL(env.VOICE_PROVIDER==='model'?'https://managed.invalid':eleven?'https://api.elevenlabs.io':env.VOICE_GATEWAY_URL);presets=JSON.parse(env.VOICE_PRESETS_JSON||'[]')}catch{return null}
  const local=['localhost','127.0.0.1','[::1]'].includes(url.hostname);
  if(!(url.protocol==='https:'||local&&url.protocol==='http:')||url.username||url.password||url.search||url.hash||
-  !env.VOICE_GATEWAY_KEY||!env.VOICE_DB||!Array.isArray(presets)||presets.length>100||
+  !env.VOICE_GATEWAY_KEY||(!env.VOICE_DB&&!sharedState(env))||!Array.isArray(presets)||presets.length>100||
   presets.some(p=>!p||!safeId(p.id)||!voiceId(p.providerId)||typeof p.name!=='string'||!p.name.trim()||p.name.length>80||
    typeof p.description!=='string'||p.description.length>300)||new Set(presets.map(p=>p.id)).size!==presets.length||
   !(rate(env.VOICE_CLONE_POINTS)||env.VOICE_CLONE_POINTS==='0')||
@@ -58,6 +60,7 @@ function settings(env){
 
 // The platform stores ownership and opaque provider references only. Recordings are sent to the configured provider.
 export function createAvatarVoiceService({env=process.env,fetcher=fetch,redis,database,configStore,teachingPool}={}){
+ const pg=sharedState(env)?voicePostgres(env):undefined;
  const configs=configStore||createVoiceConfigStore(env);
  const accounting=gatewayAccounting(env,teachingPool,settleScript,freeRecordScript);
  async function accountVoice(actor,config,id,client,run){
@@ -171,11 +174,12 @@ export function createAvatarVoiceService({env=process.env,fetcher=fetch,redis,da
   }catch(e){if(e.status)throw e;throw fail(502,'声音服务响应格式无效。')}
  }
  function ownVoice(actor,id,avatar){
+  if(pg)return safeId(id)&&pg.find(id,actor.sub);
   return safeId(id)&&storage().prepare('SELECT * FROM voices WHERE id=? AND owner=?').get(id,actor.sub);
  }
- function resolveVoice(config,actor,b){
+ async function resolveVoice(config,actor,b){
   if(b.kind==='preset')return config.presets.find(p=>p.id===b.id)?.providerId;
-  if(b.kind==='clone')return ownVoice(actor,b.id,b.avatarId)?.provider;
+  if(b.kind==='clone')return (await ownVoice(actor,b.id,b.avatarId))?.provider;
  }
  async function handle(req,b){
   if(!env.PLATFORM_ORIGIN||req.headers.origin&&req.headers.origin!==new URL(env.PLATFORM_ORIGIN).origin)throw fail(403,'请求来源无效。');
@@ -194,18 +198,18 @@ export function createAvatarVoiceService({env=process.env,fetcher=fetch,redis,da
    if(!service?.voicePresetId||service.voicePresetId!==b.id)throw fail(403,'该声音未挂载到当前发布服务。');
   }
   const voiceOwner=review?{sub:b.ownerId}:actor;
-  let runtime=configs.runtime(),config=settings({...runtime,VOICE_ENABLED:'true'});
+  let runtime=await configs.runtime(),config=settings({...runtime,VOICE_ENABLED:'true'});
   // A published Qwen model makes private voices available without a separate admin switch.
   // Persist the binding so existing private voices never drift to another model.
-  if(!config&&env.VOICE_DB&&!configs.read()){
+  if(!config&&(pg||env.VOICE_DB)&&!await configs.read()){
    const ref=await resolveDefaultVoiceCloneModel(actor.iss,env,redis);
    if(ref){
     try{
-     configs.save({sub:ref.owner,iss:ref.issuer,permissions:['models:manage']},{revision:0,config:{
+     await configs.save({sub:ref.owner,iss:ref.issuer,permissions:['models:manage']},{revision:0,config:{
       provider:'model',endpoint:'',modelRef:{id:ref.id,provider:ref.provider,name:ref.name},
       enabled:false,cloneEnabled:true,clonePoints:'0',previewPoints:'0',presets:[]}});
     }catch(e){if(e.status!==409)throw e}
-    runtime=configs.runtime();config=settings({...runtime,VOICE_ENABLED:'true'});
+    runtime=await configs.runtime();config=settings({...runtime,VOICE_ENABLED:'true'});
    }
   }
   const enabled=runtime.VOICE_ENABLED!=='false';
@@ -218,12 +222,21 @@ export function createAvatarVoiceService({env=process.env,fetcher=fetch,redis,da
     ...(speech?.protocol==='qwen-audio-tts'?{tokenRates:{inputRate:speech.inputRate,outputRate:speech.outputRate}}:{})};
   }
   if(req.method==='POST'&&b?.action==='library'){
+   if(pg)return {clones:await pg.list(actor.sub)};
    const db=storage();
    return {clones:db.prepare('SELECT id,name,created FROM voices WHERE owner=? ORDER BY created DESC').all(actor.sub)};
   }
   if(req.method==='POST'&&b?.action==='library-rename'){
-   if(!ownVoice(actor,b.id)||typeof b.name!=='string'||!b.name.trim()||b.name.length>60)throw fail(400,'请输入有效的私人音色名称。');
-   storage().prepare('UPDATE voices SET name=? WHERE owner=? AND id=?').run(b.name.trim(),actor.sub,b.id);
+   const voice=await ownVoice(actor,b.id);
+   if(!voice||typeof b.name!=='string'||!b.name.trim()||b.name.length>60)throw fail(400,'请输入有效的私人音色名称。');
+   // A repeated acknowledgement may confirm the same target. A stale tab
+   // may not replace a different name chosen on another device.
+   const expected=b.expectedName??(!pg&&!env.SCHOOL_OIDC_ISSUER?voice.name:undefined);
+   if(typeof expected!=='string'||!expected||expected.length>60)throw fail(409,'音色已更新，请重新核对。');
+   const next=b.name.trim();
+   if(pg)await pg.rename(next,actor.sub,b.id,expected);
+   else if(!storage().prepare('UPDATE voices SET name=? WHERE owner=? AND id=? AND name IN (?,?)')
+    .run(next,actor.sub,b.id,expected,next).changes)throw fail(409,'音色已更新，请重新核对。');
    return {updated:true};
   }
   // Library voices belong to the account and can be selected by any of its avatars.
@@ -233,11 +246,11 @@ export function createAvatarVoiceService({env=process.env,fetcher=fetch,redis,da
   else if(req.method==='POST'&&b?.action==='official-preview')b={...b,action:'preview',avatarId:0,kind:'preset'};
   else if(!avatarId(b?.avatarId))throw fail(400,'请求参数无效。');
   if(req.method!=='POST'||!b)throw fail(400,'请求参数无效。');
-  const db=storage();
+  const db=pg?undefined:storage(),revision=runtime.VOICE_CONFIG_REVISION??0;
   if(review){
-   const selected=db.prepare('SELECT kind,id FROM selections WHERE owner=? AND avatar=?').get(voiceOwner.sub,b.avatarId);
-   const available=!!selected&&(enabled||selected.kind==='clone'&&config.cloneEnabled)&&!!resolveVoice(config,voiceOwner,{...selected,avatarId:b.avatarId});
-   const name=available?(selected.kind==='clone'?ownVoice(voiceOwner,selected.id,b.avatarId)?.name:config.presets.find(p=>p.id===selected.id)?.name):undefined;
+   const selected=pg?await pg.get(voiceOwner.sub,b.avatarId):db.prepare('SELECT kind,id FROM selections WHERE owner=? AND avatar=?').get(voiceOwner.sub,b.avatarId);
+   const available=!!selected&&(enabled||selected.kind==='clone'&&config.cloneEnabled)&&!!await resolveVoice(config,voiceOwner,{...selected,avatarId:b.avatarId});
+   const name=available?(selected.kind==='clone'?(await ownVoice(voiceOwner,selected.id,b.avatarId))?.name:config.presets.find(p=>p.id===selected.id)?.name):undefined;
    if(b.action==='review-selection')return {available,name:name||''};
    if(!available)throw fail(404,'该分身关联的声音已失效或尚未设置。');
    b={...b,action:'preview',kind:selected.kind,id:selected.id};
@@ -245,20 +258,22 @@ export function createAvatarVoiceService({env=process.env,fetcher=fetch,redis,da
   const privateAction=config.cloneEnabled&&(b.action==='clone'||['preview','select'].includes(b.action)&&b.kind==='clone');
   if(!enabled&&!privateAction&&!['list','delete'].includes(b.action)&&!(b.action==='select'&&b.kind==='default'))throw fail(403,'管理员已停用声音服务。');
   if(b.action==='list'){
-   const clones=db.prepare('SELECT id,name,created FROM voices WHERE owner=? ORDER BY created DESC').all(actor.sub);
-   const selected=db.prepare('SELECT kind,id FROM selections WHERE owner=? AND avatar=?').get(actor.sub,b.avatarId);
+   const clones=pg?await pg.list(actor.sub):db.prepare('SELECT id,name,created FROM voices WHERE owner=? ORDER BY created DESC').all(actor.sub);
+   const selected=pg?await pg.get(actor.sub,b.avatarId):db.prepare('SELECT kind,id FROM selections WHERE owner=? AND avatar=?').get(actor.sub,b.avatarId);
    return {clones,selected:selected||null,selectionUnavailable:!!selected&&
-    ((!enabled&&!(selected.kind==='clone'&&config.cloneEnabled))||!resolveVoice(config,actor,{...selected,avatarId:b.avatarId}))};
+    ((!enabled&&!(selected.kind==='clone'&&config.cloneEnabled))||!await resolveVoice(config,actor,{...selected,avatarId:b.avatarId}))};
   }
   if(b.action==='select'){
-   if(b.kind==='default'){db.prepare('DELETE FROM selections WHERE owner=? AND avatar=?').run(actor.sub,b.avatarId);return {selected:null}}
-   if(!resolveVoice(config,actor,b))throw fail(404,'音色已失效或无权使用。');
-   db.prepare('INSERT OR REPLACE INTO selections(owner,avatar,kind,id) VALUES(?,?,?,?)').run(actor.sub,b.avatarId,b.kind,b.id);
+   if(b.kind==='default'){if(pg)await pg.clear(actor.sub,b.avatarId);else db.prepare('DELETE FROM selections WHERE owner=? AND avatar=?').run(actor.sub,b.avatarId);return {selected:null}}
+   if(!await resolveVoice(config,actor,b))throw fail(404,'音色已失效或无权使用。');
+   if(pg)await pg.select(actor.sub,b.avatarId,b.kind,b.id,revision);
+   else db.prepare('INSERT OR REPLACE INTO selections(owner,avatar,kind,id) VALUES(?,?,?,?)').run(actor.sub,b.avatarId,b.kind,b.id);
    return {selected:{kind:b.kind,id:b.id}};
   }
   if(b.action==='delete'){
-   const voice=ownVoice(actor,b.id,b.avatarId);if(!voice)throw fail(404,'声音不存在或无权删除。');
+   const voice=await ownVoice(actor,b.id,b.avatarId);if(!voice)throw fail(404,'声音不存在或无权删除。');
    await upstream(config,'/voices/'+encodeURIComponent(voice.provider),'DELETE');
+   if(pg){await pg.remove(b.id,actor.sub);return {deleted:true}}
    db.prepare('DELETE FROM voices WHERE id=? AND owner=?').run(b.id,actor.sub);
    db.prepare("DELETE FROM selections WHERE owner=? AND kind='clone' AND id=?").run(actor.sub,b.id);
    return {deleted:true};
@@ -273,15 +288,16 @@ export function createAvatarVoiceService({env=process.env,fetcher=fetch,redis,da
    bytes=Buffer.from(b.audioBase64,'base64');mime=b.mime.split(';')[0].toLowerCase();
    if(!bytes.length||bytes.length>maxAudio||bytes.toString('base64')!==b.audioBase64||!validAudio(bytes,mime))throw fail(400,'录音格式无效或超过 3 MB。');
   }else{
-   provider=resolveVoice(config,voiceOwner,b);
+   provider=await resolveVoice(config,voiceOwner,b);
    if(!provider||typeof b.text!=='string'||!b.text.trim()||b.text.length>500)throw fail(400,'请选择有效音色并输入不超过 500 字的预览文本。');
   }
   const id=actor.sub+':'+b.requestId,receiptKey='voice:receipt:'+id,lock='voice:lock:'+id;
   const fingerprint=digest([b.action,b.avatarId,b.kind,b.id,b.name,b.text,b.mime,bytes?digest(bytes.toString('base64')):null,...(review?[voiceOwner.sub,'review']:[])]);
-  function previous(raw){
+  async function previous(raw){
    const receipt=JSON.parse(raw);
    if(receipt.fingerprint!==fingerprint)throw fail(409,'请求编号已使用。');
    if(b.action==='preview')throw fail(409,'该预览已结算，请重新生成。');
+   if(!await ownVoice(actor,receipt.result.id))throw fail(404,'声音不存在或无权查看。');
    return receipt.result;
   }
   const client=redis||redisClient(runtime,fetcher),old=await client(['GET',receiptKey]);
@@ -301,7 +317,7 @@ export function createAvatarVoiceService({env=process.env,fetcher=fetch,redis,da
   let units=tokenSpeech?tokenUsageUnits(speechConfig,Buffer.byteLength(b.text||'','utf8'),1024):
    b.action==='clone'?config.cloneRate:modelRate!==null?Math.round(modelRate*10000):config.previewRate,seconds,tokenUsage;
   const wallet='wallet:units:'+actor.sub,hold='skill:hold:'+actor.sub;
-  let reserved=false,created,settling=false,result,audio;
+  let reserved=false,created,settling=false,result,audio,localId;
   try{
    const cached=await dbCall(['GET',receiptKey]);
    if(cached)return previous(cached);
@@ -317,8 +333,10 @@ export function createAvatarVoiceService({env=process.env,fetcher=fetch,redis,da
    if(count===1)await dbCall(['EXPIRE',minute,120]);if(count>12)throw fail(429,'请求过于频繁。');
    if(b.action==='clone'){
     await upstream(config,'/voices/clone','POST',{name:b.name.trim(),consent:true,audioBase64:bytes.toString('base64'),mime},value=>{created=value});
-    const localId=randomUUID(),time=new Date().toISOString();
-    db.prepare('INSERT INTO voices(id,owner,avatar,provider,name,created) VALUES(?,?,?,?,?,?)').run(localId,actor.sub,b.avatarId,created,b.name.trim(),time);
+    localId=randomUUID();
+    const time=new Date().toISOString();
+    if(pg)await pg.add(revision,localId,actor.sub,b.avatarId,created,b.name.trim(),time);
+    else db.prepare('INSERT INTO voices(id,owner,avatar,provider,name,created) VALUES(?,?,?,?,?,?)').run(localId,actor.sub,b.avatarId,created,b.name.trim(),time);
     result={id:localId,name:b.name.trim(),created:time,points:units/10000};
    }else{
     const response=await upstream(config,'/speech','POST',{voiceId:provider,text:b.text.trim()});
@@ -341,6 +359,8 @@ export function createAvatarVoiceService({env=process.env,fetcher=fetch,redis,da
     }
     audio={mime:response.mime,audioBase64:response.audioBase64};result={points:units/10000,...(seconds?{seconds}:{})};
    }
+   if(pg&&(((await pg.read())?.revision??0)!==revision||b.action==='preview'&&provider!==await resolveVoice(config,voiceOwner,b)))
+    throw fail(409,'声音或渠道配置已更新，请重新核对。');
    const receipt=JSON.stringify({fingerprint,result}),entry=JSON.stringify({id,userId:actor.sub,kind:review?'review-preview':b.action,account:review?'平台':'个人',units,
    ...(modelRate!==null?{modelId:config.modelRef.id,rate:modelRate,seconds}:{}),
    ...(tokenUsage?{modelId:config.modelRef.id,...tokenUsage,inputRate:speechConfig.inputRate,outputRate:speechConfig.outputRate}:{}),time:new Date().toISOString()});
@@ -362,7 +382,11 @@ export function createAvatarVoiceService({env=process.env,fetcher=fetch,redis,da
      reserved=false;created=undefined;return {...receipt.result,...audio};
     }}
    }
-   if(created){db.prepare('DELETE FROM voices WHERE owner=? AND avatar=? AND provider=?').run(actor.sub,b.avatarId,created);
+   if(created){
+    if(localId){
+     if(pg)await pg.remove(localId,actor.sub);
+     else db.prepare('DELETE FROM voices WHERE owner=? AND id=?').run(actor.sub,localId);
+    }
     await upstream(config,'/voices/'+encodeURIComponent(created),'DELETE').catch(()=>{})}
    throw e;
   }finally{
@@ -379,7 +403,7 @@ export function createAvatarVoiceService({env=process.env,fetcher=fetch,redis,da
   });
  }
  async function testPreset(presetId,actor){
-  const runtime=configs.runtime(),config=settings({...runtime,VOICE_ENABLED:'true'});
+  const runtime=await configs.runtime(),config=settings({...runtime,VOICE_ENABLED:'true'});
   const preset=config?.presets.find(p=>p.id===presetId);
   if(!preset)throw fail(400,'请选择已保存且启用的预制音色。');
   return testVoice(actor,config,preset.providerId);
@@ -389,7 +413,7 @@ export function createAvatarVoiceService({env=process.env,fetcher=fetch,redis,da
   if(!c||!p||!safeId(p.id)||!voiceId(p.providerId)||!['model','elevenlabs','gateway'].includes(c.provider))
    throw fail(400,'请选择有效的草稿音色和渠道。');
   await validateModel(actor,{config:c});
-  const current=configs.read();
+  const current=await configs.read();
   let endpoint='',secret='';
   if(c.provider==='gateway'){
    try{const url=new URL(c.endpoint),local=['localhost','127.0.0.1','[::1]'].includes(url.hostname);
@@ -410,7 +434,7 @@ export function createAvatarVoiceService({env=process.env,fetcher=fetch,redis,da
   return testVoice(actor,config,p.providerId);
  }
  async function availablePresets(){
-  const runtime=configs.runtime(),config=settings({...runtime,VOICE_ENABLED:'true'});
+  const runtime=await configs.runtime(),config=settings({...runtime,VOICE_ENABLED:'true'});
   if(!config)throw fail(503,'请先保存有效的声音渠道配置。');
   const result=await upstream(config,'/voices','GET');
   const entries=Array.isArray(result.voices)?result.voices:[];

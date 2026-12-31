@@ -114,7 +114,7 @@ test('administrator authority is explicit, paired and withdrawn atomically on ch
   data.accounts.at(index).oidcPermissions=permissions;
   return replaceRoster(pool,data);
  };
- for(const values of [['skills:manage'],['experiments:manage'],['experiments:finalize'],['knowledge:manage','knowledge:manage']])
+ for(const values of [['memory:use'],['nonexistent:permission'],['experiments:manage'],['experiments:finalize'],['knowledge:manage','knowledge:manage']])
   await assert.rejects(apply(1,values),status(400));
  await assert.rejects(apply(1,experiments,0),status(400));
  const all=await apply(1,experiments);
@@ -132,6 +132,12 @@ test('administrator authority is explicit, paired and withdrawn atomically on ch
  await assert.rejects(login(),status(403));
  await apply(5,['knowledge:manage']);
  await assert.rejects(readSchoolSession(pool,iss,b.sessionId),status(401));
+ const knowledge=await login();
+ await apply(6,['skills:manage']);
+ await assert.rejects(readSchoolSession(pool,iss,knowledge.sessionId),status(401));
+ const skills=await login();
+ assert.deepEqual(skills.actor.courseIds,[]);
+ assert.deepEqual(skills.actor.permissions,['skills:manage']);
 });
 
 test('multiple devices, absolute expiry, issuer scope, logout, revocation and cleanup use the runtime grants',async t=>{

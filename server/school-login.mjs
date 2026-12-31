@@ -21,15 +21,16 @@ function redirect(res,location,cookies=[]){
  res.end();
 }
 
-// Keep only routes belonging to these two teaching applications. Never
+// Keep only known routes, including the independent market console. Never
 // forward callback parameters or arbitrary URLs on a successful sign-in.
 export function schoolReturnPath(value,origin){
  if(!value||!/^\/(?!\/)/.test(value)||value.length>2048)return '/';
  try{
   const url=new URL(value,origin);
-  if(url.origin!==origin||!/^\/(?:(?:teacher|student|admin)(?:\/[a-z0-9-]+)?|teaching(?:\/courses\/[1-9]\d*(?:\/[a-z-]+)?)?\/?)?$/.test(url.pathname))return '/';
+  if(url.origin!==origin||!/^\/(?:(?:teacher|student|admin)(?:\/[a-z0-9-]+)?|admin\/|teaching(?:\/courses\/[1-9]\d*(?:\/[a-z-]+)?)?\/?)?$/.test(url.pathname))return '/';
   const safe=new URLSearchParams();
-  for(const key of ['course','view','teaching']){
+  if(url.pathname==='/'&&url.searchParams.get('market')==='1')safe.set('market','1');
+  for(const key of ['course','view','teaching','service','version']){
    const arg=url.searchParams.get(key);
    if(arg&&/^[a-z0-9-]{1,48}$/.test(arg))safe.set(key,arg);
   }

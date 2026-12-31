@@ -14,7 +14,7 @@ import {notesFor,noteSourceAllowed} from './learning-notes.ts';
 import {visibleQuizAttempts,quizSummary} from './course-quiz.ts';
 import {experimentRunsFor,experimentAssignmentsFor,studentExperimentAction} from './experiments.ts';
 import type {ExperimentAttachment} from './experiments.ts';
-export type LearningArtifact={id:string;kind:'自测报告'|'学习笔记快照'|'实验成果'|'教学产物'|StudioKind;artifactType?:'教案'|'课堂方案'|'学情分析报告'|'教学内容';sourceId:string;title:string;content:string;courseId?:number;courseName?:string;materials:string[];createdAt:string;studio?:StudioOutput;sourceVersions?:Record<string,string>;taskId?:string;studyProgress?:{answers:Record<number,string>;mastered:number[];updatedAt?:string;quizHistory?:{id:string;answers:Record<number,string>;createdAt:string}[]}};
+export type LearningArtifact={id:string;kind:'自测报告'|'学习笔记快照'|'实验成果'|'教学产物'|StudioKind;artifactType?:'教案'|'课堂方案'|'学情分析报告'|'教学内容';sourceId:string;title:string;content:string;courseId?:number;courseName?:string;materials:string[];createdAt:string;studio?:StudioOutput;sourceVersions?:Record<string,string>;taskId?:string;studyProgress?:{revision?:number;answers:Record<number,string>;mastered:number[];updatedAt?:string;quizHistory?:{id:string;answers:Record<number,string>;createdAt:string}[]}};
 export type ArtifactSource=Omit<LearningArtifact,'id'|'createdAt'>;
 /** Structured Studio snapshot lets previews and published details use the same viewer. */
 export function publicationContentForArtifact(a:LearningArtifact){
@@ -34,7 +34,7 @@ export function publicationContentForArtifact(a:LearningArtifact){
  if(a.kind!=='自测题'||a.studio?.kind!=='自测题'||!a.studio.quiz?.length)return a.content;
  return a.studio.quiz.map((q,i)=>[
   `第 ${i+1} 题`,q.question.trim(),
-  ...q.options.map((option,index)=>`${String.fromCharCode(65+index)}. ${option}${option===q.answer?'（正确答案）':''}`),
+  ...q.options.map((option,index)=>`${String.fromCharCode(65+index)}. ${option}${(q.type==='多选题'?q.correctAnswers?.includes(option):option===q.answer)?'（正确答案）':''}`),
   `答案：${q.answer}`,
   ...(q.explanation?.trim()?[`解析：${q.explanation.trim()}`]:[]),
   `来源：${q.source} · ${q.label}`
@@ -46,7 +46,7 @@ export function studioOutputFromPublication(content:string):StudioOutput|undefin
   const value=JSON.parse(content.slice(prefix.length)) as Partial<StudioOutput>;
   if(!value||typeof value!=='object'||!studioKinds.includes(value.kind as StudioKind)||!Array.isArray(value.cards)||!value.cards.length||value.cards.length>100)return;
   if(value.cards.some(card=>!card||typeof card.heading!=='string'||typeof card.text!=='string'||typeof card.source!=='string'||typeof card.label!=='string'))return;
-  if(value.quiz!==undefined&&(!Array.isArray(value.quiz)||value.quiz.length>100||value.quiz.some(q=>!q||typeof q.question!=='string'||typeof q.answer!=='string'||!Array.isArray(q.options)||q.options.some(option=>typeof option!=='string')||typeof q.source!=='string'||typeof q.label!=='string')))return;
+  if(value.quiz!==undefined&&(!Array.isArray(value.quiz)||value.quiz.length>100||value.quiz.some(q=>!q||typeof q.question!=='string'||typeof q.answer!=='string'||!Array.isArray(q.options)||q.type==='多选题'&&(!Array.isArray(q.correctAnswers)||q.correctAnswers.length<2||new Set(q.correctAnswers).size!==q.correctAnswers.length||q.correctAnswers.some(option=>!q.options.includes(option)))||q.options.some(option=>typeof option!=='string')||typeof q.source!=='string'||typeof q.label!=='string')))return;
   return value as StudioOutput;
  }catch{return}
 }

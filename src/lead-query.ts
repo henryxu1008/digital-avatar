@@ -1,4 +1,5 @@
 import {promisifyRequest as read} from 'idb-keyval';
+import {schoolLeads,schoolLeadDetail,caseWrite} from './school-cases.ts';
 import {followLead} from './consultation.ts';
 import type {User,Store,Lead,LeadStatus} from './identity.ts';
 import {activityRow,activityKey,activityChange} from './activity-records.ts';
@@ -19,6 +20,7 @@ export async function receiptFor(ownerId:string,productId:string|undefined,reque
 }
 
 export async function leadPage(store:Store,user:User,filters:{source:string;status:string;term:string;page:number},signal:AbortSignal){
+ if(store.school)return schoolLeads(user,filters,signal);
  return readOperations(store,user.id,'author',signal,async(table,space,check)=>{
   const {term,page}=filters;
   const by=(s:string)=>s==='全部'?'':s;
@@ -49,6 +51,7 @@ export async function leadPage(store:Store,user:User,filters:{source:string;stat
  });
 }
 export function leadDetail(store:Store,user:User,id:string,signal:AbortSignal){
+ if(store.school)return schoolLeadDetail(user,id,signal);
  return readOperations(store,user.id,'author',signal,async(table,space)=>{
   const cell=await read<Cell|undefined>(table.get([space,activityKey('leads',id)]));
   if(!cell)return;
@@ -57,6 +60,11 @@ export function leadDetail(store:Store,user:User,id:string,signal:AbortSignal){
  });
 }
 export async function updateLead(store:Store,user:User,cell:Cell,status:LeadStatus,note:string){
+ if(store.school){
+  await caseWrite(store,{action:'ops-update',id:cell.key,expectedRevision:Number(cell.tag),
+   decision:status==='跟进中'?'follow':'close',note:note.trim(),...(status==='已完成'?{completed:true}:{})});
+  return;
+ }
  const ctx=historyContext(store),{row,rank}=activityRow<'leads'>(cell);
  if(!ctx||ctx.actor!==user.id||row.ownerId!==user.id)throw new StoreConflict();
  ctx.check();

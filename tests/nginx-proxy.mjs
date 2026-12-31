@@ -70,6 +70,8 @@ test('Nginx forwards a 123-second non-streaming response and enforces exact body
  });
  const limits={...routeLimits,'/api/payments':defaultBodyBytes,'/api/learning-execution/tasks':executionBodyBytes,
   '/api/teaching/v1/works/1/grades':teachingLimits.work,
+  '/api/teaching/v1/resources':teachingLimits.work,
+  '/api/teaching/v1/resource-files/5942026a-6910-47f2-8856-387955963306/parts/0':teachingLimits.work,
   '/api/teaching/v1/courses/7/experiments/submissions':teachingLimits.submission};
  const run='await ('+checkProxy.toString()+')('+JSON.stringify(limits)+')';
  const result=await client.exec(['node','--input-type=module','-e',run]);

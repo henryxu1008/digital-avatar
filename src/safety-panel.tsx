@@ -1,3 +1,4 @@
+import {schoolFetch,schoolSession} from './school-session.ts';
 import {requestBody} from '../shared/request-limits.mjs';
 import {useEffect,useMemo,useState} from 'react';
 import {ShieldCheck,BookOpen,SlidersHorizontal,FlaskConical,History,Plus,Search,Check,ShieldAlert,RotateCcw} from 'lucide-react';
@@ -7,7 +8,7 @@ import type {SafetyRule,SafetyScope,SafetyLevel,SafetyPolicies,SafetySnapshot,Sa
 import {useDialogKeyboard} from './use-dialog-keyboard';
 import './safety-panel.css';
 
-const serverMode=import.meta.env.VITE_CONTENT_SAFETY_SERVER==='true';
+const serverMode=!!schoolSession||import.meta.env?.VITE_CONTENT_SAFETY_SERVER==='true';
 type Props={store:Store;user:User;setStore:React.Dispatch<React.SetStateAction<Store>>;notify:(s:string)=>void;leaveGuard?:React.RefObject<(()=>boolean)|null>};
 type Draft={id?:string;term:string;scope:SafetyScope;level:SafetyLevel;enabled:boolean;updatedAt?:string};
 const tabs=[{name:'敏感词库',icon:BookOpen},{name:'审核策略',icon:SlidersHorizontal},{name:'策略测试',icon:FlaskConical},{name:'版本记录',icon:History}] as const;
@@ -86,11 +87,12 @@ export function SafetyPanel({store,user,setStore,notify,leaveGuard}:Props){
  function openBulk(){setDraftVersion(version);setBulk(true)}
  function openConfirm(c:{title:string;description:string;run:()=>Store}){setConfirm({...c,baseVersion:version})}
  async function request(body?:unknown,at?:number):Promise<{current:SafetySnapshot;versions:SafetyVersionSummary[];snapshot?:SafetySnapshot}>{
-  const response=await fetch('/api/content-safety'+(at!==undefined?'?version='+at:''),{method:body?'POST':'GET',headers:{Authorization:'Bearer '+token,...(body?{'Content-Type':'application/json'}:{})},...(body?{body:requestBody('/api/content-safety',body)}:{}),cache:'no-store',signal:AbortSignal.timeout(20000)});
+  const response=await schoolFetch('/api/content-safety'+(at!==undefined?'?version='+at:''),{method:body?'POST':'GET',headers:{...(!schoolSession?{Authorization:'Bearer '+token}:{}),...(body?{'Content-Type':'application/json'}:{})},...(body?{body:requestBody('/api/content-safety',body)}:{}),cache:'no-store',signal:AbortSignal.timeout(20000)});
   if(!response.headers.get('content-type')?.includes('application/json'))throw Error('内容安全服务未接入。');
   const data=await response.json();if(!response.ok)throw Error(data.error||'请求失败。');
   if(!data.current||!Array.isArray(data.versions))throw Error('服务响应无效。');return data;
  }
+ useEffect(()=>{if(schoolSession)void connect()},[user.id]);
  async function connect(){
   if(dirty&&!window.confirm('重新加载将放弃未保存的策略修改，继续？'))return;
   setBusy(true);setConnectionError('');
@@ -129,7 +131,7 @@ export function SafetyPanel({store,user,setStore,notify,leaveGuard}:Props){
  }
  return <div className="safety-workspace">
  <div className="safety-overview"><div className="safety-overview-icon"><ShieldCheck size={24}/></div><div className="safety-overview-copy"><h1>敏感词与策略</h1><p>维护分级敏感词，按场景配置拦截策略并验证效果。</p></div><div className="safety-version">{serverMode&&!connected?"等待连接":"配置版本 v"+version}</div></div>
- {serverMode?<section className="safety-connection"><div><strong>服务端配置</strong><p>{connected?"已连接，可重新加载最新版本。":"请输入具有内容安全管理权限的服务端会话令牌。"}</p></div><input type="password" disabled={busy} autoComplete="off" aria-label="服务端会话令牌" placeholder="会话令牌" value={token} onChange={e=>{setToken(e.target.value);setConnected(false)}}/><button disabled={!token.trim()||busy} onClick={connect}>{connected?"重新加载":"连接并加载"}</button>{connectionError&&<p role="alert">{connectionError}</p>}</section>:<p className="safety-local-note">本机配置 · 当前页面的规则保存在浏览器中。统一生效需接入内容安全服务。</p>}
+ {serverMode?<section className="safety-connection"><div><strong>服务端配置</strong><p>{connected?"已连接，可重新加载最新版本。":"请使用已授权的会话连接。"}</p></div>{!schoolSession&&<input type="password" disabled={busy} autoComplete="off" aria-label="服务端会话令牌" placeholder="会话令牌" value={token} onChange={e=>{setToken(e.target.value);setConnected(false)}}/>}<button disabled={(!schoolSession&&!token.trim())||busy} onClick={connect}>{connected?"重新加载":"连接并加载"}</button>{connectionError&&<p role="alert">{connectionError}</p>}</section>:<p className="safety-local-note">本机配置 · 当前页面的规则保存在浏览器中。统一生效需接入内容安全服务。</p>}
  {(!serverMode||connected)&&<div className="safety-tabs" role="tablist" aria-label="内容安全功能">{tabs.map(({name,icon:Icon},i)=><button key={name} role="tab" aria-selected={tab===i} tabIndex={tab===i?0:-1} onKeyDown={e=>{const n=e.key==="ArrowRight"?(i+1)%tabs.length:e.key==="ArrowLeft"?(i+tabs.length-1)%tabs.length:e.key==="Home"?0:e.key==="End"?tabs.length-1:-1;if(n>=0){e.preventDefault();if(changeTab(n))e.currentTarget.parentElement?.querySelectorAll("button")[n]?.focus()}}} className={tab===i?'active':''} onClick={()=>changeTab(i)}><Icon size={17}/>{name}</button>)}</div>}
  {(!serverMode||connected)&&<>
  {tab===0&&<section className="safety-panel"><div className="safety-section-head"><div><h2>敏感词库</h2><p>管理各场景的匹配词与风险等级。</p></div><div className="safety-row-actions"><button disabled={!editable} onClick={openBulk}>批量新增</button><button className="primary safety-primary" disabled={!editable} onClick={()=>openRule(fresh())}><Plus size={17}/>新增敏感词</button></div></div>

@@ -1,0 +1,10 @@
+.studio-archive fieldset { margin:12px 0; padding:0; border:0; min-inline-size:0 }
+.studio-archive article, .studio-archive section { padding:12px 0; border-top:1px solid var(--line); overflow-wrap:anywhere }
+.studio-archive small { display:block; margin:6px 0 }
+.studio-archive pre { font:inherit; white-space:pre-wrap; max-height:40dvh; overflow:auto; overflow-wrap:anywhere }
+.studio-archive .rt-row { gap:8px; margin:8px 0; flex-wrap:wrap }
+.studio-archive button[aria-pressed="true"] { font-weight:700; border:2px solid currentColor }
+.studio-archive label { margin-block:10px }
+.studio-archive input,.studio-archive select { max-width:100% }
+.studio-archive input[type="checkbox"] { width:auto }
+.studio-archive blockquote { margin:8px 0; padding-left:12px; border-left:2px solid var(--line) }

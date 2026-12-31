@@ -1,10 +1,12 @@
+import {schoolFetch,schoolSession} from './school-session.ts';
 import {requestBody} from '../shared/request-limits.mjs';
 
 import type {CommunityWork} from './community';
-export type LearningView={works?:CommunityWork[];ids?:string[];actorId:string};
+export type SchoolSource={id:string;type:'学习笔记'|'学习产物';kind:string;title:string;content:string;courseId?:number;courseName?:string};
+export type LearningView={sources?:SchoolSource[];works?:CommunityWork[];ids?:string[];actorId:string};
 async function request(user:string,token:string,path:string,body?:unknown):Promise<any>{
- const response=await fetch('/api/community-learning'+path,{method:body===undefined?'GET':'POST',credentials:'same-origin',redirect:'error',cache:'no-store',
-  headers:{'X-Community-Actor':user,...(token?{Authorization:'Bearer '+token}:{}),...(body!==undefined?{'Content-Type':'application/json'}:{})},
+ const response=await schoolFetch('/api/community-learning'+path,{method:body===undefined?'GET':'POST',credentials:'same-origin',redirect:'error',cache:'no-store',
+  headers:{'X-Community-Actor':user,...(token&&!schoolSession?{Authorization:'Bearer '+token}:{}),...(body!==undefined?{'Content-Type':'application/json'}:{})},
   ...(body!==undefined?{body:requestBody('/api/community-learning',body)}:{}),signal:AbortSignal.timeout(20000)});
  const data=await response.json();
  if(!response.ok)throw Error(data.error||'教学共享服务暂不可用。');

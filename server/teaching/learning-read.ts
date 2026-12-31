@@ -6,7 +6,7 @@ import {authorizeCourse,roster,snapshot} from './db.ts';
 import {fail,type Actor} from './context.ts';
 
 type Discussion={
- id:string;student_id:string;student_name:string;question:string;asked_at:Date;revision:number;
+ id:string;student_id:string;student_name:string;question:string;asked_at:Date;revision:number;homework_id:number|null;homework_item:string|null;
  answer:string|null;answered_at:Date|null;source:'教师'|'标准问答'|'AI'|null;
 };
 type Feedback={
@@ -18,7 +18,7 @@ type Quiz={question_id:string;version:number;revision:number;question:string;opt
 function legacyFeedback(q:Feedback){
  return {selected:q.selected!,correct:q.correct!,explanation:q.explanation,createdAt:q.created_at.toISOString()};
 }
-function structuredFeedback(q:Feedback&Quiz){
+function structuredFeedback(q:Feedback&Pick<Quiz,'options'>){
  // A single-choice definition imported in 015 may have been answered with
  // legacy indices. Only this exact version can map them onto displayed text.
  return {answer:q.answer??q.options![q.selected!],expectedAnswer:q.expected_answer??q.options![q.correct!],
@@ -35,27 +35,40 @@ const discussions=`
  WHERE d.course_id=$1 AND ($2::text IS NOT NULL OR d.gateway_request_id IS NULL)
   AND ($3::uuid IS NULL OR d.id=$3)`;
 
-async function quizzesFor(client:PoolClient,courseId:number,studentId:string|null,modern:boolean):Promise<Learning['quizzes']>{
- type CurrentQuiz=Quiz&{point:string;material:string|null}&Feedback;
+async function quizzesFor(client:PoolClient,courseId:number,studentId:string|null,modern:boolean,review:boolean):Promise<Learning['quizzes']>{
+ type Missed=Omit<Feedback,'created_at'>&{revision:number;created_at:string};
+ type CurrentQuiz=Quiz&{point:string;material:string|null;missed:Missed|null}&Feedback;
  // practiceFace projects the question without keys. Only the student's
  // completed attempt on this exact version can supply visible feedback.
+ // A successful retry verifies the mistake but isn't the original wrong
+ // answer. My Study needs at most one earlier mistake per current version.
  const {rows}=await client.query<CurrentQuiz>(`
   SELECT q.id AS question_id,q.version,q.question,q.options,q.point,q.material,q.definition,
-   coalesce(a.revision,0) AS revision,a.selected,a.correct,a.explanation,a.created_at,a.answer,a.expected_answer,a.is_correct
+   coalesce(a.revision,0) AS revision,a.selected,a.correct,a.explanation,a.created_at,a.answer,a.expected_answer,a.is_correct,
+   to_jsonb(missed) AS missed
   FROM teaching.questions q
   LEFT JOIN LATERAL (
    SELECT revision,selected,correct,explanation,created_at,answer,expected_answer,is_correct FROM teaching.quiz_attempts
    WHERE course_id=q.course_id AND student_id=$2 AND question_id=q.id AND version=q.version
    ORDER BY revision DESC LIMIT 1
   ) a ON true
+  LEFT JOIN LATERAL (
+   SELECT revision,selected,correct,explanation,created_at,answer,expected_answer,is_correct FROM teaching.quiz_attempts
+   WHERE $4 AND a.is_correct AND course_id=q.course_id AND student_id=$2 AND question_id=q.id AND version=q.version
+    AND revision<a.revision AND NOT is_correct
+   ORDER BY revision DESC LIMIT 1
+  ) missed ON true
   WHERE q.course_id=$1 AND q.enabled AND q.practice AND ($3 OR q.definition IS NULL)
-  ORDER BY q.id`,[courseId,studentId,modern]);
+  ORDER BY q.id`,[courseId,studentId,modern,review]);
  return rows.map(q=>{
   const base={id:q.question_id,version:q.version,question:q.question,point:q.point,revision:q.revision,
    ...(q.material?{material:q.material}:{})};
+  const missed=q.missed&&{...q.missed,options:q.options,created_at:new Date(q.missed.created_at)};
   return q.definition?
-   {...base,...practiceFace(q.definition),...(q.created_at?{latest:structuredFeedback(q)}:{})}:
-   {...base,options:q.options!,...(q.created_at?{latest:legacyFeedback(q)}:{})};
+   {...base,...practiceFace(q.definition),...(q.created_at?{latest:structuredFeedback(q)}:{}),
+    ...(missed?{lastWrong:{...structuredFeedback(missed),revision:missed.revision}}:{})}:
+   {...base,options:q.options!,...(q.created_at?{latest:legacyFeedback(q)}:{}),
+    ...(missed?{lastWrong:{...legacyFeedback(missed),revision:missed.revision}}:{})};
  });
 }
 
@@ -71,7 +84,7 @@ async function resourcesFor(client:PoolClient,courseId:number,studentId:string|n
  }));
 }
 
-async function questionsFor(client:PoolClient,courseId:number,studentId:string|null,page:number,pageSize:number,questionId?:string){
+export async function questionsFor(client:PoolClient,courseId:number,studentId:string|null,page:number,pageSize:number,questionId?:string){
  const params=[courseId,studentId,questionId??null];
  const count=await client.query<{total:number}>(`
   WITH roster AS (${roster}) SELECT count(*)::int AS total ${discussions}`,params);
@@ -79,7 +92,7 @@ async function questionsFor(client:PoolClient,courseId:number,studentId:string|n
  if(questionId&&!total)fail(404,'教学资源不存在。');
  const {rows}=await client.query<Discussion>(`
   WITH roster AS (${roster})
-  SELECT d.id,d.student_id,r.name AS student_name,d.question,d.asked_at,d.revision,d.answer,d.answered_at,
+  SELECT d.id,d.student_id,r.name AS student_name,d.question,d.asked_at,d.revision,d.answer,d.answered_at,d.homework_id,d.homework_item,
    CASE WHEN d.gateway_request_id IS NOT NULL THEN 'AI'
         WHEN d.faq_id IS NOT NULL THEN '标准问答'
         WHEN d.teacher_id IS NOT NULL THEN '教师' END AS source
@@ -89,20 +102,22 @@ async function questionsFor(client:PoolClient,courseId:number,studentId:string|n
  const questions=rows.map(d=>({
   id:d.id,studentId:d.student_id,studentName:d.student_name,question:d.question,
   askedAt:d.asked_at.toISOString(),revision:d.revision,
+  ...(studentId&&d.homework_id&&d.homework_item?{homeworkId:d.homework_id,homeworkItem:d.homework_item}:{}),
   ...(d.source&&d.answer!==null&&d.answered_at?{answer:d.answer,answeredAt:d.answered_at.toISOString(),source:d.source}:{})
  }));
  return {total,questions};
 }
 
 export function learning(pool:Pool,actor:Actor,courseId:number,page:number,pageSize:number,questionId?:string,
- section?:'questions'|'quiz'|'resources',modern=true):Promise<Learning>{
+ section?:'questions'|'quiz'|'resources',modern=true,review=false):Promise<Learning>{
  return snapshot(pool,async client=>{
   await authorizeCourse(client,actor,courseId,false);
   const studentId=actor.role==='学生端'?actor.sub:null;
   if(questionId&&section&&section!=='questions')fail(400,'问题编号仅用于答疑查询。');
+  if(review&&(section!=='quiz'||!studentId))fail(400,'错答只用于学生自测复习。');
   const {total,questions}=!section||section==='questions'?
    await questionsFor(client,courseId,studentId,page,pageSize,questionId):{total:0,questions:[]};
-  const quizzes=!section||section==='quiz'?await quizzesFor(client,courseId,studentId,modern):[];
+  const quizzes=!section||section==='quiz'?await quizzesFor(client,courseId,studentId,modern,review):[];
   const resources=!section||section==='resources'?await resourcesFor(client,courseId,studentId):[];
   return {courseId,page,pageSize,total,questions,quizzes,resources};
  });

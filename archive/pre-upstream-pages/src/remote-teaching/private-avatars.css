@@ -1,0 +1,35 @@
+.rt .av-dialog {
+ width: min(680px, calc(100% - 24px));
+ max-height: min(88dvh, 880px);
+ margin: auto;
+ padding: clamp(16px, 4vw, 28px);
+ border: 1px solid var(--line);
+ border-radius: 14px;
+ background: #fff;
+ color: var(--ink);
+ overflow: auto;
+ overscroll-behavior: contain;
+ box-shadow: 0 18px 60px #132e4328;
+}
+.rt .av-dialog::backdrop { background: #12243480 }
+[data-teaching-board][hidden] .av-dialog { display: none }
+.rt .av-dialog > * + *, .av-dialog form .rt-row { margin-top: 16px }
+.rt .av-dialog fieldset { border: 0; margin: 0; padding: 0 }
+.av-fields { display: grid; grid-template-columns: 1fr 1fr; gap: 14px }
+.av-fields label:nth-child(-n+2) { grid-column: 1 / -1 }
+.rt .av-dialog label { display: block; font-weight: 600; color: var(--ink) }
+.rt .av-dialog label :is(input,textarea,select) { font-weight: 400; margin-top: 5px; display: block }
+.rt .av-dialog .av-confirm input { display: inline; width: 18px; height: 18px; min-height: 0; margin: 0 8px 0 0; vertical-align: middle }
+.av-row { padding-top: 16px; border-top: 1px solid var(--line) }
+.av-row small { margin: 4px 0 12px }
+.av-row details { margin-bottom: 12px }
+.av-row summary { cursor: pointer; color: var(--accent) }
+.av-compare { padding: 14px; background: var(--tint); border-radius: 10px }
+.av-compare button { margin: 4px 8px 4px 0 }
+.av-dialog dl > div { display: grid; grid-template-columns: 5em 1fr; gap: 8px; margin-block: 8px }
+.av-dialog dt { color: var(--muted) }
+.av-dialog dd { margin: 0; white-space: pre-wrap }
+@media(max-width: 540px) {
+ .av-fields { grid-template-columns: 1fr }
+ .av-dialog .rt-row { gap: 8px }
+}

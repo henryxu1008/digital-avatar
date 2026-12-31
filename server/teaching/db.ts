@@ -4,7 +4,7 @@ import type {Pool,PoolClient} from 'pg';
 import {checkAlertHistory,pilotUpgrade} from './alert-upgrade.ts';
 import {alternateStudio,checkStudioHistory,finishStudioUpgrade,prepareStudioUpgrade,studioUpgrade} from './studio-upgrade.ts';
 export {studioDocumentsReady} from './studio-upgrade.ts';
-import {experimentAdmin,knowledgeAdmin,fail,type Actor} from './context.ts';
+import {experimentAdmin,knowledgeAdmin,creditAdmin,marketAdmin,directoryReader,coursesReader,fail,type Actor} from './context.ts';
 
 export async function inTransaction<T>(pool:Pool,run:(client:PoolClient)=>Promise<T>):Promise<T>{
  const client=await pool.connect();
@@ -152,13 +152,61 @@ export async function teachingDatabaseReady(pool:Pool,issuer:string,studioEnable
    AND has_table_privilege('teaching.receipts','INSERT')
    AND has_table_privilege('teaching.receipts','UPDATE')
    AND has_table_privilege('teaching.events','INSERT')
+   AND NOT EXISTS(SELECT FROM unnest('{iss,target,active}'::text[]) col WHERE NOT has_column_privilege('teaching.school_holds',col,'SELECT'))
    -- Graph publication is also available without Studio generation. A
    -- migration alone does not grant a school's existing Web role access.
    AND NOT EXISTS (
     SELECT 1 FROM (VALUES ('teaching.graph_proposals'),('teaching.graph_decisions'),
-     ('teaching.graph_publications'),('teaching.graph_pending')) AS graph(rel)
+     ('teaching.graph_publications'),('teaching.graph_pending'),('teaching.avatars'),
+     ('teaching.avatar_revisions'),('teaching.avatar_receipts'),('teaching.resource_files'),
+     ('teaching.resource_file_parts'),('teaching.asset_heads'),('teaching.asset_versions'),
+     ('teaching.asset_fragments'),('teaching.avatar_mounts'),('teaching.resource_receipts'),
+     ('teaching.resource_reviews'),('teaching.conversations'),('teaching.conversation_tasks'),
+     ('teaching.conversation_members'),('teaching.conversation_messages'),('teaching.conversation_events'),
+     ('teaching.conversation_receipts'),('teaching.studio_templates'),('teaching.studio_editions'),
+     ('teaching.studio_citations'),('teaching.studio_reviews'),('teaching.studio_receipts'),
+     ('teaching.wallet_intents'),('teaching.wallet_confirmations'),('teaching.wallet_entries'),('teaching.wallet_heads'),
+     ('teaching.market_products'),('teaching.market_versions'),('teaching.market_decisions'),('teaching.market_receipts'),('teaching.market_deliveries'),('teaching.market_calls'),('teaching.market_accruals'),('teaching.market_visitors'),('teaching.market_visitor_sessions'),('teaching.market_cases'),('teaching.market_events'),('teaching.market_health'),
+     ('teaching.market_settlements'),('teaching.market_settlement_lines'),('teaching.market_settlement_decisions'),
+     ('teaching.market_settlement_claims'),('teaching.market_settlement_payments'),
+     ('teaching.wallet_automation'),('teaching.wallet_automation_awards'),
+     ('teaching.teacher_task_refs'),('teaching.teacher_task_settlements'),('teaching.teacher_task_quiz_refs'),
+     ('teaching.teacher_task_dispatches'),('teaching.teacher_task_quiz_counts'),('teaching.teacher_task_qa'),('teaching.teacher_task_business_refs'),
+     ('teaching.roster_proposals'),('teaching.roster_reviews'),('teaching.roster_proposal_receipts')) AS writable(rel)
     WHERE NOT has_table_privilege(rel,'SELECT') OR NOT has_table_privilege(rel,'INSERT')
    )
+   AND has_table_privilege('teaching.market_visitor_sessions','DELETE')
+   AND NOT EXISTS(SELECT FROM unnest('{revision,version,state,reason,updated_at}'::text[]) col WHERE NOT has_column_privilege('teaching.market_products',col,'UPDATE'))
+   AND NOT EXISTS(SELECT FROM unnest('{delivered_at,attempts,due_at}'::text[]) col WHERE NOT has_column_privilege('teaching.market_deliveries',col,'UPDATE'))
+   AND NOT EXISTS(SELECT FROM unnest('{permissions,revision,updated_at}'::text[]) col WHERE NOT has_column_privilege('teaching.market_visitors',col,'UPDATE'))
+   AND NOT EXISTS(SELECT FROM unnest('{expires_at}'::text[]) col WHERE NOT has_column_privilege('teaching.market_visitor_sessions',col,'UPDATE'))
+   AND NOT EXISTS(SELECT FROM unnest('{status,revision,updated_at,assignee,task_id,lab}'::text[]) col WHERE NOT has_column_privilege('teaching.market_cases',col,'UPDATE'))
+   AND has_table_privilege('teaching.wallet_audits','SELECT')
+   AND has_table_privilege('teaching.wallet_shadow_entries','SELECT')
+   AND has_table_privilege('teaching.wallet_automation','UPDATE')
+   AND NOT EXISTS (SELECT 1 FROM unnest(ARRAY['available','held','version']) col
+    WHERE NOT has_column_privilege('teaching.wallet_heads',col,'UPDATE'))
+   AND has_column_privilege('teaching.avatars','revision','UPDATE')
+   AND has_column_privilege('teaching.avatars','archived','UPDATE')
+   AND has_column_privilege('teaching.resource_files','status','UPDATE')
+   AND has_column_privilege('teaching.resource_files','expires_at','UPDATE')
+   AND has_column_privilege('teaching.asset_heads','revision','UPDATE')
+   AND has_column_privilege('teaching.conversations','revision','UPDATE')
+   AND has_column_privilege('teaching.conversations','updated_at','UPDATE')
+   AND has_column_privilege('teaching.conversations','title','UPDATE')
+   AND has_column_privilege('teaching.conversation_members','removed_at','UPDATE')
+   AND has_column_privilege('teaching.conversation_members','preference_revision','UPDATE')
+   AND NOT EXISTS (SELECT 1 FROM unnest(ARRAY['status','lease','lease_until','points','references_used','dispatched_at','request_digest','delivery_pending']) col
+    WHERE NOT has_column_privilege('teaching.conversation_tasks',col,'UPDATE'))
+   AND has_table_privilege('teaching.resource_file_parts','DELETE')
+   AND has_table_privilege('teaching.asset_fragments','DELETE')
+   AND has_table_privilege('teaching.roster_candidates','SELECT')
+   AND has_table_privilege('teaching.roster_observations','SELECT')
+   AND has_table_privilege('teaching.school_execution_requests','SELECT')
+   AND has_table_privilege('teaching.school_execution_requests','INSERT')
+   AND has_column_privilege('teaching.school_execution_requests','receipt','UPDATE')
+   AND has_column_privilege('teaching.school_execution_requests','task_id','UPDATE')
+   AND has_column_privilege('teaching.school_execution_requests','retryable','UPDATE')
    AND has_table_privilege('teaching.graph_revocations','SELECT')
    AND has_table_privilege('teaching.graph_pending','DELETE')
    AND has_column_privilege('teaching.graph_pending','proposal_id','UPDATE')`,[issuer]);
@@ -174,6 +222,20 @@ export async function teachingDatabaseReady(pool:Pool,issuer:string,studioEnable
     a.evidence,a.basis,a.note,a.watch_until,a.item_id,r.alert_decision_id
     FROM teaching.alert_decisions a,teaching.receipts r LIMIT 0;
    SELECT historical_at,stale_batches FROM teaching.graph_revocations LIMIT 0;
+   SELECT a.source_space,a.source_digest,a.legacy_id,v.values_text,r.request_id,r.digest
+    FROM teaching.avatars a,teaching.avatar_revisions v,teaching.avatar_receipts r LIMIT 0;
+   SELECT f.backend,p.part_index,h.revision,v.indexed_at,v.skill_policy,c.ordinal,m.avatar_revision,r.digest
+    FROM teaching.resource_files f,teaching.resource_file_parts p,teaching.asset_heads h,teaching.asset_versions v,
+     teaching.asset_fragments c,teaching.avatar_mounts m,teaching.resource_receipts r LIMIT 0;
+   SELECT teacher_id,course_id,resource_id,revision,base_version,request_id,digest FROM teaching.resource_reviews LIMIT 0;
+   SELECT c.id,m.account_id,t.request_digest,n.task_id,e.seq,r.digest FROM teaching.conversations c,
+    teaching.conversation_members m,teaching.conversation_tasks t,teaching.conversation_messages n,
+    teaching.conversation_events e,teaching.conversation_receipts r LIMIT 0;
+   SELECT t.template_id,e.batch_key,c.ordinal,r.status,s.digest FROM teaching.studio_templates t,
+    teaching.studio_editions e,teaching.studio_citations c,teaching.studio_reviews r,teaching.studio_receipts s LIMIT 0;
+   SELECT i.metadata,e.delta_units,h.initial_total,c.proof_digest,a.block_all,s.position,u.revision,w.delta_units
+    FROM teaching.wallet_intents i,teaching.wallet_entries e,teaching.wallet_heads h,teaching.wallet_confirmations c,
+     teaching.wallet_audits a,teaching.wallet_shadow_entries s,teaching.wallet_automation u,teaching.wallet_automation_awards w LIMIT 0;
    SELECT q.id,v.definition,d.groups,a.graded_correct,c.homework_item FROM teaching.questions q,
     teaching.question_versions v,teaching.question_disclosures d,teaching.quiz_attempts a,teaching.discussions c LIMIT 0`);
   if(studioEnabled)await client.query(`SELECT batch_key FROM teaching.studio_batches LIMIT 0;
@@ -202,12 +264,17 @@ export async function teachingDatabaseReady(pool:Pool,issuer:string,studioEnable
 }
 
 export type CourseRow={
- course_id:number;iss:string;class_id:string;class_name:string;name:string;group_id:string;term:string;
+ course_id:number;iss:string;class_id:string;class_name:string;name:string;group_id:string;term:string;academic_year?:string|null;
  phase:'未开始'|'进行中'|'已结束';roster_version:number;bank_version:number;timezone:string;materials:string[];
 };
 
 export async function account(client:PoolClient,actor:Actor):Promise<{name:string}>{
- if(actor.role==='管理端'&&!experimentAdmin(actor)&&!knowledgeAdmin(actor))fail(403,'缺少教学授权。');
+
+ if(actor.role==='管理端'&&!experimentAdmin(actor)&&!knowledgeAdmin(actor)&&!creditAdmin(actor)&&!marketAdmin(actor))fail(403,'缺少教学授权。');
+ return accountName(client,actor);
+}
+
+export async function accountName(client:PoolClient,actor:Actor){
  const {rows}=await client.query<{name:string}>(
   'SELECT name FROM teaching.accounts WHERE iss=$1 AND id=$2 AND role=$3 AND enabled',
   [actor.iss,actor.sub,actor.role]);
@@ -229,11 +296,50 @@ export function bindSchoolSession(actor:Actor,check:(client:PoolClient)=>Promise
  sessionChecks.set(actor,check);
 }
 
-export async function lockSchool(client:PoolClient,actor:Actor):Promise<void>{
+async function lockSchoolSession(client:PoolClient,actor:Actor):Promise<void>{
  if(!await lockRoster(client,actor.iss))fail(404,'教学账户不存在。');
  const recheck=sessionChecks.get(actor);
  if(recheck)await recheck(client);
+}
+
+// Management of a single capability grants no course or library access.
+export async function lockCapability(client:PoolClient,actor:Actor,grant:'skills:manage'|'mcp:manage'|'sandbox:manage'){
+ if(actor.role!=='管理端'||!actor.permissions?.includes(grant))fail(403,'缺少能力管理授权。');
+ await lockSchoolSession(client,actor);
+ await accountName(client,actor);
+ const {rows:[row]}=await client.query(`SELECT 1 FROM teaching.accounts a
+  LEFT JOIN teaching.school_identities i ON i.iss=a.iss AND i.account_id=a.id
+  WHERE a.iss=$1 AND a.id=$2 AND (i.account_id IS NULL OR (i.active AND a.directory_current AND $3=ANY(i.permissions)))
+   AND NOT EXISTS(SELECT FROM teaching.school_holds h WHERE h.iss=a.iss AND h.active AND h.target=a.id)`,
+  [actor.iss,actor.sub,grant]);
+ if(!row)fail(403,'学校管理授权已失效。');
+}
+
+export async function lockSchool(client:PoolClient,actor:Actor):Promise<void>{
+ await lockSchoolSession(client,actor);
  await account(client,actor);
+}
+
+// Directory access is separate from teaching, model and market privileges.
+export async function lockDirectoryReader(client:PoolClient,actor:Actor,permission:'directory:read'|'courses:read'='directory:read'){
+ if(permission==='courses:read'?!coursesReader(actor):!directoryReader(actor))fail(403,'没有查看学校目录的授权。');
+ await lockSchoolSession(client,actor);
+ const {rows:[row]}=await client.query<{revision:number}>(`
+  SELECT s.revision FROM teaching.schools s
+  JOIN teaching.accounts a ON a.iss=s.iss AND a.id=$2 AND a.role='管理端' AND a.enabled AND a.directory_current
+  JOIN teaching.school_identities i ON i.iss=a.iss AND i.account_id=a.id
+  WHERE s.iss=$1 AND i.active AND $3=ANY(i.permissions)
+   AND NOT EXISTS(SELECT FROM teaching.school_holds h WHERE h.iss=a.iss AND h.active AND h.target=a.id)`,
+  [actor.iss,actor.sub,permission]);
+ if(!row)fail(403,'没有查看学校目录的授权。');
+ return row.revision;
+}
+
+// Open grant administrators have no implicit academic or catalog privileges.
+export async function lockOpenManager(client:PoolClient,actor:Actor):Promise<void>{
+ if(actor.role!=='管理端'||!actor.permissions?.includes('open:manage'))fail(403,'缺少开放平台管理权限。');
+ await lockSchoolSession(client,actor);
+ await accountName(client,actor);
 }
 
 // Ordinary activity writers can proceed together. Decisions and experiment
@@ -247,12 +353,13 @@ export async function lockCourseActivity(client:PoolClient,courseIds:number[],mo
 
 // A school login discovers its current course IDs here. All subsequent
 // operations also intersect that list with the membership predicates.
+const classMember=`EXISTS (SELECT 1 FROM teaching.class_members m
+  WHERE m.iss=c.iss AND m.class_id=c.class_id AND m.account_id=a.id)`;
 const rosterCourses=`
   JOIN teaching.accounts a ON a.iss=c.iss AND a.id=$2
   WHERE c.iss=$1 AND c.linked AND a.enabled AND a.role=$3
     AND (a.role='管理端' OR (
-      EXISTS (SELECT 1 FROM teaching.class_members m
-              WHERE m.iss=c.iss AND m.class_id=c.class_id AND m.account_id=a.id)
+      ${classMember}
       AND (a.role='学生端' OR (a.role='教师端' AND EXISTS (
         SELECT 1 FROM teaching.course_teachers t
         WHERE t.iss=c.iss AND t.course_id=c.course_id AND t.teacher_id=a.id)))))`;
@@ -264,12 +371,37 @@ export async function rosterCourseIds(client:PoolClient,actor:Actor):Promise<num
  return rows.map(row=>row.course_id);
 }
 
+export type ProfileCourse=Pick<CourseRow,'course_id'|'class_name'|'name'|'group_id'|'term'|'academic_year'|'phase'|'roster_version'|'bank_version'>;
+type StudentRow={student_name:string}&({course_id:null}|(ProfileCourse&{pending:number}));
+
+// One SELECT has one MVCC snapshot. The outer join preserves an enabled
+// account with no visible classes, distinct from an absent or disabled one.
+// Count via pending_interventions only for sections in both the token and
+// the current roster. No materials, assessment data or other students.
+export async function studentProfile(pool:Pool,actor:Actor,workspace=false){
+ if(actor.role!=='学生端')fail(403,'需要学生身份。');
+ const {rows}=await pool.query<StudentRow>(`
+  SELECT a.name AS student_name,c.course_id,k.name AS class_name,c.name,c.group_id,c.term,${workspace?'c.academic_year,':''}
+         c.phase,c.roster_version,c.bank_version,
+         (SELECT count(*)::int FROM teaching.interventions i
+          WHERE i.student_id=a.id AND i.course_id=c.course_id AND i.feedback_at IS NULL) AS pending
+  FROM teaching.accounts a
+  LEFT JOIN (teaching.courses c JOIN teaching.classes k ON k.iss=c.iss AND k.id=c.class_id)
+    ON c.iss=a.iss AND c.linked AND c.course_id=ANY($3::int[]) AND ${classMember}
+  WHERE a.iss=$1 AND a.id=$2 AND a.role='学生端' AND a.enabled
+  ORDER BY c.course_id`,[actor.iss,actor.sub,actor.courseIds]);
+ if(!rows.length)fail(404,'教学账户不存在。');
+ return rows;
+}
+
 // Only identity and experiment reads allow a platform reviewer. Classroom
 // queries must keep their membership requirement even when called off HTTP.
-export async function identityCourses(client:PoolClient,actor:Actor,courseId?:number):Promise<CourseRow[]>{
+// Annual reporting is workspace metadata. Neither command authorization nor
+// historical migrations depend on the reporting fields introduced in 069.
+export async function identityCourses(client:PoolClient,actor:Actor,courseId?:number,workspace=false):Promise<CourseRow[]>{
  if(actor.role==='管理端'&&!experimentAdmin(actor))fail(403,'缺少实验项目和终验授权。');
  const {rows}=await client.query<CourseRow>(`
-  SELECT c.course_id,c.iss,c.class_id,k.name AS class_name,c.name,c.group_id,c.term,c.phase,
+  SELECT c.course_id,c.iss,c.class_id,k.name AS class_name,c.name,c.group_id,c.term,${workspace?'c.academic_year,':''}c.phase,
          c.roster_version,c.bank_version,c.materials,s.timezone
   FROM teaching.courses c
   JOIN teaching.schools s ON s.iss=c.iss

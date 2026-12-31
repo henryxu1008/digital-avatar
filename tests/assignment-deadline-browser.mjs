@@ -6,7 +6,7 @@ const server=spawn(process.execPath,['node_modules/vite/bin/vite.js','--host','1
 let browser;
 try{
  for(let i=0;i<80;i++){try{if((await fetch(origin)).ok)break}catch{}await new Promise(r=>setTimeout(r,250))}
- browser=await chromium.launch();const p=await browser.newPage(),errors=[];
+ browser=await chromium.launch({channel:process.env.DIGITAL_AVATAR_BROWSER_CHANNEL||undefined});const p=await browser.newPage(),errors=[];
  p.on('pageerror',e=>errors.push(e.message));
  const button=(name)=>p.getByRole('button',{name,exact:true});
  const route=(name)=>origin+'/#/'+encodeURIComponent('教师端')+'/'+encodeURIComponent(name);
@@ -20,6 +20,7 @@ try{
   let s=i.seedStore(),teacher=i.activeUser(s,'T001');
   s.experimentTemplates=e.officialExperiments.map(t=>({...t,teacherOnly:true}));
   s=i.publishAssignment(s,teacher,1,'截止调整测试','题目',{dueAt:'2099-01-01T12:00:00Z'});
+  s=i.publishAssignment(s,teacher,4,'其他课程的任务','其他题目',{dueAt:'2099-01-01T12:00:00Z'});
   s=e.assignExperiment(s,teacher,1,'E02','2099-01-01');
   localStorage.setItem(i.STORE_KEY,JSON.stringify(s));
  });
@@ -29,6 +30,7 @@ try{
  await dialog.getByLabel('新的截止时间（选填）').fill('2099-02-01T12:00');
  await dialog.getByRole('button',{name:'保存截止时间'}).click();await dialog.waitFor({state:'hidden'});
  await p.getByRole('dialog').getByRole('button',{name:'关闭',exact:true}).click();
+ await p.getByRole('row').filter({hasText:'截止调整测试'}).getByText(/2099\/02\/01/).first().waitFor();
  await p.goto(route('实验安排'));await p.getByRole('row').filter({hasText:'提示词与结构校验'}).getByRole('button',{name:'查看安排'}).click();
  await button('调整截止日期').click();dialog=p.getByRole('dialog',{name:'调整实验截止日期'});
  const box=await dialog.boundingBox();assert.ok(box&&box.width<=440&&box.height<340,'Compact deadline dialog');
@@ -52,7 +54,12 @@ try{
  const closing=p.getByRole('dialog',{name:'确认结课'});
  await closing.getByRole('button',{name:'查看作业与测验'}).click();
  await p.getByRole('heading',{name:'任务列表'}).waitFor();
- assert.equal(await p.getByLabel('作业所属课程').inputValue(),'1');
+ // The teacher selector groups classes by assignmentCourseKey; only the
+ // student selector is labeled 作业所属课程 and uses raw course IDs.
+ assert.equal(await p.getByRole('combobox',{name:'选择课程',exact:true}).inputValue(),'group:demo-course-1');
+ assert.match(await p.getByRole('combobox',{name:'选择课程',exact:true}).locator('option:checked').innerText(),/人工智能导论/);
+ await p.getByRole('row').filter({hasText:'截止调整测试'}).first().waitFor();
+ assert.equal(await p.getByRole('row').filter({hasText:'其他课程的任务'}).count(),0,'conclusion review is scoped to the selected course');
  await button('← 返回课程详情').click();
  await p.getByRole('heading',{name:'课程教学资源'}).waitFor();
  assert.deepEqual(errors,[]);console.log('Assignment and experiment deadline dialogs passed');

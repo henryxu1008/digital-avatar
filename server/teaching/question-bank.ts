@@ -36,8 +36,8 @@ export function versionIssue(q:ImportedQuestion,old?:CurrentQuestion){
 
 // replaceRoster already holds the exclusive school lock. Use the saved display
 // order for a replay or a pure enable/disable, even after an omitted import.
-export async function syncQuestions(client:PoolClient,courseId:number,questions:ImportedQuestion[]){
- await client.query(`UPDATE teaching.questions SET enabled=false,definition=jsonb_set(definition,'{enabled}','false')
+export async function syncQuestions(client:PoolClient,courseId:number,questions:ImportedQuestion[],partial=false){
+ if(!partial)await client.query(`UPDATE teaching.questions SET enabled=false,definition=jsonb_set(definition,'{enabled}','false')
   WHERE course_id=$1 AND enabled AND NOT(id=ANY($2::text[]))`,[courseId,questions.map(q=>q.id)]);
  if(!questions.length)return;
  const {rows}=await client.query<CurrentQuestion>(`

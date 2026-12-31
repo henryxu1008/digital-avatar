@@ -10,6 +10,28 @@ import {parseExecutionConfig,parseExecutionUrl,parseWebConfig} from '../server/d
 import {createExecutionServer} from '../server/skill-execution-service.mjs';
 import {secret,web} from './deployment-fixture.mjs';
 
+test('settlement requires the unified backend and cannot be enabled in a restricted delivery',()=>{
+ const env={...web,MARKET_SETTLEMENT_ENABLED:'true'};
+ assert.throws(()=>parseWebConfig(env),/绩效结算/);
+ assert.throws(()=>parseWebConfig({...env,MARKET_SETTLEMENT_ENABLED:'yes'}),/MARKET_SETTLEMENT_ENABLED/);
+ const enabled={...env,MARKET_ENABLED:'true'};
+ assert.equal(parseWebConfig(enabled).teachingRequired,true);
+ assert.throws(()=>parseWebConfig({...enabled,PILOT_DELIVERY_ID:'1'.repeat(64)}),/受限试点禁止绩效结算/);
+});
+
+test('shared mode forbids competing SQLite paths and validates the local streaming opt-in',()=>{
+ const env={...web,PLATFORM_SHARED_STATE:'postgres',TEACHING_LOCAL_STREAM_MODELS:'17,28'};
+ assert.equal(parseWebConfig(env).teachingRequired,true);
+ assert.equal(parseWebConfig({...env,PAYMENT_STORE:'postgres',MARKET_ENABLED:'true'}).teachingRequired,true);
+ assert.throws(()=>parseWebConfig({...env,PAYMENT_STORE:'postgres'}),/共享支付/);
+ assert.throws(()=>parseWebConfig({...web,PAYMENT_STORE:'auto'}),/PAYMENT_STORE/);
+ for(const key of ['CONTENT_PUBLICATION_DB','CONTENT_SAFETY_DB','SERVICE_SHARING_DB','MEMORY_DB','VOICE_DB','PAYMENT_DB'])
+  assert.throws(()=>parseWebConfig({...env,[key]:'old.sqlite'}),/共享状态/);
+ assert.throws(()=>parseWebConfig({...env,PLATFORM_SHARED_STATE:'auto'}),/PLATFORM_SHARED_STATE/);
+ for(const models of ['*','0','1,','openai','17, 3'])
+  assert.throws(()=>parseWebConfig({...env,TEACHING_LOCAL_STREAM_MODELS:models}),/TEACHING_LOCAL_STREAM_MODELS/);
+});
+
 const execution={SKILL_EXECUTION_TOKENS:JSON.stringify({T001:secret,A001:secret+'-admin'}),
  SKILL_EXECUTION_ADMINS:'["A001"]',SKILL_EXECUTION_IMAGES:'{"Python":["python:3.12-alpine"]}'};
 

@@ -1,3 +1,4 @@
+import {assignmentCourseKey} from './assignment-items.ts';
 import type {Course,Store,User} from './identity.ts';
 import {teachingQuestionLimit} from '../shared/teaching-limits.mjs';
 import {isGeneratedStudyInsight,studyInsightPromptPrefix,studyInsightPromptSeparator} from './identity.ts';
@@ -51,7 +52,7 @@ export function teacherAIStudyInsightMultiScopePrompt(store:Store,user:User,cour
  if(!teacher||!anchor||!selectedCourses.length||!Number.isFinite(now.getTime()))return unavailable;
  const selected=new Map<number,Course>();
  for(const requested of selectedCourses){
-  const current=courses.find(c=>c.id===requested.id&&c.classId===requested.classId&&c.courseGroupId===anchor.courseGroupId);
+  const current=courses.find(c=>c.id===requested.id&&c.classId===requested.classId&&assignmentCourseKey(c)===assignmentCourseKey(anchor));
   if(!current)return unavailable;
   selected.set(current.id,current);
  }

@@ -15,8 +15,8 @@ import {skillsFor} from './student-skills.ts';
 import {grsaiSkillInstruction,isInstructionSkill} from './grsai-skill-text.ts';
 import type {GrsaiMessage,GrsaiResult} from './grsai-client.ts';
 import {resolveModelRoute} from './model-routing.ts';
-import {modelPointRates} from './model-point-pricing.ts';
-import {serviceCost} from './service-policy.ts';
+import {modelPointRates,type ModelPointRates} from './model-point-pricing.ts';
+import {matchesTokenReceipt,tokenUsageUnits} from '../shared/token-points.mjs';
 import {spendablePoints,debitParts} from './wallet-allocation.ts';
 import {contentBlocked} from './content-safety.ts';
 import {knowledgeGraphFingerprintMatches,knowledgeGraphSourceKey} from './avatar-knowledge-graph.ts';
@@ -159,7 +159,15 @@ export function parseStudentAIResult(raw:string,candidates:StudentAICandidate[])
   return {answer:groundedAnswer,citations,...(evidence.length?{evidence}:{}),insufficient,...(basis?{basis}:{})};
  }catch{return}
 }
-export function commitStudentAIAnswer(s:Store,u:User,input:{id:string;courseId:number;question:string;mode:string;sources:string[];sourceAssetVersions?:Record<string,string>;candidates:StudentAICandidate[];modelId:number;modelFingerprint:string;result:GrsaiResult;homeworkWorkId?:number;homeworkItemId?:string}):Store{
+type CourseResult=GrsaiResult&{points?:number};
+// On reconnect the wallet can already show the settled balance, including
+// zero. Validate and display the receipt without charging the cache again.
+export function courseReceiptPoints(rates:ModelPointRates,result:CourseResult,remote:boolean){
+ const {inputTokens,outputTokens,points}=result;
+ if(!remote)return tokenUsageUnits(rates,inputTokens,outputTokens)/10000;
+ if(points!==undefined&&matchesTokenReceipt(rates,inputTokens,outputTokens,points))return points;
+}
+export function commitStudentAIAnswer(s:Store,u:User,input:{id:string;courseId:number;question:string;mode:string;sources:string[];sourceAssetVersions?:Record<string,string>;candidates:StudentAICandidate[];modelId:number;modelFingerprint:string;result:CourseResult;homeworkWorkId?:number;homeworkItemId?:string},{remoteAccountCredits=false}:{remoteAccountCredits?:boolean}={}):Store{
  const actor=activeUser(s,u.id),course=s.courses.find(c=>c.id===input.courseId),q=input.question.trim();
  const homework=actor?.role==='学生端'&&input.mode==='作业辅导'&&input.homeworkWorkId!==undefined?
   scopedState(s,actor).works.find(w=>w.id===input.homeworkWorkId&&w.courseId===input.courseId&&w.studentId===actor.id&&
@@ -195,16 +203,18 @@ export function commitStudentAIAnswer(s:Store,u:User,input:{id:string;courseId:n
   }
   refs.push(source);
  }
- const p=s.personal[actor.id]||emptyPersonal(),points=serviceCost({...rates,category:input.mode,freeCourseIds:[]},inputTokens,outputTokens);
- if(!Number.isFinite(points)||points<=0||Math.min(p.points,spendablePoints(p.ledger,course.id))<points)return s;
+ const p=s.personal[actor.id]||emptyPersonal(),points=courseReceiptPoints(rates,input.result,remoteAccountCredits);
+ if(points===undefined||points<=0||!remoteAccountCredits&&Math.min(p.points,spendablePoints(p.ledger,course.id))<points)return s;
  const time=nextLedgerId(p.ledger,p.courseChats);
  const chat:CourseChat={courseId:course.id,q,mode:input.mode,...(homework?{homeworkWorkId:homework.id,homeworkItemId:input.homeworkItemId}:{}),sources:[...new Set(input.sources)],sourceVersions:Object.fromEntries(input.sources.flatMap(m=>course.materialAssets?.[m]?[[m,course.materialAssets[m].id]]:[])),
   time,a:parsed.answer,aiSources:refs,aiCitationKeys:parsed.citations,...(parsed.evidence?.length?{aiEvidence:parsed.evidence}:{}),modelUsage:{model:input.result.model,points,inputTokens,outputTokens}};
   const summary=courseSummaryAutoSaveEnabled(s,actor,course.id)?createCourseSummaryTask(course.id,[...visibleCourseChats(s,actor,course.id),chat],time):undefined;
-  return {...s,tokenUsage:[{id:input.id,userId:actor.id,modelId:model.id,modelName:input.result.model,scene:input.mode,inputTokens,outputTokens,...rates,points,time:new Date(time).toISOString(),account:'个人'},...(s.tokenUsage||[])],
-   personal:{...s.personal,[actor.id]:{...p,points:roundPoints(p.points-points),ledger:prependLedger(p.ledger,{id:time,amount:-points,reason:'AI课程答疑 · '+model.name+' · '+input.id,courseId:course.id}),courseChats:[...(p.courseChats||[]),chat],...(summary?{courseSummaryTasks:[summary,...(p.courseSummaryTasks||[])]}:{})}}};
+ const personal=remoteAccountCredits?p:{...p,points:roundPoints(p.points-points),ledger:prependLedger(p.ledger,
+  {id:time,amount:-points,reason:'AI课程答疑 · '+model.name+' · '+input.id,courseId:course.id})};
+ return {...s,tokenUsage:[{id:input.id,userId:actor.id,modelId:model.id,modelName:input.result.model,scene:input.mode,inputTokens,outputTokens,...rates,points,time:new Date(time).toISOString(),account:'个人'},...(s.tokenUsage||[])],
+  personal:{...s.personal,[actor.id]:{...personal,courseChats:[...(p.courseChats||[]),chat],...(summary?{courseSummaryTasks:[summary,...(p.courseSummaryTasks||[])]}:{})}}};
 }
-export function commitCourseAvatarPreviewUsage(s:Store,u:User,input:{id:string;courseId:number;ownerId:string;avatarId:number;question:string;candidates:StudentAICandidate[];modelId:number;modelFingerprint:string;result:GrsaiResult}):Store{
+export function commitCourseAvatarPreviewUsage(s:Store,u:User,input:{id:string;courseId:number;ownerId:string;avatarId:number;question:string;candidates:StudentAICandidate[];modelId:number;modelFingerprint:string;result:CourseResult},{remoteAccountCredits=false}:{remoteAccountCredits?:boolean}={}):Store{
  const actor=activeUser(s,u.id),course=s.courses.find(c=>c.id===input.courseId),q=input.question.trim(),link=activeCourseAvatar(s,input.courseId);
  if(actor?.role!=='教师端'||!course||!courseIds(s,actor).includes(course.id)||link?.ownerId!==input.ownerId||link.avatarId!==input.avatarId||!q||q.length>2000||!input.id||s.teachingUsage?.some(row=>row.id===input.id)||contentBlocked(s,q,'对话输入')||contentBlocked(s,input.result.text,'对话输出'))return s;
  const route=resolveModelRoute(s,actor,'课堂答疑',course.id,true),model=s.models.find(m=>m.id===input.modelId);
@@ -230,8 +240,11 @@ export function commitCourseAvatarPreviewUsage(s:Store,u:User,input:{id:string;c
    }
   }
  }
- const points=serviceCost({...rates,category:'课堂答疑',freeCourseIds:[]},inputTokens,outputTokens),p=s.personal[actor.id]||emptyPersonal(),parts=debitParts(p.ledger,points);
- if(!Number.isFinite(points)||points<=0||!parts||p.points<points||Math.min(p.points,spendablePoints(p.ledger))<points)return s;
+ const points=courseReceiptPoints(rates,input.result,remoteAccountCredits),p=s.personal[actor.id]||emptyPersonal();
+ if(points===undefined||points<=0)return s;
  const time=nextLedgerId(p.ledger),usage={id:input.id,userId:actor.id,courseId:course.id,modelId:model.id,model:input.result.model,inputTokens,outputTokens,points,time:new Date(time).toISOString()};
+ if(remoteAccountCredits)return {...s,teachingUsage:[usage,...(s.teachingUsage||[])]};
+ const parts=debitParts(p.ledger,points);
+ if(!parts||Math.min(p.points,spendablePoints(p.ledger))<points)return s;
  return {...s,teachingUsage:[usage,...(s.teachingUsage||[])],personal:{...s.personal,[actor.id]:{...p,points:roundPoints(p.points-points),ledger:prependLedger(p.ledger,{id:time,amount:-points,reason:'课程分身试问 · '+model.name,courseId:course.id,walletParts:parts})}}};
 }

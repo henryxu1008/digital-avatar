@@ -1,0 +1,107 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {createSign,generateKeyPairSync,randomUUID} from 'node:crypto';
+import {mkdtempSync,rmSync} from 'node:fs';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
+import {DatabaseSync} from 'node:sqlite';
+import {createPaymentService,auditPayments} from '../server/payments.mjs';
+import {importPayments} from '../server/payment-import.mjs';
+import {createMarketVisitors} from '../server/market-visitors.mjs';
+import {Pool} from 'pg';
+import {initializePilotDatabase} from '../server/pilot-isolation.mjs';
+import {web} from './deployment-fixture.mjs';
+import {pilotRuntime} from './pilot-runtime.mjs';
+import {teachingDatabase} from './teaching-postgres.mjs';
+import {migrate} from '../server/teaching/db.ts';
+import {teachingTestWallet} from './teaching-model-fixture.mjs';
+import {env as issuer,token} from './managed-skill-fixture.mjs';
+
+test('shared payment migration, visitor identity on two devices, ACK loss, replay, refund, operator and visitor revocation',async t=>{
+ let runtime;
+ t.after(()=>runtime?.end());
+ const {pool,connectionString}=await teachingDatabase(t);
+ await migrate(pool);
+ const redis=await teachingTestWallet(t);
+ const iss=issuer.SKILL_SESSION_ISSUER,origin='https://school.example';
+ await initializePilotDatabase({...web,PILOT_ISOLATION:'true',PILOT_SCHOOL_ID:'campus',SKILL_SESSION_ISSUER:iss,
+  PILOT_BINDING_KEY:randomUUID(),SKILL_SESSION_SECRET:randomUUID(),SKILL_CONFIG_ENCRYPTION_KEY:randomUUID()},pool);
+ await pool.query("INSERT INTO teaching.schools VALUES ($1,'UTC',1,'test')",[iss]);
+ runtime=new Pool({connectionString:await pilotRuntime(pool,connectionString)});
+ const {privateKey,publicKey}=generateKeyPairSync('rsa',{modulusLength:2048,publicKeyEncoding:{type:'spki',format:'pem'},privateKeyEncoding:{type:'pkcs8',format:'pem'}});
+ const env={...issuer,PLATFORM_ORIGIN:origin,PAYMENT_PUBLIC_ORIGIN:origin,MARKET_VISITOR_SECRET:randomUUID(),
+  PAYMENT_STORE:'postgres',SKILL_REDIS_URL:'https://fixture.invalid',SKILL_REDIS_TOKEN:'fixture',PAYMENT_WALLET_READY:'true',
+  PAY_ALIPAY_APP_ID:'fixture',PAY_ALIPAY_SELLER_ID:'merchant',PAY_ALIPAY_PRIVATE_KEY:privateKey,PAY_ALIPAY_PUBLIC_KEY:publicKey};
+ const directory=mkdtempSync(join(tmpdir(),'upstream-payment-'));
+ t.after(()=>rmSync(directory,{recursive:true,force:true}));
+ const sourcePath=join(directory,'orders.sqlite');
+ const legacy=await createPaymentService({env:{...issuer,PAYMENT_DB:sourcePath},redis});
+ legacy.close();
+ const source=new DatabaseSync(sourcePath);
+ source.prepare("INSERT INTO orders(id,owner,request_id,channel,fen,units,name,status,created) VALUES('old','visitor:V001','old','alipay',100,100,'旧单','pending',?)").run(new Date().toISOString());
+ await assert.rejects(importPayments({pool,env,redis,sourcePath}),/Resolve open orders/);
+ source.exec("UPDATE orders SET status='closed'");
+ const dry=await importPayments({pool,env,redis,sourcePath});
+ assert.equal(dry.counts.orders,1);
+ await assert.rejects(createPaymentService({pool,env,redis}),/核对/);
+ await importPayments({pool,env,redis,sourcePath,apply:true});
+ assert.equal(source.prepare('SELECT owner FROM orders').get().owner,'visitor:V001');
+ source.close();
+ await assert.rejects(importPayments({pool,env,redis,sourcePath,apply:true}),/already bound/);
+ await assert.rejects(createPaymentService({pool,env:{...env,SKILL_SESSION_ISSUER:'different'},redis}),/核对/);
+ const visitors=createMarketVisitors({env,teachingPool:async()=>pool,verifier:{fetch:async()=>Response.json({verified:true})}});
+ const login=async()=>{
+  const req={method:'POST',socket:{remoteAddress:'127.0.0.1'},headers:{origin}};
+  await visitors.handle(req,{setHeader(k,v){req.headers.cookie=v.split(';')[0]}},{action:'check',contact:'Test@example.org',code:'123456'});
+  return req;
+ };
+ const left=await login(),right=await login(),owner=(await visitors.actor(left)).sub;
+ assert.equal((await visitors.actor(right)).sub,owner);
+ const finance=token('管理端','A001',['payments:manage','payments:finance']);
+ let lose=false;
+ const service=()=>createPaymentService({env,pool:runtime,visitorActor:visitors.actor,redis:async cmd=>{
+  const r=await redis(cmd);
+  if(lose&&cmd[0]==='EVAL'){lose=false;throw Error('Response lost')}
+  return r;
+ },fetcher:async()=>assert.fail('External network must not be used')});
+ const a=await service(),b=await service();
+ const api=(svc,req,body)=>svc.handle({method:'POST',path:req?'/api/market/payments':'/api/payments',
+  request:req,headers:req?req.headers:{authorization:'Bearer '+finance},raw:JSON.stringify(body)});
+ const {data:{config,configVersion}}=await api(a,null,{op:'admin-state'});
+ config.channels.alipay=true;
+ assert.equal((await api(a,null,{op:'save',config,version:configVersion})).status,200);
+ assert.equal((await api(b,null,{op:'save',config,version:configVersion})).status,409);
+ const create={op:'create',requestId:randomUUID(),expectedOwner:owner,packageId:'basic',channel:'alipay'};
+ assert.equal((await api(a,left,{...create,expectedOwner:'visitor:V001'})).status,403);
+ const orders=await Promise.all([api(a,left,create),api(b,right,create)]);
+ assert.deepEqual(orders.map(r=>r.status),[200,200]);
+ const id=orders[0].data.order.id;
+ assert.equal(orders[1].data.order.id,id);
+ const fields={app_id:'fixture',seller_id:'merchant',trade_status:'TRADE_SUCCESS',trade_no:'mock-bank-1',out_trade_no:id,total_amount:'10.00'};
+ const input=Object.keys(fields).sort().map(k=>k+'='+fields[k]).join('&');
+ const sign=createSign('RSA-SHA256').update(input).end().sign(privateKey,'base64');
+ const notify=svc=>svc.handle({method:'POST',path:'/api/payments/notify/alipay',headers:{},raw:new URLSearchParams({...fields,sign_type:'RSA2',sign}).toString()});
+ lose=true;
+ assert.equal((await notify(a)).status,503);
+ assert.equal((await auditPayments({env,pool,redis})).pendingCredits,1);
+ await Promise.all([notify(a),notify(b),b.recover()]);
+ const visitor=body=>api(b,right,{...body,expectedOwner:owner});
+ const state=(await visitor({op:'state'})).data;
+ assert.equal(state.total,1);
+ assert.equal(state.balance,1000);
+ assert.equal(state.ledger.length,1);
+ assert.equal((await visitor({op:'refund-request',id,reason:'测试退款'})).status,200);
+ const admin=body=>api(a,null,{...body,id});
+ assert.equal((await admin({op:'review-refund',decision:'forwarded',note:'已核实'})).status,200);
+ assert.equal((await admin({op:'refund-receipt',reference:'BANK-01',channel:'alipay',fen:1000,confirmed:true})).status,200);
+ const reverse={op:'reverse-refund',points:1000,confirmed:true};
+ assert.deepEqual((await Promise.all([admin(reverse),api(b,null,{...reverse,id})])).map(r=>r.status),[200,200]);
+ assert.equal((await admin({op:'record-refund',reference:'FIN-01',note:'已核对',confirmed:true})).status,200);
+ assert.equal((await visitor({op:'state'})).data.balance,0);
+ assert.deepEqual((await auditPayments({env,pool,redis})).issues,[]);
+ const denied=await a.handle({method:'POST',path:'/api/payments',headers:{authorization:'Bearer '+token('管理端','A001',[])},raw:'{"op":"admin-state"}'});
+ assert.equal(denied.status,403);
+ await pool.query("UPDATE teaching.market_visitors SET permissions='{}' WHERE id=$1",[owner]);
+ assert.equal((await visitor({op:'state'})).status,403);
+ assert.equal((await api(a,left,create)).status,403);
+});

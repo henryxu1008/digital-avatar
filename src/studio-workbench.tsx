@@ -1,3 +1,5 @@
+import {reserveAction,operationKey} from './school-paid-action';
+import type {StudentQuizType} from '../shared/studio-batch.mjs';
 import {isOutlineKind,outlineText} from './studio-outline';
 import {StudioMap} from './studio-map';
 import {downloadStudioFile} from './studio-download';
@@ -9,6 +11,7 @@ import {ArtifactReadStatus,StudioRunHistory} from './studio-run-history';
 import {sameArtifactVersion,useArtifactBody,useTaskPage} from './artifact-reader';
 import './studio-quiz.css';
 import {QuizHistoryPanel} from './quiz-history-panel';
+import {useStudioStudy} from './studio-study';
 import {StudioQuizView} from './studio-quiz-view';
 import {validQuizCount} from './quiz-counts';
 import './studio-flashcards.css';
@@ -27,7 +30,7 @@ import {artifactsFor} from './learning-artifacts';
 import {notesFor,saveLearningNote} from './learning-notes';
 import {exportTeachingOutlineDocx,exportTeachingOutlinePpt,printTeachingOutlinePdf} from './teaching-outline-export';
 import type {LearningArtifact} from './learning-artifacts';
-import {studioKinds,studioTasksFor,studioRetryAllowed,createStudioTasks,startStudioTask,updateStudioProgress} from './studio-tasks';
+import {studioKinds,studioTasksFor,studioRetryAllowed,schoolStudioKind,createStudioTasks,startStudioTask} from './studio-tasks';
 import type {StudioKind,StudioTask} from './studio-tasks';
 type Props={onNote?:(id:string)=>void;store:Store;user:User;setStore:Dispatch<SetStateAction<Store>>;notify:(s:string)=>void};
 const StudioDeck=lazy(()=>import('./studio-deck'));
@@ -86,17 +89,17 @@ export function StudioArtifactView({item,store,user,setStore,notify,onNote,initi
  const progress=preview?{answers:{},mastered:previewMastered}:item.studyProgress||{answers:{},mastered:[]};
  const savedNote=notesFor(store,user).find(n=>n.sourceArtifactId===item.id);
  const cards=output.cards,card=cards[Math.min(index,cards.length-1)];
- const saveProgress=(value:Parameters<typeof updateStudioProgress>[3])=>{if(preview){if(value.mastered)setPreviewMastered(value.mastered);return}setStore(s=>updateStudioProgress(s,user,item.id,value))};
+ const current=useCurrentArtifact({item,store,user});
+ const saveProgress=useStudioStudy({item,store,user,setStore,notify,preview,current});
  const authorizedCourse=scopedState(store,user).courses.find(c=>c.id===item.courseId);
  const canPreview=(name:string)=>!!authorizedCourse?.materialAssets?.[name]&&item.sourceVersions?.[name]===authorizedCourse.materialAssets[name].id;
  const source=(c:{source:string;label:string})=><small className="studio-citation">{canPreview(c.source)?<button type="button" className="wb-citation" onClick={()=>setCitation(c)}>来源：{c.source} · {c.label}</button>:<>来源：{c.source} · {c.label}</>}</small>;
- const current=useCurrentArtifact({item,store,user});
  return <div className="studio-result-view">
   {!preview&&isOutlineKind(output.kind)&&<OutlineDetails output={output}
-   allowed={item.sourceVersions?()=>sessionStorage.getItem(SESSION_KEY)===user.id&&!!current()&&
+   allowed={item.sourceVersions?()=>(store.school?store.school.userId===user.id:sessionStorage.getItem(SESSION_KEY)===user.id)&&!!current()&&
     !!output.coverage?.courseIndex?.chapters.every(ch=>canPreview(ch.material)):undefined}/>}
  {output.kind!=='自测题'&&!(preview&&isOutlineKind(output.kind))&&!output.cards.some(c=>c.evidence)&&<p className="muted">历史本地模板内容，请结合原始教材核对。</p>}{output.kind==='自测题'&&!output.quiz?.some(q=>q.evidence)&&<p className="muted">历史模板题目，建议重新生成以获取原文依据和解析。</p>}
- {output.kind==='自测题'?<StudioQuizView questions={output.quiz||[]} initialIndex={initialQuizIndex} startRetry={retryQuiz} progress={progress.answers} preview={preview} source={source} onExit={onExit} onSubmit={answers=>{saveProgress({answers,partial:!!retryQuiz&&initialQuizIndex!==undefined});if(!preview)notify('自测结果已保存')}}/>:output.kind==='记忆闪卡'?<section className="studio-flash-review" aria-label={preview?'记忆闪卡发布预览':'记忆闪卡复习'}>
+ {output.kind==='自测题'?<StudioQuizView questions={output.quiz||[]} initialIndex={initialQuizIndex} startRetry={retryQuiz} progress={progress.answers} preview={preview} source={source} onExit={onExit} revision={item.studyProgress?.revision??0} onSubmit={(answers,revision)=>saveProgress({answers,partial:!!retryQuiz&&initialQuizIndex!==undefined},revision)}/>:output.kind==='记忆闪卡'?<section className="studio-flash-review" aria-label={preview?'记忆闪卡发布预览':'记忆闪卡复习'}>
   <header className="studio-flash-progress-head"><div><span>记忆复习</span><b>第 {String(index+1).padStart(2,'0')} 张</b></div><small>共 {cards.length} 张</small></header>
   <div className="studio-flash-progress-track" role="progressbar" aria-label="闪卡浏览进度" aria-valuemin={1} aria-valuemax={cards.length} aria-valuenow={index+1}><i style={{width:`${((index+1)/cards.length)*100}%`}}/></div>
   <button type="button" className={'studio-flash-face'+(flip?' is-answer':'')} onClick={()=>setFlip(!flip)} aria-label={flip?'返回问题面':'翻开答案'}>
@@ -109,7 +112,7 @@ export function StudioArtifactView({item,store,user,setStore,notify,onNote,initi
   <div className="studio-flash-source-row">{source(card)}<span>{progress.mastered.includes(index)?'已掌握':'待复习'}</span></div>
   <div className="studio-flash-footer"><div className="studio-flash-mastered"><b>{progress.mastered.length}</b><span> / {cards.length} 张已掌握</span></div><div className="studio-flash-actions">
    <button type="button" disabled={index<=0} onClick={()=>{setIndex(i=>i-1);setFlip(false)}}>上一张</button>
-   <button type="button" className={progress.mastered.includes(index)?'studio-flash-mastered-button':'primary'} onClick={()=>saveProgress({mastered:progress.mastered.includes(index)?progress.mastered.filter(i=>i!==index):[...progress.mastered,index]})}>{progress.mastered.includes(index)?'取消掌握':'标记已掌握'}</button>
+   <button type="button" className={progress.mastered.includes(index)?'studio-flash-mastered-button':'primary'} onClick={()=>{const mastered=progress.mastered.includes(index)?progress.mastered.filter(i=>i!==index):[...progress.mastered,index];if(preview)setPreviewMastered(mastered);else void saveProgress({mastered})}}>{progress.mastered.includes(index)?'取消掌握':'标记已掌握'}</button>
    <button type="button" disabled={index>=cards.length-1} onClick={()=>{setIndex(i=>i+1);setFlip(false)}}>下一张</button>
   </div></div>
  </section>:
@@ -123,6 +126,19 @@ export function StudioArtifactView({item,store,user,setStore,notify,onNote,initi
  {citation&&authorizedCourse&&canPreview(citation.source)&&<CourseDocumentPreview course={authorizedCourse} name={citation.source} initialLabel={citation.label} locateChapter={locateStudioCitation} onClose={()=>setCitation(null)}/>}
  </div>
 }
+function TransferStudio({item,task,store,user,notify}:Pick<Props,'store'|'user'|'notify'>&{item:LearningArtifact;task:StudioTask}){
+ const current=useCurrentArtifact({item,store,user});
+ async function download(){
+  try{
+   const {studioTransfer}=await import('./studio-transfer');
+   const approved=current();
+   if(!approved||(store.school?store.school.userId!==user.id:sessionStorage.getItem(SESSION_KEY)!==user.id))return;
+   const data=studioTransfer(approved,task);
+   downloadStudioFile(new Blob([JSON.stringify(data)],{type:'application/json'}),'studio-browser.json');
+  }catch{notify('此作品无法导出，请核对来源和文件大小。')}
+ }
+ return <button onClick={()=>void download()}>导出校园作品</button>;
+}
 export function StudioTaskList({store,user,setStore,notify,courseId,onNote}:Props&{courseId?:number}){
  const tasks=useMemo(()=>studioTasksFor(store,user).filter(t=>courseId===undefined||t.courseId===courseId),[store,user,courseId]);
  const artifacts=useMemo(()=>new Map(artifactsFor(store,user).map(a=>[a.id,a])),[store,user]);
@@ -132,6 +148,7 @@ export function StudioTaskList({store,user,setStore,notify,courseId,onNote}:Prop
  const history=useTaskPage(store,user,slice);
  const summary=detail?artifacts.get(detail):undefined;
  const body=useArtifactBody(store,user,summary),item=body.item;
+ const task=item&&tasks.find(t=>t.id===item.taskId&&t.artifactId===item.id);
  return <>
   <div className="studio-task-list">
    <ArtifactReadStatus {...history}/>
@@ -164,7 +181,9 @@ export function StudioTaskList({store,user,setStore,notify,courseId,onNote}:Prop
     <ArtifactReadStatus {...body}/>
     {item?.studio&&<>
      <StudioArtifactView key={item.id} onNote={onNote} item={item} store={store} user={user} setStore={setStore} notify={notify}/>
-     <div className="modal-actions"><ArtifactDownload item={item} store={store} user={user} notify={notify}/></div>
+     <div className="modal-actions"><ArtifactDownload item={item} store={store} user={user} notify={notify}/>
+      {task&&task.run?.backend!=='queue'&&<TransferStudio item={item} task={task} store={store} user={user} notify={notify}/>}
+     </div>
     </>}
    </div>
   </div>}
@@ -175,7 +194,7 @@ export function StudioWorkbench({store,user,setStore,notify,course,sources,mode,
  const [draft,setDraft]=useState<StudioKind|null>(initialQuiz?'自测题':null);
  const [goal,setGoal]=useState(''),[difficulty,setDifficulty]=useState<StudioTask['difficulty']>('基础');
  const [freshOutline,setFreshOutline]=useState(false);
- const [quizCountInput,setQuizCountInput]=useState('5');
+ const [quizCountInput,setQuizCountInput]=useState('5'),[quizType,setQuizType]=useState<StudentQuizType>('单选题');
  const [flashcardCountInput,setFlashcardCountInput]=useState('6');
  const flashcardCount=Number(flashcardCountInput),validFlashcardCount=flashcardCountInput.trim()!==''&&Number.isSafeInteger(flashcardCount)&&flashcardCount>=1&&flashcardCount<=20;
  const quizCount=Number(quizCountInput),validCount=quizCountInput.trim()!==''&&validQuizCount(quizCount);
@@ -187,14 +206,23 @@ export function StudioWorkbench({store,user,setStore,notify,course,sources,mode,
  const coverage=useOutlineCoverage(course,selected,outline&&ready);
  const outlineBlocked=outline&&(!coverage.data?.canCite||(coverage.data.coverage.selection?.part??0)!==coverage.part);
  const published=studentQuestions(store,user,course.id).some(q=>!!q.material&&selected.includes(q.material));
- const generate=()=>{
+ const generate=async()=>{
   if(!draft||!ready||outlineBlocked||(draft==='自测题'&&!validCount)||(draft==='记忆闪卡'&&!validFlashcardCount))return;
   const input={courseId:course.id,kinds:[draft],materials:selected,mode,goal:(outline?goal:draft==='自测题'?focusGoal||'':'').slice(0,300),
    ...(outline?{freshOutline,courseVersion:2 as const,outlinePart:coverage.part,outlinePreviewDigest:coverage.data?.digest}:{}),
-   ...(draft==='自测题'&&focusQuestion?{avoidQuestion:focusQuestion}:{}),difficulty:outline?difficulty:'基础' as const,batchId:crypto.randomUUID(),...(draft==='自测题'?{quizCount}:draft==='记忆闪卡'?{cardCount:flashcardCount}:{})};
+   ...(draft==='自测题'&&focusQuestion?{avoidQuestion:focusQuestion}:{}),difficulty:outline?difficulty:'基础' as const,batchId:crypto.randomUUID(),...(draft==='自测题'?{quizCount,quizType}:draft==='记忆闪卡'?{cardCount:flashcardCount}:{})};
+  const me=store.school;
+  let schoolIntent:string|undefined;
+  if(me){
+   if(!schoolStudioKind(draft)){notify('当前任务需要平台生成队列和作品归档。');return}
+   const versions=selected.map(name=>course.materialAssets![name].id);
+   schoolIntent=operationKey(me,'studio',{...input,batchId:undefined,versions});
+   try{Object.assign(input,{batchId:await reserveAction(schoolIntent,input.batchId),schoolIntent})}
+   catch{notify('无法保留原请求编号，请检查浏览器存储设置后重试。');return}
+  }
   const next=createStudioTasks(store,user,input);
   if(next===store){notify('任务未创建，请检查授权与来源');return}
-  setStore(s=>createStudioTasks(s,user,input));setDraft(null);if(focusGoal)onFocusDone?.();notify('已提交生成任务');
+  setStore(s=>s.school===me?createStudioTasks(s,user,input):s);setDraft(null);if(focusGoal)onFocusDone?.();if(!me)notify('已提交生成任务');
  };
  return <><div className="wb-panel-heading"><h2>Studio 创作</h2></div>
  <div className="wb-studio-scroll">
@@ -215,7 +243,7 @@ export function StudioWorkbench({store,user,setStore,notify,course,sources,mode,
    </select></label>
    <OutlinePartSelector preview={coverage} allowed={()=>{
     const scoped=scopedState(store,user).courses.find(c=>c.id===course.id);
-    return ready&&sessionStorage.getItem(SESSION_KEY)===user.id&&selected.every(name=>
+    return ready&&(store.school?store.school.userId===user.id:sessionStorage.getItem(SESSION_KEY)===user.id)&&selected.every(name=>
      scoped?.materialAssets?.[name]?.id===course.materialAssets?.[name]?.id);
    }}/>
    <label><input type="checkbox" checked={!freshOutline} onChange={e=>setFreshOutline(!e.target.checked)}/>优先复用相同资料、范围、场景、目标和难度下的知识大纲</label>
@@ -228,7 +256,7 @@ export function StudioWorkbench({store,user,setStore,notify,course,sources,mode,
    </>}
   </div>}
  <div className="studio-selected-sources">{selected.length?selected.map(m=><div key={m}>{m}</div>):<p>尚未选择资料</p>}</div>
- {draft==='自测题'?<><div className="quiz-count-field"><label htmlFor="custom-quiz-count">自定义题量</label><div className="quiz-count-stepper"><button type="button" aria-label="减少题量" disabled={validCount&&quizCount<=MIN_QUIZ_COUNT} onClick={()=>setQuizCountInput(String(Math.max(MIN_QUIZ_COUNT,(validCount?quizCount:5)-1)))}>−</button><input id="custom-quiz-count" type="number" min={MIN_QUIZ_COUNT} max={MAX_QUIZ_COUNT} step={1} value={quizCountInput} aria-describedby="quiz-count-help" aria-invalid={!validCount} onChange={e=>setQuizCountInput(e.target.value)}/><button type="button" aria-label="增加题量" disabled={validCount&&quizCount>=MAX_QUIZ_COUNT} onClick={()=>setQuizCountInput(String(Math.min(MAX_QUIZ_COUNT,(validCount?quizCount:5)+1)))}>+</button><span>题</span></div><small id="quiz-count-help" role={!validCount?'alert':undefined}>请输入 {MIN_QUIZ_COUNT}–{MAX_QUIZ_COUNT} 的整数。</small></div>{focusGoal&&<p className="muted">针对知识点：{focusGoal}</p>}<p className="muted">结合所选原文和平台模型生成单项选择题，附正确答案、解析和出处。模型调用按实际用量扣除积分。</p></>:draft==='记忆闪卡'?<><div className="quiz-count-field"><label htmlFor="custom-flashcard-count">闪卡数量</label><div className="quiz-count-stepper"><button type="button" aria-label="减少闪卡数量" disabled={validFlashcardCount&&flashcardCount<=1} onClick={()=>setFlashcardCountInput(String(Math.max(1,(validFlashcardCount?flashcardCount:6)-1)))}>−</button><input id="custom-flashcard-count" type="number" min={1} max={20} step={1} value={flashcardCountInput} aria-describedby="custom-flashcard-count-help" aria-invalid={!validFlashcardCount} onChange={e=>setFlashcardCountInput(e.target.value)}/><button type="button" aria-label="增加闪卡数量" disabled={validFlashcardCount&&flashcardCount>=20} onClick={()=>setFlashcardCountInput(String(Math.min(20,(validFlashcardCount?flashcardCount:6)+1)))}>+</button><span>张</span></div><small id="custom-flashcard-count-help" role={!validFlashcardCount?'alert':undefined}>{validFlashcardCount?'支持 1–20 张，按张生成并实时保存。':'请输入 1–20 的整数。'}</small></div><p className="muted">每次生成一张并保存，全部完成后汇总成可翻面的闪卡。中途失败可重试补齐；积分按每张模型实际用量结算。</p></>:<p className="muted">结合所选原文和平台模型生成，附资料出处。按实际用量扣除积分，生成后可查看和下载。</p>}
+ {draft==='自测题'?<><label className="field" htmlFor="custom-quiz-type">题型<select id="custom-quiz-type" value={quizType} onChange={event=>setQuizType(event.target.value as StudentQuizType)}><option value="单选题">单选题</option><option value="多选题">多选题</option><option value="判断题">判断题</option></select></label><div className="quiz-count-field"><label htmlFor="custom-quiz-count">自定义题量</label><div className="quiz-count-stepper"><button type="button" aria-label="减少题量" disabled={validCount&&quizCount<=MIN_QUIZ_COUNT} onClick={()=>setQuizCountInput(String(Math.max(MIN_QUIZ_COUNT,(validCount?quizCount:5)-1)))}>−</button><input id="custom-quiz-count" type="number" min={MIN_QUIZ_COUNT} max={MAX_QUIZ_COUNT} step={1} value={quizCountInput} aria-describedby="quiz-count-help" aria-invalid={!validCount} onChange={e=>setQuizCountInput(e.target.value)}/><button type="button" aria-label="增加题量" disabled={validCount&&quizCount>=MAX_QUIZ_COUNT} onClick={()=>setQuizCountInput(String(Math.min(MAX_QUIZ_COUNT,(validCount?quizCount:5)+1)))}>+</button><span>题</span></div><small id="quiz-count-help" role={!validCount?'alert':undefined}>请输入 {MIN_QUIZ_COUNT}–{MAX_QUIZ_COUNT} 的整数。</small></div>{focusGoal&&<p className="muted">针对知识点：{focusGoal}</p>}<p className="muted">结合所选原文和平台模型生成{quizType}，附正确答案、解析和出处。模型调用按实际用量扣除积分。</p></>:draft==='记忆闪卡'?<><div className="quiz-count-field"><label htmlFor="custom-flashcard-count">闪卡数量</label><div className="quiz-count-stepper"><button type="button" aria-label="减少闪卡数量" disabled={validFlashcardCount&&flashcardCount<=1} onClick={()=>setFlashcardCountInput(String(Math.max(1,(validFlashcardCount?flashcardCount:6)-1)))}>−</button><input id="custom-flashcard-count" type="number" min={1} max={20} step={1} value={flashcardCountInput} aria-describedby="custom-flashcard-count-help" aria-invalid={!validFlashcardCount} onChange={e=>setFlashcardCountInput(e.target.value)}/><button type="button" aria-label="增加闪卡数量" disabled={validFlashcardCount&&flashcardCount>=20} onClick={()=>setFlashcardCountInput(String(Math.min(20,(validFlashcardCount?flashcardCount:6)+1)))}>+</button><span>张</span></div><small id="custom-flashcard-count-help" role={!validFlashcardCount?'alert':undefined}>{validFlashcardCount?'支持 1–20 张，按张生成并实时保存。':'请输入 1–20 的整数。'}</small></div><p className="muted">每次生成一张并保存，全部完成后汇总成可翻面的闪卡。中途失败可重试补齐；积分按每张模型实际用量结算。</p></>:<p className="muted">结合所选原文和平台模型生成，附资料出处。按实际用量扣除积分，生成后可查看和下载。</p>}
  {(draft==='自测题'||draft==='记忆闪卡'||outline)&&<p className="muted">请在生成记录中确认后台已接收任务。接收后，关闭页面仍会继续生成并按用量扣分。</p>}
  {!ready&&<p role="status">所选资料缺少原文，请返回学习来源调整选择。</p>}
  <div className="modal-actions">{draft==='自测题'&&published&&!focusGoal&&<button onClick={()=>{setDraft(null);onCourseQuiz()}}>练习教师发布的自测题</button>}<button onClick={closeDraft}>取消</button><button className="primary" disabled={!ready||outlineBlocked||(draft==='自测题'&&!validCount)||(draft==='记忆闪卡'&&!validFlashcardCount)} onClick={generate}>生成</button></div>

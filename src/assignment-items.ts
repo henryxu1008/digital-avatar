@@ -10,6 +10,20 @@ import {
 export {multiAnswer,validItemAnswer,formatItemAnswer} from '../shared/assignment-rules.ts';
 export type {AssignmentItem,AssignmentQuestionInput,AssignmentType,ItemGrade} from '../shared/assignment-rules.ts';
 
+// Titles are editable and can repeat across unrelated sections.
+export function assignmentCourseKey(c:Pick<Course,'courseGroupId'|'id'>){
+ return c.courseGroupId?'group:'+c.courseGroupId:'course:'+c.id;
+}
+
+export function assignmentReferenceIssue(s:Store,target:Course,questions:AssignmentQuestionInput[]){
+ for(const [i,q] of questions.entries()){
+  const ref=q.sourceQuestion,source=ref&&assignmentSource(s,target,ref.id,ref.version);
+  if(ref&&!source)return '第 '+(i+1)+' 题已变更或不允许布置，请重新选题。';
+  if([q.material,source?.material].some(m=>m&&!target.materials.includes(m)))
+   return '第 '+(i+1)+' 题关联的资料不属于当前班级，请核对资料后发布。';
+ }
+}
+
 export function assignmentSource(s:Store,c:Course,id:string,version:number){
  // An explicitly disabled local copy takes precedence over sibling sections.
  const copies=(s.quizQuestions??[]).filter(q=>q.id===id);

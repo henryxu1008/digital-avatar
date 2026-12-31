@@ -139,7 +139,10 @@ async function workerDatabase(pool,connectionString){
   GRANT UPDATE(revision,source_digest) ON teaching.schools TO directory_worker;
   GRANT SELECT,INSERT,UPDATE ON teaching.school_feed,teaching.accounts,teaching.classes,teaching.courses TO directory_worker;
   GRANT SELECT,INSERT,UPDATE(active,permissions) ON teaching.school_identities TO directory_worker;
-  GRANT SELECT,INSERT,DELETE ON teaching.class_members,teaching.course_teachers TO directory_worker;
+  GRANT SELECT,INSERT,DELETE ON teaching.class_members,teaching.course_teachers,teaching.roster_candidates TO directory_worker;
+  GRANT SELECT ON teaching.roster_proposals TO directory_worker;
+  GRANT SELECT(iss,id,approve) ON teaching.roster_reviews TO directory_worker;
+  GRANT SELECT,INSERT ON teaching.roster_observations TO directory_worker;
   GRANT SELECT(iss,account_id,role,permissions),DELETE ON teaching.school_sessions TO directory_worker;
   GRANT INSERT ON teaching.school_audit TO directory_worker;`);
  return url.href;

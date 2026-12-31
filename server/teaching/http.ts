@@ -1,6 +1,9 @@
 import {getRequestListener} from '@hono/node-server';
 import {Pool,type ClientBase} from 'pg';
+import type {SandboxChannel} from './school-sandbox.ts';
+import type {SchoolMcpProvider} from './school-mcp-calls.ts';
 import {createTeachingApp} from './api.ts';
+import {conversationService,drainConversations,type ConversationConfig} from './conversation-tasks.ts';
 import {teachingDatabaseReady} from './db.ts';
 import type {PublicationPolicy} from './library-graph.ts';
 import {courseChat} from './course-chat.ts';
@@ -9,13 +12,14 @@ import {recoveryLog,recoveryTask} from './recovery-log.ts';
 import {aiHealth} from './studio-report.ts';
 import {reconcileSettlements} from './ai-settlements.ts';
 import {experimentReview} from './experiment-read.ts';
+import {verifyTeacherTask} from './teacher-tasks.ts';
 import {assignmentReview} from './assignment-requests.ts';
 import {experimentRewards} from './experiment-rewards.ts';
 import {experimentReviewRequest} from '../../shared/experiment-api.ts';
 import {fail,type Actor} from './context.ts';
 
 type Verify=(request:{headers:Record<string,string>})=>Actor;
-type Wallet={issuer:string;redis:Parameters<typeof experimentRewards>[2];allowRecovery?:()=>Promise<boolean>};
+type Wallet={issuer:string;redis:Parameters<typeof experimentRewards>[2];allowRecovery?:()=>Promise<boolean>;meterPool?:Pool};
 
 // Keep the PostgreSQL backlog visible during a Redis outage. Proof lookup
 // is read-only, and only a matching proof can mark a pending debit confirmed.
@@ -41,16 +45,17 @@ export function accountingRecovery(pool:Pool,{issuer,redis}:Wallet){
 }
 
 export function teachingHttp(connectionString:string,origin:string,verify:Verify,wallet?:Wallet,publicationCheck?:PublicationPolicy,
- onConnect?:(client:ClientBase)=>Promise<void>){
- const pool=new Pool({connectionString,max:10,connectionTimeoutMillis:5000,statement_timeout:15000,onConnect});
+ onConnect?:(client:ClientBase)=>Promise<void>,conversationConfig?:ConversationConfig,poolMax=10,schoolMcp?:SchoolMcpProvider,schoolRunner?:SandboxChannel){
+ const pool=new Pool({connectionString,max:poolMax,connectionTimeoutMillis:5000,statement_timeout:15000,onConnect});
  const database=recoveryLog('teaching'),studioLog=recoveryLog('studio');
  pool.on('error',error=>database.failure('postgres',error));
  pool.on('connect',()=>database.success({}));
  const lifetime=new AbortController();
+ const conversations=conversationConfig&&conversationService(pool,conversationConfig,publicationCheck,lifetime.signal);
  const context={signal:lifetime.signal,allowed:wallet?.allowRecovery};
  const chat=wallet&&courseChat(pool,wallet.issuer,wallet.redis,context);
  const rewards=wallet&&experimentRewards(pool,wallet.issuer,wallet.redis,context);
- const accounting=wallet&&accountingRecovery(pool,wallet);
+ const accounting=wallet&&accountingRecovery(wallet.meterPool??pool,wallet);
  // The drain itself reports failures, including those triggered by expFinalize.
  const recoverRewards=()=>!shutdown?rewards?.drain().catch(()=>{}):undefined;
  type Studio=Awaited<ReturnType<typeof import('./studio-batch.ts').studioBatches>>;
@@ -69,7 +74,7 @@ export function teachingHttp(connectionString:string,origin:string,verify:Verify
    }
    const {studioBatches}=await import('./studio-batch.ts');
    if(shutdown)throw Error('Teaching service closed');
-   const next=await studioBatches(pool,connectionString,issuer,invoke,review,studioLog,lifetime.signal);
+   const next=await studioBatches(pool,connectionString,issuer,invoke,review,studioLog,lifetime.signal,publicationCheck);
    if(shutdown){
     await next.close();
     throw Error('Teaching service closed');
@@ -87,7 +92,7 @@ export function teachingHttp(connectionString:string,origin:string,verify:Verify
     await starting?.catch(()=>{});
     await current?.close();
    }finally{
-    await Promise.allSettled([chat?.idle(),rewards?.idle(),accounting?.idle()]);
+    await Promise.allSettled([chat?.idle(),rewards?.idle(),accounting?.idle(),conversations?.idle()]);
     await pool.end();
    }
   })();
@@ -95,8 +100,10 @@ export function teachingHttp(connectionString:string,origin:string,verify:Verify
  const app=createTeachingApp(pool,request=>{
   try{return verify({headers:Object.fromEntries(request.headers)})}
   catch{fail(401,'请先登录校园账户。')}
- },origin,recoverRewards,publicationCheck);
+ },origin,recoverRewards,publicationCheck,conversations,schoolMcp,schoolRunner);
  return {
+  recoverConversations:()=>conversations?.kick(),
+  drainConversations:()=>drainConversations(conversations,lifetime),
   handle:getRequestListener(app.fetch,{overrideGlobalObjects:false}),
   async ready(issuer:string,studioEnabled:boolean):Promise<boolean>{
    if(shutdown||!issuer?.trim()||pool.ending||wallet&&wallet.issuer!==issuer)return false;
@@ -110,6 +117,7 @@ export function teachingHttp(connectionString:string,origin:string,verify:Verify
   recoverRewards,
   accountingPool:()=>pool,
   recoverAccounting:()=>!shutdown?accounting?.drain():undefined,
+  teacherTask:(actor:Actor,target:Parameters<typeof verifyTeacherTask>[2],launch?:Parameters<typeof verifyTeacherTask>[3],commit?:Parameters<typeof verifyTeacherTask>[4])=>verifyTeacherTask(pool,actor,target,launch,commit),
   assignmentReview:(actor:Actor,input:unknown)=>assignmentReview(pool,actor,input),
   experimentReview:(actor:Actor,input:unknown)=>{
    const target=experimentReviewRequest.safeParse(input);

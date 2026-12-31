@@ -18,6 +18,9 @@ export function withProxyLimits(template){
  }
  // Nginx gives exact matches precedence over the regex, then the prefix.
  location('~ '+submissionPath,teachingLimits.submission);
+ // Completion streams the verified object a second time. Media parsing and
+ // offline indexing may exceed the ordinary 120 s upstream read window.
+ location('~ ^'+teachingBase+'/(?:resources|resource-files)(?:/|$)',teachingLimits.work,600000);
  location(teachingBase+'/',teachingLimits.work);
  location('/api/learning-execution/',executionBodyBytes);
  for(const [path,bytes] of Object.entries(routeLimits))

@@ -2,7 +2,7 @@ import type {Store,User} from './identity.ts';
 import {activeUser,courseIds,visibleCourseChats,audit,normalizeCourseQAQuestion} from './identity.ts';
 import {contentBlocked} from './content-safety.ts';
 
-export type CourseQARequest={id:string;courseId:number;studentId:string;turnTime:number;question:string;createdAt:string;handledAt?:string};
+export type CourseQARequest={id:string;turnId?:string;canShare?:boolean;courseId:number;studentId:string;turnTime:number;question:string;createdAt:string;handledAt?:string};
 export const normalizeCourseQuestion=normalizeCourseQAQuestion;
 
 export function submitCourseQARequest(s:Store,u:User,courseId:number,turnTime:number,question:string):Store{
@@ -33,7 +33,7 @@ export function teacherCourseQARequests(s:Store,u:User,courseId:number,linked=fa
  if(actor?.role!=='教师端')return [];
  const allowed=new Set(courseIds(s,actor)),course=s.courses.find(c=>c.id===courseId);
  if(!course||!allowed.has(courseId))return [];
- const ids=new Set(s.courses.filter(c=>allowed.has(c.id)&&(c.id===courseId||linked&&!!course.courseGroupId&&c.courseGroupId===course.courseGroupId)).map(c=>c.id));
+ const ids=new Set(s.courses.filter(c=>allowed.has(c.id)&&(c.id===courseId||linked&&!!course.courseGroupId&&c.courseGroupId===course.courseGroupId&&(!s.school||c.semester===course.semester))).map(c=>c.id));
  const groups=new Map<string,CourseQARequestGroup&{students:Set<string>;classes:Set<number>}>();
  for(const row of s.courseQARequests||[]){
   if(row.handledAt||!ids.has(row.courseId))continue;

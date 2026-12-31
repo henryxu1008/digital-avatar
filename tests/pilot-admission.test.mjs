@@ -7,6 +7,7 @@ import {spawnSync} from 'node:child_process';
 import {recoveryFixture} from './pilot-recovery-fixture.mjs';
 import {checks} from '../deploy/pilot-watch.mjs';
 import {admission,prepare} from '../deploy/pilot-admission.mjs';
+import {p6Proofs} from './p6-evidence-fixture.mjs';
 import {context,sha256} from '../deploy/pilot-evidence.mjs';
 import {capacityTarget} from '../server/pilot-capacity.mjs';
 import {pilotReleaseTag} from '../server/deployment-config.mjs';
@@ -199,6 +200,9 @@ test('delivery pins Q evidence, matching release, access, independent notificati
   assert.deepEqual(result.blocked,[]);
   assert.equal(result.decision,'eligible-for-school-review');
  }
+ await t.test('P6 evidence binds the verified school upgrade and rejects mismatches',async()=>{
+  await p6Proofs({root,now,prior,prepareRun,site:context(env),snapshot:digest});
+ });
  assert.deepEqual((await prepareRun(undefined,'simulation')).blocked,['simulation']);
  assert.equal((await deliveryInventory(root)).decision,'collected');
  for(const edit of [

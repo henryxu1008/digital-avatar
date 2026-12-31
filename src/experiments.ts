@@ -8,7 +8,7 @@ import {nextLedgerId,activeUser,courseIds,classesFor,audit,isFull,grantPoints,ro
 import {spendablePoints,debitParts} from './wallet-allocation.ts';
 export type OfficialExperimentStatus='草稿'|'已发布'|'已下架'|'已归档';
 export type ExperimentVersion={version:number;publishedAt:string;title:string;references:string;guide:string;acceptance:string;teacherOnly:boolean;rewardPoints:number;teacherRewardPoints:number;selfStudentRewardPoints?:number;selfTeacherRewardPoints?:number;openRewardPoints?:number;openClaimLimit?:number;claimLimit?:number;studentsPerTeacher?:number};
-export type ExperimentTemplate={lifecycle?:OfficialExperimentStatus;versions?:ExperimentVersion[];ownerId?:string;id:string;title:string;references:string;acceptance:string;guide:string;courseId?:number;enabled:boolean;teacherOnly?:boolean;archived?:boolean;rewardPoints?:number;teacherRewardPoints?:number;selfStudentRewardPoints?:number;selfTeacherRewardPoints?:number;openRewardPoints?:number;openClaimLimit?:number;claimLimit?:number;studentsPerTeacher?:number};
+export type ExperimentTemplate={claims?:number;claimed?:boolean;schoolOpen?:{revision:number;used:number};lifecycle?:OfficialExperimentStatus;versions?:ExperimentVersion[];ownerId?:string;id:string;title:string;references:string;acceptance:string;guide:string;courseId?:number;enabled:boolean;teacherOnly?:boolean;archived?:boolean;rewardPoints?:number;teacherRewardPoints?:number;selfStudentRewardPoints?:number;selfTeacherRewardPoints?:number;openRewardPoints?:number;openClaimLimit?:number;claimLimit?:number;studentsPerTeacher?:number};
 export type ExperimentAssignment={templateVersion?:number;id:string;courseId?:number;courseIds?:number[];classIds?:string[];templateId:string;title:string;references:string;acceptance:string;guide:string;teacherId:string;createdAt:string;dueDate:string;demo?:boolean;rewardPoints?:number;platformRewards?:boolean;teacherRewardPoints?:number;studentLimit?:number;rosterHistory?:{actorId:string;time:string;added:string[];removed:string[]}[];deadlineHistory?:{from:string;to:string;actorId:string;time:string}[]};
 export type ExperimentQuestion={id:string;question:string;askedAt:string;answer?:string;answeredAt?:string;answeredBy?:string};
 export type ExperimentReview={stage?:'teacher'|'platform';passed:boolean;feedback:string;reviewedAt:string;reviewerId:string;submissionAt?:string};
@@ -52,7 +52,7 @@ export function saveExperimentTemplate(s:Store,u:User,input:{id?:string;courseId
  const openRewardPoints=unified?(input.openRewardPoints??old?.openRewardPoints??(old?.selfStudentRewardPoints||old?.selfTeacherRewardPoints||0)):undefined;
  const openClaimLimit=official?(input.openClaimLimit??old?.openClaimLimit??0):0;
  if(openRewardPoints!==undefined&&(!Number.isFinite(openRewardPoints)||openRewardPoints<0||openRewardPoints>1000000||roundPoints(openRewardPoints)!==openRewardPoints)||!Number.isSafeInteger(openClaimLimit)||openClaimLimit<0||openClaimLimit>1000000)return s;
- const openUsed=experimentContext(s)?.claims.get(old?.id??'')?.open??new Set((s.selfExperimentRuns||[]).filter(r=>r.templateId===old?.id).map(r=>r.studentId)).size;
+ const openUsed=old?.schoolOpen?.used??experimentContext(s)?.claims.get(old?.id??'')?.open??new Set((s.selfExperimentRuns||[]).filter(r=>r.templateId===old?.id).map(r=>r.studentId)).size;
  if(official&&!(input.teacherOnly??old?.teacherOnly??false)&&openClaimLimit>0&&openClaimLimit<openUsed)return s;
  const selfStudentRewardPoints=official?(input.selfStudentRewardPoints??old?.selfStudentRewardPoints??0):0;
  const selfTeacherRewardPoints=official?(input.selfTeacherRewardPoints??old?.selfTeacherRewardPoints??0):0;
@@ -126,8 +126,8 @@ export function experimentClaimInfo(s:Store,t:ExperimentTemplate,teacherId:strin
  const claims=official?(s.experimentAssignments||[]).filter(a=>!a.demo&&a.templateId===t.id):[];
  const teachers=new Set(claims.map(a=>a.teacherId));
  const summary=official?experimentContext(s)?.claims.get(t.id):undefined;
- const used=summary?.used??teachers.size;
- return {official,used,claimed:summary?.claimed??teachers.has(teacherId),full:official&&t.claimLimit!==undefined&&used>=t.claimLimit,remaining:t.claimLimit===undefined?undefined:Math.max(0,t.claimLimit-used)};
+ const used=t.claims??summary?.used??teachers.size;
+ return {official,used,claimed:t.claimed??summary?.claimed??teachers.has(teacherId),full:official&&t.claimLimit!==undefined&&used>=t.claimLimit,remaining:t.claimLimit===undefined?undefined:Math.max(0,t.claimLimit-used)};
 }
 export function experimentEligibleStudents(s:Store,courseId:number){
  const course=s.courses.find(c=>c.id===courseId),cls=s.classes.find(c=>c.id===course?.classId);
@@ -140,7 +140,7 @@ export function experimentClassOptions(s:Store,u:User,courseId?:number){
  const allowed=new Set(courseIds(s,actor));
  if(courseId!==undefined){
   const anchor=s.courses.find(c=>c.id===courseId&&allowed.has(c.id));if(!anchor)return [];
-  return s.courses.filter(c=>allowed.has(c.id)&&canPublishCourseWork(c)&&(anchor.courseGroupId?c.courseGroupId===anchor.courseGroupId:c.id===anchor.id))
+  return s.courses.filter(c=>allowed.has(c.id)&&canPublishCourseWork(c)&&(anchor.courseGroupId?c.courseGroupId===anchor.courseGroupId&&(!s.school||c.semester===anchor.semester):c.id===anchor.id))
    .flatMap(c=>{const cls=s.classes.find(x=>x.id===c.classId);return cls?[{id:cls.id,label:cls.name,courseId:c.id,students:experimentEligibleStudents(s,c.id)}]:[]});
  }
  const eligible=independentExperimentStudents(s,actor),seen=new Set<string>();
@@ -322,6 +322,11 @@ function rewardFundingIssue(s:Store,teacherId:string,courseId:number|undefined,a
  if(!Number.isFinite(amount)||amount<0||amount>1000000||roundPoints(amount)!==amount)return '实验奖励配置无效，请联系管理员。';
  if(!amount||!count)return;
  const wallet=s.personal[teacherId],total=roundPoints(amount*count);
+ if(s.school){
+  if(teacherId!==s.school.userId||s.schoolRewardBalance===undefined||s.schoolRewardBalance<total)
+   return '发布教师的可用积分不足，请补充积分后再操作。';
+  return;
+ }
  if(!wallet||Math.min(wallet.points,spendablePoints(wallet.ledger))<total)return '发布教师的可用积分不足，请补充积分后再操作。';
 }
 export function experimentRewardIssue(s:Store,a:ExperimentAssignment):string|undefined{
@@ -363,6 +368,7 @@ export function lastStudentForTeacherReward(s:Store,a:ExperimentAssignment,run:E
  return runs.length>0&&runs.every(r=>r.id===run.id||r.status==='已验收');
 }
 export function experimentReviewRewardIssue(s:Store,a:ExperimentAssignment,run:ExperimentRun):string|undefined{
+ if(s.school)return;
  if(!a.rewardPoints&&!a.teacherRewardPoints)return;
  const course=s.courses.find(c=>c.id===(run.courseId??a.courseId)),cls=s.classes.find(c=>c.id===course?.classId);
  const student=activeUser(s,run.studentId);
@@ -399,7 +405,7 @@ export function reviewExperiment(s:Store,u:User,id:string,passed:boolean,feedbac
 }
 export function canFinalizeExperiment(s:Store,u:User){
  const actor=activeUser(s,u.id);
- return !!actor&&actor.role==='管理端'&&canManageAdminPage(s,actor,'官方实验项目')&&canManageAdminPage(s,actor,'实训统计');
+ return !!actor&&actor.role==='管理端'&&(!s.school||s.school.permissions?.includes('experiments:finalize')===true)&&canManageAdminPage(s,actor,'官方实验项目')&&canManageAdminPage(s,actor,'实训统计');
 }
 export function finalizeExperimentReview(s:Store,u:User,id:string,passed:boolean,feedback:string):Store{
  const actor=activeUser(s,u.id);if(!actor||!canFinalizeExperiment(s,actor))return s;
@@ -407,7 +413,7 @@ export function finalizeExperimentReview(s:Store,u:User,id:string,passed:boolean
  if(!run||!feedback.trim()||feedback.length>2000||!run.reviews?.some(v=>v.stage==='teacher'&&v.passed&&v.submissionAt===run.submittedAt))return s;
  const assignment=(s.experimentAssignments||[]).find(a=>a.id===run.assignmentId);if(!assignment)return s;
  let next=s;
- if(passed&&assignment.platformRewards){
+ if(passed&&!s.school&&assignment.platformRewards){
   if(experimentReviewRewardIssue(s,assignment,run))return s;
   if(assignment.rewardPoints){
    next=creditPlatformReward(next,run.studentId,assignment.rewardPoints,'exp-reward:'+run.id,'平台实验验收奖励 · '+assignment.title);
@@ -418,7 +424,7 @@ export function finalizeExperimentReview(s:Store,u:User,id:string,passed:boolean
    if(paid===next)return s;
    next=paid;
   }
- }else if(passed&&assignment.rewardPoints){
+ }else if(passed&&!s.school&&assignment.rewardPoints){
   if(experimentReviewRewardIssue(s,assignment,run))return s;
   const course=s.courses.find(c=>c.id===(run.courseId??assignment.courseId)),teacher=activeUser(s,assignment.teacherId);
   if(!teacher||assignment.courseId!==undefined&&!course)return s;

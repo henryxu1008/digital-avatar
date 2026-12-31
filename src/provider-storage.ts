@@ -1,3 +1,4 @@
+import {schoolFetch} from './school-session.ts'
 import type {Provider} from './provider-catalog'
 import {gatewayClientTimeoutMs} from '../shared/gateway-limits.mjs'
 import {gatewayBody} from '../shared/request-limits.mjs'
@@ -11,7 +12,7 @@ export async function providerCall<T>(owner:string,action:string,params:object={
  for(let attempt=0;;attempt++){
   const timeout=AbortSignal.timeout(action==='chat'?gatewayClientTimeoutMs:30000)
   let res:Response
-  try{res=await fetch(url,{method:'POST',credentials:'include',redirect:'error',cache:'no-store',headers:{'Content-Type':'application/json'},
+  try{res=await schoolFetch(url,{method:'POST',credentials:'include',redirect:'error',cache:'no-store',headers:{'Content-Type':'application/json'},
    signal:signal?AbortSignal.any([timeout,signal]):timeout,body})}
   catch(e){if(signal?.aborted)throw e;if(action==='chat'&&attempt<3)continue;throw Error(timeout.aborted?'平台模型响应超时，生成进度已保留。':'无法连接供应商网关')}
   const data=await res.json().catch(()=>null)

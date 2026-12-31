@@ -25,3 +25,20 @@ export function teacherGrantRecords(s:Store,u:User):TeacherGrantRecord[]{
  }
  return [...rows.values()].sort((a,b)=>b.ledger.id-a.ledger.id);
 }
+
+export function schoolGrantRecords(store:Store,records:import('./account-credits-client.ts').CourseReceipt[]):TeacherGrantRecord[]{
+ const users=new Map(store.users.map(u=>[u.id,u]));
+ const courses=new Map(store.courses.map(c=>[c.id,c]));
+ const classes=new Map(store.classes.map(c=>[c.id,c]));
+ return records.flatMap(row=>{
+  const course=courses.get(row.courseId),cls=course&&classes.get(course.classId);
+  if(!course||!cls)return [];
+  const active=new Set(cls.studentIds);
+  const recipients=row.ids.flatMap(id=>{
+   const user=users.get(id);
+   return user?.status==='启用'&&active.has(id)?[{id,name:user.name,number:user.studentNumber||id,amount:row.each}]:[];
+  });
+  return [{id:row.id,courseId:row.courseId,classId:cls.id,courseName:course.name,className:cls.name,recipients,
+   ledger:{id:Date.parse(row.time),amount:-row.amount,reason:'课程积分发放',grantTime:row.time,allocationId:row.id}}];
+ });
+}

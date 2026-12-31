@@ -57,12 +57,12 @@ export async function verifyPilotDatabase(env,pool){
 
 // Only a migrated, empty database can be enrolled. Lock all user tables
 // against concurrent imports. The migration ledger is verified, not rewritten.
-export async function initializePilotDatabase(env,pool){
+export async function initializePilotDatabase(env,pool,release=new URL('./teaching/migrations/',import.meta.url)){
  const {inTransaction,verifyTeachingRelease}=await import('./teaching/db.ts');
  const tag=webMarker(env,'postgres');
  const {schoolId,issuer,origin,projectId}=pilotIdentity(env);
  try{
-  await verifyTeachingRelease(pool,new URL('./teaching/migrations/',import.meta.url));
+  await verifyTeachingRelease(pool,release);
   await inTransaction(pool,async client=>{
    await client.query("SELECT pg_advisory_xact_lock(hashtext('teaching.migrations')::bigint)");
    if((await client.query("SELECT to_regclass('pilot.binding') AS binding")).rows[0].binding)
@@ -121,6 +121,8 @@ export function executionBinding(options){
  return marker(pilot.key,['execution-v1',pilot.schoolId,pilot.issuer,pilot.origin,
   Object.keys(tokens).sort().map(id=>[id,tokens[id]]),[...admins].sort()]);
 }
+// Separate from the public health marker. Only the campus Web service and its local worker receive this value.
+export function executionRelay({schoolId,issuer,origin,key}){return marker(key,['execution-relay-v1',schoolId,issuer,origin])}
 export function executionSite({schoolId,issuer,origin,key}){
  return marker(key,['site-v1',schoolId,issuer,origin]);
 }
@@ -196,7 +198,10 @@ export function pilotStudioStep(isolated,invoke){
   return invoke(actor,request,async()=>{await check();await verify()},lookup,context);
  };
 }
-export async function pilotStores(env,{pool,redis,school,initialize=false,ready=true,startup=false,signal=AbortSignal.timeout(5000)}={}){
+export const pilotStores=(env,options={})=>checkStores(env,options,true);
+// Read-only campus receipts: same file/DB/Redis/role/site checks; no data-plane liveness dependency.
+export const pilotReceiptStores=(env,{pool,redis})=>checkStores(env,{pool,redis,ready:false},false);
+async function checkStores(env,{pool,redis,school,initialize=false,ready=true,startup=false,signal=AbortSignal.timeout(5000)}={},includeExecution){
  if(!pilotIdentity(env)){
   if(initialize)throw Error('请先启用 PILOT_ISOLATION=true');
   return;
@@ -219,7 +224,7 @@ export async function pilotStores(env,{pool,redis,school,initialize=false,ready=
      if(!await schoolDispatchStopped(db,env.SKILL_SESSION_ISSUER))throw unavailable('school dispatch policy');
     }
    }
-   await Promise.all([verifyPilotDatabase(env,db),verifyPilotRedis(env,wallet),verifyPilotExecution(env,signal,ready)]);
+   await Promise.all([verifyPilotDatabase(env,db),verifyPilotRedis(env,wallet),...(includeExecution?[verifyPilotExecution(env,signal,ready)]:[])]);
    if(ready&&!startup&&schoolLoginConfig(env)){
     const login=school??(await import('./school-login.mjs')).schoolLogin(env,wallet,async()=>db);
     if(!await login.ready())throw unavailable('OIDC 签发方、教务映射或会话表');

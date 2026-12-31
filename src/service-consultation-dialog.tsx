@@ -2,6 +2,8 @@ import {useEffect,useState} from 'react';
 import {createPortal} from 'react-dom';
 import type {Dispatch,SetStateAction} from 'react';
 import type {Store} from './identity';
+import {marketWorkspace} from './market-workspace-data';
+import {caseWrite} from './school-cases';
 import {receiptFor} from './lead-query';
 import type {ConsultationInput} from './consultation';
 import {validateConsultation} from './consultation';
@@ -31,9 +33,11 @@ export function ServiceConsultationDialog({store,setStore,selection,actorId,onCl
  const [input,setInput]=useState(blank),[error,setError]=useState(''),[receipt,setReceipt]=useState(''),[pending,setPending]=useState('');
  const [persisted,setPersisted]=useState<boolean|null>(null);
  const service=publicServiceConsultation(store,ownerId,productId);
- const changed=!service||service.product.updatedAt!==version||actorId===ownerId;
+ const remote=marketWorkspace(store),actor=remote?.state.actor;
+ const changed=remote?!actor||actor.sub===ownerId||!remote.entries.some(e=>e.ownerId===ownerId&&e.products.some(p=>p.id===productId&&p.updatedAt===version)):
+  !service||service.product.updatedAt!==version||actorId===ownerId;
  useEffect(()=>{
-  if(!pending)return;
+  if(!pending||remote)return;
   let active=true;
   const timer=window.setTimeout(()=>{
    void receiptFor(ownerId,productId,pending).then(id=>{
@@ -50,9 +54,20 @@ export function ServiceConsultationDialog({store,setStore,selection,actorId,onCl
  },[pending,ownerId,productId]);
  const close=()=>{if(!receipt&&(input.name||input.contact||input.need||input.consent)&&!window.confirm('放弃尚未提交的咨询？'))return;onClose()};
  const ref=useDialogKeyboard(true,close);
- function submit(e:React.FormEvent){
+ async function submit(e:React.FormEvent){
   e.preventDefault();if(pending||receipt)return;if(changed){setError('服务已变更，请关闭后重新打开咨询。');return}
   const issue=validateConsultation(input);if(issue){setError(issue);return}
+  if(remote&&actor){
+   setPending(input.requestId);
+   try{
+    const {name,contact,contactType,consent,need}=input;
+    const result=await caseWrite(store,{action:'ops-open',kind:'lead',productId,version:Number(version),body:need,
+     inquiry:{name,contact,contactType,consent,source:source??'智能服务卡片'}},remote.visitor?actor.sub:undefined);
+    setReceipt(result.targetId);setPersisted(true);setError('');
+   }catch(e){setError(e instanceof Error?e.message:'提交失败，请重试。')}
+   finally{setPending('')}
+   return;
+  }
   const metadata={id:'L-'+crypto.randomUUID(),time:new Date().toISOString(),version,source};
   const result=createServiceLead(store,ownerId,productId,input,actorId,metadata);
   if(result.error||!result.id){setError(result.error||'提交失败，请重试。');return}

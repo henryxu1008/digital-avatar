@@ -1,0 +1,10 @@
+.market-ops {min-width:0;overflow-wrap:anywhere}
+.sm .market-ops label {display:flex;gap:.45rem;align-items:center;flex-wrap:wrap;min-width:0}
+.sm .market-ops label:not(.sm-row) {flex:1 1 auto}
+.sm .market-ops label :is(select,textarea,input:not([type=checkbox])) {flex:1 1 12rem;min-width:0;max-width:100%}
+.sm .market-ops label textarea {flex-basis:100%}
+.sm .market-ops input[type=checkbox] {width:auto}
+.sm .market-ops .market-stars {color:#965800;letter-spacing:.1em}
+.sm details.market-ops summary {cursor:pointer;color:#1949a2}
+.sm details.market-ops[open] {width:100%}
+.sm details.market-ops form {padding-block:.75rem}

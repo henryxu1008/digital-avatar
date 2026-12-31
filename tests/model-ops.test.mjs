@@ -65,9 +65,18 @@ async function fixture(t){
  const secret=randomUUID();
  const saved=await call({action:'provider-save',owner:'fixture',provider:'OpenAI',apiKey:secret},['models:manage']);
  assert.equal(saved.status,200);
- const published=await call({action:'platform-model-sync',models:[
-  {id:9,name:'fixture-model',provider:'OpenAI',inputRate:'1',outputRate:'2'}]},['models:manage']);
- assert.deepEqual(published.body,{count:1});
+ const models=[{id:9,name:'fixture-model',provider:'OpenAI',inputRate:'1',outputRate:'2'}];
+ assert.equal((await call({action:'platform-model-sync',models},['models:manage'])).status,400,'formal school publication requires the original revision');
+ const publish={action:'platform-model-sync',models,expectedRevision:0,requestId:randomUUID()};
+ const published=await call(publish,['models:manage']);
+ assert.deepEqual(published.body,{count:1,revision:1});
+ assert.deepEqual((await call(publish,['models:manage'])).body,published.body,'same publication recovers the exact revision');
+ assert.equal((await call({...publish,requestId:randomUUID()},['models:manage'])).status,409,'a stale publication cannot replace current models');
+ const media={action:'platform-bailian-media-sync',models:[]};
+ for(const body of [media,{...media,expectedRevision:1,requestId:randomUUID()}]){
+  assert.equal((await call(body,['models:manage'])).status,409,'unversioned media publication is not silently enabled for school users');
+ }
+ assert.equal((await call(media,['knowledge:manage'])).status,403);
  assert.equal((await call({action:'platform-model-sync',models:[]},['knowledge:manage'])).status,403);
  return {pool,redis,iss,env,admin,operator,other,worker,op,grant,revoke,run,submit,available,secret};
 }

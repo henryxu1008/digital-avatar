@@ -1,3 +1,4 @@
+import {commitOfficial,readOfficialLibraries} from './school-official.ts';
 import {KnowledgeGraphButton} from './knowledge-graph-button';
 import {readOfficialMatches} from './knowledge-reader';
 import {reference} from './learning-summary';
@@ -30,6 +31,17 @@ export function OfficialKnowledgePanel({commitGraph,store,user,setStore,notify,l
  const baseline=useRef(''),working=useRef(false);
  const [page,setPage]=useState(0);
  const latest=useRef(store);latest.current=store;
+ const me=store.school;
+ useEffect(()=>{
+  if(!me||store.officialKnowledge)return;
+  const ac=new AbortController();
+  const read=()=>readOfficialLibraries(me,ac.signal).then(officialKnowledge=>{
+   if(!ac.signal.aborted&&latest.current.school===me)setStore({...latest.current,officialKnowledge});
+  }).catch(e=>{if(!ac.signal.aborted)notify(e instanceof Error?e.message:'官方资料暂时无法读取。')});
+  void read();
+  window.addEventListener('online',read);
+  return ()=>{ac.abort();window.removeEventListener('online',read)};
+ },[me,store.officialKnowledge]);
  const bases=store.officialKnowledge||[],base=bases.find(k=>k.id===selected);
  const test=useRead(useMemo(()=>base&&testQuery?(signal:AbortSignal)=>readOfficialMatches(store,[base.id],testQuery,user,signal):undefined,[base,testQuery,store,user]));
  const editingVersion=useRef('');
@@ -51,6 +63,11 @@ export function OfficialKnowledgePanel({commitGraph,store,user,setStore,notify,l
   if(!library||working.current)return false;
   working.current=true;setBusy(true);setError('');
   try{
+   if(me){
+    const next={...store,officialKnowledge:bases.map(k=>k===library?{...k}:k)};
+    const rebuilt=await commitOfficial(store,next,undefined,true);
+    latest.current=rebuilt;setStore(rebuilt);notify('索引已重建');return true;
+   }
    let current=store;
    for(let i=0;i<library.entries.length;i+=4){
     const active=current.officialKnowledge?.find(b=>b.id===id);
@@ -79,7 +96,7 @@ export function OfficialKnowledgePanel({commitGraph,store,user,setStore,notify,l
   if(next===store){setError('操作未完成，请检查名称是否重复、资料内容和权限。');return false}
   working.current=true;setBusy(true);
   try{
-   const compact=await persistResourceEdit(next,store);
+   const compact=me?await commitOfficial(store,next):await persistResourceEdit(next,store);
    latest.current=compact;setStore(compact);notify(message);setError('');return true;
   }catch(e){setError(e instanceof Error?e.message:'保存失败');notify('保存失败');return false}
   finally{working.current=false;setBusy(false)}
@@ -106,9 +123,9 @@ export function OfficialKnowledgePanel({commitGraph,store,user,setStore,notify,l
    if(next===current)throw new Error('资料未保存，请检查文件是否可解析、正文是否超过 10 万字或名称是否重复。');
    const staged=asset;asset=undefined;
    try{
-    const compact=await persistPrivateTurn(next,current);
+    const compact=me?await commitOfficial(current,next,file):await persistPrivateTurn(next,current);
     latest.current=compact;setStore(compact);notify(editId?'资料已更新':'资料已添加');
-   }finally{if(staged)releaseCourseFile(staged)}
+   }finally{if(staged){if(me)await discardCourseFile(staged).catch(()=>{});else releaseCourseFile(staged)}}
    setEntry(false);setContent('');setFile(undefined);if(indexLimited)notify('资料已保存。文件较长，仅部分内容可检索。');
   }catch(e){if(asset)await discardCourseFile(asset).catch(()=>{});setError(e instanceof Error?e.message:'资料处理失败')}finally{working.current=false;setBusy(false)}
  };
@@ -134,7 +151,10 @@ export function OfficialKnowledgePanel({commitGraph,store,user,setStore,notify,l
     </article>})}</div>
    <ManagementPagination page={page} total={filteredBases.length} onChange={setPage}/>
    {!filteredBases.length&&<div className="official-empty"><BookOpen size={28}/><b>{bases.length?'暂无匹配的官方知识库':'还没有官方知识库'}</b><span>{bases.length?'调整搜索条件后重试。上方可清除搜索内容。':'新建知识库后添加资料。'}</span></div>}</>}
-  {tab==='官方知识库'&&base&&<><div className="official-toolbar"><div><button onClick={()=>{setSelected('');setQuery('');setSearchTest('');setTestQuery('');setError('')}}>← 返回知识库</button><h2>{base.name}</h2><p>{base.intro} · {base.visibility} · {base.enabled?'已启用':'已停用'}</p></div><div className="official-actions">{base.enabled&&<KnowledgeGraphButton leaveGuard={leaveGuard} commitGraph={next=>{commitGraph(next);latest.current=next}} scope="management" store={store} user={user} baseId={base.id} onSource={id=>{const item=base.entries.find(e=>e.id===id&&e.enabled);if(item)void view(item)}}/>}<button onClick={()=>edit(base)}>编辑信息</button><button className="primary" onClick={add}><Plus size={16}/> 添加资料</button></div></div>
+  {tab==='官方知识库'&&base&&<><div className="official-toolbar"><div><button onClick={()=>{setSelected('');setQuery('');setSearchTest('');setTestQuery('');setError('')}}>← 返回知识库</button><h2>{base.name}</h2><p>{base.intro} · {base.visibility} · {base.enabled?'已启用':'已停用'}</p></div><div className="official-actions">{base.enabled&&<KnowledgeGraphButton leaveGuard={leaveGuard} commitGraph={async next=>{
+   if(me){const updated=await commitOfficial(store,next);latest.current=updated;setStore(updated);return}
+   commitGraph(next);latest.current=next;
+  }} scope="management" store={store} user={user} baseId={base.id} onSource={id=>{const item=base.entries.find(e=>e.id===id&&e.enabled);if(item)void view(item)}}/>}<button onClick={()=>edit(base)}>编辑信息</button><button className="primary" onClick={add}><Plus size={16}/> 添加资料</button></div></div>
    <details className="official-retrieval"><summary>测试知识检索</summary><div className="official-filters"><input aria-label="检索测试问题" placeholder="输入问题或关键词" value={searchTest} onChange={e=>{setSearchTest(e.target.value);setTestQuery('')}}/><button disabled={!searchTest.trim()} onClick={()=>setTestQuery(searchTest.trim())}>检索</button></div>{testQuery&&<div>{test.error?<p role="alert">{test.error}<button onClick={test.retry}>重试</button></p>:test.loading?<p role="status">加载中…</p>:test.data?.map(h=><p key={h.entryId+h.label}><b>{h.label}</b><br/>{h.text}</p>)}{test.data?.length===0&&<p className="muted">未命中启用资料。</p>}</div>}</details>
    <div className="official-filters"><input aria-label="搜索资料" placeholder="搜索资料名称" value={query} onChange={e=>{setQuery(e.target.value);setPage(0)}}/><button disabled={!base.entries.length} title="重建文本索引并保留资料版本" onClick={()=>void repair(base.id)}>重建索引</button>{base.indexRebuiltAt&&<small>上次重建 {new Date(base.indexRebuiltAt).toLocaleString()}</small>}</div>
    <div className="official-grid">{managementPageSlice(filteredEntries,page).map(e=><article className="official-card" key={e.id}><div className="official-card-top"><span className="official-icon"><Database size={20}/></span><span className={'official-status '+(e.enabled?'live':'')}>{e.enabled?'已启用':'已停用'}</span></div><h3>{e.title}</h3><p>{e.asset&&fileStates[e.asset.id]!=='ready'?(fileStates[e.asset.id]==='missing'?'原文缺失 · ':'原文待检查 · '):''}{e.indexLimited?'部分内容可检索 · ':''}{reference(e)?.sections??e.sections?.length??0} 个文本片段 · {new Date(e.updatedAt).toLocaleDateString()}</p><div className="official-actions"><button onClick={()=>void view(e,true)}>{e.asset?'替换文件':'编辑文本'}</button><button disabled={!!e.asset&&fileStates[e.asset.id]!=='ready'} onClick={()=>e.asset?setPreview(e.asset):void view(e)}>预览</button><button disabled={busy} onClick={async()=>{if(confirmImpact(base.id,e.enabled?'停用资料':'启用资料'))await commit(changeOfficialEntry(store,user,base.id,{type:'toggle',id:e.id}),'资料状态已更新')}}>{e.enabled?'停用':'启用'}</button><button disabled={busy} onClick={()=>removeEntry(e.id)}>删除</button></div></article>)}</div>

@@ -1,0 +1,25 @@
+.rt dialog.rt-credits {
+ width: min(480px, 94vw);
+ max-height: 90dvh;
+ overflow: auto;
+ color: var(--ink);
+}
+.rt-credits::backdrop { background: #152e4280 }
+.rt .rt-credits .rt-credit-list {
+ max-height: 32dvh;
+ overflow: auto;
+ border: 1px solid var(--line);
+ border-radius: 8px;
+ padding: 8px 12px;
+ margin: 12px 0 16px;
+}
+.rt .rt-credits .rt-credit-list label {
+ display: flex;
+ align-items: center;
+ gap: 10px;
+ min-height: 40px;
+ cursor: pointer;
+}
+.rt .rt-credits input[type=checkbox] { width: 18px; height: 18px; min-height: 18px; margin: 0; accent-color: var(--accent) }
+.rt .rt-credits small { margin-bottom: 12px }
+.rt .rt-credits [role=alert] { color: #a33b25 }

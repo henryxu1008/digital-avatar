@@ -36,6 +36,11 @@ jobs:
           key: npm-${{ runner.os }}-node22-${{ hashFiles('package-lock.json') }}
           restore-keys: npm-${{ runner.os }}-node22-
       - run: npm ci --no-audit --no-fund --prefer-offline
+      - name: Provision real sandbox test images
+        # Match the existing runtime allowlist. Tests execute with --pull=never and --network none.
+        run: |
+          docker pull node:22-alpine
+          docker pull python:3.12-alpine
       - run: node --experimental-strip-types --test tests/*.test.mjs
       - run: npm run check:localization -- --changed
       - run: npm run build -- --base="/${GITHUB_REPOSITORY#*/}/"

@@ -1,3 +1,4 @@
+import {commitPrivate} from './school-private-save.ts';
 import {persistResourceEdit} from './local-persistence';
 import {useEffect,useRef,useState} from 'react';
 import type {Store,User,Course} from './identity';
@@ -14,7 +15,7 @@ import {ModelTestResponse} from './model-test-response';
 import {AttachmentView,attachmentIssue,removeChatAttachment,storeChatAttachment} from './chat-attachments';
 import type {ChatAttachment} from './chat-attachments';
 import './learning-note-panel.css';
-type Props={initialDetail?:string;initialCourseId?:number;store:Store;user:User;setStore:(s:Store)=>void;notify:(s:string)=>void;onReview:(c:Course,materials:string[])=>void;onAvatars:(id?:number)=>void;onArtifact:(id:string)=>void;onWorkspaceBack?:()=>void};
+type Props={initialDetail?:string;initialCourseId?:number;store:Store;user:User;setStore:React.Dispatch<React.SetStateAction<Store>>;notify:(s:string)=>void;onReview:(c:Course,materials:string[])=>void;onAvatars:(id?:number)=>void;onArtifact:(id:string)=>void;onWorkspaceBack?:()=>void};
 type Draft={original?:LearningNote;id?:string;title:string;content:string;courseId?:number;material?:string;book?:string;chapter?:string;classIds?:string[];attachments?:ChatAttachment[]};
 type Choice={value:string;label:string;group?:string};
 function noteCardTitle(note:LearningNote){
@@ -84,6 +85,13 @@ export function LearningNotePanel({store,user,setStore,notify,onReview,onArtifac
   if(next===store){notify('操作未保存，请检查内容、权限或重复记录');return false}
   setSaving(true);
   try{
+   if(store.school){
+    const result=await commitPrivate(store,next,'note');
+    setStore(result.apply);
+    await Promise.all([...draftUploads.current].map(id=>removeChatAttachment(id).catch(()=>{})));
+    draftUploads.current.clear();
+    notify(message);return true;
+   }
    const compact=await persistResourceEdit(next,store);
    setStore(compact);notify(message);return true;
   }catch(e){notify(e instanceof Error?e.message:'存储失败，本次操作未保存');return false}
@@ -105,7 +113,7 @@ export function LearningNotePanel({store,user,setStore,notify,onReview,onArtifac
  const closeDraft=()=>{if(saving||attachmentBusy)return;if(!draftDirty||window.confirm('尚有未保存的修改，确认放弃？')){void Promise.all([...draftUploads.current].map(id=>removeChatAttachment(id)));draftUploads.current.clear();finishDraft()}};
  const addAttachments=async(files:FileList|null)=>{if(!draft||!files)return;setAttachmentError('');setAttachmentBusy(true);let count=draft.attachments?.length||0,total=(draft.attachments||[]).reduce((n,a)=>n+a.size,0);for(const file of Array.from(files)){if(count>=5){setAttachmentError('一条笔记最多上传 5 个附件。');break}const issue=attachmentIssue(file);if(issue){setAttachmentError(issue);continue}if(total+file.size>20*1024*1024){setAttachmentError('附件总大小不能超过 20 MB。');break}try{const attachment=await storeChatAttachment(file);draftUploads.current.add(attachment.id);setDraft(current=>current?{...current,attachments:[...(current.attachments||[]),attachment]}:current);count++;total+=file.size}catch(error){setAttachmentError(error instanceof Error?error.message:'附件保存失败，请重试。');break}}setAttachmentBusy(false)};
  const removeDraftAttachment=async(attachment:ChatAttachment)=>{const disposable=draftUploads.current.delete(attachment.id);setDraft(current=>current?{...current,attachments:(current.attachments||[]).filter(a=>a.id!==attachment.id)}:current);if(disposable)try{await removeChatAttachment(attachment.id)}catch{setAttachmentError('附件未能从本地存储中移除。')}};
- const saveDraft=async()=>{if(!draft||stale||saving||attachmentBusy)return;draftUploads.current.clear();if(await (old?commitWithBody(old,s=>saveLearningNote(s,user,draft)):commit(saveLearningNote(store,user,draft)))){if(!draft.id){setPage(1);setQuery('');setFilter('');setSection('')}finishDraft()}};
+ const saveDraft=async()=>{if(!draft||stale||saving||attachmentBusy)return;if(!store.school)draftUploads.current.clear();if(await (old?commitWithBody(old,s=>saveLearningNote(s,user,draft)):commit(saveLearningNote(store,user,draft)))){if(!draft.id){setPage(1);setQuery('');setFilter('');setSection('')}finishDraft()}};
   const draftOptions:Choice[]=[{value:'',label:'不关联课程'},...[...new Map(courses.map(c=>[c.courseGroupId||'course:'+c.id,c] as const)).values()].map(c=>({value:String(c.id),label:c.name,group:c.teachingStatus==='已结束'?'历史课程':'当前课程'})),...(old?.courseId&&!courses.some(c=>c.id===old.courseId)?[{value:String(old.courseId),label:old.courseName||'历史课程',group:'历史课程'}]:[])];
   const materialOptions:Choice[]=[{value:'',label:'不指定章节'},...(draftCourse?.materials||[]).map(m=>({value:m,label:draftCourse?.materialOutline?.[m]?.chapter||m,group:draftCourse?.materialOutline?.[m]?.book})),...(draft?.material&&!draftCourse?.materials.includes(draft.material)?[{value:draft.material,label:draft.material}]:[])];
   const linkedDraftClasses=[...new Map(courses.filter(c=>!draftCourse||(draftCourse.courseGroupId?c.courseGroupId===draftCourse.courseGroupId:c.id===draftCourse.id)).map(c=>[c.classId,store.classes.find(x=>x.id===c.classId)] as const)).values()].filter((c):c is NonNullable<typeof c>=>!!c);

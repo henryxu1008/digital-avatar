@@ -28,6 +28,8 @@ function open(filename,now,tag){
     error TEXT,logs TEXT DEFAULT '[]',nonce TEXT,fingerprint TEXT,UNIQUE(owner,nonce));
   CREATE TABLE IF NOT EXISTS files(id TEXT PRIMARY KEY,taskId TEXT REFERENCES tasks(id) ON DELETE CASCADE,
     owner TEXT,name TEXT,size INTEGER,mime TEXT,sha256 TEXT,expires INTEGER,trashed INTEGER,content BLOB);
+  CREATE TABLE IF NOT EXISTS task_inputs(taskId TEXT PRIMARY KEY REFERENCES tasks(id) ON DELETE CASCADE,
+    fileId TEXT NOT NULL,sha256 TEXT NOT NULL);
   CREATE TABLE IF NOT EXISTS grants(fileId TEXT REFERENCES files(id) ON DELETE CASCADE,actor TEXT,
     reason TEXT,approved INTEGER,PRIMARY KEY(fileId,actor));
   CREATE TABLE IF NOT EXISTS history(id INTEGER PRIMARY KEY,actor TEXT,action TEXT,target TEXT,time INTEGER);
@@ -85,10 +87,12 @@ export function executionService({tokens={},admins=[],images={},browserImage='',
  }
  function snapshot(id,submittedTaskId){
   const rows=all('SELECT '+taskColumns+',logs FROM tasks WHERE owner=? ORDER BY (id=?) DESC,rowid DESC LIMIT 100',id,submittedTaskId||'');
-  const receipts=rows.map(({owner,error,finishedAt,logs,...t})=>({...t,workspace:'临时实例',logs:JSON.parse(logs),
+  const inputs=new Map(all('SELECT i.* FROM task_inputs i JOIN tasks t ON t.id=i.taskId WHERE t.owner=? AND i.taskId IN (SELECT value FROM json_each(?))',id,JSON.stringify(rows.map(r=>r.id))).map(i=>[i.taskId,i]));
+  const receipts=rows.map(({owner,error,finishedAt,logs,...t})=>({...t,workspace:inputs.has(t.id)?'持久工作区':'临时实例',
+   ...(inputs.has(t.id)?{sourceFileId:inputs.get(t.id).fileId,sourceDigest:inputs.get(t.id).sha256}:{}),logs:JSON.parse(logs),
    ...(finishedAt?{finishedAt}:{}),...(error?{error}:{}),files:all('SELECT '+selector+' FROM files WHERE taskId=? AND trashed IS NULL AND expires>?',t.id,now())}));
   return {...ownerFiles(id),backends:envs().filter(e=>e.enabled).map(e=>e.name),
-   capabilities:{parameters:true,cancel:true,experimentLink:false,storage:true},receipts,submittedTaskId,
+   capabilities:{parameters:true,cancel:true,experimentLink:false,storage:true,workspaceInputs:true},receipts,submittedTaskId,
    retention:policy().days,
    requests:all('SELECT g.*,f.name FROM grants g JOIN files f ON f.id=g.fileId WHERE f.owner=? AND f.expires>? AND f.trashed IS NULL',id,now())};
  }
@@ -125,9 +129,14 @@ export function executionService({tokens={},admins=[],images={},browserImage='',
   }
  }
  function submit(owner,key,data){
-  if(!validId(key)||!data||!catalog.has(data.backend)||data.workspace!=='临时实例'||typeof data.script!=='string'||!data.script.trim()||data.script.length>20000||
+  const persistent=data?.workspace==='持久工作区';
+  if(!validId(key)||!data||!catalog.has(data.backend)||
+    (persistent?!validId(data.sourceFileId)||!/^[a-f0-9]{64}$/.test(data.sourceDigest):
+     data.workspace!=='临时实例'||data.sourceFileId!==undefined||data.sourceDigest!==undefined)||
+    typeof data.script!=='string'||!data.script.trim()||data.script.length>20000||
     data.experimentRunId!==undefined||data.parameters!==undefined&&(!data.parameters||typeof data.parameters!=='object'||Array.isArray(data.parameters)||JSON.stringify(data.parameters).length>8000))fail(400,'执行参数无效');
-  const fingerprint=hash(JSON.stringify([data.backend,data.script,data.parameters||{}])).toString('hex');
+  const fingerprint=hash(JSON.stringify([data.backend,data.script,data.parameters||{},
+   ...(persistent?[data.sourceFileId,data.sourceDigest]:[])])).toString('hex');
   const prior=one('SELECT id,fingerprint FROM tasks WHERE owner=? AND nonce=?',owner,key);
   if(prior){
    if(prior.fingerprint!==fingerprint)fail(409,'幂等标识冲突');
@@ -138,9 +147,25 @@ export function executionService({tokens={},admins=[],images={},browserImage='',
   if(active.size>=6||running.filter(t=>t.owner===owner).length>=p.parallel||running.filter(t=>t.backend===data.backend).length>=limits.parallel)fail(429,'执行队列已满');
   if(one('SELECT count(*) AS n FROM tasks WHERE owner=? AND createdAt>=?',owner,stamp().slice(0,10)).n>=p.quota)fail(429,'今日任务额度已用完');
   const id=randomUUID(),task={owner,backend:data.backend};
-  run("INSERT INTO tasks(id,owner,backend,createdAt,status,nonce,fingerprint) VALUES(?,?,?,?,'执行中',?,?)",id,owner,data.backend,stamp(),key,fingerprint);
+  // Materialize a private, immutable input snapshot inside a fresh container.
+  // Even an approved administrator download grant is not an execution grant.
+  let input;
+  db.exec('BEGIN IMMEDIATE');
+  try{
+   if(persistent){
+    const f=one('SELECT * FROM files WHERE id=? AND owner=?',data.sourceFileId,owner);
+    if(!valid(f))fail(404,'工作区文件已失效或无权读取。');
+    if(f.size>p.max*mb||!p.extensions.includes(f.name.split('.').pop().toLowerCase()))fail(400,'工作区文件超出当前策略。');
+    if(f.sha256!==data.sourceDigest||f.size!==f.content.length||hash(f.content).toString('hex')!==f.sha256)
+     fail(409,'工作区文件版本不匹配。');
+    input=Buffer.from(f.content).toString('base64');
+   }
+   run("INSERT INTO tasks(id,owner,backend,createdAt,status,nonce,fingerprint) VALUES(?,?,?,?,'执行中',?,?)",id,owner,data.backend,stamp(),key,fingerprint);
+   if(persistent)run('INSERT INTO task_inputs(taskId,fileId,sha256) VALUES(?,?,?)',id,data.sourceFileId,data.sourceDigest);
+   db.exec('COMMIT');
+  }catch(error){if(db.isTransaction)db.exec('ROLLBACK');throw error}
   active.set(id,task);
-  try{task.stop=runner({backend:data.backend,script:data.script,parameters:data.parameters||{},browserImage,limits,collect:p.max*mb},result=>complete(id,owner,result))}
+  try{task.stop=runner({backend:data.backend,script:data.script,parameters:data.parameters||{},browserImage,limits,collect:p.max*mb,input},result=>complete(id,owner,result))}
   catch{complete(id,owner,{status:'失败',error:'执行环境不可用'})}
   return snapshot(owner,id);
  }
@@ -167,7 +192,7 @@ export function executionService({tokens={},admins=[],images={},browserImage='',
    run('UPDATE files SET expires=? WHERE id=?',now()+b.days*day,f.id);audit(id,'更新有效期',f.id);
   }else fail(403,'没有权限或产物状态已变化');
  }
- async function handle(req,res){
+ async function handle(req,res,schoolActor){
   const reply=(code,data)=>{res.writeHead(code,{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff'});res.end(JSON.stringify(data))};
   try{
    if(req.headers.origin){
@@ -178,6 +203,8 @@ export function executionService({tokens={},admins=[],images={},browserImage='',
    const principal=principals.find(p=>timingSafeEqual(p.digest,digest));
    if(!principal)return reply(401,{error:'执行服务未授权'});
    const id=principal.id,admin=admins.includes(id);
+   if(schoolActor&&(schoolActor.owner!==id||!['admin','teacher','student'].includes(schoolActor.role)||admin!==(schoolActor.role==='admin')))
+    return reply(403,{error:'执行节点身份与校园授权不符，未执行。'});
    const url=new URL(req.url,'http://localhost'),root='/api/learning-execution/';
    if(!url.pathname.startsWith(root))return reply(404,{error:'接口不存在'});
    const path=url.pathname.slice(root.length);
@@ -188,6 +215,11 @@ export function executionService({tokens={},admins=[],images={},browserImage='',
    if(req.method==='GET'){
     if(path==='files')return reply(200,ownerFiles(id,url.searchParams.has('before')?Number(url.searchParams.get('before')):null,url.searchParams.get('id')));
     if(path==='snapshot')return reply(200,snapshot(id));
+    const nonce=path.match(/^tasks\/by-request\/([a-zA-Z0-9_-]{1,100})$/);
+    if(nonce){
+     const row=one('SELECT id FROM tasks WHERE owner=? AND nonce=?',id,nonce[1]);
+     return row?reply(200,snapshot(id,row.id)):reply(404,{error:'原请求尚无可核实回执，未重新提交'});
+    }
     if(path==='admin/state')return reply(200,dashboard(id));
     if(file&&!file[2]){
      const f=meta();

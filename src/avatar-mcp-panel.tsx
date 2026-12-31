@@ -25,7 +25,15 @@ export function AvatarMcpPanel({store,user,avatarId,refs,onChange,commit}:{store
   if(!window.confirm('将向外部 MCP 服务发送输入并调用工具，是否继续？'))return;
   setBusy(true);setResult('');const start=Date.now();let status:'成功'|'失败'='失败';
   try{const output=await callAuthorizedMcp(latest.current.store,user,avatarId,test,raw);setResult(JSON.stringify(output,null,2));status=mcpResultFailed(output)?'失败':'成功'}catch(e){setResult(e instanceof Error?e.message:'调用失败')}
-  finally{const current=latest.current,next=recordMcpCall(current.store,user,test,avatarId,status,Date.now()-start);if(next!==current.store)current.commit(next,'工具调用记录已保存');setBusy(false)}
+  finally{
+   const current=latest.current;
+   try{
+    if(!store.school){
+     const next=recordMcpCall(current.store,user,test,avatarId,status,Date.now()-start);
+     if(next!==current.store)current.commit(next,'工具调用记录已保存');
+    }
+   }catch{setResult(v=>v+'\n调用记录未确认，请勿重复调用。')}finally{setBusy(false)}
+  }
  }
  return <section className="avatar-feature"><div className="avatar-capability-heading"><h2>MCP 工具</h2><small>已选 {draftMounted.length} 个</small></div>
   <p>从平台开放的工具中选择。确认后需保存能力配置，测试时输入会发送至对应服务。</p>

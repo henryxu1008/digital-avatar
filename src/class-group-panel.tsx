@@ -10,10 +10,14 @@ export function ClassGroupPanel({store,user,onOpenDiscussion}:Props){
   .filter(room=>room.ownerId===user.id&&room.origin==='personal'&&!room.closedAt)
   .map(room=>{
    const members=room.studentIds.filter(id=>id!==user.id).map(id=>store.users.find(person=>person.id===id)).filter((person):person is User=>!!person);
-   return {room,members,lastMessage:room.messages.at(-1)};
+   const meta=store.schoolRooms?.find(r=>r.conversationId===room.id);
+   const preview=meta?.groupPreview;
+   const lastMessage=preview?preview.last?{q:preview.last,attachment:undefined}:undefined:room.messages.at(-1);
+   return {room,members,lastMessage,count:preview?.count??room.messages.length,
+    updateOnly:!!preview&&!preview.createdAt,updated:meta?.updatedAt||room.messages.at(-1)?.time||room.createdAt};
   })
   .filter(({room,members})=>[room.name,...members.flatMap(person=>[person.name,person.id])].join(' ').toLocaleLowerCase().includes(query.trim().toLocaleLowerCase()))
-  .sort((a,b)=>(b.room.messages.at(-1)?.time||b.room.createdAt).localeCompare(a.room.messages.at(-1)?.time||a.room.createdAt));
+  .sort((a,b)=>b.updated.localeCompare(a.updated));
 
  return <section className="session-link-page" aria-labelledby="session-link-title">
   <header className="session-link-header">
@@ -21,8 +25,8 @@ export function ClassGroupPanel({store,user,onOpenDiscussion}:Props){
    <label className="session-link-search"><span aria-hidden="true">⌕</span><input aria-label="搜索讨论会话" placeholder="搜索会话或成员" value={query} onChange={event=>setQuery(event.target.value)}/></label>
   </header>
   <div className="session-link-list" aria-live="polite">
-   {discussions.length?discussions.map(({room,members,lastMessage})=><article className="session-link-card" key={room.id}>
-    <div className="session-link-card-head"><div className="session-link-mark" aria-hidden="true">组</div><div className="session-link-heading"><div className="session-link-title-row"><h3>{room.name||'未命名讨论'}</h3><span className="session-link-state"><i/>会话已关联</span></div><div className="session-link-meta"><span>{members.length} 位成员</span><span>{room.messages.length} 条消息</span><time dateTime={room.createdAt}>创建于 {new Date(room.createdAt).toLocaleString(document.documentElement.lang,{year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hour12:false})}</time></div></div></div>
+   {discussions.length?discussions.map(({room,members,lastMessage,count,updateOnly})=><article className="session-link-card" key={room.id}>
+    <div className="session-link-card-head"><div className="session-link-mark" aria-hidden="true">组</div><div className="session-link-heading"><div className="session-link-title-row"><h3>{room.name||'未命名讨论'}</h3><span className="session-link-state"><i/>会话已关联</span></div><div className="session-link-meta"><span>{members.length} 位成员</span><span>{count} 条消息</span><time dateTime={room.createdAt}>{updateOnly?'更新于':'创建于'} {new Date(room.createdAt).toLocaleString(document.documentElement.lang,{year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hour12:false})}</time></div></div></div>
     <section className="session-link-members"><h4>参与成员 <span>{members.length}</span></h4>{members.length?<div className="session-link-member-list">{members.map(person=><span className="session-link-member" key={person.id}><ProfilePhoto className="session-link-member-avatar" photo={person.profilePhoto} name={person.name}/><span>{person.name}</span></span>)}</div>:<p>暂无其他成员</p>}</section>
     {lastMessage&&<section className="session-link-last-message"><h4>最近消息</h4><p>{lastMessage.q||'发送了附件'}{lastMessage.attachment&&<small> · 含附件</small>}</p></section>}
     <footer className="session-link-card-foot"><span>分组成员与会话内容保持关联</span><button className="session-link-open" type="button" onClick={()=>onOpenDiscussion?.(room.id)} disabled={!onOpenDiscussion}>进入会话 <span aria-hidden="true">↗</span></button></footer>

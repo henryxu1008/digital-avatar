@@ -105,7 +105,7 @@ export function VoiceLibraryPanel({leaveGuard}:{leaveGuard:Guard}){
   if(!mode||pending.current)return;pending.current=true;setBusy(true);setError('');
   try{
    if(mode.type==='rename'&&name.trim()){
-    await voiceRequest({action:'library-rename',id:mode.voice.id,name:name.trim()});
+    await voiceRequest({action:'library-rename',id:mode.voice.id,expectedName:mode.voice.name,name:name.trim()});
     invalidateVoiceSelection();reset();setMode(null);setNotice('音色名称已更新。');await load();
    }else if(mode.type==='preview'&&text.trim()){
     const r=await voiceRequest<{mime:string;audioBase64:string;points:number}>({action:'library-preview',id:mode.voice.id,text:text.trim(),requestId:crypto.randomUUID()});

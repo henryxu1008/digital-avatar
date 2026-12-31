@@ -1,3 +1,4 @@
+import {publishWorkspace} from './workspace-settings';
 import {useEffect,useRef,useState} from 'react';
 import type {RefObject} from 'react';
 import type {Store,User} from './identity';
@@ -59,12 +60,15 @@ export function RuntimeConfigPanel({store,user,setStore,notify,navigate,leaveGua
   const entry=config.versions.find(v=>v.version===version);if(!entry||sameRuntimeValues(entry.values,active)||conflict||corrupt)return;
   setReason('');setError('');setConfirm({values:entry.values,rollbackFrom:version});
  }
- function commit(){
+ async function commit(){
   if(!confirm||conflict)return;
   if(!reason.trim()){setError(t('请填写变更原因。','Enter a reason for this change.'));reasonRef.current?.focus();return}
-  const next=confirm.repair?recoverRuntimeConfig(store,user,reason):publishRuntimeConfig(store,user,confirm.values,reason,baseline,confirm.rollbackFrom);
+  let next=confirm.repair?recoverRuntimeConfig(store,user,reason):publishRuntimeConfig(store,user,confirm.values,reason,baseline,confirm.rollbackFrom);
   if(next===store){setError(t('发布失败，请检查权限、版本和数值后重新加载。','Publish failed. Check permissions, version and values, then reload.'));return}
-  try{persistEditorStore(next,store)}catch(e){setError(e instanceof Error&&e.message.includes('其他页面')?t('数据已在其他页面更新，请取消并重新加载页面。','Data changed in another tab. Cancel and reload the page.'):t('保存失败，请检查浏览器存储或重新加载。','Save failed. Check browser storage or reload.'));return}
+  if(store.school){
+   try{next=await publishWorkspace(store,next,'runtime')}
+   catch(e){setError(e instanceof Error?e.message:'配置发布失败，请核对。');return}
+  }else try{persistEditorStore(next,store)}catch(e){setError(e instanceof Error&&e.message.includes('其他页面')?t('数据已在其他页面更新，请取消并重新加载页面。','Data changed in another tab. Cancel and reload the page.'):t('保存失败，请检查浏览器存储或重新加载。','Save failed. Check browser storage or reload.'));return}
   applyRuntimeSettings(next.runtimeConfig);setStore(next);
   const updated=runtimeConfigFor(next.runtimeConfig);setBaseline(updated.activeVersion);setDraft(toDraft(runtimeValues(updated)));setConfirm(null);setReason('');setError('');
   notify(confirm.repair?t('已恢复默认配置，原记录已保留。','Defaults restored and original record retained.'):t('运行配置已生效 · v','Runtime settings applied · v')+updated.activeVersion);

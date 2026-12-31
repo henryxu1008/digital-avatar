@@ -1,3 +1,5 @@
+import {useSchoolDirectory} from './school-directory';
+import {administration} from './school-permissions';
 import {useMemo,useState} from 'react';
 import {useRead} from './artifact-reader';
 import {directoryState} from './directory-state';
@@ -20,20 +22,26 @@ function Chevron({open=false}:{open?:boolean}){
 function RoleIcon(){return <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 3 4.5 6v5.5c0 4.5 3.2 7.8 7.5 9.5 4.3-1.7 7.5-5 7.5-9.5V6L12 3Z" stroke="currentColor" strokeWidth="1.7"/><path d="m9 12 2 2 4-4" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"/></svg>}
 
 export function AdminRolesPanel({store,user,setStore,notify}:{store:Store;user:User;setStore:Dispatch<SetStateAction<Store>>;notify:(s:string)=>void}){
- const roles=store.adminRoles||[],full=isFull(activeUser(store,user.id)||{...user,status:'停用'});
+ const school=!!store.school;
+ const directory=useSchoolDirectory(store,user,'用户与权限');
+ const roles:AdminRole[]=school?(directory.data?.grants??[]).map(g=>({
+  id:g.permission,name:g.permission,pages:administration[g.permission]??[],groups:[],enabled:true
+ })):store.adminRoles||[];
+ const full=!school&&isFull(activeUser(store,user.id)||{...user,status:'停用'});
  const partial=full&&directoryState(store)?.partial;
  const stats=useRead(useMemo(()=>partial?(signal:AbortSignal)=>readAdministratorLinks(store,user,signal):undefined,[store,user.id,partial]));
- const legacyCount=partial?stats.data?.counts.get(legacyId):store.users.filter(u=>u.role==='管理端'&&!u.adminRoleId&&u.access==='受限管理').length;
- const [selected,select]=useState(roles[0]?.id||(full?systemId:legacyId)),[draft,setDraft]=useState<AdminRole|null>(roles[0]?{...roles[0],pages:rolePages(roles[0])}:null);
+ const legacyCount=school?0:partial?stats.data?.counts.get(legacyId):store.users.filter(u=>u.role==='管理端'&&!u.adminRoleId&&u.access==='受限管理').length;
+ const [choice,select]=useState(roles[0]?.id||(full?systemId:legacyId)),[localDraft,setDraft]=useState<AdminRole|null>(roles[0]?{...roles[0],pages:rolePages(roles[0])}:null);
  const [query,setQuery]=useState(''),[expanded,setExpanded]=useState<string[]>([]),[historyOpen,setHistoryOpen]=useState(false);
- const current=roles.find(r=>r.id===selected),groups=sidebarFor('管理端');
+ const selected=school&&!roles.some(r=>r.id===choice)?roles[0]?.id??'':choice;
+ const current=roles.find(r=>r.id===selected),draft=school?current??null:localDraft,groups=sidebarFor('管理端');
  const dirty=!!draft&&(current?signature(draft)!==signature(current):!!draft.name.trim()||draft.groups.length>0||!draft.enabled);
- const linkedCount=(id:string)=>partial?(stats.data?.counts.get(id)??0):store.users.filter(u=>u.role==='管理端'&&(id===systemId?!u.adminRoleId&&u.access==='完整管理':id===legacyId?!u.adminRoleId&&u.access==='受限管理':u.adminRoleId===id)).length;
+ const linkedCount=(id:string)=>school?directory.data?.grants.find(g=>g.permission===id)?.count??0:partial?(stats.data?.counts.get(id)??0):store.users.filter(u=>u.role==='管理端'&&(id===systemId?!u.adminRoleId&&u.access==='完整管理':id===legacyId?!u.adminRoleId&&u.access==='受限管理':u.adminRoleId===id)).length;
  function resetView(){setQuery('');setExpanded([])}
  function choose(id:string){if(dirty&&!window.confirm(translate('放弃尚未保存的角色修改？')))return;select(id);const role=roles.find(r=>r.id===id);setDraft(role?{...role,pages:rolePages(role)}:null);resetView()}
  function create(){if(dirty&&!window.confirm(translate('放弃尚未保存的角色修改？')))return;const role:AdminRole={id:'R-'+crypto.randomUUID().toUpperCase(),name:'',groups:[],pages:[],enabled:true};select(role.id);setDraft(role);resetView()}
  function save(){
-  if(!draft||partial&&!stats.data)return;
+  if(!full||!draft||partial&&!stats.data)return;
   const linked=linkedCount(draft.id);
   if(current&&linked>0&&(!draft.enabled||JSON.stringify([...rolePages(draft)].sort())!==JSON.stringify([...rolePages(current)].sort()))&&!window.confirm(getLanguage()==='en'?`This affects ${linked} assigned accounts. Save changes?`:`此修改将同步影响关联的 ${linked} 个账号，确定保存？`))return;
   const next=saveAdminRole(store,user,draft);
@@ -42,32 +50,32 @@ export function AdminRolesPanel({store,user,setStore,notify}:{store:Store;user:U
  }
  function setPermissionPages(pages:string[]){if(!draft)return;const unique=[...new Set(pages)];setDraft({...draft,pages:unique,groups:configurableGroups().filter(g=>pagesInGroup(g).some(p=>unique.includes(p)))})}
  const selectedPages=draft?rolePages(draft):[];
- const entries=[...roles.map(r=>({id:r.id,name:r.name,enabled:r.enabled})),{id:systemId,name:translate('系统管理员'),enabled:true},...(legacyCount?[{id:legacyId,name:translate('历史查看角色'),enabled:true}]:[]),...(draft&&!current?[{id:draft.id,name:draft.name||translate('新角色'),enabled:draft.enabled}]:[])];
- const roleName=draft?.name||(!draft?(selected===systemId?translate('系统管理员'):translate('历史查看角色')):translate('新角色'));
+ const entries=school?roles:[...roles.map(r=>({id:r.id,name:r.name,enabled:r.enabled})),{id:systemId,name:translate('系统管理员'),enabled:true},...(legacyCount?[{id:legacyId,name:translate('历史查看角色'),enabled:true}]:[]),...(draft&&!current?[{id:draft.id,name:draft.name||translate('新角色'),enabled:draft.enabled}]:[])];
+ const roleName=school?draft?.name||'暂无有效授权':draft?.name||(!draft?(selected===systemId?translate('系统管理员'):translate('历史查看角色')):translate('新角色'));
  const term=query.trim().toLowerCase();
  const visibleGroups=groups.filter(g=>!term||[g.title,translate(g.title),...g.pages.flatMap(p=>[p.title,translate(adminPageLabel(p.title))])].join(' ').toLowerCase().includes(term));
- if(stats.error)return <p role="alert">{stats.error} <button onClick={stats.retry}>重试</button></p>;
- if(stats.loading)return <p role="status">正在读取目录…</p>;
+ if(stats.error||school&&directory.failed)return <p role="alert">{school?directory.message:stats.error} <button onClick={school?directory.retry:stats.retry}>重试</button></p>;
+ if(stats.loading||school&&directory.loading)return <p role="status">正在读取目录…</p>;
  const audits=stats.data?.audits??store.audits.filter(a=>a.action.includes('管理员角色')).slice(0,20);
  return <div className="role-center">
-  <div className="heading"><div><h1>角色与权限</h1><p>创建管理员角色，勾选可管理的菜单，随后在管理员账号中绑定。</p></div>{full&&<button className="primary role-create" onClick={create}>＋ 添加角色</button>}</div>
+  <div className="heading"><div><h1>角色与权限</h1><p>{school?'按校方有效授权项查看关联账号数与对应菜单。':'创建管理员角色，勾选可管理的菜单，随后在管理员账号中绑定。'}</p></div>{full&&<button className="primary role-create" onClick={create}>＋ 添加角色</button>}</div>
   <div className="role-center-layout">
    <section className="role-center-list">
-    <div className="role-list-heading"><h2>角色列表</h2><span>{entries.length}</span></div>
+    <div className="role-list-heading"><h2>{school?'校方授权':'角色列表'}</h2><span>{entries.length}</span></div>
     <div className="role-list-items">{entries.map(r=><button key={r.id} aria-label={r.name} aria-current={selected===r.id?'true':undefined} className={'role-entry'+(selected===r.id?' active':'')} onClick={()=>choose(r.id)}>
      <span className="role-entry-icon"><RoleIcon/></span><span className="role-entry-copy"><b>{r.name}</b><small>{r.id===systemId?translate('系统保留'):r.id===legacyId?translate('历史角色'):translate(r.enabled?'启用':'停用')} · {linkedCount(r.id)} {translate('个账号')}</small></span><Chevron/>
     </button>)}</div>
    </section>
    <section className="role-center-config">
-    <div className="role-config-heading"><div><span className="role-eyebrow">角色配置</span><h2>{roleName}</h2></div><span className={'role-badge'+(draft&&!draft.enabled?' disabled':'')}>{draft&&!draft.enabled?'已停用':draft?'已启用':'只读'}</span></div>
-    {draft?<div className="role-fields"><label className="field">角色名称<input disabled={!full} maxLength={40} placeholder="请输入角色名称" value={draft.name} onChange={e=>setDraft({...draft,name:e.target.value})}/></label>
+    <div className="role-config-heading"><div><span className="role-eyebrow">{school?'校方授权':'角色配置'}</span><h2>{roleName}</h2></div><span className={'role-badge'+(draft&&!draft.enabled?' disabled':'')}>{school?'只读':draft&&!draft.enabled?'已停用':draft?'已启用':'只读'}</span></div>
+    {draft&&!school?<div className="role-fields"><label className="field">角色名称<input disabled={!full} maxLength={40} placeholder="请输入角色名称" value={draft.name} onChange={e=>setDraft({...draft,name:e.target.value})}/></label>
      <label className="field">状态<select disabled={!full} value={draft.enabled?'启用':'停用'} onChange={e=>setDraft({...draft,enabled:e.target.value==='启用'})}><option>启用</option><option>停用</option></select></label></div>
-     :<p className="role-info">{selected===systemId?'系统保留角色拥有全部管理权限，负责维护账号和角色。':'历史角色仅可查看运营驾驶舱、用户目录和角色说明。建议为关联账号配置新角色。'}</p>}
-    <div className="role-permission-heading"><div><h3>菜单权限</h3><p>按分组展开，勾选需要开放的菜单。</p></div><span className="role-count">{draft?selectedPages.length+1: selected===systemId?groups.reduce((n,g)=>n+g.pages.length,0):3} {translate('项已选')}</span></div>
+     :<p className="role-info">{school?selectedPages.length?'该授权由学校统一维护。':'该授权没有对应的上游菜单。':selected===systemId?'系统保留角色拥有全部管理权限，负责维护账号和角色。':'历史角色仅可查看运营驾驶舱、用户目录和角色说明。建议为关联账号配置新角色。'}</p>}
+    <div className="role-permission-heading"><div><h3>菜单权限</h3><p>{school?'按分组展开查看菜单。':'按分组展开，勾选需要开放的菜单。'}</p></div><span className="role-count">{school?selectedPages.length:draft?selectedPages.length+1: selected===systemId?groups.reduce((n,g)=>n+g.pages.length,0):3} {translate('项已选')}</span></div>
     <div className="role-tree-tools"><input aria-label="搜索菜单" placeholder="搜索菜单名称" value={query} onChange={e=>setQuery(e.target.value)}/><button onClick={()=>setExpanded(expanded.length===groups.length?[]:groups.map(g=>g.title))}>{expanded.length===groups.length?'收起全部':'展开全部'}</button></div>
     <div className="role-tree" role="region" aria-label="菜单权限列表" tabIndex={0}>{visibleGroups.map(g=>{
-     const pages=pagesInGroup(g.title),fixed=!configurableGroups().includes(g.title);
-     const chosen=draft?pages.filter(p=>selectedPages.includes(p)||p==='运营驾驶舱'):selected===systemId?pages:selected===legacyId?pages.filter(p=>['运营驾驶舱','用户管理','用户与权限'].includes(p)):[];
+     const pages=pagesInGroup(g.title),fixed=!school&&!configurableGroups().includes(g.title);
+     const chosen=draft?pages.filter(p=>selectedPages.includes(p)||!school&&p==='运营驾驶舱'):selected===systemId?pages:selected===legacyId?pages.filter(p=>['运营驾驶舱','用户管理','用户与权限'].includes(p)):[];
      const open=!!term||expanded.includes(g.title);
      const shown=pages.filter(p=>!term||[g.title,translate(g.title),p,translate(adminPageLabel(p))].join(' ').toLowerCase().includes(term));
      return <div className={'role-tree-group'+(open?' expanded':'')} key={g.title}>

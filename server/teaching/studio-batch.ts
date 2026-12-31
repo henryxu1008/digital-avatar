@@ -12,6 +12,11 @@ import {assertBatchAccess,batchRecord,batchView,findBatch,insertBatch,listBatche
 import {checkPublicationPlan,isPublicationPlan,previousDocument} from './studio-previous.ts';
 import {confirmStudioCalls,requireDocumentLedger,studioMeter} from './studio-cost.ts';
 import {recoveryLog} from './recovery-log.ts';
+import type {PublicationPolicy} from './library-graph.ts';
+import {digest as requestDigest} from './digest.ts';
+import {authorizeAgent,runAgent} from './agent-runtime.ts';
+import {studioStudy,studyChange} from './studio-study.ts';
+import {studioGroundedSchema} from '../../shared/studio-archive.ts';
 
 type Watch={signal:AbortSignal;check:()=>void;progress:(view:StudioProgress)=>void};
 const {Queue,Worker,QueueEvents}=withBackend(createPostgresBackend);
@@ -24,11 +29,13 @@ const source=z.strictObject({
 });
 const batch=z.strictObject({
  id:z.uuid(),courseId:courseNumber,modelId:number,revision:number,kind:z.enum(['自测题','记忆闪卡','思维导图','课件PPT']),
+ quizType:z.enum(['单选题','多选题','判断题']).optional(),
  count:number.max(20),goal:z.string().max(300),avoidQuestion:z.string().max(500),
  sources:z.array(source).min(1).max(12),
  // The shared v2 validator checks the complete nested schema and its correspondence to sources.
  document:z.custom<StudioDocument>(value=>!!value&&typeof value==='object'&&!Array.isArray(value)).optional()
-}).refine(p=>p.sources.every((s,i)=>s.id==='D'+(i+1)))
+}).refine(p=>p.quizType===undefined||p.kind==='自测题')
+ .refine(p=>p.sources.every((s,i)=>s.id==='D'+(i+1)))
  .refine(p=>isDocumentPlan(p)?!documentPlanIssue(p):p.document===undefined);
 const scopeFields={action:z.literal('course-ai-studio-batch'),ownerId:z.string(),courseId:courseNumber};
 const command=z.strictObject({
@@ -38,9 +45,11 @@ const command=z.strictObject({
   difficulty:z.enum(['基础','进阶','综合'])}).optional(),
  from:z.number().int().min(0).max(20).default(0)
 });
-const operation=z.union([command,z.strictObject({...scopeFields,op:z.literal('list'),before:z.uuid().optional()}),
+const operation=z.union([command,z.strictObject({...scopeFields,op:z.literal('grounded'),generation:studioGroundedSchema}),
+ z.strictObject({...scopeFields,op:z.literal('list'),before:z.uuid().optional()}),
  z.strictObject({...scopeFields,op:z.literal('previous'),kind:z.enum(['思维导图','课件PPT']),
   revision:courseNumber,part:z.int().min(0).max(84)}),
+ z.strictObject({...scopeFields,op:z.literal('study'),id:z.uuid(),digest:z.string().regex(/^[a-f0-9]{64}$/),change:studyChange.optional()}),
  z.strictObject({...scopeFields,op:z.literal('restore'),id:z.uuid()})]);
 type PrivateReceipt=StudioReceipt&{studioInvocation?:string};
 type Lookup={state:'pending'|'unknown'}|{state:'complete';result:PrivateReceipt};
@@ -100,7 +109,7 @@ export async function migrateStudio(pool:Pool){
 // PostgreSQL owns the task. BullMQ owns execution leases, stall recovery
 // and notifications. Its seven-day retention never determines idempotency.
 export async function studioBatches(pool:Pool,connectionString:string,issuer:string,invoke:StudioGateway,review=false,
- log=recoveryLog('studio'),lifetime?:AbortSignal){
+ log=recoveryLog('studio'),lifetime?:AbortSignal,policy?:PublicationPolicy){
  // An old queue schema alone cannot support supplier accounting. Refuse
  // admission before reserving credits or consuming pending jobs.
  await pool.query('SELECT call_id,account_key,lease_until,provider_project_id,provider_request_id FROM teaching.studio_provider_calls LIMIT 0');
@@ -113,10 +122,15 @@ export async function studioBatches(pool:Pool,connectionString:string,issuer:str
  const connection={connectionString,max:4,connectionTimeoutMillis:5000,statement_timeout:15000,keepAlive:true};
  const queue=new Queue<Task>(name,{connection});
  const key=(actor:Actor,id:string)=>hash(JSON.stringify([actor.iss,actor.sub,actor.role,id]));
- async function authorize(actor:Actor,plan:StudioPlan){
+ async function authorize(actor:Actor,plan:StudioPlan,agent?:Task['agent']){
   if(actor.iss!==issuer||!['学生端','教师端'].includes(actor.role)||
    !Array.isArray(actor.courseIds)||!actor.courseIds.includes(plan.courseId))fail(403,'请使用原账号和课程查看任务。');
-  const course=await snapshot(pool,client=>authorizeCourse(client,{...actor,courseIds:[plan.courseId]},plan.courseId,false));
+  const course=await snapshot(pool,async client=>{
+   const current=await authorizeCourse(client,{...actor,courseIds:[plan.courseId]},plan.courseId,false);
+   if(!!plan.grounding!==!!agent)fail(409,'任务缺少已确认的分身授权。');
+   if(agent)await authorizeAgent(client,actor,agent.input,policy,false);
+   return current;
+  });
   if(!studioMaterials(plan).every(name=>course.materials.includes(name)))fail(404,'任务来源不可用。');
   if(course.phase!=='进行中')fail(409,'仅进行中的课程可以生成学习资源。');
  }
@@ -151,7 +165,7 @@ export async function studioBatches(pool:Pool,connectionString:string,issuer:str
   };
   const verify=async()=>{
    await checkLease();
-   await authorize(owner,plan);
+   await authorize(owner,plan,data.agent);
   };
   const verifyDispatch=async()=>{
    await verify();
@@ -180,7 +194,7 @@ export async function studioBatches(pool:Pool,connectionString:string,issuer:str
   try{
    const {titles,items,append,output}=verifiedSteps(data);
    // A crash between saved and completed leaves a full document with no step left to dispatch.
-   if(isDocumentPlan(plan)&&steps.length)await verify();
+   if(isDocumentPlan(plan)&&steps.length||data.agent)await verify();
    // Only failed jobs can be explicitly resumed. A stalled worker may
    // reconcile a settled call but cannot silently repeat an unknown one.
    const resumed=data.failedAttempt===attempt-1;
@@ -205,10 +219,14 @@ export async function studioBatches(pool:Pool,connectionString:string,issuer:str
      // A worker may die after Redis debits the wallet but before it marks
      // the supplier call confirmed. Even an explicit retry cannot distinguish
      // that from an unpaid validated result if Redis has evicted the receipt.
+     // Unknown grounded dispatches also stop here, before acquiring another
+     // wallet hold or incrementing the user's model dispatch counter. The
+     // metering transaction repeats the check to fence late worker races.
      else if((await pool.query(`SELECT 1 FROM teaching.studio_provider_calls
       WHERE iss=$1 AND channel='studio' AND batch_key=$2 AND step=$3 AND phase<>'review'
-       AND (receipt_confirmed OR outcome='validated') LIMIT 1`,[issuer,id,index])).rowCount)
-      fail(409,'原回执不可用，无法排除已结算，请先核对积分用量。');
+       AND (receipt_confirmed OR outcome='validated' OR ($4 AND outcome<>'rejected')) LIMIT 1`,[issuer,id,index,!!data.agent])).rowCount)
+      fail(409,data.agent?'原供应商请求尚未核清，请核对原回执和用量，不能再次派发。':
+       '原回执不可用，无法排除已结算，请先核对积分用量。');
     }
     if(!result){
      // The graph can advance while a job waits in BullMQ. Only a fresh
@@ -254,6 +272,7 @@ export async function studioBatches(pool:Pool,connectionString:string,issuer:str
     delete data.busyUntil;
     await save('saved',index);
    }
+   if(data.agent)await verify();
    await save('completed',steps.length,output());
   }catch(e){
    if(e instanceof DelayedError)throw e;
@@ -422,6 +441,33 @@ export async function studioBatches(pool:Pool,connectionString:string,issuer:str
   const request=parsed.data,{ownerId,courseId}=request;
   if(actor.sub!==ownerId||actor.iss!==issuer||!['学生端','教师端'].includes(actor.role)||
    !Array.isArray(actor.courseIds)||!actor.courseIds.includes(courseId))fail(403,'请使用原账号和课程查看任务。');
+  if(request.op==='grounded'){
+   const {generation}=request;
+   const {id,agent:input,goal,kind,modelId,revision,count}=generation;
+   const batchKey=key(actor,id),intent=requestDigest(request);
+   // Resolve an already accepted task by its original intent, even if the
+   // retrieval model or ranking has since changed. Never regenerate it.
+   const existing=await snapshot(pool,async client=>{
+    const course=await authorizeCourse(client,actor,courseId,false);
+    const row=await findBatch(client,batchKey);
+    if(!row)return;
+    assertBatchAccess(row,actor,course);
+    if(row.data.agent?.intent!==intent)fail(409,'任务编号已用于其他生成请求。');
+    await authorizeAgent(client,actor,row.data.agent.input,policy,false);
+    return batchView(row);
+   });
+   if(existing)return existing;
+   const events:NonNullable<Task['agent']>['events']=[];
+   const context=await runAgent(pool,actor,input,goal,{policy,emit:async event=>{events.push(event)}});
+   const citations=context.citations.slice(0,12);
+   if(!citations.length)fail(409,'未找到可引用的知识片段，请核对资源授权、索引及学习目标。');
+   const sources=citations.map((r,i)=>({id:'D'+(i+1),material:r.title.slice(0,250),
+    section:r.location.slice(0,150),text:r.text.slice(0,800)}));
+   const plan:StudioPlan={id,courseId,modelId,revision,kind,count,goal,avoidQuestion:'',sources,
+    grounding:'仅将分身和技能用于表达与教学方法。事实依据限于本步 sources。\n'+context.context};
+   return snapshotFor(actor,{action:request.action,op:'submit',ownerId,courseId,id,plan,from:0,
+    digest:hash(studioPlanInput(plan))},batchKey,{input,events,citations,intent});
+  }
   if(request.op==='list')return snapshot(pool,async client=>
    listBatches(client,actor,await authorizeCourse(client,actor,courseId,false),request.before));
   if(request.op==='previous')return snapshot(pool,async client=>{
@@ -431,19 +477,32 @@ export async function studioBatches(pool:Pool,connectionString:string,issuer:str
    return {record:previous.record,chapters:previous.chapters};
   });
   const id=key(actor,request.id);
-  if(request.op==='restore')return snapshot(pool,async client=>{
-   const course=await authorizeCourse(client,actor,courseId,false);
-   const row=await findBatch(client,id);
-   if(!row)fail(404,'未找到该生成任务。');
-   assertBatchAccess(row,actor,course);
-   return batchRecord(row);
-  });
+  if(request.op==='restore'||request.op==='study'){
+   const change=request.op==='study'?request.change:undefined;
+   const transaction=change?inTransaction:snapshot;
+   return transaction(pool,async client=>{
+    const course=await authorizeCourse(client,actor,courseId,!!change);
+    if(change)await client.query('SELECT pg_advisory_xact_lock(hashtextextended($1,0))',[id]);
+    const row=await findBatch(client,id);
+    if(!row)fail(404,'未找到该生成任务。');
+    assertBatchAccess(row,actor,course,request.op==='study'?request.digest:undefined);
+    if(row.data.agent)fail(404,'请在校园 Studio 查看分身生成记录。');
+    const output=row.output;
+    if(!output||!['自测题','记忆闪卡'].includes(output.kind)){
+     if(request.op==='study')fail(409,'请选择已完成的自测题或记忆闪卡。');
+     return batchRecord(row);
+    }
+    const studyProgress=await studioStudy(client,id,output,change);
+    if(request.op==='study')return {id:request.id,digest:request.digest,studyProgress,requestId:change?.requestId};
+    return studyProgress.revision?{...batchRecord(row),studyProgress}:batchRecord(row);
+   });
+  }
   if(request.op==='resume'&&!request.attempt||request.op!=='submit'&&request.context)
    fail(400,'批量生成请求格式无效。');
   if(watch&&request.op==='read')return observe(actor,request,id,watch);
   return snapshotFor(actor,request,id);
  }
- async function snapshotFor(actor:Actor,request:z.infer<typeof command>,jobId:string):Promise<StudioBatchView>{
+ async function snapshotFor(actor:Actor,request:z.infer<typeof command>,jobId:string,agent?:Task['agent']):Promise<StudioBatchView>{
   const {op,id,courseId,digest,plan,attempt,from,context}=request;
   if(op==='submit'&&(!plan||plan.id!==id||plan.courseId!==courseId||hash(studioPlanInput(plan))!==digest))
    fail(400,'生成任务与请求摘要不匹配。');
@@ -471,7 +530,8 @@ export async function studioBatches(pool:Pool,connectionString:string,issuer:str
      if((await client.query("SELECT 1 FROM teaching.studio_provider_calls WHERE channel='studio' AND iss=$1 AND batch_key=$2 LIMIT 1",
       [issuer,jobId])).rowCount)fail(409,'原任务已过期，请先核对积分用量。');
      const owner={iss:issuer,sub:actor.sub,role:actor.role,courseIds:[courseId]};
-     const data:Task={owner,plan,digest,context,steps:[],events:[]};
+     if(agent)await authorizeAgent(client,actor,agent.input,policy);
+     const data:Task={owner,plan,digest,context,steps:[],events:[],...(agent?{agent}:{})};
      if(isPublicationPlan(plan)){
       // Same school lock as admission. A material-only import advances
       // the school revision even when course membership does not change.
@@ -489,7 +549,9 @@ export async function studioBatches(pool:Pool,connectionString:string,issuer:str
     }
    }
    if(!row)fail(404,'未找到该生成任务。');
-   assertBatchAccess(row,actor,course,digest);
+   assertBatchAccess(row,actor,course,agent?undefined:digest);
+   if(agent&&row.data.agent?.intent!==agent.intent)fail(409,'任务编号已用于其他生成请求。');
+   if(row.data.agent)await authorizeAgent(client,actor,row.data.agent.input,policy,op!=='read');
    const view=batchView(row,from);
    if(op==='resume'&&row.state==='failed'&&attempt===row.attempt){
     if(course.phase!=='进行中')fail(409,'仅进行中的课程可以生成学习资源。');

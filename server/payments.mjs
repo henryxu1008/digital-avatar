@@ -1,7 +1,11 @@
-import {createHash,createHmac,createSign,createVerify,createDecipheriv,createCipheriv,createPrivateKey,createPublicKey,randomBytes,timingSafeEqual} from 'node:crypto';
+import {paymentStore,isSharedPayment,marketOwner} from './payment-store.mjs';
+import {createHash,createSign,createVerify,createDecipheriv,createCipheriv,createPrivateKey,createPublicKey,randomBytes} from 'node:crypto';
 import {redisClient,authenticate} from './skill-gateway.mjs';
 import QRCode from 'qrcode';
+import {creditScript} from './payment-scripts.mjs';
+import {atomic,refundOperations} from './payment-refunds.mjs';
 import {AlipaySdk} from 'alipay-sdk';
+export {auditPayments} from './payment-audit.mjs';
 
 const fail=(status,message)=>Object.assign(Error(message),{status});
 const keyText=v=>(v||'').replace(/\\n/g,'\n');
@@ -10,25 +14,10 @@ const rsaSign=(text,key)=>createSign('RSA-SHA256').update(text).end().sign(keyTe
 function rsaVerify(text,signature,key){
  try{return createVerify('RSA-SHA256').update(text).end().verify(keyText(key),signature,'base64')}catch{return false}
 }
-function equal(a,b){const x=Buffer.from(a||''),y=Buffer.from(b||'');return x.length===y.length&&timingSafeEqual(x,y)}
 export function paymentActor(headers,env){
- if(env.SCHOOL_OIDC_ISSUER){
-  const actor=authenticate({headers},env);
-  if(actor.role!=='管理端')throw fail(403,'此账号未授权支付管理。');
-  return actor;
- }
- const token=(headers.authorization||'').replace(/^Bearer /,'')||
-  (headers.cookie||'').split(';').map(x=>x.trim()).find(x=>x.startsWith('skill_session='))?.slice(14);
- if(!token||!env.SKILL_SESSION_SECRET||!env.SKILL_SESSION_ISSUER||!env.SKILL_SESSION_AUDIENCE)throw fail(401,'请使用平台服务端登录会话。');
- try{
-  const [h,p,s,...extra]=token.split('.'),head=JSON.parse(Buffer.from(h,'base64url')),c=JSON.parse(Buffer.from(p,'base64url'));
-  const sig=createHmac('sha256',env.SKILL_SESSION_SECRET).update(h+'.'+p).digest();
-  if(extra.length||head.alg!=='HS256'||!equal(sig,Buffer.from(s,'base64url'))||c.iss!==env.SKILL_SESSION_ISSUER||
-   c.aud!==env.SKILL_SESSION_AUDIENCE||!Number.isSafeInteger(c.exp)||c.exp<=Date.now()/1000||
-   !['访客端','管理端'].includes(c.role)||typeof c.sub!=='string'||!/^[-\w.:]{1,128}$/.test(c.sub)||
-   c.role==='访客端'&&!c.sub.startsWith('visitor:'))throw Error();
-  return c;
- }catch{throw fail(401,'登录会话无效或已过期。')}
+ const actor=authenticate({headers},env,{allowVisitor:true});
+ if(actor.role==='管理端'||!env.SCHOOL_OIDC_ISSUER&&actor.role==='访客端'&&/^visitor:[-\w.:]{1,120}$/.test(actor.sub))return actor;
+ throw fail(403,'此账号未授权支付。');
 }
 function merchantReady(env,channel){
  if(channel==='wechat')return ['PAY_WECHAT_APP_ID','PAY_WECHAT_MCH_ID','PAY_WECHAT_SERIAL','PAY_WECHAT_PRIVATE_KEY','PAY_WECHAT_PLATFORM_SERIAL','PAY_WECHAT_PLATFORM_KEY','PAY_WECHAT_API_V3_KEY'].every(k=>!!env[k])&&Buffer.byteLength(env.PAY_WECHAT_API_V3_KEY)===32;
@@ -99,15 +88,27 @@ async function wechatCheckout(order,env,fetcher){
  const data=JSON.parse(raw);if(typeof data.code_url!=='string'||!data.code_url.startsWith('weixin://'))throw fail(502,'微信未返回支付链接');
  return {qr:await QRCode.toDataURL(data.code_url,{width:260,margin:2})};
 }
-const creditScript='-- payment-credit\nif redis.call("EXISTS",KEYS[2])==1 then return 0 end\nlocal lt=redis.call("TYPE",KEYS[3]).ok\nif lt~="none" and lt~="list" then return redis.error_reply("invalid ledger type") end\nredis.call("INCRBY",KEYS[1],ARGV[1])\nredis.call("SET",KEYS[2],ARGV[2])\nredis.call("LPUSH",KEYS[3],ARGV[2])\nreturn 1';
 const defaultCustom={enabled:true,minFen:100,maxFen:100000,pointsPerYuan:100};
 const defaults={channels:{alipay:false,wechat:false},packages:[{id:'basic',name:'基础充值',fen:1000,points:1000}],custom:defaultCustom};
-export async function createPaymentService({env=process.env,redis,fetcher=fetch,alipayQuery=queryAlipayOrder}={}){
- if(!env.PAYMENT_DB)return null;
- const {DatabaseSync}=await import('node:sqlite');
- const db=new DatabaseSync(env.PAYMENT_DB);
- db.exec('PRAGMA journal_mode=WAL; PRAGMA busy_timeout=5000; CREATE TABLE IF NOT EXISTS settings (id INTEGER PRIMARY KEY, value TEXT NOT NULL); CREATE TABLE IF NOT EXISTS orders (id TEXT PRIMARY KEY, owner TEXT NOT NULL, request_id TEXT NOT NULL, channel TEXT NOT NULL, fen INTEGER NOT NULL, units INTEGER NOT NULL, name TEXT NOT NULL, status TEXT NOT NULL, reference TEXT UNIQUE, checkout TEXT, created TEXT NOT NULL, UNIQUE(owner,request_id)); CREATE TABLE IF NOT EXISTS audit (id INTEGER PRIMARY KEY, actor TEXT NOT NULL, event TEXT NOT NULL, time TEXT NOT NULL); CREATE TABLE IF NOT EXISTS merchant_secrets (id INTEGER PRIMARY KEY, value TEXT NOT NULL); CREATE TABLE IF NOT EXISTS refund_finance_records (order_id TEXT PRIMARY KEY, reference TEXT NOT NULL, note TEXT NOT NULL, actor TEXT NOT NULL, created TEXT NOT NULL); CREATE TABLE IF NOT EXISTS refund_requests (order_id TEXT PRIMARY KEY, reason TEXT NOT NULL, status TEXT NOT NULL, note TEXT NOT NULL DEFAULT "", created TEXT NOT NULL);');
- if(!db.prepare('PRAGMA table_info(orders)').all().some(c=>c.name==='package_id'))db.exec('ALTER TABLE orders ADD COLUMN package_id TEXT');
+export async function createPaymentService({env=process.env,redis,fetcher=fetch,alipayQuery=queryAlipayOrder,pool,visitorActor}={}){
+ const pg=isSharedPayment(env);
+ if(!pg&&!env.PAYMENT_DB)return null;
+ let sqlite;
+ if(!pg){
+  const {DatabaseSync}=await import('node:sqlite');
+  sqlite=new DatabaseSync(env.PAYMENT_DB);
+  sqlite.exec('PRAGMA journal_mode=WAL; PRAGMA busy_timeout=5000; CREATE TABLE IF NOT EXISTS settings (id INTEGER PRIMARY KEY, value TEXT NOT NULL); CREATE TABLE IF NOT EXISTS orders (id TEXT PRIMARY KEY, owner TEXT NOT NULL, request_id TEXT NOT NULL, channel TEXT NOT NULL, fen INTEGER NOT NULL, units INTEGER NOT NULL, name TEXT NOT NULL, status TEXT NOT NULL, reference TEXT UNIQUE, checkout TEXT, created TEXT NOT NULL, UNIQUE(owner,request_id)); CREATE TABLE IF NOT EXISTS audit (id INTEGER PRIMARY KEY, actor TEXT NOT NULL, event TEXT NOT NULL, time TEXT NOT NULL); CREATE TABLE IF NOT EXISTS merchant_secrets (id INTEGER PRIMARY KEY, value TEXT NOT NULL); CREATE TABLE IF NOT EXISTS refund_finance_records (order_id TEXT PRIMARY KEY, reference TEXT NOT NULL, note TEXT NOT NULL, actor TEXT NOT NULL, created TEXT NOT NULL); CREATE TABLE IF NOT EXISTS refund_requests (order_id TEXT PRIMARY KEY, reason TEXT NOT NULL, status TEXT NOT NULL, note TEXT NOT NULL DEFAULT "", created TEXT NOT NULL);');
+  if(!sqlite.prepare('PRAGMA table_info(orders)').all().some(c=>c.name==='package_id'))sqlite.exec('ALTER TABLE orders ADD COLUMN package_id TEXT');
+  if(!sqlite.prepare('PRAGMA table_info(orders)').all().some(c=>c.name==='paid_at'))sqlite.exec('ALTER TABLE orders ADD COLUMN paid_at TEXT');
+  sqlite.exec('CREATE INDEX IF NOT EXISTS pending_orders ON orders(status,id)');
+  sqlite.exec(`CREATE TABLE IF NOT EXISTS refund_receipts (
+   order_id TEXT PRIMARY KEY REFERENCES orders(id), channel TEXT NOT NULL,
+   reference TEXT NOT NULL UNIQUE, fen INTEGER NOT NULL, units INTEGER NOT NULL,
+   actor TEXT NOT NULL, created TEXT NOT NULL, requested_at TEXT, reversed_at TEXT
+  )`);
+
+ }
+ const db=await paymentStore(env,sqlite,pool);
  const secretFields={
   alipay:['PAY_ALIPAY_APP_ID','PAY_ALIPAY_SELLER_ID','PAY_ALIPAY_PRIVATE_KEY','PAY_ALIPAY_PUBLIC_KEY'],
   wechat:['PAY_WECHAT_APP_ID','PAY_WECHAT_MCH_ID','PAY_WECHAT_SERIAL','PAY_WECHAT_PRIVATE_KEY','PAY_WECHAT_PLATFORM_SERIAL','PAY_WECHAT_PLATFORM_KEY','PAY_WECHAT_API_V3_KEY']
@@ -125,31 +126,44 @@ export async function createPaymentService({env=process.env,redis,fetcher=fetch,
   decipher.setAuthTag(bytes.subarray(12,28));
   return JSON.parse(Buffer.concat([decipher.update(bytes.subarray(28)),decipher.final()]).toString());
  }
- const savedSecrets=()=>{const row=db.prepare('SELECT value FROM merchant_secrets WHERE id=1').get();return row?decryptSecrets(row.value):{}};
- const initialEnv=env;env={...initialEnv,...savedSecrets()};
- const read=()=>{const r=db.prepare('SELECT value FROM settings WHERE id=1').get();const c=r?JSON.parse(r.value):structuredClone(defaults);return {...c,custom:c.custom||structuredClone(defaultCustom)}};
- const configVersion=()=>createHash('sha256').update(JSON.stringify(read())).digest('hex');
+ const savedSecrets=async()=>{const row=await db.prepare('SELECT value FROM merchant_secrets WHERE id=1').get();return row?decryptSecrets(row.value):{}};
+ const initialEnv=env;
+ await savedSecrets(); // Fail startup if an existing configuration cannot be read.
+ const read=async()=>{const r=await db.prepare('SELECT value FROM settings WHERE id=1').get();const c=r?JSON.parse(r.value):structuredClone(defaults);return {...c,custom:c.custom||structuredClone(defaultCustom)}};
+ const configVersion=async()=>createHash('sha256').update(JSON.stringify(await read())).digest('hex');
  const byId=id=>db.prepare('SELECT * FROM orders WHERE id=?').get(id);
  const audit=(actor,event)=>db.prepare('INSERT INTO audit(actor,event,time) VALUES(?,?,?)').run(actor,event,new Date().toISOString());
  const shared=()=>redis||redisClient(env,fetcher);
- const walletReady=()=>!!env.SKILL_REDIS_URL&&!!env.SKILL_REDIS_TOKEN&&env.PAYMENT_WALLET_READY==='true';
+ const walletReady=()=>(pg||!env.SCHOOL_OIDC_ISSUER)&&!!env.SKILL_REDIS_URL&&!!env.SKILL_REDIS_TOKEN&&env.PAYMENT_WALLET_READY==='true';
  const ready=()=>!!notifyBase(env)&&walletReady();
- const refund=id=>db.prepare('SELECT * FROM refund_requests WHERE order_id=?').get(id);
+ async function readBalance(owner){
+  if(!walletReady())throw fail(503,'钱包服务尚未就绪');
+  if(redis?.checkoutBalance)return redis.checkoutBalance(owner);
+  const raw=await shared()(['GET','wallet:units:'+owner]);
+  if(raw!==null&&!/^\d+$/.test(String(raw))||!Number.isSafeInteger(Number(raw)))throw fail(503,'余额暂不可用，请重试。');
+  return Number(raw)/10000;
+ }
+ const refunds=refundOperations({db,byId,shared,audit,walletReady});
+ const refund=refunds.request;
  const expires=o=>Date.parse(o.created)+30*60*1000;
- const publicRefund=id=>{const r=refund(id);return r?{status:r.status,reason:r.reason}:undefined};
- const publicOrder=o=>({refund:publicRefund(o.id),id:o.id,channel:o.channel,fen:o.fen,points:o.units/10000,name:o.name,status:o.status,created:o.created,expiresAt:expires(o),
-  ...(o.status==='pending'&&o.checkout&&Date.now()<expires(o)?{checkout:JSON.parse(o.checkout)}:{})});
+ const publicRefund=async id=>{const r=await refund(id);return r?{status:r.status,reason:r.reason}:undefined};
+ const publicOrder=async(o,includeCheckout=false)=>({refund:await publicRefund(o.id),id:o.id,channel:o.channel,fen:o.fen,points:o.units/10000,name:o.name,status:o.status,created:o.created,expiresAt:expires(o),
+  ...(includeCheckout&&o.status==='pending'&&o.checkout&&Date.now()<expires(o)?{checkout:JSON.parse(o.checkout)}:{})});
  async function settle(o){
   if(o.status!=='paid_pending_credit')return;
-  const entry=JSON.stringify({orderId:o.id,owner:o.owner,amount:o.units/10000,channel:o.channel,time:new Date().toISOString()});
-  await shared()(['EVAL',creditScript,3,'wallet:units:'+o.owner,'payment:credited:'+o.id,'payment:ledger:'+o.owner,o.units,entry]);
-  const changed=db.prepare('UPDATE orders SET status=? WHERE id=? AND status=?').run('credited',o.id,'paid_pending_credit');
-  if(changed.changes)audit('payment-service','充值到账 '+o.id);
+  if(!walletReady()||!o.reference||!(pg?marketOwner(o.owner):/^visitor:[-\w.:]{1,120}$/.test(o.owner)))throw fail(503,'原单账户或钱包尚未就绪。');
+  const entry=JSON.stringify({orderId:o.id,owner:o.owner,amount:o.units/10000,channel:o.channel,time:o.paid_at||o.created});
+  const applied=await shared()(['EVAL',creditScript,3,'wallet:units:'+o.owner,'payment:credited:'+o.id,'payment:ledger:'+o.owner,o.units,entry]);
+  if(applied!==0&&applied!==1)throw fail(503,'充值凭证不匹配，请联系管理员核对。');
+  await atomic(db,async()=>{
+   const changed=await db.prepare('UPDATE orders SET status=? WHERE id=? AND status=? AND reference=?').run('credited',o.id,'paid_pending_credit',o.reference);
+   if(changed.changes)await audit('payment-service','充值到账 '+o.id);
+  });
  }
  const checkoutFlights=new Map(),checks=new Map();
- async function checkProvider(o,actor){
-  if(o.status==='paid_pending_credit'){await settle(o);return {...publicOrder(byId(o.id)),providerState:'SUCCESS'}}
-  if(!['pending','creation_failed'].includes(o.status))return publicOrder(o);
+ async function checkProvider(o,actor,env){
+  if(o.status==='paid_pending_credit'){await settle(o);return {...await publicOrder(await byId(o.id)),providerState:'SUCCESS'}}
+  if(!['pending','creation_failed'].includes(o.status))return await publicOrder(o);
   if(!merchantReady(env,o.channel))throw fail(503,'商户配置不可用，请联系管理员核对。');
   const now=Date.now(),last=checks.get(o.id)||0;if(now-last<3000)throw fail(429,'请稍后再查询订单。');
   if(checks.size>10000)for(const [id,t] of checks)if(now-t>60000)checks.delete(id);
@@ -171,67 +185,76 @@ export async function createPaymentService({env=process.env,redis,fetcher=fetch,
   if(notice)await paid(o.channel,notice);
   else if(['CLOSED','REVOKED','PAYERROR','TRADE_CLOSED','REFUND'].includes(state)){
    const next=state==='REFUND'?'review_required':'closed';
-   db.prepare("UPDATE orders SET status=? WHERE id=? AND status IN ('pending','creation_failed')").run(next,o.id);
+   await db.prepare("UPDATE orders SET status=? WHERE id=? AND status IN ('pending','creation_failed')").run(next,o.id);
   }
-  audit(actor.sub,'查询充值订单 '+o.id+' '+String(state||'UNKNOWN').slice(0,32));
-  return {...publicOrder(byId(o.id)),providerState:state||'UNKNOWN'};
+  await audit(actor.sub,'查询充值订单 '+o.id+' '+String(state||'UNKNOWN').slice(0,32));
+  return {...await publicOrder(await byId(o.id)),providerState:state||'UNKNOWN'};
  }
- async function ensureCheckout(o){
+ async function ensureCheckout(o,env){
+  await readBalance(o.owner);
+  o=await byId(o.id);
+  if(['credited','paid_pending_credit'].includes(o.status))return await publicOrder(o);
   if(o.status!=='pending')throw fail(409,'订单当前不可继续支付');
   if(Date.now()>=expires(o))throw fail(409,'支付入口已过期，请先核对到账状态或联系管理员。');
-  if(o.checkout)return publicOrder(o);
-  if(!ready()||!read().channels[o.channel]||!merchantReady(env,o.channel))throw fail(503,'支付渠道尚未就绪');
+  if(!ready()||!(await read()).channels[o.channel]||!merchantReady(env,o.channel))throw fail(503,'支付渠道尚未就绪');
+  if(o.checkout)return await publicOrder(o,true);
   if(!checkoutFlights.has(o.id)){
    const flight=(async()=>{
     const checkout=o.channel==='alipay'?alipayCheckout(o,env):await wechatCheckout(o,env,fetcher);
-    db.prepare('UPDATE orders SET checkout=? WHERE id=?').run(JSON.stringify(checkout),o.id);
+    await db.prepare("UPDATE orders SET checkout=? WHERE id=? AND checkout IS NULL AND status='pending'").run(JSON.stringify(checkout),o.id);
    })().finally(()=>checkoutFlights.delete(o.id));
    checkoutFlights.set(o.id,flight);
   }
-  await checkoutFlights.get(o.id);return publicOrder(byId(o.id));
+  await checkoutFlights.get(o.id);return await publicOrder(await byId(o.id),true);
  }
  async function paid(channel,notice){
   if(typeof notice.id!=='string'||!/^[a-f0-9]{32}$/.test(notice.id))throw fail(400,'订单号无效');
-  const o=byId(notice.id);
-  if(!o||o.channel!==channel||o.fen!==notice.fen||o.reference&&o.reference!==notice.reference)throw fail(400,'订单金额或商户订单不匹配');
-  if(o.status==='credited')return;
-  if(!['pending','creation_failed','paid_pending_credit'].includes(o.status))throw fail(409,'订单状态不可入账');
-  db.prepare("UPDATE orders SET status=?,reference=? WHERE id=? AND status IN ('pending','creation_failed')").run('paid_pending_credit',notice.reference,o.id);
-  await settle(byId(o.id));
+  if(typeof notice.reference!=='string'||!notice.reference.trim()||notice.reference.length>128)throw fail(400,'渠道交易号无效');
+  const paidOrder=await atomic(db,async()=>{
+   const o=await byId(notice.id);
+   if(!o||o.channel!==channel||o.fen!==notice.fen||o.reference&&o.reference!==notice.reference)
+    throw fail(400,'订单金额或商户订单不匹配');
+   if(o.status==='credited')return;
+   if(o.status==='paid_pending_credit')return o;
+   if(!['pending','creation_failed'].includes(o.status))throw fail(409,'订单状态不可入账');
+   if(await db.prepare('SELECT 1 FROM orders WHERE reference=? AND id<>?').get(notice.reference,o.id))throw fail(409,'渠道交易号已用于其他订单。');
+   await db.prepare("UPDATE orders SET status='paid_pending_credit',reference=?,paid_at=? WHERE id=?").run(notice.reference,new Date().toISOString(),o.id);
+   await audit('payment-service','确认渠道收款 '+o.id);
+   return await byId(o.id);
+  });
+  if(paidOrder)await settle(paidOrder);
  }
- async function handle({method,path,headers,raw=''}){
+ async function handle({method,path,headers,request,raw=''}){
   try{
+   let env={...initialEnv,...await savedSecrets()};
    if(path==='/api/payments/notify/alipay'||path==='/api/payments/notify/wechat'){
     if(method!=='POST')throw fail(405,'请求方式无效');
     const channel=path.endsWith('alipay')?'alipay':'wechat';
     const n=channel==='alipay'?verifyAlipay(raw,env):verifyWechat(headers,raw,env);
     await paid(channel,n);return {status:200,text:channel==='alipay'?'success':'{"code":"SUCCESS","message":"成功"}',type:channel==='alipay'?'text/plain':'application/json'};
    }
-   if(path!=='/api/payments')throw fail(404,'接口不存在');
+   if(path!=='/api/payments'&&!(pg&&visitorActor&&path==='/api/market/payments'))throw fail(404,'接口不存在');
    if(method!=='POST')throw fail(405,'请求方式无效');
    if(!headers.authorization&&(!env.PLATFORM_ORIGIN||headers.origin!==new URL(env.PLATFORM_ORIGIN).origin))throw fail(403,'请求来源无效');
-   const actor=paymentActor(headers,env);let b;try{b=JSON.parse(raw);if(!b||typeof b!=='object'||Array.isArray(b))throw Error()}catch{throw fail(400,'请求格式无效')}
+   const marketRequest=path==='/api/market/payments';
+   if(marketRequest&&(!headers.origin||headers.origin!==new URL(env.PLATFORM_ORIGIN).origin||headers.authorization))
+    throw fail(403,'请求来源无效');
+   const actor=marketRequest?await visitorActor(request):paymentActor(headers,env);
+   if(!actor||marketRequest&&actor.role!=='访客端')throw fail(403,'访客权限不足或登录已失效。');
+   let b;try{b=JSON.parse(raw);if(!b||typeof b!=='object'||Array.isArray(b))throw Error()}catch{throw fail(400,'请求格式无效')}
    if(b.op==='pricing-basis'){
     if(actor.role!=='管理端'||!Array.isArray(actor.permissions)||!actor.permissions.includes('models:manage'))throw fail(403,'需要模型管理权限');
-    return {status:200,data:{pointsPerYuan:read().custom.pointsPerYuan}};
+    return {status:200,data:{pointsPerYuan:(await read()).custom.pointsPerYuan}};
    }
    const admin=actor.role==='管理端'&&Array.isArray(actor.permissions)&&actor.permissions.includes('payments:manage');
-   if(b.op==='admin-state'||b.op==='save'||b.op==='review-refund'||b.op==='save-merchant'||b.op==='retry-credit'||b.op==='reconcile'||b.op==='record-refund'){
+   if(b.op==='admin-state'||b.op==='save'||b.op==='review-refund'||b.op==='save-merchant'||b.op==='retry-credit'||b.op==='reconcile'||['refund-receipt','reverse-refund','record-refund'].includes(b.op)){
     if(!admin)throw fail(403,'需要支付管理权限');
-    if(b.op==='record-refund'){
-     if(!actor.permissions.includes('payments:finance'))throw fail(403,'需要财务登记权限');
-     const r=refund(b.id);if(!r||r.status!=='forwarded')throw fail(409,'退款申请尚未转交或已登记');
-     if(typeof b.reference!=='string'||!/^[-A-Za-z0-9_]{3,100}$/.test(b.reference.trim())||typeof b.note!=='string'||!b.note.trim()||b.note.length>500||b.confirmed!==true)throw fail(400,'请填写财务凭证编号、说明并确认已完成外部处理和钱包核对');
-     db.exec('BEGIN IMMEDIATE');try{
-      const changed=db.prepare("UPDATE refund_requests SET status='recorded' WHERE order_id=? AND status='forwarded'").run(b.id);if(!changed.changes)throw fail(409,'退款申请状态已变更');
-      db.prepare('INSERT INTO refund_finance_records(order_id,reference,note,actor,created) VALUES(?,?,?,?,?)').run(b.id,b.reference.trim(),b.note.trim(),actor.sub,new Date().toISOString());
-      audit(actor.sub,'登记财务处理 '+b.id);db.exec('COMMIT');
-     }catch(e){db.exec('ROLLBACK');throw e}
-    }
-    if(b.op==='reconcile'){const o=byId(b.id);if(!o)throw fail(404,'订单不存在');const result=await checkProvider(o,actor);delete result.checkout;return {status:200,data:{order:result}}}
+    if(pg&&['refund-receipt','reverse-refund','record-refund','review-refund','retry-credit','reconcile'].includes(b.op)&&!marketOwner((await byId(b.id))?.owner))throw fail(409,'旧访客账户尚未核对。');
+    if(['refund-receipt','reverse-refund','record-refund'].includes(b.op))await refunds.finance(actor,b);
+    if(b.op==='reconcile'){const o=await byId(b.id);if(!o)throw fail(404,'订单不存在');const result=await checkProvider(o,actor,env);delete result.checkout;return {status:200,data:{order:result}}}
     if(b.op==='retry-credit'){
-     const o=byId(b.id);if(!o||o.status!=='paid_pending_credit')throw fail(409,'订单无需重试入账');
-     await settle(o);audit(actor.sub,'重试充值入账 '+o.id);
+     const o=await byId(b.id);if(!o||o.status!=='paid_pending_credit')throw fail(409,'订单无需重试入账');
+     await settle(o);await audit(actor.sub,'重试充值入账 '+o.id);
     }
     if(b.op==='save-merchant'){
      if(!['alipay','wechat'].includes(b.channel)||!b.fields||typeof b.fields!=='object')throw fail(400,'渠道配置无效');
@@ -247,15 +270,14 @@ export async function createPaymentService({env=process.env,redis,fetcher=fetch,
        if(k==='PAY_WECHAT_API_V3_KEY'&&Buffer.byteLength(v)!==32)throw Error();
       }catch{throw fail(400,'密钥格式无效：'+k)}
      }
-     const next={...savedSecrets(),...updates},encrypted=encryptSecrets(next);
-     db.prepare('INSERT OR REPLACE INTO merchant_secrets(id,value) VALUES(1,?)').run(encrypted);
-     env={...initialEnv,...next};audit(actor.sub,'更新 '+b.channel+' 商户配置');
+     await atomic(db,async()=>{
+     const next={...await savedSecrets(),...updates},encrypted=encryptSecrets(next);
+     await db.prepare('INSERT INTO merchant_secrets(id,value) VALUES(1,?) ON CONFLICT(id) DO UPDATE SET value=excluded.value').run(encrypted);
+     await audit(actor.sub,'更新 '+b.channel+' 商户配置');
+     });
+     env={...initialEnv,...await savedSecrets()};
     }
-    if(b.op==='review-refund'){ 
-     const r=refund(b.id);if(!r||r.status!=='requested')throw fail(409,'退款申请不存在或已处理');
-     if(!['forwarded','rejected'].includes(b.decision)||typeof b.note!=='string'||!b.note.trim()||b.note.length>500)throw fail(400,'请填写处理说明');
-     db.prepare('UPDATE refund_requests SET status=?,note=? WHERE order_id=? AND status=?').run(b.decision,b.note.trim(),b.id,'requested');audit(actor.sub,'处理退款申请 '+b.id+' '+b.decision);
-    }
+    if(b.op==='review-refund')await refunds.review(actor,b);
     if(b.op==='save'){
      const c=b.config;
      if(!c||!['alipay','wechat'].every(k=>typeof c.channels?.[k]==='boolean')||!Array.isArray(c.packages)||!c.packages.length||c.packages.length>20||
@@ -266,32 +288,30 @@ export async function createPaymentService({env=process.env,redis,fetcher=fetch,
       !Number.isSafeInteger(custom.pointsPerYuan)||custom.pointsPerYuan<1||custom.pointsPerYuan>100000||
       Math.floor(custom.minFen*custom.pointsPerYuan/100)<1||Math.floor(custom.maxFen*custom.pointsPerYuan/100)>10000000)
       throw fail(400,'自定义充值范围或兑换比例无效');
-     db.exec('BEGIN IMMEDIATE');
-     try{
-      if(b.version!==configVersion())throw fail(409,'配置已被其他管理员修改，请刷新后重新编辑。');
+     await atomic(db,async()=>{
+      if(b.version!==await configVersion())throw fail(409,'配置已被其他管理员修改，请刷新后重新编辑。');
       const clean={channels:{alipay:c.channels.alipay,wechat:c.channels.wechat},packages:c.packages.map(({id,name,fen,points})=>({id,name:name.trim(),fen,points})),custom:{enabled:custom.enabled,minFen:custom.minFen,maxFen:custom.maxFen,pointsPerYuan:custom.pointsPerYuan}};
-      db.prepare('INSERT OR REPLACE INTO settings(id,value) VALUES(1,?)').run(JSON.stringify(clean));audit(actor.sub,'更新支付渠道与套餐');db.exec('COMMIT');
-     }catch(e){db.exec('ROLLBACK');throw e}
+      await db.prepare('INSERT INTO settings(id,value) VALUES(1,?) ON CONFLICT(id) DO UPDATE SET value=excluded.value').run(JSON.stringify(clean));await audit(actor.sub,'更新支付渠道与套餐');
+     });
     }
     const pageSize=20,query=typeof b.query==='string'?b.query.trim().slice(0,100):'',status=['pending','credited','paid_pending_credit','creation_failed','closed','review_required'].includes(b.status)?b.status:'';
     const requested=Number.isSafeInteger(b.page)&&b.page>0?b.page:1;
     const where=" WHERE (?='' OR status=?) AND (?='' OR instr(lower(id),lower(?))>0 OR instr(lower(owner),lower(?))>0)";
-    const args=[status,status,query,query,query],total=db.prepare('SELECT count(*) AS n FROM orders'+where).get(...args).n;
+    const args=[status,status,query,query,query],total=(await db.prepare('SELECT count(*) AS n FROM orders'+where).get(...args)).n;
     const page=Math.min(requested,Math.max(1,Math.ceil(total/pageSize)));
-    return {status:200,data:{canRecordFinance:actor.permissions.includes('payments:finance'),page,pageSize,total,config:read(),configVersion:configVersion(),ready:ready(),credentialEditing:!!encryptionKey()&&!!env.PLATFORM_ORIGIN?.startsWith('https://'),credentialStatus:Object.fromEntries(Object.values(secretFields).flat().map(k=>[k,!!env[k]])),audit:db.prepare('SELECT actor,event,time FROM audit ORDER BY id DESC LIMIT 50').all(),configured:{alipay:merchantReady(env,'alipay'),wechat:merchantReady(env,'wechat')},
-     orders:db.prepare('SELECT * FROM orders'+where+' ORDER BY created DESC,id DESC LIMIT ? OFFSET ?').all(...args,pageSize,(page-1)*pageSize).map(o=>({...publicOrder({...o,checkout:null}),refund:refund(o.id)||undefined,finance:actor.permissions.includes('payments:finance')?(db.prepare('SELECT reference,note,actor,created FROM refund_finance_records WHERE order_id=?').get(o.id)||undefined):undefined,owner:o.owner}))}};
+    return {status:200,data:{canRecordFinance:actor.permissions.includes('payments:finance'),page,pageSize,total,config:await read(),configVersion:await configVersion(),ready:ready(),credentialEditing:!!encryptionKey()&&!!env.PLATFORM_ORIGIN?.startsWith('https://'),credentialStatus:Object.fromEntries(Object.values(secretFields).flat().map(k=>[k,!!env[k]])),audit:await db.prepare('SELECT actor,event,time FROM audit ORDER BY id DESC LIMIT 50').all(),configured:{alipay:merchantReady(env,'alipay'),wechat:merchantReady(env,'wechat')},
+     orders:await Promise.all((await db.prepare('SELECT * FROM orders'+where+' ORDER BY created DESC,id DESC LIMIT ? OFFSET ?').all(...args,pageSize,(page-1)*pageSize)).map(async o=>({...await publicOrder(o),refund:await refund(o.id)||undefined,...(actor.permissions.includes('payments:finance')?{paymentReference:o.reference,finance:await refunds.record(o.id),external:await refunds.receipt(o.id)}:{}),owner:o.owner})))}};
    }
-   if(actor.role!=='访客端')throw fail(403,'仅访客账户可充值');
+   if(actor.role!=='访客端'||pg&&(!marketOwner(actor.sub)||actor.iss!==env.SKILL_SESSION_ISSUER||!actor.permissions?.includes('browse')||path!=='/api/market/payments'||b.expectedOwner!==actor.sub))throw fail(403,'仅访客账户可充值');
+   if(b.expectedOwner!==undefined&&b.expectedOwner!==actor.sub)throw fail(403,'服务端登录身份与当前访客不一致。');
    if(b.op==='refund-request'){
-    const o=byId(b.id);if(!o||o.owner!==actor.sub)throw fail(404,'订单不存在');
-    if(o.status!=='credited'||refund(o.id))throw fail(409,'此订单不可申请退款或已申请');
-    if(typeof b.reason!=='string'||!b.reason.trim()||b.reason.length>500)throw fail(400,'请填写退款原因');
-    db.prepare('INSERT INTO refund_requests(order_id,reason,status,created) VALUES(?,?,?,?)').run(o.id,b.reason.trim(),'requested',new Date().toISOString());audit(actor.sub,'申请退款 '+o.id);
-    return {status:200,data:{order:publicOrder(o)}};
+    const o=await byId(b.id);if(!o||o.owner!==actor.sub)throw fail(404,'订单不存在');
+    await refunds.submit(o,actor,b);
+    return {status:200,data:{order:await publicOrder(o)}};
    }
    if(b.op==='check'){
-    const o=byId(b.id);if(!o||o.owner!==actor.sub)throw fail(404,'订单不存在');
-    return {status:200,data:{order:await checkProvider(o,actor)}};
+    const o=await byId(b.id);if(!o||o.owner!==actor.sub)throw fail(404,'订单不存在');
+    return {status:200,data:{order:await checkProvider(o,actor,env)}};
    }
    if(b.op==='ledger'){
     if(!walletReady())throw fail(503,'钱包服务尚未就绪');
@@ -300,53 +320,77 @@ export async function createPaymentService({env=process.env,redis,fetcher=fetch,
     const ledger=(await shared()(['LRANGE','payment:ledger:'+actor.sub,(page-1)*size,page*size-1])).map(x=>JSON.parse(x));
     return {status:200,data:{owner:actor.sub,page,pageSize:size,total,ledger}};
    }
-   if(b.op==='resume'){ 
-    const o=byId(b.id);if(!o||o.owner!==actor.sub)throw fail(404,'订单不存在');
-    return {status:200,data:{order:await ensureCheckout(o)}};
+   if(b.op==='resume'){
+    const o=await byId(b.id);if(!o||o.owner!==actor.sub)throw fail(404,'订单不存在');
+    return {status:200,data:{order:await ensureCheckout(o,env)}};
    }
    if(b.op==='order'){
-    const o=byId(b.id);if(!o||o.owner!==actor.sub)throw fail(404,'订单不存在');
+    const o=await byId(b.id);if(!o||o.owner!==actor.sub)throw fail(404,'订单不存在');
     if(o.status==='paid_pending_credit'){try{await settle(o)}catch{}}
-    return {status:200,data:{order:publicOrder(byId(o.id))}};
+    return {status:200,data:{order:await publicOrder(await byId(o.id))}};
    }
-   if(b.op==='state'){ 
-    const pageSize=20,total=db.prepare('SELECT count(*) AS n FROM orders WHERE owner=?').get(actor.sub).n;
+   if(b.op==='state'){
+    const pageSize=20,total=(await db.prepare('SELECT count(*) AS n FROM orders WHERE owner=?').get(actor.sub)).n;
     const page=Math.min(Number.isSafeInteger(b.page)&&b.page>0?b.page:1,Math.max(1,Math.ceil(total/pageSize)));
     const rows=()=>db.prepare('SELECT * FROM orders WHERE owner=? ORDER BY created DESC,id DESC LIMIT ? OFFSET ?').all(actor.sub,pageSize,(page-1)*pageSize);
-    await Promise.allSettled(rows().filter(x=>x.status==='paid_pending_credit').map(settle));
-    const refreshed=rows();
-    const config=read(),channels=Object.fromEntries(['alipay','wechat'].map(k=>[k,ready()&&merchantReady(env,k)&&config.channels[k]]));
-    return {status:200,data:{page,pageSize,total,owner:actor.sub,ready:ready(),channels,packages:config.packages,custom:config.custom,orders:refreshed.map(publicOrder),
-     ledger:walletReady()?(await shared()(['LRANGE','payment:ledger:'+actor.sub,0,99])).map(x=>JSON.parse(x)):[],
-     balance:walletReady()?Number(await shared()(['GET','wallet:units:'+actor.sub])||0)/10000:null}};
+    await Promise.allSettled((await rows()).filter(x=>x.status==='paid_pending_credit').map(settle));
+    // The signed payment state survives a wallet outage. Never show a
+    // fabricated zero balance or a fresh payment link while disconnected.
+    let balance=null,ledger=[];
+    if(walletReady())try{
+     balance=await readBalance(actor.sub);
+     ledger=(await shared()(['LRANGE','payment:ledger:'+actor.sub,0,99])).map(x=>JSON.parse(x));
+    }catch{balance=null;ledger=[]}
+    const config=await read(),available=balance!==null&&ready();
+    const channels=Object.fromEntries(['alipay','wechat'].map(k=>[k,available&&merchantReady(env,k)&&config.channels[k]]));
+    const orders=await Promise.all((await rows()).map(o=>publicOrder(o,channels[o.channel])));
+    return {status:200,data:{page,pageSize,total,owner:actor.sub,ready:available,channels,packages:config.packages,custom:config.custom,orders,ledger,balance}};
    }
    if(b.op!=='create')throw fail(400,'未知操作');
-   const config=read();
+   const config=await read();
    const custom=b.customFen!==undefined;
    if(typeof b.requestId!=='string'||!/^[-\w]{16,80}$/.test(b.requestId))throw fail(400,'请求编号无效');
-   let o=db.prepare('SELECT * FROM orders WHERE owner=? AND request_id=?').get(actor.sub,b.requestId);
+   let o=await db.prepare('SELECT * FROM orders WHERE owner=? AND request_id=?').get(actor.sub,b.requestId);
    if(o?.package_id){
     if(o.channel!==b.channel||(custom?(b.packageId!==undefined||o.package_id!=='@custom'||o.fen!==b.customFen):(o.package_id==='@custom'||o.package_id!==b.packageId)))throw fail(409,'请求编号已使用');
-    return {status:200,data:{order:o.status==='pending'?await ensureCheckout(o):publicOrder(o)}};
+    return {status:200,data:{order:o.status==='pending'?await ensureCheckout(o,env):await publicOrder(o)}};
    }
    if(o&&custom){
     if(b.packageId!==undefined||o.channel!==b.channel||o.name!=='自定义充值'||o.fen!==b.customFen)throw fail(409,'请求编号已使用');
-    return {status:200,data:{order:o.status==='pending'?await ensureCheckout(o):publicOrder(o)}};
+    return {status:200,data:{order:o.status==='pending'?await ensureCheckout(o,env):await publicOrder(o)}};
    }
    if(custom&&(b.packageId!==undefined||!config.custom.enabled||!Number.isSafeInteger(b.customFen)||
     b.customFen<config.custom.minFen||b.customFen>config.custom.maxFen))throw fail(400,'自定义金额不在允许范围内');
    const p=custom?{fen:b.customFen,points:Math.floor(b.customFen*config.custom.pointsPerYuan/100),name:'自定义充值'}:config.packages.find(x=>x.id===b.packageId);
    if(!ready()||!['alipay','wechat'].includes(b.channel)||!config.channels[b.channel]||!merchantReady(env,b.channel))throw fail(503,'支付渠道尚未就绪');
    if(!p||typeof b.requestId!=='string'||!/^[-\w]{16,80}$/.test(b.requestId))throw fail(400,'套餐或请求编号无效');
-   if(o){if(o.channel!==b.channel||o.fen!==p.fen||o.units!==p.points*10000)throw fail(409,'请求编号已使用');return {status:200,data:{order:o.status==='pending'?await ensureCheckout(o):publicOrder(o)}}}
+   if(o){if(o.channel!==b.channel||o.fen!==p.fen||o.units!==p.points*10000)throw fail(409,'请求编号已使用');return {status:200,data:{order:o.status==='pending'?await ensureCheckout(o,env):await publicOrder(o)}}}
    const id=hex(),created=new Date().toISOString();
-   db.prepare('INSERT INTO orders(id,owner,request_id,channel,fen,units,name,status,created,package_id) VALUES(?,?,?,?,?,?,?,?,?,?)')
+   await db.prepare('INSERT INTO orders(id,owner,request_id,channel,fen,units,name,status,created,package_id) VALUES(?,?,?,?,?,?,?,?,?,?) ON CONFLICT(owner,request_id) DO NOTHING')
     .run(id,actor.sub,b.requestId,b.channel,p.fen,p.points*10000,p.name,'pending',created,custom?'@custom':b.packageId);
-   o=byId(id);
+   o=await db.prepare('SELECT * FROM orders WHERE owner=? AND request_id=?').get(actor.sub,b.requestId);
+   if(!o||o.channel!==b.channel||o.package_id!==(custom?'@custom':b.packageId)||custom&&o.fen!==p.fen)throw fail(409,'请求编号已使用');
    // An interrupted provider request may still have created the payment.
    // Keep the order pending so a late signed notification can be credited.
-   return {status:200,data:{order:await ensureCheckout(o)}};
+   return {status:200,data:{order:await ensureCheckout(o,env)}};
   }catch(e){return {status:e.status||503,data:{error:e.status?e.message:'支付服务暂不可用，请稍后重试'}}}
  }
- return {handle,close:()=>db.close()};
+ // Bounded keyset pages keep one broken order from starving later ones.
+ // Never reissue a checkout, query a provider or initiate a cash refund here.
+ let creditAfter='',reverseAfter='';
+ async function recover(){
+  if(!walletReady())return {processed:0,failed:0};
+  const credits=await db.prepare("SELECT * FROM orders WHERE status='paid_pending_credit' AND id>? ORDER BY id LIMIT 50").all(creditAfter);
+  const reversals=await db.prepare("SELECT o.* FROM orders o JOIN refund_requests r ON o.id=r.order_id WHERE r.status='reversing' AND o.id>? ORDER BY o.id LIMIT 50").all(reverseAfter);
+  creditAfter=credits.length===50?credits.at(-1).id:'';
+  reverseAfter=reversals.length===50?reversals.at(-1).id:'';
+  let processed=0,failed=0;
+  for(const [rows,run] of [[credits,settle],[reversals,refunds.reverse]]){
+   for(const o of rows){
+    try{await run(o);processed++}catch{failed++}
+   }
+  }
+  return {processed,failed};
+ }
+ return {handle,recover,close:()=>db.close()};
 }

@@ -71,14 +71,14 @@ export async function interventionEffect(client:PoolClient,actor:Actor,courseId:
 }
 
 type Row={
- id:string;batch_id:string;course_id:number;revision:number;student_id:string;student_name:string;
+ id:string;batch_id:string;course_id:number;revision:number;advice_only:boolean;student_id:string;student_name:string;
  teacher_id:string;teacher_name:string;kind:InterventionSummary['kind'];message:string;created_at:Date;whole_class:boolean;
  parent_id:string|null;follow_up_id:string|null;accepted_at:Date|null;learned_at:Date|null;retested_at:Date|null;
  feedback_at:Date|null;feedback:string|null;resource_title:string|null;point:string|null;
  baseline_correct:boolean|null;retest_correct:boolean|null;
 };
 const fields=`
- i.id,i.batch_id,i.course_id,i.revision,i.student_id,r.name AS student_name,
+ i.id,i.batch_id,i.course_id,i.revision,i.advice_only,i.student_id,r.name AS student_name,
  b.teacher_id,t.name AS teacher_name,b.kind,b.message,b.created_at,b.whole_class,
  i.parent_id,f.id AS follow_up_id,i.accepted_at,i.learned_at,post.created_at AS retested_at,
  i.feedback_at,i.feedback,d.title AS resource_title,b.point,
@@ -93,6 +93,7 @@ const details=`
 function summary(row:Row):InterventionSummary{
  return {
   id:row.id,interventionId:row.batch_id,courseId:row.course_id,revision:row.revision,
+  ...(row.advice_only?{adviceOnly:true as const}:{}),
   studentId:row.student_id,studentName:row.student_name,teacherId:row.teacher_id,teacherName:row.teacher_name,
   kind:row.kind,message:row.message,createdAt:row.created_at.toISOString(),wholeClass:row.whole_class,
   ...(row.parent_id?{parentId:row.parent_id}:{}),

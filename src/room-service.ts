@@ -6,7 +6,7 @@ import {type ServiceRetrieval,appendMarketMessage,marketEntries,marketSessions,s
 import type {GrsaiResult} from './grsai-client';
 
 // Share only this turn. Earlier private product messages stay private.
-export function sendRoomServiceMessage(s:Store,u:User,platform:DiscoverAgent[],roomId:string,text:string,productKey:string,attachment?:ChatAttachment,external?:GrsaiResult,mentions:string[]=[],servicePrompt=text,existingMessageId?:string,replyImage?:string,requestId?:string,retrieval?:ServiceRetrieval):Store{
+export function sendRoomServiceMessage(s:Store,u:User,platform:DiscoverAgent[],roomId:string,text:string,productKey:string,attachment?:ChatAttachment,external?:GrsaiResult,mentions:string[]=[],servicePrompt=text,existingMessageId?:string,replyImage?:string,requestId?:string,retrieval?:ServiceRetrieval,serverBilled=false):Store{
  const entry=marketEntries(s,platform).find(p=>p.key===productKey);
  const view=roomsFor(s,u,platform).find(r=>r.id===roomId&&r.valid);
  if(!entry||!view||view.productKeys&&!view.productKeys.includes(productKey))return s;
@@ -14,7 +14,7 @@ export function sendRoomServiceMessage(s:Store,u:User,platform:DiscoverAgent[],r
  const prompt=servicePrompt.trim();if(!prompt||prompt.length>2000)return s;
  // Group turns must never inherit a participant's private conversation history.
  const start=startMarketConversation(s,{userId:u.id},platform,productKey);if(!start.id)return s;
- const billed=external?completeExternalMarketTurn(start.store,{userId:u.id},platform,entry,prompt,start.id,attachment,external,requestId,retrieval):appendMarketMessage(start.store,{userId:u.id},platform,productKey,prompt,undefined,start.id,attachment,undefined,'课堂答疑',undefined,retrieval);
+ const billed=external?completeExternalMarketTurn(start.store,{userId:u.id},platform,entry,prompt,start.id,attachment,external,requestId,retrieval,serverBilled):appendMarketMessage(start.store,{userId:u.id},platform,productKey,prompt,undefined,start.id,attachment,undefined,'课堂答疑',undefined,retrieval);
  if(billed===start.store)return s;
  const usage=billed.serviceUsage?.[0],session=marketSessions(billed,{userId:u.id}).find(c=>c.id===start.id);
  const answer=session?.messages.at(-1);
@@ -23,5 +23,5 @@ export function sendRoomServiceMessage(s:Store,u:User,platform:DiscoverAgent[],r
  if(!existingMessageId&&sent===billed)return s;
  const room=sent.discussionRooms?.find(r=>r.id===roomId);if(!room)return s;
  const last=existingMessageId?room.messages.find(m=>m.id===existingMessageId&&m.senderId===u.id&&m.q===text):room.messages.at(-1);if(!last)return s;
- return {...sent,marketConversations:sent.marketConversations?.filter(c=>c.id!==start.id||c.principalId!==u.id),discussionRooms:sent.discussionRooms!.map(r=>r.id===roomId?{...r,messages:r.messages.map(m=>m.id===last.id?{...m,serviceReply:{name:entry.name,image:entry.image||replyImage,serviceKey:entry.key,text:answer.text,usageId:usage.id,points:usage.points}}:m)}:r)};
+ return {...sent,marketConversations:sent.marketConversations?.filter(c=>c.id!==start.id||c.principalId!==u.id),discussionRooms:sent.discussionRooms!.map(r=>r.id===roomId?{...r,messages:r.messages.map(m=>m.id===last.id?{...m,serviceReply:{name:entry.name,image:entry.image||replyImage,serviceKey:entry.key,text:answer.text,usageId:usage.id,points:usage.points,...(answer.courseSource?{courseSource:answer.courseSource}:{})}}:m)}:r)};
 }

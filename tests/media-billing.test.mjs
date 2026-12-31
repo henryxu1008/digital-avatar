@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {seedStore} from '../src/identity.ts';
-import {validMediaBilling,mediaPoints,mediaSpendIssue,mediaAccessIssue,mediaSignature,settleMedia} from '../src/media-billing.ts';
+import {validMediaBilling,mediaPoints,mediaSpendIssue,mediaAccessIssue,mediaSignature,settleMedia,recordManagedMedia} from '../src/media-billing.ts';
 import {decodeMediaResult,generateMedia} from '../src/media-client.ts';
 
 function fixture(){
@@ -32,6 +32,26 @@ test('媒体结算保留费率，拒绝重复、变价和超量',()=>{
  assert.equal(settleMedia(s,'T001',m.id,'video-generation',5,6,'生成视频',signature,attachment,'other'),s);
  const changed={...s,models:s.models.map(x=>x.id===m.id?{...x,name:'changed'}:x)};
  assert.equal(settleMedia(changed,'T001',m.id,'image-generation',1,1,'生成图片',signature,attachment,'job'),changed);
+});
+
+test('托管语音和百炼媒体按服务器回执记产物，远端模式不读写本地积分，演示保留一次扣款',()=>{
+ const {s,m}=fixture();
+ const stale={...s,personal:{...s.personal,T001:{...s.personal.T001,points:0,ledger:[]}}};
+ assert.match(mediaSpendIssue(stale,'T001',m,'image-generation',1,'生成图片'),/积分不足/);
+ assert.equal(mediaSpendIssue(stale,'T001',m,'image-generation',1,'生成图片',true),undefined);
+ for(const task of ['image-generation','video-generation','speech-synthesis']){
+  const usage={id:'receipt-'+task,userId:'T001',modelId:m.id,modelName:m.name,provider:m.provider,task,points:2,
+   units:1,rate:'2',time:new Date().toISOString(),attachment:{id:'file',name:'result',type:'image/png',size:12}};
+  const next=recordManagedMedia(stale,usage,true);
+  assert.equal(next.personal,stale.personal);
+  assert.equal(next.mediaUsage[0],usage);
+  assert.equal(recordManagedMedia(next,usage,true),next);
+  const demo=recordManagedMedia(s,usage,false);
+  assert.equal(demo.personal.T001.points,s.personal.T001.points-2);
+  assert.equal(recordManagedMedia(demo,usage,false),demo);
+  const revoked={...s,modelRouting:{...s.modelRouting,restrictUsers:true,allowedUserIds:[]}};
+  assert.equal(recordManagedMedia(revoked,usage,true),revoked);
+ }
 });
 
 test('白名单撤销后立即禁止调用和结算',()=>{

@@ -1,0 +1,176 @@
+import assert from 'node:assert/strict';
+import {randomUUID} from 'node:crypto';
+import test from 'node:test';
+import {actor,buyer,other,seller,operator,watcher,editor,services,origin,iss,product,setup,task} from './market-operations-fixture.mjs';
+import {contend} from './teaching-postgres.mjs';
+import {inTransaction} from '../server/teaching/db.ts';
+import {marketOperations,recoverMarketOperations,verifyVisitor} from '../server/teaching/market-operations.ts';
+import {marketRequest} from '../server/teaching/market.ts';
+import {createMarketVisitors} from '../server/market-visitors.mjs';
+
+const status=code=>e=>e.status===code;
+const error=e=>e.status;
+const open=(kind,body,props)=>({action:'ops-open',kind,requestId:randomUUID(),...(body?{body}:{}),...props});
+const update=(r,decision,opts={})=>({action:'ops-update',requestId:randomUUID(),id:r.targetId,expectedRevision:r.revision,decision,...opts});
+test('market operations · independent visitors, durable moderation, delivery, training and history',async t=>{
+ const {pool,web,peer}=await setup(t);
+ const send=(a,b,p=web)=>marketOperations(p,a,b,services);
+ const list=(a,p=web)=>send(a,{action:'ops-list'},p);
+ const detail=a=>send(a,{action:'ops-list',...product});
+ const env={PLATFORM_ORIGIN:origin,SKILL_SESSION_ISSUER:iss,MARKET_VISITOR_SECRET:randomUUID()};
+ const verifier={async fetch(req){
+  assert.equal(req.headers.get('origin'),origin);
+  const b=await req.json();
+  if(b.action==='send')return Response.json({sent:true});
+  return Response.json({verified:b.code==='123456'});
+ }};
+ const auth=p=>createMarketVisitors({env,verifier,teachingPool:async()=>p});
+ const device=(p=web)=>{
+  const req={method:'POST',socket:{remoteAddress:'127.0.0.1'},headers:{origin}};
+  const res={setHeader(key,value){assert.equal(key,'Set-Cookie');assert.match(value,/HttpOnly; Secure; SameSite=Strict/);req.headers.cookie=value.split(';')[0]}};
+  const handle=body=>auth(p).handle(req,res,body);
+  const login=()=>handle({action:'check',code:'123456',contact:'User@example.org'});
+  return {handle,login,actor:()=>auth(p).actor(req),req};
+ };
+
+ await t.test('OTP proof is mandatory, sibling devices share no cookie, revocation also rejects a queued reference',async()=>{
+  const left=device(),right=device(peer);
+  await assert.rejects(left.handle({action:'check',code:'000000',contact:'user@example.org'}),status(403));
+  await assert.rejects(left.handle({action:'check',code:'123456',contact:'user@example.org',permissions:['invoke']}),status(400));
+  assert.deepEqual(await left.handle({action:'send',contact:'User@example.org'}),{sent:true});
+  const [first,second]=await Promise.all([left.login(),right.login()]);
+  assert.equal(first.actor.sub,second.actor.sub);
+  assert.deepEqual(first.actor.permissions,['browse']);
+  assert.equal('visitorRef' in first.actor,false);
+  assert.notEqual(left.req.headers.cookie,right.req.headers.cookie);
+  const one=await left.actor(),two=await right.actor();
+  assert.ok(one.visitorRef&&one.visitorRef!==two.visitorRef);
+  const access=(revision,permissions)=>({action:'ops-access',requestId:randomUUID(),visitorId:one.sub,expectedRevision:revision,permissions,note:'审核授权'});
+  const lead=open('lead','预约下周体验',product);
+  await assert.rejects(send({...one,permissions:['lead','invoke']},lead),status(403));
+  await assert.rejects(send(watcher,access(1,['browse','lead'])),status(403));
+  await assert.rejects(send(operator,access(1,['invoke'])),status(400));
+  await send(operator,access(1,['browse','lead']));
+  const receipt=await send(one,lead);
+  assert.deepEqual(await send(two,lead,peer),receipt);
+  assert.equal((await list(seller)).items[0].body,'预约下周体验');
+  assert.deepEqual((await list(other)).items,[]);
+  await assert.rejects(send(other,{action:'ops-history',id:receipt.targetId}),status(404));
+  await assert.rejects(inTransaction(web,c=>verifyVisitor(c,two,'invoke')),status(403));
+  await send(operator,access(2,['browse','lead','invoke']));
+  await inTransaction(web,c=>verifyVisitor(c,two,'invoke'));
+  await send(seller,update(receipt,'follow',{note:'已预留时间'}));
+  assert.equal((await send(one,{action:'ops-history',id:receipt.targetId})).events[0].note,'已预留时间');
+  await send(operator,access(3,['browse']));
+  assert.equal(await left.actor(),undefined);
+  assert.equal(await right.actor(),undefined);
+  await assert.rejects(send(one,lead),status(403));
+  await send(operator,access(4,['browse','invoke']));
+  await assert.rejects(inTransaction(web,c=>verifyVisitor(c,two,'invoke')),status(403));
+  await left.login();assert.deepEqual((await list(await left.actor())).items,[]);
+  await left.handle({action:'logout'});assert.equal(await left.actor(),undefined);
+  assert.equal((await send(operator,{action:'ops-visitors'})).visitors.length,1);
+  await right.login();
+  const stale=await right.actor();
+  await pool.query("UPDATE teaching.market_visitor_sessions SET expires_at=now()-interval '1 minute'");
+  assert.equal(await right.actor(),undefined);
+  await assert.rejects(inTransaction(web,c=>verifyVisitor(c,stale,'invoke')),status(403));
+ });
+
+ await t.test('concurrent updates and a lost response consume one revision, role scopes survive reconnect',async()=>{
+  const ticket=open('appeal','审核申诉');
+  const [a,b]=await contend(pool,'LOCK TABLE teaching.market_cases IN ACCESS EXCLUSIVE MODE',
+   [()=>send(buyer,ticket),()=>send(buyer,ticket,peer)]);
+  assert.deepEqual(a,b);
+  await assert.rejects(send(buyer,{...ticket,body:'其他内容'}),status(409));
+  const [x,y]=await contend(pool,'LOCK TABLE teaching.market_cases IN ACCESS EXCLUSIVE MODE',
+   [()=>send(operator,update(a,'follow',{note:'核对中'})).catch(error),()=>send(editor,update(b,'close',{note:'已解决'}),peer).catch(error)]);
+  assert.equal([x,y].filter(r=>r===409).length,1);
+  assert.equal((await send(buyer,{action:'ops-history',id:a.targetId},peer)).events.length,2);
+  await assert.rejects(send(watcher,{action:'ops-history',id:a.targetId}),status(404));
+  const ticket2=await send(buyer,open('ticket','服务未完成'));
+  await send(operator,update(ticket2,'close',{note:'已处理'}));
+  const announcement=await send(operator,open('announcement','课件更新'));
+  await assert.rejects(send(operator,update(announcement,'publish')),status(403));
+  await send(editor,update(announcement,'publish'));
+  assert.equal((await list(other)).items[0].body,'课件更新');
+  await assert.rejects(send(buyer,open('announcement','无权公告')),status(403));
+  await assert.rejects(send(buyer,open('ticket','disallowed')),status(400));
+  assert.equal((await list(operator)).report.authorUnits,null);
+  const request=open('ticket','本人账号模式');
+  await assert.rejects(marketRequest(web,buyer,request,{issuer:iss}),status(403));
+  await assert.rejects(marketRequest(web,buyer,{...request,actorId:other.sub},{issuer:iss}),status(403));
+  const accepted=await marketRequest(web,buyer,{...request,actorId:buyer.sub},{issuer:iss});
+  assert.deepEqual(await send(buyer,request,peer),accepted);
+ });
+
+ const completed=await task(pool,'completed');
+ await t.test('verified orders only, server-sourced excerpts, no duplicate ratings or private metadata',async()=>{
+  const review=open('review','值得学习',{...product,stars:5,taskId:completed});
+  await assert.rejects(send(other,review),status(403));
+  const saved=await send(buyer,review);
+  assert.deepEqual((await detail(other)).items,[]);
+  await assert.rejects(send(buyer,{...review,requestId:randomUUID()}),status(409));
+  const decision=await send(editor,update(saved,'publish'));
+  const item=(await detail(other)).items[0];
+  assert.equal(item.stars,5);assert.equal(item.taskId,undefined);assert.ok(item.public);
+  await send(editor,update(decision,'reject',{note:'需要复核'}));
+  assert.deepEqual((await detail(other)).items,[]);
+  await assert.rejects(send(buyer,open('work','伪造',{...product,taskId:completed})),status(403));
+  const work=await send(buyer,open('work','色彩与明暗',{...product,taskId:completed}));
+  await send(operator,update(work,'publish'));
+  assert.equal((await detail(other)).items[0].body,'色彩与明暗');
+  await pool.query('INSERT INTO teaching.school_identities VALUES($1,$2,$3,false,ARRAY[]::text[])',[iss,buyer.sub,Buffer.alloc(32,1)]);
+  assert.deepEqual((await detail(other)).items,[]);
+  await assert.rejects(detail(buyer),status(403));
+  await pool.query('UPDATE teaching.school_identities SET active=true WHERE iss=$1 AND account_id=$2',[iss,buyer.sub]);
+ });
+
+ await t.test('order confirmation and terminal P3 proof drive isolated delivery and refund exactly once across nodes',async()=>{
+  const failed=await task(pool,'failed'),uncertain=await task(pool,'uncertain');
+  const order=()=>send(buyer,open('training',undefined,{...product,priceUnits:13000}));
+  const [one,two,three]=await Promise.all([order(),order(),order()]);
+  const confirm=update(one,'confirm',{taskId:completed});
+  assert.deepEqual(await send(buyer,confirm),await send(buyer,confirm,peer));
+  await assert.rejects(send(buyer,update(two,'confirm',{taskId:completed})),status(409));
+  await send(buyer,update(two,'confirm',{taskId:failed}));
+  await send(buyer,update(three,'confirm',{taskId:uncertain}));
+  await pool.query(`INSERT INTO teaching.market_deliveries(iss,product_id,version,revision,target,active,attempts)
+   VALUES($1,'painting',1,2,'open',true,3)`,[iss]);
+  const [a,b]=await Promise.all([recoverMarketOperations(web,iss),recoverMarketOperations(peer,iss)]);
+  assert.equal(a.settled+b.settled,2);
+  assert.equal((await recoverMarketOperations(web,iss)).settled,0);
+  const {items,report}=await list(buyer,peer);
+  assert.equal(report.leads,0);
+  const byId=id=>items.find(i=>i.id===id.targetId);
+  assert.equal(byId(one).status,'delivered');
+  assert.equal(byId(one).lab.income,13000);
+  assert.equal(byId(two).status,'refunded');
+  assert.equal(byId(two).lab.balance,1000000);
+  assert.equal(byId(three).status,'running');
+  assert.equal(byId(three).lab.balance,987000);
+  assert.equal((await list(seller)).report.calls,3);
+  assert.equal((await pool.query('SELECT count(*)::int AS n FROM teaching.market_accruals')).rows[0].n,0);
+  await assert.rejects(send(operator,{action:'ops-health'}),status(403));
+  const {samples:[sample]}=await send(watcher,{action:'ops-health'},peer);
+  assert.equal(sample.uncertain,1);
+  assert.equal(sample.delivery,1);
+  const ack={action:'ops-ack',requestId:randomUUID(),sampledAt:sample.sampledAt.toISOString(),note:'核对执行状态'};
+  await assert.rejects(send(watcher,ack),status(403));
+  const lead=actor(watcher.sub,'管理端','products:operate','ops:read');
+  assert.deepEqual(await send(lead,ack),await send(lead,ack,peer));
+  assert.equal((await send(watcher,{action:'ops-health'})).samples[0].acknowledgement,ack.note);
+  await pool.query("UPDATE teaching.conversation_tasks SET status='revoked' WHERE id=$1",[uncertain]);
+  assert.equal((await recoverMarketOperations(web,iss)).settled,1);
+  assert.equal((await list(buyer)).items.find(r=>r.id===three.targetId).status,'refunded');
+ });
+ await t.test('withdrawal closes old links, follow-ups and submission even on another device',async()=>{
+  const lead=await send(buyer,open('lead','希望预约',product));
+  await pool.query("UPDATE teaching.market_products SET state='withdrawn'");
+  await assert.rejects(detail(other),status(404));
+  await assert.rejects(send(seller,update(lead,'follow',{note:'仍然跟进'}),peer),status(404));
+  await assert.rejects(send(buyer,open('lead','继续预约',product)),status(404));
+  assert.ok(!(await list(seller)).items.some(x=>x.id===lead.targetId));
+  assert.ok(!(await list(buyer)).items.some(x=>x.kind==='work'));
+ });
+});

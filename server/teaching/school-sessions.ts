@@ -73,9 +73,19 @@ async function sessionAccount(client:PoolClient,iss:string,token:Buffer){
  if(!row)invalid();
  return row;
 }
+// Keep the existing one-way database reference, never a cookie or a bearer
+// token. Queued work must observe sign-out even after a process restart.
+const taskSessions=new WeakMap<Actor,Buffer>();
+export function taskSession(actor:Actor){return taskSessions.get(actor)}
+export async function verifyTaskSession(client:PoolClient,actor:Actor,reference:Buffer|null){
+ if(!reference)return;
+ const current=await sessionAccount(client,actor.iss,reference);
+ if(current.sub!==actor.sub||current.role!==actor.role)invalid();
+}
 async function principal(client:PoolClient,iss:string,row:Account,expiry:string,token:Buffer):Promise<SessionActor>{
  const actor={iss,sub:row.sub,name:row.name,role:row.role,permissions:row.permissions,courseIds:[] as number[],exp:Number(expiry)};
  actor.courseIds=await rosterCourseIds(client,actor);
+ taskSessions.set(actor,token);
  // Parsing the request body can outlive admission. Repeat the session join
  // after obtaining the write transaction's school lock, before any receipt.
  bindSchoolSession(actor,async locked=>{

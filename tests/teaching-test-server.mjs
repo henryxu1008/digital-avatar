@@ -29,7 +29,7 @@ async function seedExperiments(pool){
  const ids=await replaceRoster(pool,snapshot);
  return {courseId:ids.get(snapshot.courses[0].externalId),otherCourseId:ids.get(snapshot.courses[1].externalId)};
 }
-export async function teachingTestServer(t,{browser=true,port:browserPort=4918,experiments=false}={}){
+export async function teachingTestServer(t,{browser=true,port:browserPort=4918,experiments=false,execution}={}){
  let child,vite,port=0;
  const stop=async()=>{
   if(child?.exitCode===null&&child.signalCode===null){
@@ -55,18 +55,16 @@ export async function teachingTestServer(t,{browser=true,port:browserPort=4918,e
    child.once('error',reject);
    child.once('exit',code=>reject(Error('Teaching server exited '+code)));
   });
-  child.send({port,env});
+  child.send({port,env,execution:execution?.configuration});
   port=await ready;
  }
  await start();
  const serverOrigin='http://127.0.0.1:'+port;
  if(browser&&!built){
   const {createServer}=await import('vite');
-  // The demo and the campus app share index.html but load separate module
-  // trees. A fresh campus server must not race a scan of the Studio bundle.
-  const entry='src/remote-teaching/App.tsx';
+  const entry='src/bootstrap.tsx';
   vite=await createServer({cacheDir:'node_modules/.vite-remote-teaching-'+port,logLevel:'error',
-   optimizeDeps:{entries:['!index.html',entry]},
+   optimizeDeps:{entries:['index.html']},
    server:{host:'127.0.0.1',port:browserPort,strictPort:false,hmr:false,proxy:{'/api/teaching':serverOrigin}}});
   await vite.listen();
   // A free port probe does not reserve the port through database startup.

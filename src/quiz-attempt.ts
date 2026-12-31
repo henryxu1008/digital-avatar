@@ -19,11 +19,13 @@ function asTextKeys(a:QuizAttempt,expected:boolean){
 }
 function face(a:QuizAttempt):QuestionFace{
  return {type:a.type??'单选题',matchingLeft:a.matchingLeft,matchingRight:a.matchingRight,
-  options:a.options,blankCount:a.blankAnswers?.length||undefined};
+  options:a.options,blankCount:a.schoolFeedback?.blankCount??a.blankAnswers?.length};
 }
 
 export function validAnswer(a:QuizAttempt){
  if(typeof a.questionId!=='string'||!a.questionId.trim())return false;
+ if(a.schoolFeedback)return typeof a.isCorrect==='boolean'&&typeof a.expectedAnswer==='string'&&
+  validStructuredAnswer(face(a),a.submittedAnswer??'');
  if(!a.type||a.type==='单选题'||a.type==='判断题')return Array.isArray(a.options)&&a.options.length>=2&&
   a.options.every(o=>typeof o==='string'&&!!o.trim())&&choice(a.options,a.selected)&&choice(a.options,a.correct);
  if(a.selected!==-1||typeof a.isCorrect!=='boolean'||typeof a.submittedAnswer!=='string')return false;
@@ -36,6 +38,8 @@ export function validAnswer(a:QuizAttempt){
 }
 
 function render(a:QuizAttempt,expected:boolean){
+ // Formal feedback contains the server's formatted reference, not index keys.
+ if(a.schoolFeedback)return expected?a.expectedAnswer??'':formatStructuredAnswer(face(a),a.submittedAnswer??'');
  if(a.type==='多选题'||a.type==='排序题'||a.type==='连线题')
   return formatStructuredAnswer(face(a),asTextKeys(a,expected)??'');
  if(a.type==='填空题'&&a.blankAnswers?.length){

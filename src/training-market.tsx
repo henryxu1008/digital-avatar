@@ -1,3 +1,6 @@
+import {marketEnabled} from './service-market-route';
+import {marketWorkspace} from './market-workspace-data';
+import {publicationKey,publishOffer,reviewItems} from './upstream-publication';
 import {ProductPages,useProductPage} from './product-pages';
 import {HistoryReadStatus,useHistoryRead} from './history-list';
 import {trainingPage,productPageSize} from './business-query';
@@ -23,26 +26,41 @@ export function TrainingGovernance({store,user,setStore,notify,mode='products'}:
  const [productQuery,setProductQuery]=useState(''),[productStatus,setProductStatus]=useState('全部'),[productLimit,setProductLimit]=useState(20);
  const [revisionPage,setRevisionPage]=useState(1),[revisionQuery,setRevisionQuery]=useState('');
  const actor=activeUser(store,user.id);
- const {page:meta,failed}=useProductPage(store,actor&&canManageAdminPage(store,actor,'商品管理')?
+ const {page:meta,failed}=useProductPage(store,!marketEnabled&&actor&&canManageAdminPage(store,actor,'商品管理')?
   {kind:'review',page:productLimit/20,query:productQuery,status:productStatus,revisionPage,revisionQuery}:undefined);
+ const workspace=marketWorkspace(store)?.state;
+ const [submitting,busy]=useState(false);
  if(!actor||!canManageAdminPage(store,actor,'商品管理'))return <p>当前账号无审核权限。</p>;
- const products=store.users.filter(u=>u.role==='学生端'||u.role==='教师端').flatMap(u=>(store.personal[u.id]?.trainingProducts||[]).map(p=>({owner:u,product:p})));
+ const products=marketEnabled?reviewItems(store):store.users.filter(u=>u.role==='学生端'||u.role==='教师端').flatMap(u=>(store.personal[u.id]?.trainingProducts||[]).map(p=>({owner:u,product:p})));
  const current=products.find(x=>x.owner.id+'-'+x.product.id===selected);
  const testItem=products.find(x=>x.owner.id+'-'+x.product.id===testing);
  const testAvatar=testItem&&store.personal[testItem.owner.id]?.avatars.find(a=>a.id===testItem.product.avatarId);
  const pending=products.filter(x=>(!meta||meta.keys.includes('service:'+x.owner.id+':'+x.product.id))&&x.product.status!=='草稿'&&(productStatus==='全部'||x.product.status===productStatus)&&[x.product.name,x.owner.name].join(' ').toLowerCase().includes(productQuery.trim().toLowerCase()));
- const issue=current?(current.owner.status!=='启用'?'账号已停用':trainingPublishIssue(store,current.owner,current.product)):undefined;
- const stale=!!current&&current.product.updatedAt!==selectedVersion;
+ const offer=(id:string)=>workspace?.reviews?.find(p=>p.id===id);
+ const item=current&&offer(current.product.id);
+ const issue=current&&!marketEnabled?(current.owner.status!=='启用'?'账号已停用':trainingPublishIssue(store,current.owner,current.product)):undefined;
+ const stale=!!current&&(item?publicationKey(item):current.product.updatedAt)!==selectedVersion;
  const closeReview=()=>{if(note.trim()&&!window.confirm('放弃尚未保存的审核意见？'))return;setSelected('');setNote('')};
  const dialogRef=useDialogKeyboard(!!current,closeReview);
- function review(approved:boolean){if(!current||stale)return;const next=reviewTrainingProduct(store,user,current.owner.id,current.product.id,approved,approved&&!note.trim()?'审核通过':note,selectedVersion);if(next===store){notify('审核失败，请检查意见及关联能力');return}setStore(next);setSelected('');setNote('');notify(approved?'审核发布成功':'审核结果已保存')}
- return <div className="training-commerce">{mode==='products'&&<section className="training-table"><div className="service-review-heading"><h2>师生服务</h2><p>审核师生提交的服务，管理发布状态。</p></div><div className="course-filters"><input aria-label="搜索师生服务" value={productQuery} onChange={e=>{setProductQuery(e.target.value);setProductLimit(20)}} placeholder="服务名称或作者姓名"/><select aria-label="师生服务状态" value={productStatus} onChange={e=>{setProductStatus(e.target.value);setProductLimit(20)}}>{['全部','待审核','已发布','审核未通过','已下架'].map(x=><option key={x}>{x}</option>)}</select><small>待审核 {meta?.counts['待审核']??products.filter(x=>x.product.status==='待审核').length} 件</small></div>{pending.length?<div className="service-review-grid">{pending.slice(0,productLimit).map(({owner,product:p})=><ServiceReviewCard key={owner.id+'-'+p.id} name={p.name} description={p.description} author={owner.name} status={p.status} category={p.policy?.category} pricing={p.policy? '按 Token 计费':p.price+' 积分'} date={new Date(p.updatedAt).toLocaleDateString('zh-CN')} onTest={store.personal[owner.id]?.avatars.some(a=>a.id===p.avatarId)?()=>setTesting(owner.id+'-'+p.id):undefined} onOpen={()=>{setSelected(owner.id+'-'+p.id);setSelectedVersion(p.updatedAt);setNote('')}}/>)}</div>:<p className="service-review-empty">{productQuery||productStatus!=='全部'?'没有匹配的服务。':'暂无提交运营的师生服务。'}</p>}{(productQuery||productStatus!=='全部')&&<button onClick={()=>{setProductQuery('');setProductStatus('全部');setProductLimit(20)}}>清除筛选</button>}{!meta&&pending.length>productLimit&&<button onClick={()=>setProductLimit(n=>n+20)}>显示更多</button>}
+ async function decide(action:'approve'|'reject'|'withdraw'){
+  if(stale||submitting||!item)return;
+  busy(true);
+  try{
+   const result=await publishOffer(store,user.id,item,action,note);
+   notify(result?.state==='publishing'?'审核已通过，正在发布':'审核结果已保存');
+   setSelected('');setNote('');
+  }catch(e){notify(e instanceof Error?e.message:'请核对商品状态。')}
+  finally{busy(false)}
+ }
+ function review(approved:boolean){if(!current||stale)return;
+ if(marketEnabled){void decide(approved?'approve':'reject');return}const next=reviewTrainingProduct(store,user,current.owner.id,current.product.id,approved,approved&&!note.trim()?'审核通过':note,selectedVersion);if(next===store){notify('审核失败，请检查意见及关联能力');return}setStore(next);setSelected('');setNote('');notify(approved?'审核发布成功':'审核结果已保存')}
+ return <div className="training-commerce">{mode==='products'&&<section className="training-table"><div className="service-review-heading"><h2>师生服务</h2><p>审核师生提交的服务，管理发布状态。</p></div><div className="course-filters"><input aria-label="搜索师生服务" value={productQuery} onChange={e=>{setProductQuery(e.target.value);setProductLimit(20)}} placeholder="服务名称或作者姓名"/><select aria-label="师生服务状态" value={productStatus} onChange={e=>{setProductStatus(e.target.value);setProductLimit(20)}}>{['全部','待审核','已发布','审核未通过','已下架'].map(x=><option key={x}>{x}</option>)}</select><small>待审核 {meta?.counts['待审核']??products.filter(x=>x.product.status==='待审核').length} 件</small></div>{pending.length?<div className="service-review-grid">{pending.slice(0,productLimit).map(({owner,product:p})=><ServiceReviewCard key={owner.id+'-'+p.id} name={p.name} description={p.description} author={owner.name} status={offer(p.id)?.state==='publishing'?'发布中':p.status} category={p.policy?.category} pricing={p.policy? '按 Token 计费':p.price+' 积分'} date={new Date(p.updatedAt).toLocaleDateString('zh-CN')} onTest={!marketEnabled&&store.personal[owner.id]?.avatars.some(a=>a.id===p.avatarId)?()=>setTesting(owner.id+'-'+p.id):undefined} onOpen={()=>{setSelected(owner.id+'-'+p.id);setSelectedVersion(offer(p.id)?publicationKey(offer(p.id)!):p.updatedAt);setNote('')}}/>)}</div>:<p className="service-review-empty">{productQuery||productStatus!=='全部'?'没有匹配的服务。':'暂无提交运营的师生服务。'}</p>}{(productQuery||productStatus!=='全部')&&<button onClick={()=>{setProductQuery('');setProductStatus('全部');setProductLimit(20)}}>清除筛选</button>}{!meta&&pending.length>productLimit&&<button onClick={()=>setProductLimit(n=>n+20)}>显示更多</button>}
  {meta&&<ProductPages page={productLimit/20} total={meta.total} onPage={p=>setProductLimit(p*20)}/>}
- {failed&&<p role="alert">目录读取失败，请重试。</p>}
- <ProductPersonalityQueue query={revisionQuery} setQuery={q=>{setRevisionQuery(q);setRevisionPage(1)}} meta={meta} store={store} user={user} setStore={setStore} notify={notify}/>{meta&&<ProductPages page={revisionPage} total={meta.revisionTotal} onPage={setRevisionPage}/>}</section>}
+ {(failed||marketEnabled&&!workspace)&&<p role="alert">目录读取失败，请重试。</p>}
+ {!marketEnabled&&<ProductPersonalityQueue query={revisionQuery} setQuery={q=>{setRevisionQuery(q);setRevisionPage(1)}} meta={meta} store={store} user={user} setStore={setStore} notify={notify}/>}{meta&&<ProductPages page={revisionPage} total={meta.revisionTotal} onPage={setRevisionPage}/>}</section>}
 
  {testItem&&testAvatar&&<AvatarTestDialog key={testing+testItem.product.updatedAt} store={store} user={user} avatar={testAvatar} review={testItem} setStore={next=>setStore(typeof next==='function'?next(store):next)} onClose={()=>setTesting('')}/> }
- {current&&<ServiceReviewDialog key={selected} store={store} user={user} owner={current.owner} product={current.product} setStore={setStore} dialogRef={dialogRef} stale={stale} issue={issue} note={note} setNote={setNote} onClose={closeReview} onReview={review} onUnpublish={()=>{if(!window.confirm('确定下架此服务？'))return;const next=adminUnpublishTrainingProduct(store,user,current.owner.id,current.product.id,note);if(next===store){notify('下架失败');return}setStore(next);setSelected('');setNote('');notify('服务已下架');if(current.product.policy?.courseId===undefined)revokeProductShare(current.owner.id,current.product.id,notify)}}/>}
+ {current&&<ServiceReviewDialog key={selected} store={store} user={user} owner={current.owner} product={current.product} setStore={setStore} dialogRef={dialogRef} stale={stale} submitting={submitting} issue={issue} note={note} setNote={setNote} onClose={closeReview} onReview={review} onUnpublish={()=>{if(stale||!window.confirm('确定下架此服务？'))return;if(marketEnabled){void decide('withdraw');return}const next=adminUnpublishTrainingProduct(store,user,current.owner.id,current.product.id,note);if(next===store){notify('下架失败');return}setStore(next);setSelected('');setNote('');notify('服务已下架');if(current.product.policy?.courseId===undefined)revokeProductShare(current.owner.id,current.product.id,notify)}}/>}
  </div>
 }
 

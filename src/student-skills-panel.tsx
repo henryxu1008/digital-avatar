@@ -1,3 +1,4 @@
+import {commitPrivate} from './school-private-save.ts';
 import {persistEditorStore} from './local-persistence';
 import {useEffect, useRef, useState} from 'react';
 import type {Store,User} from './identity';
@@ -17,7 +18,7 @@ import {importSkillPackage,readSkillMain,packageLimits,storeSkillPackage} from '
 import {Trash2, Layers3, Plus, Upload, Search, PackageOpen, RotateCcw} from 'lucide-react';
 import {SkillLibraryHeader} from './skill-library-header';
 import {SkillDetailConfig,SkillDetailPackage} from './skill-detail-content';
-type Props={store:Store;user:User;setStore:(s:Store)=>void;notify:(s:string)=>void;onAvatars:(avatarId?:number)=>void;onNavigate:(page:string)=>void;leaveGuard?:{current:(()=>boolean)|null}};
+type Props={store:Store;user:User;setStore:React.Dispatch<React.SetStateAction<Store>>;notify:(s:string)=>void;onAvatars:(avatarId?:number)=>void;onNavigate:(page:string)=>void;leaveGuard?:{current:(()=>boolean)|null}};
 const kinds:SkillKind[]=['builtin','prompt','HTTPAPI','script','agent'];
 const labels:Record<SkillKind,string>={builtin:'平台技能',prompt:'指令技能',HTTPAPI:'HTTP API',script:'脚本技能',agent:'智能体技能'};
 const blank=():SkillInput=>({name:'',description:'',kind:'prompt',fields:[],outputSchema:'{"type":"object"}',config:'',avatarIds:[],enabled:true});
@@ -43,10 +44,10 @@ export function StudentSkillsPanel({store,user,setStore,notify,onAvatars,onNavig
    if(file.size>packageLimits.zipBytes)throw Error('ZIP 超过 10 MB');
    const skillPackage=await storeSkillPackage(importSkillPackage(new Uint8Array(await file.arrayBuffer()))),main=readSkillMain(skillPackage);
    if(main.description.length>500)throw Error('技能用途最多 500 字');
-   setDetail('');setPackageEdit({...blank(),name:main.slug,description:main.description,config:main.instruction,skillPackage});
+   importedOriginal.current=file;setDetail('');setPackageEdit({...blank(),name:main.slug,description:main.description,config:main.instruction,skillPackage});
   }catch(e){setImportError(e instanceof Error?e.message:'导入失败，请检查 ZIP 文件后重试。')}finally{setImporting(false);if(packageImport.current)packageImport.current.value=''}
  }
- function closePackage(){const id=packageEdit?.id;setPackageEdit(null);if(id)open(id)}
+ function closePackage(){importedOriginal.current=undefined;const id=packageEdit?.id;setPackageEdit(null);if(id)open(id)}
  const [newSkillId,setNewSkillId]=useState(''),[eligibleQuery,setEligibleQuery]=useState(''),[eligiblePage,setEligiblePage]=useState(1);
  const originalDraft = useRef<SkillInput | null>(null);
  function beginDraft(input: SkillInput) {
@@ -76,7 +77,18 @@ export function StudentSkillsPanel({store,user,setStore,notify,onAvatars,onNavig
   const created=skillsFor(next,user).find(k=>!previous.has(k.id));
   if(created)setNewSkillId(created.id);
  }
- const commit=(next:Store,msg:string)=>{if(next===store){notify('未保存，请检查权限、参数及必填项');return false}try{if(!isCurrentStore(store)){setStore(currentProject());setDraft(null);setRemove('');setDetail('');notify('数据已在其他页面更新，请重新打开后操作');return false}persistEditorStore(next,store)}catch(e){notify(e instanceof Error?e.message:'存储失败，本次修改未保存');return false}setStore(next);setReceipt(null);notify(msg);return true};
+ const importedOriginal=useRef<File|undefined>(undefined),saving=useRef(false);
+ const persist=async(next:Store,msg:string,original?:File)=>{
+  if(!store.school)return commit(next,msg)?next:undefined;
+  if(saving.current)return;
+  saving.current=true;
+  try{
+   const result=await commitPrivate(store,next,'skill',undefined,original);
+   setStore(result.apply);setReceipt(null);notify(msg);return result.next;
+  }catch(e){notify(e instanceof Error?e.message:'技能未保存。')}
+  finally{saving.current=false}
+ };
+ const commit=(next:Store,msg:string)=>{if(store.school){notify('当前学校账户不支持此操作。');return false}if(next===store){notify('未保存，请检查权限、参数及必填项');return false}try{if(!isCurrentStore(store)){setStore(currentProject());setDraft(null);setRemove('');setDetail('');notify('数据已在其他页面更新，请重新打开后操作');return false}persistEditorStore(next,store)}catch(e){notify(e instanceof Error?e.message:'存储失败，本次修改未保存');return false}setStore(next);setReceipt(null);notify(msg);return true};
  const patch=(d:Partial<SkillInput>)=>{setFormError('');setDraft(v=>v?{...v,...d}:v)};
  const edit = (skill: StudentSkill) => beginDraft({...skill, fields: skill.fields.map(field => ({...field}))});
  const linkedAvatars = avatars.filter(avatar => selected?.avatarIds.includes(avatar.id));
@@ -104,11 +116,11 @@ export function StudentSkillsPanel({store,user,setStore,notify,onAvatars,onNavig
  const draftReferences=(store.personal[user.id]?.trainingProducts||[]).filter(p=>p.skillId===draft?.id);
  const selectedReferences=(store.personal[user.id]?.trainingProducts||[]).filter(p=>p.skillId===selected?.id);
  useEffect(()=>{if(detail&&!selected){setDetail('');notify('该技能已不存在或权限已失效')}if(remove&&!pendingDelete){setRemove('');notify('该技能已不存在或权限已失效')}if(draft?.id&&!skills.some(k=>k.id===draft.id)){setDraft(null);notify('该技能已不存在或权限已失效')}},[detail,selected?.id,remove,pendingDelete?.id,draft?.id,skills.map(k=>k.id).join('|')]);
- if(studioOpen)return <PersonalSkillStudio store={store} user={user} initial={studioInitial||undefined} leaveGuard={leaveGuard} onBack={()=>{setStudioOpen(false);if(studioInitial?.id)open(studioInitial.id);setStudioInitial(null)}} onSave={input=>{
+ if(studioOpen)return <PersonalSkillStudio store={store} user={user} initial={studioInitial||undefined} leaveGuard={leaveGuard} onBack={()=>{setStudioOpen(false);if(studioInitial?.id)open(studioInitial.id);setStudioInitial(null)}} onSave={async input=>{
   const issue=skillConfigError(store,user,input);if(issue)return issue;
   const previous=skills.find(k=>k.id===input.id);
   if(previous?.enabled&&!input.enabled&&store.personal[user.id]?.trainingProducts?.some(p=>p.skillId===input.id&&['待审核','已发布'].includes(p.status))&&!window.confirm('停用后关联的待审核和已发布服务将无法使用。确定停用？'))return '已取消停用。';
-  const next=saveSkill(store,user,input);if(!commit(next,'技能已保存'))return '保存失败，请检查当前账号或重新打开页面。';
+  const next=await persist(saveSkill(store,user,input),'技能已保存');if(!next)return '保存失败，请检查当前账号或重新打开页面。';
   if(input.id){setStudioOpen(false);setStudioInitial(null);open(input.id);return ''}
   markCreated(next);setStudioInitial(null);setStudioOpen(false);setQuery('');setKind('全部');setScope('我创建的');setPersonalCategory('全部');setCategory('全部');setPage(1);return '';
  }}/>;
@@ -117,12 +129,12 @@ export function StudentSkillsPanel({store,user,setStore,notify,onAvatars,onNavig
  {classifying&&skills.find(k=>k.id===classifying&&k.kind!=='builtin')&&<PersonalSkillClassifyDialog
   key={classifying} name={skills.find(k=>k.id===classifying)!.name} current={skills.find(k=>k.id===classifying)!.category||''} categories={personalCategories}
   onClose={()=>{const id=classifying;setClassifying('');if(skills.some(k=>k.id===id))open(id)}}
-  onSave={c=>{const next=classifyPersonalSkill(store,user,classifying,c);if(!commit(next,'个人分类已更新'))return false;const id=classifying;setClassifying('');setPersonalCategory('全部');setPage(1);open(id);return true}}/>}
- {packageEdit&&<SkillPackageEditor key={packageEdit.id||'new'} principalId={user.id} categories={personalCategories} initial={packageEdit} onClose={closePackage} onSave={input=>{
+  onSave={async c=>{const next=classifyPersonalSkill(store,user,classifying,c);if(!await persist(next,'个人分类已更新'))return false;const id=classifying;setClassifying('');setPersonalCategory('全部');setPage(1);open(id);return true}}/>}
+ {packageEdit&&<SkillPackageEditor school={store.school} key={packageEdit.id||'new'} principalId={user.id} categories={personalCategories} initial={packageEdit} onClose={closePackage} onSave={async input=>{
   const issue=skillConfigError(store,user,input);if(issue)return issue;
-  const next=saveSkill(store,user,input);if(!commit(next,'技能包已保存'))return '技能包保存失败，请检查配置或存储空间。';
+  const next=await persist(saveSkill(store,user,input),'技能包已保存',importedOriginal.current);if(!next)return '技能包保存失败，请检查配置或存储空间。';
   if(!input.id){markCreated(next);setQuery('');setKind('全部');setScope('我创建的');setPersonalCategory('全部');setCategory('全部');setPage(1)}
-  setPackageEdit(null);if(input.id)open(input.id);return '';
+  importedOriginal.current=undefined;setPackageEdit(null);if(input.id)open(input.id);return '';
  }}/>}
  {newSkillId&&skills.some(k=>k.id===newSkillId)&&<div className="skill-next-step" role="status"><div><strong>技能已保存</strong><span>{skills.find(k=>k.id===newSkillId)?.enabled?'可在分身的能力配置中关联技能。':'技能当前已停用，启用后才能关联分身。'}</span></div>{skills.find(k=>k.id===newSkillId)?.enabled&&<button onClick={()=>{open(newSkillId,'使用情况');setNewSkillId('')}}>选择分身</button>}<button aria-label="关闭保存提示" onClick={()=>setNewSkillId('')}>×</button></div>}
  <section className="skill-library skill-library-shell" aria-label="技能库">
@@ -166,8 +178,8 @@ export function StudentSkillsPanel({store,user,setStore,notify,onAvatars,onNavig
      {!!store.personal[user.id]?.trainingProducts?.some(p=>p.skillId===pendingDelete.id)&&<p className="muted">草稿、审核未通过或已下架服务需重新选择有效技能。已有历史记录保留。</p>}
      <div className="modal-actions">
        <button data-skill-focus onClick={() => {setRemove('');open(pendingDelete.id)}}>取消</button>
-       <button className="skill-delete-confirm" onClick={() => {
-         if (commit(removeSkill(store, user, pendingDelete.id), '技能已删除')) {
+       <button className="skill-delete-confirm" onClick={async () => {
+         if (await persist(removeSkill(store, user, pendingDelete.id), '技能已删除')) {
            setRemove('');
            setDetail('');
            setDraft(null);
@@ -176,7 +188,7 @@ export function StudentSkillsPanel({store,user,setStore,notify,onAvatars,onNavig
      </div>
    </section>
  </div>}
- {draft&&!pendingDelete&&<div className="overlay"><section className="modal knowledge-wide-modal skill-modal skill-instruction-editor" role="dialog" aria-modal="true" aria-label="技能配置"><div className="modal-head"><div><span className="creator-eyebrow">技能配置</span><h2>{draft.id?'编辑技能':'新建指令技能'}</h2></div><button aria-label="关闭技能配置" onClick={closeDraft}>×</button></div><form onSubmit={e=>{e.preventDefault();const error=skillConfigError(store,user,draft);if(error){setFormError(error);if(/参数|JSON|结构/.test(error))setEditorAdvanced(true);return}if(!draft.enabled&&skills.find(k=>k.id===draft.id)?.enabled&&draftReferences.some(p=>['待审核','已发布'].includes(p.status))&&!window.confirm('停用后关联的待审核和已发布服务将无法使用。确定停用？'))return;const next=saveSkill(store,user,draft);if(next===store){setFormError('技能配置未保存：请检查分身循环调用或权限变化');return}if(commit(next,'技能配置已保存')){if(!draft.id){markCreated(next);setQuery('');setKind('全部');setScope('我创建的');setPersonalCategory('全部');setCategory('全部');setPage(1);setDraft(null)}else open(draft.id)}}}>
+ {draft&&!pendingDelete&&<div className="overlay"><section className="modal knowledge-wide-modal skill-modal skill-instruction-editor" role="dialog" aria-modal="true" aria-label="技能配置"><div className="modal-head"><div><span className="creator-eyebrow">技能配置</span><h2>{draft.id?'编辑技能':'新建指令技能'}</h2></div><button aria-label="关闭技能配置" onClick={closeDraft}>×</button></div><form onSubmit={async e=>{e.preventDefault();const error=skillConfigError(store,user,draft);if(error){setFormError(error);if(/参数|JSON|结构/.test(error))setEditorAdvanced(true);return}if(!draft.enabled&&skills.find(k=>k.id===draft.id)?.enabled&&draftReferences.some(p=>['待审核','已发布'].includes(p.status))&&!window.confirm('停用后关联的待审核和已发布服务将无法使用。确定停用？'))return;const next=saveSkill(store,user,draft);if(next===store){setFormError('技能配置未保存：请检查分身循环调用或权限变化');return}const updated=await persist(next,'技能配置已保存');if(updated){if(!draft.id){markCreated(updated);setQuery('');setKind('全部');setScope('我创建的');setPersonalCategory('全部');setCategory('全部');setPage(1);setDraft(null)}else open(draft.id)}}}>
  <label className="field">技能名称<input data-skill-focus required maxLength={80} value={draft.name} onChange={e=>patch({name:e.target.value})}/></label>
  <label className="field">个人分类<select value={draft.category||''} onChange={e=>patch({category:e.target.value})}><option value="">未分类</option>{personalCategories.map(c=><option key={c}>{c}</option>)}</select></label>
  <label className="field">技能用途<textarea maxLength={500} value={draft.description} onChange={e=>patch({description:e.target.value})}/></label>

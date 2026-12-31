@@ -2,7 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {legacySeedStore} from './legacy-demo-store.ts';
 import {activeUser,saveCourseQA,visibleCourseChats} from '../src/identity.ts';
-import {homeworkQuestionContext,studentAICandidates,studentAIMessages,parseStudentAIResult,commitStudentAIAnswer} from '../src/student-ai-qa.ts';
+import {homeworkQuestionContext,studentAICandidates,studentAIMessages,parseStudentAIResult,commitStudentAIAnswer,commitCourseAvatarPreviewUsage} from '../src/student-ai-qa.ts';
+import {linkCourseAvatar} from '../src/course-avatar-link.ts';
 
 function setup(){
  let s=legacySeedStore();
@@ -34,6 +35,30 @@ test('authorized candidates, grounded prompt, actual token billing and idempoten
  assert.equal(next.tokenUsage[0].inputTokens,1000);
  assert.equal(commitStudentAIAnswer(next,student,input),next);
 });
+test('replaying a settled student answer or teacher avatar preview does not debit a refreshed account again',()=>{
+ const {s,student,teacher,input}=setup();
+ const remote={remoteAccountCredits:true},receipt={...input,result:{...input.result,points:2}};
+ const zero={...s,personal:{...s.personal,S001:{...s.personal.S001,points:0}}};
+ const answer=commitStudentAIAnswer(zero,student,receipt,remote);
+ assert.notEqual(answer,zero);
+ assert.equal(answer.personal.S001.points,0);
+ assert.equal(answer.personal.S001.ledger,zero.personal.S001.ledger);
+ assert.equal(answer.tokenUsage[0].points,2);
+ assert.equal(commitStudentAIAnswer(answer,student,receipt,remote),answer);
+ assert.equal(commitStudentAIAnswer(s,student,input,remote),s);
+ assert.equal(commitStudentAIAnswer(s,student,{...input,result:{...input.result,points:3}},remote),s);
+ const linked=linkCourseAvatar({...s,personal:{...s.personal,T001:{...s.personal.T001,avatars:[{id:10,name:'课程分身'}]}}},teacher,1,10);
+ const preview={...receipt,ownerId:teacher.id,avatarId:10};
+ const recorded=commitCourseAvatarPreviewUsage(linked,teacher,preview,remote);
+ assert.notEqual(recorded,linked);
+ assert.equal(recorded.personal,linked.personal);
+ assert.equal(recorded.teachingUsage[0].points,2);
+ assert.equal(commitCourseAvatarPreviewUsage(recorded,teacher,preview,remote),recorded);
+ assert.equal(commitCourseAvatarPreviewUsage(linked,teacher,{...preview,result:input.result},remote),linked);
+ const local=commitCourseAvatarPreviewUsage(linked,teacher,{...preview,result:input.result});
+ assert.equal(local.personal.T001.points,linked.personal.T001.points-2);
+});
+
 test('invalid citations, changed source, insufficient balance and invalid usage are rejected',()=>{
  const {s,student,input}=setup();
  assert.equal(parseStudentAIResult(JSON.stringify({answer:'编造',citations:['X'],insufficient:false}),input.candidates),undefined);

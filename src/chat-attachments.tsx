@@ -2,7 +2,7 @@ import {useEffect,useRef,useState} from 'react';
 import {liveRuntimeValues} from './runtime-settings';
 
 function attachmentSize(bytes:number){return bytes<1024?bytes+' B':bytes<1024*1024?(bytes/1024).toFixed(1)+' KB':(bytes/(1024*1024)).toFixed(1)+' MB'}
-export type ChatAttachment={id:string;name:string;size:number;type:string};
+export type ChatAttachment={school?:import('./remote-teaching/resource-transfers.ts').SchoolOriginal;id:string;name:string;size:number;type:string};
 const allowed=/\.(png|jpe?g|gif|webp|bmp|pdf|docx?|pptx?|xlsx?|csv|txt|md|zip|rar|7z|mp3|wav|m4a|mp4|mov)$/i;
 export function attachmentIssue(file:File,limit=liveRuntimeValues().attachmentLimitMB):string|undefined{
  if(!allowed.test(file.name)||file.name.length>200||!file.size||file.size>limit*1024*1024)return '请选择支持的非空图片、文档、音视频或压缩包，文件名最多 200 字，单个文件不超过 '+limit+' MB。';
@@ -76,7 +76,7 @@ export function AttachmentView({attachment,autoPreview=false,managePreview=false
  useEffect(()=>{active.current=true;return()=>{active.current=false;if(live.current)URL.revokeObjectURL(live.current)}},[]);
  async function open(){
   if(url||loading.current)return;loading.current=true;setOpening(true);
-  try{const blob=await readChatAttachment(attachment.id);
+  try{const blob=attachment.school?await (await import('./remote-teaching/resource-transfers.ts')).readSchoolOriginal(attachment.school,attachment.id,new AbortController().signal):await readChatAttachment(attachment.id);
    if(!active.current)return;
    if(!blob){setError('附件不在当前浏览器中。');return}
    blobRef.current=blob;const next=URL.createObjectURL(blob);live.current=next;setUrl(next);setError('');

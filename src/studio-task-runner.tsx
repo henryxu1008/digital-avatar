@@ -1,4 +1,5 @@
 import {useEffect,useLayoutEffect,useRef,type Dispatch,type SetStateAction} from 'react';
+import {confirmAction} from './school-paid-action';
 import {flushSync} from 'react-dom';
 import {SESSION_KEY,type Store,type User} from './identity';
 import {flushLearningWrites,isCurrentStore} from './local-persistence';
@@ -27,7 +28,7 @@ export function StudioTaskRunner({store,user,setStore,notify}:Props){
   let expected:StudioTask|undefined;
   function active(){
    signal.throwIfAborted();
-   if(sessionStorage.getItem(SESSION_KEY)!==user.id)throw Error('登录账号已变化，请使用原账号核对。');
+   if(store.school?latest.current.store.school!==store.school||store.school.userId!==user.id:sessionStorage.getItem(SESSION_KEY)!==user.id)throw Error('登录账号已变化，请使用原账号核对。');
    return latest.current.store;
   }
   function current(){
@@ -40,24 +41,31 @@ export function StudioTaskRunner({store,user,setStore,notify}:Props){
   }
   function checkedStore(){
    const snapshot=active();
-   if(!isCurrentStore(snapshot))throw Error('本地记录不可用，请刷新后核对。');
+   if(!snapshot.school&&!isCurrentStore(snapshot))throw Error('本地记录不可用，请刷新后核对。');
    return snapshot;
   }
   async function beforeSend(){
-   await flushLearningWrites();
+   if(!store.school)await flushLearningWrites();
    checkedStore();
    current();
   }
   async function commit(value:Store){
    if(value===checkedStore())return;
+   const previouslyQueued=expected?.run?.queued;
    expected=value.personal[user.id].studioTasks?.find(t=>t.id===id);
    // The root enqueues the transition in its layout effect. Wait for the
    // actual transaction too. A newer render may arrive while it is pending.
    flushSync(()=>setStore(value));
-   await flushLearningWrites();
+   if(value.school){
+    // A locally prepared plan is not a server admission. Only acknowledge
+    // the first validated worker view of this particular campus request.
+    if(!previouslyQueued&&expected?.schoolIntent&&expected.run?.queued&&!expected.run.restored&&
+     expected.status!=='失败'&&latest.current.store.school===value.school)latest.current.notify('已提交生成任务');
+    if(expected?.schoolIntent&&expected.status==='已完成')await confirmAction(expected.schoolIntent,expected.id);
+   }else await flushLearningWrites();
   }
   async function execute(){
-   await flushLearningWrites();
+   if(!store.school)await flushLearningWrites();
    const base=checkedStore(),task=studioTasksFor(base,user).find(t=>t.id===id);
    if(!task||task.status==='已完成'||task.status==='失败'||Math.max(1,task.attempts)!==attempt)return;
    expected=task;
@@ -91,6 +99,7 @@ export function StudioTaskRunner({store,user,setStore,notify}:Props){
    if(task.kind==='自测题'||task.kind==='记忆闪卡'){
     await runStudioBatch(ctx,files);
    }else{
+    if(store.school)throw Error('当前任务需要平台生成队列和作品归档。');
     const generated=await generateStudentStudio(current().store,user,task.courseId,task.mode,task.kind,files,task.id,signal,beforeSend,plan,configuration);
     const live=current().store;
     const completed=completeAIStudioCards(live,user,task.id,generated.output,generated.model.id,generated.result,remoteAccountCredits);

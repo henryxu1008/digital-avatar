@@ -1,4 +1,4 @@
-import {schoolFetch} from './school-session.ts';
+import {schoolFetch,schoolSession} from './school-session.ts';
 import type {StudioBatchView,StudioProgress} from '../shared/studio-batch.mjs';
 import {gatewayClientTimeoutMs,maxChatStreamOffset} from '../shared/gateway-limits.mjs';
 import {gatewayBody} from '../shared/request-limits.mjs';
@@ -29,7 +29,7 @@ type GatewayOptions={sameOrigin?:boolean;beforeSend?:()=>Promise<void>};
 const courseBody=(body:object)=>gatewayBody(body,()=>new CourseGatewayError(413,'请求过大，请减少本次发送的内容。'));
 function gatewayURL(options?:GatewayOptions){
  if(!options?.sameOrigin&&import.meta.env?.VITE_STATIC_PREVIEW==='true'&&!import.meta.env?.VITE_SKILL_GATEWAY_URL)throw Error('当前站点尚未接入平台 AI 网关，请联系管理员配置服务端。');
- const url=new URL(!options?.sameOrigin&&import.meta.env?.VITE_SKILL_GATEWAY_URL||'/api/skill-gateway',location.href);
+ const url=new URL(!schoolSession&&!options?.sameOrigin&&import.meta.env?.VITE_SKILL_GATEWAY_URL||'/api/skill-gateway',location.href);
  if(url.protocol!=='https:'&&!['localhost','127.0.0.1','[::1]'].includes(url.hostname))throw Error('课程 AI 网关需要 HTTPS');
  return url;
 }

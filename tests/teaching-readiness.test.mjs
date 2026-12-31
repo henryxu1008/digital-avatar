@@ -89,6 +89,46 @@ test('a read-only primary or account cannot accept grades; no elevated permissio
   await pool.query(`GRANT INSERT ON teaching.graph_proposals,teaching.graph_decisions,
     teaching.graph_publications,teaching.graph_pending TO grade_reader;
    GRANT DELETE,UPDATE(proposal_id) ON teaching.graph_pending TO grade_reader`);
+  assert.equal(await limited.ready(issuer,false),false);
+  await pool.query(`GRANT INSERT ON teaching.avatars,teaching.avatar_revisions,teaching.avatar_receipts TO grade_reader;
+   GRANT UPDATE(revision,archived) ON teaching.avatars TO grade_reader`);
+  assert.equal(await limited.ready(issuer,false),false);
+  await pool.query(`GRANT INSERT ON teaching.resource_files,teaching.resource_file_parts,teaching.asset_heads,
+    teaching.asset_versions,teaching.asset_fragments,teaching.avatar_mounts,teaching.resource_receipts,teaching.resource_reviews TO grade_reader;
+   GRANT UPDATE(status,expires_at) ON teaching.resource_files TO grade_reader;
+   GRANT UPDATE(revision) ON teaching.asset_heads TO grade_reader;
+   GRANT DELETE ON teaching.resource_file_parts,teaching.asset_fragments TO grade_reader`);
+  assert.equal(await limited.ready(issuer,false),false);
+  await pool.query(`GRANT INSERT ON teaching.conversations,teaching.conversation_members,teaching.conversation_messages,
+    teaching.conversation_tasks,teaching.conversation_events,teaching.conversation_receipts,teaching.studio_templates,
+    teaching.studio_editions,teaching.studio_citations,teaching.studio_reviews,teaching.studio_receipts TO grade_reader;
+   GRANT UPDATE(revision,updated_at,title) ON teaching.conversations TO grade_reader;
+   GRANT UPDATE(removed_at,preference_revision) ON teaching.conversation_members TO grade_reader;
+   GRANT UPDATE(lease,lease_until,dispatched_at,request_digest,status,points,references_used,delivery_pending) ON teaching.conversation_tasks TO grade_reader`);
+  assert.equal(await limited.ready(issuer,false),false);
+  await pool.query(`GRANT INSERT ON teaching.wallet_heads,teaching.wallet_intents,teaching.wallet_confirmations,
+    teaching.wallet_entries,teaching.wallet_automation,teaching.wallet_automation_awards TO grade_reader;
+   GRANT UPDATE(available,held,version) ON teaching.wallet_heads TO grade_reader;
+   GRANT UPDATE ON teaching.wallet_automation TO grade_reader`);
+  assert.equal(await limited.ready(issuer,false),false);
+  await pool.query(`GRANT INSERT ON teaching.market_products,teaching.market_versions,teaching.market_decisions,teaching.market_receipts,teaching.market_deliveries,teaching.market_calls,teaching.market_accruals,teaching.market_visitors,teaching.market_visitor_sessions,teaching.market_cases,teaching.market_events,teaching.market_health TO grade_reader;
+   GRANT UPDATE(revision,version,state,reason,updated_at) ON teaching.market_products TO grade_reader;
+   GRANT UPDATE(delivered_at,attempts,due_at) ON teaching.market_deliveries TO grade_reader;
+   GRANT UPDATE(permissions,revision,updated_at) ON teaching.market_visitors TO grade_reader;
+   GRANT UPDATE(expires_at) ON teaching.market_visitor_sessions TO grade_reader;
+   GRANT UPDATE(status,revision,updated_at,assignee,task_id,lab) ON teaching.market_cases TO grade_reader;
+   GRANT DELETE ON teaching.market_visitor_sessions TO grade_reader`);
+  assert.equal(await limited.ready(issuer,false),false);
+  await pool.query(`GRANT INSERT ON teaching.market_settlements,teaching.market_settlement_lines,
+   teaching.market_settlement_decisions,teaching.market_settlement_claims,teaching.market_settlement_payments TO grade_reader`);
+  assert.equal(await limited.ready(issuer,false),false);
+  await pool.query(`GRANT INSERT,UPDATE(task_id,receipt,retryable) ON teaching.school_execution_requests TO grade_reader`);
+  assert.equal(await limited.ready(issuer,false),false);
+  await pool.query(`GRANT INSERT ON teaching.teacher_task_refs,teaching.teacher_task_settlements,
+    teaching.teacher_task_quiz_refs,teaching.teacher_task_dispatches,teaching.teacher_task_quiz_counts,
+    teaching.teacher_task_qa,teaching.teacher_task_business_refs TO grade_reader`);
+  assert.equal(await limited.ready(issuer,false),false);
+  await pool.query(`GRANT INSERT ON teaching.roster_proposals,teaching.roster_reviews,teaching.roster_proposal_receipts TO grade_reader`);
   assert.equal(await limited.ready(issuer,false),true);
   const gateway=connect('role=grade_reader',{issuer,redis:async()=>assert.fail('Readiness must not access a wallet')});
   try{

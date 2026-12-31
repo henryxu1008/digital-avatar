@@ -12,7 +12,7 @@ import {GraphCanvas} from './knowledge-graph-canvas';
 type Form={kind:'point';value:KnowledgeEntity}|{kind:'relation';value:KnowledgeRelation};
 type Props={
  original:KnowledgeModel;graph:KnowledgeGraph;scope:KnowledgeScope['scope'];compact:boolean;
- onDirty:(dirty:boolean)=>void;onFinish:(model?:KnowledgeModel)=>void;
+ onDirty:(dirty:boolean)=>void;onFinish:(model?:KnowledgeModel)=>void|Promise<void>;
  validate?:(model:KnowledgeModel)=>void;initialDraft?:KnowledgeModel;onDraft?:(model:KnowledgeModel)=>void;disabled?:boolean;
 };
 
@@ -90,7 +90,7 @@ export function KnowledgeEditor({original,graph,scope,compact,onDirty,onFinish,i
    </div>
    <div className="kg-actions">
     <button type="button" onClick={()=>onFinish()}>退出编辑</button>
-    <button type="button" className="primary" disabled={disabled||!!form||!dirty} onClick={()=>{try{validate(draft);onFinish(draft)}catch(e){report(e)}}}>保存图谱</button>
+    <button type="button" className="primary" disabled={disabled||!!form||!dirty} onClick={async()=>{try{validate(draft);await onFinish(draft)}catch(e){report(e)}}}>保存图谱</button>
    </div>
   </div>
   <div className="kg-body kg-editing" inert={disabled}>

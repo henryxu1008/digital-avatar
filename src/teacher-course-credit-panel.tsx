@@ -5,8 +5,9 @@ import {campusMonth,courseGrantUsage} from './course-grant-budget';
 import {spendablePoints} from './wallet-allocation';
 import {persistEditorStore} from './local-persistence';
 import {useDialogKeyboard} from './use-dialog-keyboard';
-import {teacherGrantRecords} from './teacher-course-credit-records';
-import {remoteAccountCredits,transferAccountCredits,creditsChanged,useAccountBalance} from './account-credits-client';
+import {schoolSession} from './school-session';
+import {schoolGrantRecords,teacherGrantRecords} from './teacher-course-credit-records';
+import {remoteAccountCredits,transferAccountCredits,creditsChanged,useAccountBalance,courseReceipts,transferCourses,type CourseTransfer} from './account-credits-client';
 import './teacher-course-credit.css';
 import {ProfilePhoto} from './profile-photo-field';
 
@@ -21,7 +22,7 @@ export function TeacherCourseCreditPanel({store,user,setStore,notify}:Props){
  const [selectedCourses,setSelectedCourses]=useState<number[]>([]);
  const [query,setQuery]=useState(''),[selected,setSelected]=useState<string[]>([]),[selectedOnly,setSelectedOnly]=useState(false);
  const [amount,setAmount]=useState(''),[page,setPage]=useState(0);
- const [pending,setPending]=useState<{batches:{id:string;courseId:number;classId:string;ids:string[]}[];ids:string[];amount:number;fingerprint:string}|null>(null);
+ const [pending,setPending]=useState<{plan?:CourseTransfer;batches:{id:string;courseId:number;classId:string;ids:string[]}[];ids:string[];amount:number;fingerprint:string}|null>(null);
  const [detail,setDetail]=useState<string|null>(null),[error,setError]=useState('');
  const [recordQuery,setRecordQuery]=useState(''),[recordCourse,setRecordCourse]=useState(''),[recordPage,setRecordPage]=useState(0);
  const [month,setMonth]=useState(()=>campusMonth(new Date()));
@@ -32,13 +33,53 @@ export function TeacherCourseCreditPanel({store,user,setStore,notify}:Props){
   return ()=>{window.clearInterval(timer);window.removeEventListener('focus',refresh);document.removeEventListener('visibilitychange',refresh)};
  },[]);
  const saving=useRef(false);
+ const me=store.school;
+ const [server,setServer]=useState<Awaited<ReturnType<typeof courseReceipts>>>();
+ const [serverError,setServerError]=useState('');
+ const reader=useRef<AbortController|null>(null);
+ const rosterKey=JSON.stringify([me?.userId,me?.courses.map(c=>[c.id,c.rosterVersion,c.phase])]);
+ async function refresh(seen?:string){
+  if(!me)return;
+  reader.current?.abort();
+  const controller=reader.current=new AbortController();
+  try{
+   if(!schoolSession?.active||me.userId!==user.id||me.role!=='教师端')throw Error('请使用学校任课教师身份登录。');
+   const response=await courseReceipts(user.id,controller.signal,seen);
+   if(controller.signal.aborted)return;
+   setServer(response);setServerError('');
+   if(response.unseen){
+    setPending(null);setTab('发放记录');setRecordCourse('');setRecordQuery('');setRecordPage(0);
+    notify('已有发放成功的批次，请核对发放记录后再发放。');
+    creditsChanged();
+   }
+  }catch(e){
+   if(controller.signal.aborted)return;
+   setServer(undefined);setServerError(e instanceof Error?e.message:'发放记录读取失败，请重新核对。');
+  }
+ }
+ useEffect(()=>{
+  if(!me)return;
+  setServer(undefined);
+  const load=()=>void refresh();
+  load();window.addEventListener('focus',load);window.addEventListener('online',load);
+  return ()=>{reader.current?.abort();window.removeEventListener('focus',load);window.removeEventListener('online',load)};
+ },[rosterKey]);
+ function chooseTab(next:typeof tab){
+  if(me&&!saving.current){
+   // Opening an unseen receipt leads to the original records tab. Only
+   // returning from that tab acknowledges it and enables a new transfer.
+   const seen=tab==='发放记录'&&next==='发放积分'&&server?.unseen?server.revision??undefined:undefined;
+   void refresh(seen);
+  }
+  setTab(next);
+ }
  function close(){setPending(null);setDetail(null);setNextCourse(null);setError('')}
  const dialog=useDialogKeyboard(!!pending||!!detail||nextCourse!==null,close);
  const actor=activeUser(store,user.id);
  const classes=useMemo(()=>actor?.role==='教师端'?classesFor(store,actor):[],[store,actor]);
  const classIds=new Set(classes.map(c=>c.id));
  const allowedCourseIds=new Set(authorizedCourseIds(store,user));
- const courses=store.courses.filter(c=>classIds.has(c.classId)&&allowedCourseIds.has(c.id));
+ const courses=store.courses.filter(c=>classIds.has(c.classId)&&allowedCourseIds.has(c.id)&&(!me||c.teachingStatus==='进行中'));
  const groupKey=(c:typeof courses[number])=>c.courseGroupId?'group:'+c.courseGroupId:'course:'+c.id;
  const courseGroups=[...new Map(courses.map(c=>[groupKey(c),c])).entries()];
  const course=courseGroups.find(([key])=>key===courseId)?.[1];
@@ -57,8 +98,10 @@ export function TeacherCourseCreditPanel({store,user,setStore,notify}:Props){
  const total=valid?roundPoints(Number(amount)*selected.length):0;
  const account=useAccountBalance(user.id);
  const wallet=store.personal[user.id],available=remoteAccountCredits?(account?.balance??0):Math.min(wallet?.points||0,spendablePoints(wallet?.ledger||[]));
- const usage=groupCourses.reduce((sum,c)=>sum+courseGrantUsage(store,c.id).used,0);
- const records=useMemo(()=>teacherGrantRecords(store,user),[store,user]);
+ const records=useMemo(()=>me?schoolGrantRecords(store,server?.records??[]):teacherGrantRecords(store,user),[store,user,server]);
+ const usage=me?roundPoints(records.reduce((n,r)=>groupCourses.some(c=>c.id===r.courseId)&&campusMonth(new Date(r.ledger.id))===month?n-r.ledger.amount:n,0)):
+  groupCourses.reduce((sum,c)=>sum+courseGrantUsage(store,c.id).used,0);
+ const waiting=!!me&&(!server||server.unseen);
  const recordCourses=[...new Map(records.map(r=>[String(r.courseId??r.courseName),r.courseName])).entries()];
  const recordTerm=recordQuery.trim().toLowerCase();
  const filteredRecords=records.filter(r=>(!recordCourse||String(r.courseId??r.courseName)===recordCourse)&&
@@ -68,10 +111,10 @@ export function TeacherCourseCreditPanel({store,user,setStore,notify}:Props){
  const recordPages=Math.max(1,Math.ceil(filteredRecords.length/pageSize)),rp=Math.min(recordPage,recordPages-1);
  function reviewFingerprint(ids:string[]){
   const byId=new Map(students.map(u=>[u.id,u]));
-  return JSON.stringify([actor?.id,courseId,chosenCourses.map(c=>[c.id,c.classId]),available,
+  return JSON.stringify([actor?.id,courseId,chosenCourses.map(c=>[c.id,c.classId,me?.courses.find(m=>m.id===c.id)?.rosterVersion]),available,server?.revision,
    ids.map(id=>{const u=byId.get(id);return u?[id,u.name,u.studentNumber]:[id,null]})]);
  }
- const reviewChanged=!!pending&&pending.fingerprint!==reviewFingerprint(pending.ids);
+ const reviewChanged=!!pending&&(waiting||pending.fingerprint!==reviewFingerprint(pending.ids));
 
  function applyCourse(id:string){
   const matches=courses.filter(c=>groupKey(c)===id),single=matches.length===1?matches[0]:undefined;
@@ -100,12 +143,14 @@ export function TeacherCourseCreditPanel({store,user,setStore,notify}:Props){
   setSelected(old=>all?old.filter(id=>!ids.has(id)):[...new Set([...old,...ids])]);
  }
  function preview(){
-  if(!course||!chosenCourses.length||!valid||!selected.length||stale.length||total>available)return;
+  if(waiting||saving.current||!course||!chosenCourses.length||!valid||!selected.length||stale.length||total>available)return;
   if(remoteAccountCredits&&selected.length>1000){notify('单次最多向 1000 个账户发放，请分批选择。');return}
   const remaining=new Set(selected);
   const batches=chosenCourses.map(c=>{const ids=(classes.find(b=>b.id===c.classId)?.studentIds||[]).filter(id=>remaining.has(id));ids.forEach(id=>remaining.delete(id));return {id:randomId(),courseId:c.id,classId:c.classId,ids}}).filter(b=>b.ids.length);
   if(remaining.size)return;
-  saving.current=false;setError('');setPending({batches,ids:[...selected],amount:Number(amount),fingerprint:reviewFingerprint(selected)});
+  const plan=me&&server?{id:randomId(),previous:server.revision,amount:Number(amount),
+   batches:batches.map(({courseId,ids})=>({courseId,ids,rosterVersion:me.courses.find(c=>c.id===courseId)?.rosterVersion??0}))}:undefined;
+  setError('');setPending({plan,batches,ids:[...selected],amount:Number(amount),fingerprint:reviewFingerprint(selected)});
  }
  async function confirm(){
   if(!pending||saving.current||reviewChanged)return;
@@ -113,6 +158,14 @@ export function TeacherCourseCreditPanel({store,user,setStore,notify}:Props){
   if(currentMonth!==month){setMonth(currentMonth);return}
   saving.current=true;
   try{
+   if(me||pending.plan){
+    if(!me||!pending.plan||!schoolSession?.active||me.userId!==user.id)throw Error('身份已变化，请重新核对。');
+    const reply=await transferCourses(user.id,pending.plan);
+    close();setSelected([]);setAmount('');setQuery('');setSelectedOnly(false);setPage(0);setServer(undefined);
+    creditsChanged();notify('积分已发放，师生流水已更新');
+    await refresh(reply.id);
+    return;
+   }
    let next=store;
    for(const batch of pending.batches){
     const updated=grantPoints(next,user,batch.classId,pending.amount,batch.courseId,batch.id,batch.ids);
@@ -126,7 +179,8 @@ export function TeacherCourseCreditPanel({store,user,setStore,notify}:Props){
    persistEditorStore(next,store);setStore(next);close();setSelected([]);setAmount('');setQuery('');setSelectedOnly(false);setPage(0);
    if(remoteAccountCredits)creditsChanged();
    notify('积分已发放，师生流水已更新');
-  }catch(e){setError(e instanceof DOMException&&e.name==='QuotaExceededError'?'浏览器存储空间不足，请核对发放流水。':e instanceof Error?e.message:'保存失败，请使用原批次重试。')}
+  }catch(e){if(me){void refresh();creditsChanged()}
+   setError(e instanceof DOMException&&e.name==='QuotaExceededError'?'浏览器存储空间不足，请核对发放流水。':e instanceof Error?e.message:'保存失败，请使用原批次重试。')}
   finally{saving.current=false}
  }
  function exportRecords(){
@@ -138,8 +192,8 @@ export function TeacherCourseCreditPanel({store,user,setStore,notify}:Props){
  }
  return <div className="teacher-credit">
   <header><h1>课程积分发放</h1><p>向所授课程的学生发放积分，查看发放记录。</p></header>
-  <div className="tc-balance"><div><span>个人可用积分</span><strong>{remoteAccountCredits&&account?.balance===undefined?'—':fmt(available)}</strong></div><small>{account?.error||'发放时扣除个人积分，学生获得可用积分，课程记录在流水中。'}</small></div>
-  <nav className="tc-tabs" aria-label="课程积分功能">{(['发放积分','发放记录'] as const).map(t=><button key={t} aria-current={tab===t?'page':undefined} onClick={()=>setTab(t)}>{t}</button>)}</nav>
+  <div className="tc-balance"><div><span>个人可用积分</span><strong>{remoteAccountCredits&&account?.balance===undefined?'—':fmt(available)}</strong></div><small>{serverError||account?.error||'发放时扣除个人积分，学生获得可用积分，课程记录在流水中。'}</small></div>
+  <nav className="tc-tabs" aria-label="课程积分功能">{(['发放积分','发放记录'] as const).map(t=><button key={t} aria-current={tab===t?'page':undefined} onClick={()=>chooseTab(t)}>{t}</button>)}</nav>
   {tab==='发放积分'?<div className="tc-grid">
    <section className="tc-panel tc-selection-panel"><div className="tc-panel-heading"><div><h2>发放对象</h2><p>选择课程和班级，核对接收学生。</p></div></div>
     <div className="tc-course-bar"><label>授课课程<select value={courseId} onChange={e=>changeCourse(e.target.value)}><option value="">请选择课程</option>{courseGroups.map(([key,c])=><option key={key} value={key}>{c.name}{courseGroups.filter(([,other])=>other.name===c.name).length>1?' · '+(c.academicYear||'未设置学年')+' '+(c.semester||'')+' · '+(classes.find(b=>b.id===c.classId)?.name||c.classId):''}</option>)}</select></label>
@@ -172,7 +226,7 @@ export function TeacherCourseCreditPanel({store,user,setStore,notify}:Props){
     </div>
     {total>available&&<p role="alert">可用积分不足，请减少人数或金额。</p>}
     {!!stale.length&&<p role="alert">有 {stale.length} 名学生已失去授权。<button onClick={()=>setSelected(selected.filter(id=>validIds.has(id)))}>移除不可用学生</button></p>}
-    <button className="tc-primary" disabled={!course||!selected.length||!valid||total>available||!!stale.length} onClick={preview}>核对发放</button>
+    <button className="tc-primary" disabled={waiting||!course||!selected.length||!valid||total>available||!!stale.length} onClick={preview}>核对发放</button>
    </section>
   </div>:<section className="tc-panel"><div className="tc-record-head"><div><h2>我的发放记录</h2><p>仅显示本人发放的积分流水。</p></div><button disabled={!filteredRecords.length} onClick={exportRecords}>导出筛选记录</button></div>
    <div className="tc-record-filters"><label>课程<select value={recordCourse} onChange={e=>{setRecordCourse(e.target.value);setRecordPage(0)}}><option value="">全部课程</option>{recordCourses.map(([id,name])=><option key={id} value={id}>{name}</option>)}</select></label>

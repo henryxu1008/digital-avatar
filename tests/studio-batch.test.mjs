@@ -11,6 +11,8 @@ import {teachingTestServer} from './teaching-test-server.mjs';
 import {teachingSnapshot} from './teaching-fixture.ts';
 import {replaceRoster} from '../server/teaching/roster.ts';
 import {migrateStudio} from '../server/teaching/studio-batch.ts';
+import {beginResourceFile,putResourcePart,completeResourceFile} from '../server/teaching/resource-uploads.ts';
+import {makeSkillPackage,exportSkillPackage} from '../src/skill-package.ts';
 import {studioReport,studioCalls} from '../server/teaching/studio-report.ts';
 import {live,passages,savedOutput} from './studio-live-cases.mjs';
 import {reviewFixture} from './studio-review-fixture.mjs';
@@ -23,7 +25,7 @@ test('Studio background batches use PostgreSQL jobs and real Redis settlement',a
   const closed=once(server,'close');server.close();await closed;await server.teachingClosed;
  }
  t.after(close);
- const {pool,env,courseId,otherCourseId,authorization}=await teachingTestServer(t,{browser:false});
+ const {pool,env,courseId,otherCourseId,authorization,request:teaching}=await teachingTestServer(t,{browser:false});
  env.STUDIO_BATCH_ENABLED='true';
  env.STUDIO_BATCH_SCHEMA_MODEL_IDS='7, 9';
  await migrateStudio(pool);
@@ -31,7 +33,12 @@ test('Studio background batches use PostgreSQL jobs and real Redis settlement',a
   .withWaitStrategy(Wait.forLogMessage('Ready to accept connections')).start();
  t.after(()=>container.stop());
  let drop=false;
+ const dispatchCounts=new Map();
  async function redis(command){
+  if(command[0]==='INCR'&&command[1].startsWith('course-ai:minute:')){
+   const user=command[1].split(':')[2];
+   dispatchCounts.set(user,(dispatchCounts.get(user)??0)+1);
+  }
   const {output,exitCode}=await container.exec(['redis-cli','--json',...command.map(String)]);
   assert.equal(exitCode,0);
   const result=JSON.parse(output);
@@ -184,6 +191,19 @@ test('Studio background batches use PostgreSQL jobs and real Redis settlement',a
   assert.equal(inputs.length,7);
   const [counts]=await report();
   assert.deepEqual([counts.attempts,counts.confirmed_items,counts.rejected],[7,6,1]);
+  const change={requestId:randomUUID(),expectedRevision:0,mastered:[0,2]};
+  const study=entry=>api(request(cards,'study',{change:entry}));
+  assert.equal((await study({...change,mastered:[0,3]})).status,400);
+  assert.equal((await study({...change,mastered:[0,0]})).status,400);
+  const saved=await study(change);
+  assert.equal(saved.status,200);
+  assert.deepEqual(saved.data.studyProgress.mastered,[0,2]);
+  assert.deepEqual((await study(change)).data,saved.data);
+  assert.equal((await study({...change,requestId:randomUUID()})).status,409);
+  const cleared=await study({requestId:randomUUID(),expectedRevision:1,mastered:[]});
+  assert.equal(cleared.data.studyProgress.revision,2);
+  assert.deepEqual((await study()).data.studyProgress.mastered,[]);
+  assert.equal(inputs.length,7);
   assert.equal(formats[6].json_schema.name,'studio_flashcard');
   assert.doesNotMatch(instructions[4],/正在重试/);
   assert.match(instructions[5],/正在重试/);
@@ -324,6 +344,128 @@ test('Studio background batches use PostgreSQL jobs and real Redis settlement',a
   assert.equal(calls.find(c=>c.outcome==='network').call_id,clientIds[2]);
   assert.equal(calls.find(c=>c.phase==='repair').invocation_id,calls.find(c=>c.call_id===clientIds[0]).invocation_id);
   assert.equal(await redis(['GET',wallet]),String(paid));
+ });
+ await t.test('Studio pins mount, knowledge and package through queue recovery, archives and withdrawal',async()=>{
+  // The student scenarios above already consume almost the entire per-minute
+  // quota. Use a separate authorized teacher with a real, independent wallet
+  // so the outcome cannot depend on crossing a wall-clock minute.
+  const sub='T001',wallet='wallet:units:'+sub;
+  await redis(['SET',wallet,1000000]);
+  const send=message=>api({...message,ownerId:sub},sub);
+  const actor={iss:env.SKILL_SESSION_ISSUER,sub,role:'教师端',courseIds:[courseId]};
+  const root='/courses/'+courseId+'/studio';
+  async function store(name,purpose,bytes){
+   const sha256=hash(bytes);
+   const {fileId}=await beginResourceFile(pool,actor,randomUUID(),{name,purpose,size:bytes.length,sha256});
+   await putResourcePart(pool,actor,fileId,0,sha256,bytes);
+   await completeResourceFile(pool,actor,fileId);
+   return fileId;
+  }
+  async function post(url,body){
+   const response=await teaching(sub,url,{body});
+   assert.equal(response.status,200,JSON.stringify(response.data));return response.data;
+  }
+  const {libraryId}=await post('/library-graphs',{scope:'personal',name:'温习资料',intro:'',enabled:true,
+   visibility:'internal',entries:[],entities:[],relations:[],expectedRevision:0});
+  const shared={text:'',indexed:false,published:false,links:[],expectedRevision:0};
+  const original=await post('/resources',{...shared,kind:'knowledge',title:'自选原件',library:{libraryId,revision:1},
+   fileId:await store('lesson.txt','knowledge',Buffer.from('模型评估应当比较训练误差与验证误差。')),indexed:true});
+  const zip=exportSkillPackage(makeSkillPackage('exercise','复习提示','坚持先复述再举例。'));
+  const skill=await post('/resources',{...shared,kind:'skill',title:'复习策略',fileId:await store('example.zip','skill',Buffer.from(zip))});
+  const {avatarId}=await post('/avatars',{name:'分身自测',intro:'',identity:'',values:'',style:'清晰简洁',boundaries:'',expectedRevision:0});
+  const pin=({resourceId,revision})=>({resourceId,revision});
+  await post('/avatars/'+avatarId+'/resources',{expectedRevision:0,avatarRevision:1,links:[original,skill].map(pin)});
+  const generation={id:randomUUID(),modelId:9,revision:1,goal:'模型评估',kind:'自测题',count:1,
+   agent:{avatar:{avatarId,avatarRevision:1,mountRevision:1}}};
+  const body={action:'course-ai-studio-batch',courseId,ownerId:sub,op:'grounded',generation};
+  const balance=Number(await redis(['GET',wallet])),before=inputs.length;
+  drop=true;
+  const [first,second]=await Promise.all([send(body),send(body)]);
+  assert.equal(first.status,200,JSON.stringify(first.data));
+  assert.equal(second.status,200,JSON.stringify(second.data));
+  const read={action:body.action,op:'read',ownerId:sub,courseId,id:generation.id,digest:first.data.digest};
+  let current;
+  for(let i=0;i<160;i++){
+   current=await send(read);
+   if(current.data.state==='completed'||current.data.state==='failed')break;
+   await delay(100);
+  }
+  assert.equal(current.data.state,'completed',JSON.stringify(current));
+  assert.match(inputs.at(-1).agentContext,/清晰简洁/);
+  assert.match(inputs.at(-1).agentContext,/先复述再举例/);
+  assert.equal(inputs.at(-1).sources[0].material,'自选原件');
+  assert.equal(current.data.events.filter(e=>e.type==='recovered').length,1);
+  const path=root+'/entry/batch/'+generation.id;
+  const data=await teaching(sub,path);
+  assert.equal(data.status,200,JSON.stringify(data.data));
+  assert.equal(data.data.citations[0].resourceId,original.resourceId);
+  assert.ok(data.data.tools.some(e=>e.tool.includes('SKILL.md')));
+  const listed=await teaching(sub,root+'?tab=batch');
+  assert.equal(listed.status,200,JSON.stringify(listed.data));
+  const summary=listed.data.items.find(item=>item.id===generation.id);
+  assert.equal(summary.progress.state,'completed');
+  assert.equal(summary.progress.saved,1);
+  assert.doesNotMatch(JSON.stringify(listed.data),/SKILL.md|先复述再举例|清晰简洁/);
+  assert.equal((await teaching('S002',path)).status,404);
+  const copy=await post(root,{kind:'manual',title:'自测复核',template:'课堂笔记',body:'模型评估',
+   expectedRevision:0,batchId:generation.id});
+  const edited=root+'/entry/work/'+copy.workId;
+  assert.equal((await teaching(sub,edited)).data.citations[0].resourceId,original.resourceId);
+  await close();await start();
+  assert.equal((await send(body)).data.state,'completed');
+  assert.equal((await send({...body,generation:{...generation,goal:'变更'}})).status,409);
+  const forged=make('自测题',{count:1,grounding:'forged'});
+  assert.equal((await send(request(forged,'submit'))).status,400);
+  // A provider accepted the request, then the connection disappeared before
+  // a response. A new worker must inspect the existing attempt, not buy it again.
+  const interrupted={...generation,id:randomUUID()};
+  const interruptedKey=hash(JSON.stringify([actor.iss,sub,actor.role,interrupted.id]));
+  const attempts=async()=> (await pool.query('SELECT outcome FROM teaching.studio_provider_calls WHERE batch_key=$1',
+   [interruptedKey])).rows.map(r=>r.outcome);
+  const started=Promise.withResolvers(),release=Promise.withResolvers();
+  block=async()=>{started.resolve();await release.promise;throw Error('Lost provider response')};
+  const dispatched=await send({...body,generation:interrupted});
+  assert.equal(dispatched.status,200,JSON.stringify(dispatched.data));
+  try{
+   await Promise.race([started.promise,delay(15000,null,{ref:false}).then(()=>assert.fail('missing provider attempt'))]);
+   assert.deepEqual(await attempts(),['dispatched']);
+  }finally{release.resolve();block=undefined}
+  const inspect={...read,id:interrupted.id,digest:dispatched.data.digest};
+  async function failure(after){
+   for(let i=0;i<140;i++){
+    const view=await send(inspect);
+    if(view.data.state==='failed'&&view.data.attempt>after)return view.data;
+    await delay(100);
+   }
+   assert.fail('Expected interrupted Studio step');
+  }
+  const halted=await failure(0);
+  assert.deepEqual(await attempts(),['network']);
+  await close();await start();
+  const dispatches=dispatchCounts.get(sub);
+  assert.equal(dispatches,2);
+  assert.equal((await send({...inspect,op:'resume',attempt:halted.attempt})).status,200);
+  assert.match((await failure(halted.attempt)).error,/尚未核清/);
+  assert.equal(dispatchCounts.get(sub),dispatches);
+  assert.deepEqual(await attempts(),['network']);
+  const entering=Promise.withResolvers(),complete=Promise.withResolvers();
+  const revoked={...generation,id:randomUUID(),count:2};
+  block=async()=>{entering.resolve();await complete.promise};
+  try{
+   assert.equal((await send({...body,generation:revoked})).status,200);
+   await Promise.race([entering.promise,delay(15000,null,{ref:false}).then(()=>assert.fail('missing provider dispatch'))]);
+   await post('/resources/'+skill.resourceId+'/archive',{expectedRevision:1});
+  }finally{complete.resolve();block=undefined}
+  const state=async()=> (await pool.query(`SELECT state,jsonb_array_length(data->'steps') AS paid
+   FROM teaching.studio_batches WHERE task_id=$1`,[revoked.id])).rows[0];
+  for(let i=0;i<100&&(await state()).state!=='failed';i++)await delay(100);
+  assert.deepEqual(await state(),{state:'failed',paid:0});
+  for(const query of [path,edited,root+'/receipts/'+copy.requestId])
+   assert.ok([404,409].includes((await teaching(sub,query)).status));
+  assert.equal((await teaching(sub,root+'?tab=batch')).data.items.some(item=>item.id===generation.id),false);
+  for(const command of [read,body])assert.ok([404,409].includes((await send(command)).status));
+  assert.equal(inputs.length,before+3);
+  assert.equal(Number(await redis(['GET',wallet])),balance-2000);
  });
  await t.test('revocation during inference prevents settlement, continuation and reading history',async()=>{
   const current=make(),before=inputs.length,balance=await redis(['GET',wallet]);

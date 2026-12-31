@@ -1,7 +1,9 @@
 import {EventSourceParserStream} from 'eventsource-parser/stream';
 import {z} from 'zod';
 import {parse as parsePartial} from 'partial-json';
-import {enforceServerSafety,serverSafety} from './content-safety.mjs';
+import {sharedState} from './shared-state.mjs';
+import {matchSafety} from '../src/safety-engine.mjs';
+import {serverSafety} from './content-safety.mjs';
 
 // Constrain references to the actual source IDs, while retaining the gateway's
 // independent course validation before any debit or history write.
@@ -58,26 +60,39 @@ function courseAnswer(text,final){
  if(final)throw invalid();
 }
 
-function preview({onDelta,course,env,key}){
+function preview({onDelta,course,env,key,coalesce}){
  // Output policies match normalized substrings across chunk boundaries. With
  // active filters, wait for the entire response before revealing anything.
- const policy=env.CONTENT_SAFETY_DB&&serverSafety(env).read();
- const defer=policy&&policy.policies[scope].enabled&&policy.rules.some(r=>r.enabled&&r.scope===scope);
- let sent='',next=0;
+ const safety=(sharedState(env)||env.CONTENT_SAFETY_DB)&&serverSafety(env);
+ let defer=false;
+ let sent='',next=0,resumeAt=0;
  return async (text,final=false)=>{
-  if(!final&&(!onDelta||defer||text.length<next))return;
+  // One conversation delta requires a new authorization transaction.
+  // Forward the first readable fragment immediately. While storage catches
+  // up, let the next frame carry the accumulated suffix. [DONE] always
+  // revalidates the entire response, even when there is no suffix to emit.
+  if(!final&&(!onDelta||defer||text.length<next||resumeAt&&performance.now()<resumeAt))return;
   // Bound repeated partial parsing on long replies, retaining first-token latency.
   next=text.length+1+Math.floor(text.length/1024);
   let visible=course?courseAnswer(text,final):text;
-  if(visible===undefined)return;
+  if(visible===undefined||coalesce&&!final&&visible===sent)return;
   if(!final){
    // JSON escapes and UTF-16 surrogate pairs can span multiple content deltas.
    visible=visible.replace(/[\ud800-\udbff]$/,'');
   }
   if(!visible.startsWith(sent)||/[\u0000\ud800-\udfff]/u.test(visible))throw invalid();
   if(key&&(text.includes(key)||visible.includes(key)))throw invalid();
-  enforceServerSafety(env,text,scope);
-  if(course)enforceServerSafety(env,visible,scope);
+  if(safety){
+   // Read at each potential emission. A new rule on another host must
+   // immediately stop previews, including text split across stream frames.
+   const {rules,policies}=await safety.read();
+   if(!final&&policies[scope].enabled&&rules.some(r=>r.enabled&&r.scope===scope)){
+    defer=true;
+    return;
+   }
+   if(matchSafety(rules,policies,text,scope).blocked||course&&matchSafety(rules,policies,visible,scope).blocked)
+    throw Object.assign(Error('内容未通过安全规则。'),{status:422});
+  }
   if(key&&!final){
    // Hold back a possible credential prefix even if the next delta never arrives.
    for(let n=Math.min(visible.length,key.length-1);n>0;n--){
@@ -87,6 +102,7 @@ function preview({onDelta,course,env,key}){
   if(visible.length>sent.length){
    await onDelta?.(visible.slice(sent.length));
    sent=visible;
+   if(coalesce&&!final&&sent.trim())resumeAt=performance.now()+100;
   }
  };
 }
@@ -99,8 +115,8 @@ function validUsage(usage){
 
 // Only [DONE] after a normal stop and the include_usage trailer is billable.
 // Network EOF, truncated JSON and provider errors never return a completion.
-export async function readOpenAIStream(response,{onDelta,onUsage,course=false,env=process.env,key,signal}={}){
- const emit=preview({onDelta,course,env,key});
+export async function readOpenAIStream(response,{onDelta,onUsage,course=false,env=process.env,key,signal,coalesce=false}={}){
+ const emit=preview({onDelta,course,env,key,coalesce});
  let text='',stopped=false,usage,id,model,service_tier;
  for await(const data of events(response,signal)){
   if(data==='[DONE]'){

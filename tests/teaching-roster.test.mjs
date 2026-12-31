@@ -80,6 +80,7 @@ test('PostgreSQL teaching migrations and trusted school snapshots',async t=>{
  await t.test('same external identifiers remain isolated by school and term; membership and assignment are both required',async()=>{
   const school=teachingSnapshot();
   school.iss='https://scope.test';
+  school.courses[0].academicYear='2026-2027';
   const other=structuredClone(school);
   other.iss='https://another.test';
   const ids=await replaceRoster(pool,school),foreign=await replaceRoster(pool,other);
@@ -89,6 +90,8 @@ test('PostgreSQL teaching migrations and trusted school snapshots',async t=>{
   const all=[first,second,alien];
   const teacher=actor(school.iss,'T001',all),student=actor(school.iss,'S001',all);
   assert.deepEqual((await me(pool,teacher)).courses.map(c=>c.id),[first,second]);
+  assert.deepEqual((await me(pool,teacher,true,true)).courses.map(c=>c.academicYear),['2026–2027',undefined]);
+  assert.equal((await me(pool,student,true,true)).courses[0].academicYear,'2026–2027');
   assert.deepEqual((await me(pool,student)).courses.map(c=>c.questions),[[]]);
   assert.deepEqual((await me(pool,{...teacher,courseIds:[second]})).courses.map(c=>c.id),[second]);
   await assert.rejects(listWorks(pool,teacher,alien,1,20),status(404));

@@ -1,3 +1,4 @@
+import {compareArchives} from '../deploy/p6-archive.mjs';
 import assert from 'node:assert/strict';
 import {chromium} from 'playwright';
 import getPort from 'get-port';
@@ -202,6 +203,18 @@ try{
  assert.deepEqual([result.files,result.correct,result.bound,result.favorites],[1,true,true,['general:chat']]);
  assert.deepEqual([result.points,result.privateText,result.batch,result.service,result.media,result.visitor,result.seller,result.found,result.stale,result.clean],
   [800,'隔离正文',true,'order','media0','visit',1,true,false,true]);
+ // Compare every authoritative record after a clean-profile import.
+ const secondDownload=restored.waitForEvent('download');
+ await restored.evaluate(async()=>{
+  const copy=await archive.backupBlob(repo.currentProject());
+  const link=document.createElement('a');
+  link.href=URL.createObjectURL(copy);link.download='round-trip.json';link.click();
+ });
+ const comparison=await compareArchives(path,await (await secondDownload).path());
+ console.log('Archive comparison',JSON.stringify(comparison));
+ assert.equal(comparison.exact,true);
+ assert.equal(comparison.missing,1);
+ assert.equal(comparison.missingAfter,1);
  await clean.setOffline(true);
  const external=await restored.evaluate(async other=>{
   const before=repo.currentProject(),data=JSON.parse(localStorage.getItem(root));

@@ -1,13 +1,12 @@
-import {spawn} from 'node:child_process';
+import {startDemoServer} from './demo-vite.mjs';
 import {chromium} from 'playwright';
 import assert from 'node:assert/strict';
 import {readPersistedStore,seedPersistedStore} from './persisted-store.mjs';
-const origin='http://127.0.0.1:4198';
-const server=spawn(process.execPath,['node_modules/vite/bin/vite.js','--host','127.0.0.1','--port','4198','--strictPort'],{stdio:'ignore'});
+const server=await startDemoServer('avatar-test');
+const {origin}=server;
 let browser;
 try{
- for(let i=0;i<80;i++){try{if((await fetch(origin)).ok)break}catch{}await new Promise(r=>setTimeout(r,250))}
- browser=await chromium.launch();const p=await browser.newPage();
+ browser=await chromium.launch({channel:process.env.DIGITAL_AVATAR_BROWSER_CHANNEL});const p=await browser.newPage();
  const button=(scope,name)=>scope.getByRole('button',{name,exact:true});
  await p.goto(origin);await button(p,'学生端').click();await button(p,'校园账号').click();
  await p.getByLabel('校园账号',{exact:true}).fill('S001');await p.getByPlaceholder('请输入密码').fill('Student@2026');await button(p,'登录').click();
@@ -78,4 +77,4 @@ try{
  assert(voiceCalls.some(c=>c.action==='preview'&&c.avatarId&&c.id==='official-1'));
  await button(dialog,'关闭对话测试').click();assert.equal(await dialog.count(),0);
  console.log('Avatar test dialogue, context and billing passed');
-}finally{if(browser)await browser.close();server.kill()}
+}finally{if(browser)await browser.close();await server.close()}

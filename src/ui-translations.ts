@@ -1,4 +1,398 @@
 export const extraTranslations=`
+使用当前校园身份访问沙盒。|Use your current campus identity to access the sandbox.
+执行服务暂不可用，当前只显示已保存的学校回执。|The execution service is unavailable. Only saved school receipts are shown.
+使用当前校园身份读取执行产物。|Use your current campus identity to access execution artifacts.
+仅列出获得服务端核验回执的调用；不含浏览器自报结果。|Only calls with server-verified receipts are listed; browser-reported results are excluded.
+分身调用|Avatar invocation
+历史来源未记录|Historical source not recorded
+使用当前校园身份访问沙盒，无需单独令牌。|Use your current campus identity to access the sandbox. No separate token is required.
+· 回执已过期|· Receipt expired
+教学任务回执|Teaching task receipts
+暂无可核对的教学任务。|No teaching task receipts to verify.
+最近 30 笔；核对原任务不会再次生成或扣费。|Last 30 tasks; verifying an original task does not regenerate content or charge points again.
+查看完整原回执|View the complete original receipt
+核对教学任务|Verify teaching task
+到原答卷批阅|Review the original answer sheet
+已关闭编辑，原教学回执未删除。|Editing closed. The original teaching receipt remains.
+未保存。当前笔记、分身知识库和学生发布不能保留这笔教学任务的原件授权；请在「核对教学任务」中查看原回复。|Not saved. Notes, avatar knowledge bases and student publication cannot preserve the source authorization for this teaching task. View the original reply in Verify teaching task.
+正式教学回执不可覆盖；原回复仍可在「核对教学任务」查看。|Official teaching receipts cannot be overwritten. View the original reply in Verify teaching task.
+此版本仅支持文字输入与答复，图片、音频和视频生成暂不可用。|This version supports text input and replies only. Image, audio and video generation are unavailable.
+小组讨论不支持调用付费市场商品、代扣其他成员积分或使用成员私人挂载与附件。|Groups cannot invoke paid marketplace products, charge other members, or use members' private linked resources and attachments.
+小组仅发送文字消息，不调用付费市场商品。|Groups send text messages only and do not invoke paid marketplace products.
+输入小组讨论文字，输入 @ 可提及成员…|Enter a group message; use @ to mention a member…
+暂不可用|Unavailable
+最多邀请 20 位同课程学生。|Invite up to 20 students from the same course.
+校内小组不开放付费市场商品。|Paid marketplace products are unavailable in school groups.
+邀请有效课程成员加入文字讨论，小组不开放付费市场商品。|Invite authorized course members to a text discussion. Paid marketplace products are unavailable.
+当前商品只提供文字答复，不能生成图片、音频或视频。本次请求未扣费。|This service only answers in text. It cannot generate images, audio or video. No points were charged.
+资料暂时无法读取，请联网后重新打开。|Could not load these materials. Reconnect and reopen the page.
+当前任务需要平台生成队列和作品归档。|This task requires the platform generation queue and artifact archive.
+仅从本机移除记录。云端任务、学习产物和已保存的练习进度仍可找回。|Remove the record from this device only. You can restore the cloud task, study materials and saved practice progress.
+疑问已处理、已撤回或不可见|The question has been handled, withdrawn or is no longer visible.
+挂载版本 ·|Linked version ·
+班级关联由教务维护|The school manages class assignments
+班级关联由教务维护，各班独立设置计划日期。|The school manages class assignments. Set schedule dates separately for each class.
+项目已更新，请重新打开后核对。|This project has changed. Reopen it to review the latest version.
+分身或挂载已变更，请刷新后核对。|This avatar or its linked resources have changed. Refresh to review them.
+请重新打开练习记录。|Reopen the practice record.
+教师和学生自主提交的奖励申请由平台验收，通过后按领取时的规则发放一次。|The platform reviews reward requests from teachers and students. Approved requests are paid once under the rules in effect when the project was claimed.
+通过后按领取时的规则发放奖励。退回后可由参与者补充成果。|Approved rewards follow the rules in effect at claim time. Participants can revise returned submissions.
+位学生 ·|students ·
+确认公开发布申请？审核通过后，访客可使用所选分身及当前全部挂载资料。请先核对公开授权。|Submit for public release? Visitors will be able to use this avatar and all its current linked resources after approval. Verify permission to share them first.
+记录已在其他设备更新，请刷新后核对。|Another device updated this record. Refresh to review the latest version.
+官方分身已提交发布|Official avatar submitted for publication
+官方商品暂不支持这些挂载，未保存。|These links are unavailable for official listings. Changes were not saved.
+校内试调需使用已授权的模型服务。|Testing requires a model service authorized by your school.
+校方问答由发布方维护|School Q&A is managed by its publisher
+分组已变化，请重新核对。|The group has changed. Review it again.
+角色分工已更新|Group responsibilities updated
+已保存为技能草稿，请调试后再发布。|Saved as a skill draft. Test it before publishing.
+请重新打开技能管理。|Reopen skill management.
+调用记录未确认，请勿重复调用。|This call is unconfirmed. Do not repeat it.
+校方导入题目由发布方维护|Questions imported by the school are managed by their publisher
+已计提分成 · 积分|Accrued share · points
+查看班级、课程和学生关联。|View class, course and student assignments.
+校方导入资料由发布方维护。|Materials imported by the school are managed by their publisher.
+资料已发布|Materials published
+标准答案最多 2000 字，请精简后保存。|Shorten the reference answer to 2,000 characters before saving.
+请填写有效的课程问题。|Enter a valid course question.
+当前学校账户不支持此操作。|This action is unavailable for your school account.
+无法保留原请求编号，请检查浏览器存储设置后重试。|Unable to save the original request ID. Check your browser storage settings and try again.
+已显示前 100 个账号，请缩小筛选范围或在用户管理中分页查看。|Showing the first 100 accounts. Refine the filters or use the pages in User Management.
+按姓名、账号、授权或状态筛选。|Filter by name, account, permission or status.
+按校方名册查看管理员及其有效授权。|View administrators and their current permissions from the school directory.
+校方授权仅供查阅。|School permissions are read-only.
+按分组展开查看菜单。|Expand a group to see its menus.
+按校方有效授权项查看关联账号数与对应菜单。|View the account count and available menus for each current school permission.
+校方授权|School permissions
+该授权没有对应的上游菜单。|This permission has no corresponding menu.
+该授权由学校统一维护。|The school manages this permission.
+当前学校名册。|Current school directory.
+校方仅提供学校节点和名册统计。|The roster provides the school and its directory statistics only.
+自测记录已更新，请核对本人答题历史。|Your quiz record has changed. Check your answer history.
+按身份查看校方名册与管理员授权。|View the school directory and administrator permissions by role.
+查看管理员账号|View administrator accounts
+选择课程|Choose a course
+请检查作品服务、来源、标题、简介和公开授权。|Check the publication service, source, title, description and consent to publish.
+保存后停止服务端自动发放。|Saving will stop automatic grants on the server.
+保存后由服务器按学校名单自动执行，请核对预览。|Check the preview. The server will use the school roster after you save.
+停用已保存规则|Disable saved rule
+按学校授权名单预览，由服务器按已保存规则执行。|Preview the authorized school roster. The server will apply the saved rule.
+兑换码已创建|Redemption code created
+兑换码状态已更新。|Redemption code status updated.
+发放记录已更新，请重新核对。|The grant history has changed. Check it again.
+正在提交发放，请保持页面打开。|Submitting the grant. Keep this page open.
+确认后将核对名单并整批入账。|After confirmation, the server will verify the roster and credit all recipients together.
+确认后将锁定名单并分批入账。|After confirmation, the roster will be locked and credits issued in batches.
+重复创建任务会再次发放。|Creating another task will issue the credits again.
+% · 由服务端统一配置|% · Set on the server
+未读取到校园结算规则。|Could not retrieve the school settlement policy.
+校园结算规则由服务端维护，无法写入本机。|The server manages school settlement rules. Local changes cannot be saved.
+暂无已确认的授权。|No confirmed grants.
+当前仅支持本地测试账号，请勿输入真实校园密码。|Use only local test accounts here. Do not enter your school password.
+请使用学校统一身份认证登录。|Sign in with your school account.
+请确认学校会话后重试。|Verify your school session and try again.
+截止时间已过或无效，请调整后再发布|Choose a valid future deadline before publishing.
+请重新打开作业核对题目。|Reopen the assignment and check the questions.
+课程分组或班级已变化，请重新选择。|The course group or class changed. Select it again.
+请在服务记录中核对已结算的积分。|Check the settled credits in your service history.
+审核师生商品，管理正式发布状态。|Review teacher and student products and manage their publication status.
+请使用已授权的会话连接。|Connect using an authorized session.
+查看已确认的服务扣费与收益分账。|View confirmed service charges and revenue shares.
+· 第|· Question
+单选题|Single choice
+判断题|True or false
+多选题|Multiple choice
+结合所选原文和平台模型生成|Use the selected source and platform model to generate
+题型|Question type
+，附正确答案、解析和出处。模型调用按实际用量扣除积分。|, including answers, explanations and sources. Model usage is charged in credits.
+已有发放成功的批次，请核对发放记录后再发放。|A grant has already been posted. Check the grant history before issuing another.
+· 允许开放平台调用|· Open API access allowed
+。服务会使用所选分身及其全部挂载资料，提交前请核对授权。|. The service uses the selected avatar and all its attached resources. Verify permissions before submitting.
+使用正式服务目录和审核结果。课程专属服务仅供授权用户使用。|The service directory and review results come from the server. Course services require authorization.
+原服务已变化，请核对服务列表。|The service has changed. Check the service list.
+撤回后该版本将下架，确认继续？|Withdrawing this version will take it off the market. Continue?
+无挂载资源|No attached resources
+暂无提交审核的正式服务。|No services submitted for review.
+调用模型|Model
+选择可用模型|Select an available model
+请到服务市场选择当前账号可用的课程服务。|Choose an available course service in the service market.
+查看已有回执|View existing receipt
+市场已暂停发布和调用，仍可下架服务或撤销授权。|Publishing and calls are paused. You can still withdraw services or revoke access.
+服务响应无效|Invalid service response
+关闭显示|Hide key
+已撤销|Revoked
+已过期|Expired
+· 发布投递异常|· Publication delivery issues
+· 已结算|· Settled
+· 模拟余额|· Simulated balance
+· 结果待核对|· Results awaiting reconciliation
+· 运营超时|· Overdue cases
+查询访客余额|Check guest balance
+部分积分正由任务占用。|Some credits are reserved for ongoing tasks.
+访客积分由学校管理员授权发放，独立于原访客账户。|School administrators issue guest credits separately from previous guest accounts.
+无法读取访客余额，请稍后重试。|Cannot read guest balance. Try again later.
+咨询留资|Contact the provider
+买家作品|Customer showcase
+实训订单|Practice order
+公告|Announcement
+工单|Support ticket
+申诉|Appeal
+待受理|Awaiting response
+跟进中|In progress
+待确认|Awaiting confirmation
+履约中|Fulfilling
+已交付|Delivered
+已退款|Refunded
+撤回|Withdraw
+补充说明|Add a comment
+跟进|Follow up
+办结|Resolve
+确认模拟扣款|Confirm simulated charge
+实训结算|Practice settlement
+浏览|Browse
+留资|Contact
+调用|Calls
+无法加载运营记录。|Could not load operations.
+验证码已发送。|Verification code sent.
+访客登录|Visitor sign-in
+发送验证码|Send code
+验证并登录|Verify and sign in
+请选择服务记录|Select a service call
+评分|Rating
+请留下需求，服务方将通过此记录回复。请勿填写个人联系方式。|Describe your request. The provider will reply here. Omit personal contact details.
+从服务交付原文中摘录可公开的片段，审核通过后展示。|Choose a shareable excerpt from the original response. It will be displayed after approval.
+公告由另一位运营人员审核后发布。|Another operator must approve the announcement before publication.
+用本版本练习报价，确认时关联已有服务记录。实训不发起新调用，不动用真实积分。|Practice quoting this version. Link an existing service call when confirming. Practice creates no new calls or real credit charges.
+模拟报价|Simulated quote
+生成模拟订单|Create practice order
+我|Me
+对方|Other party
+我的|Mine
+模拟余额|Simulated balance
+请在对应商品详情页确认实训订单。|Confirm the practice order on the matching product page.
+处理历史|Activity history
+减少权限将使该访客的所有设备退出登录。|Reducing access signs this visitor out on every device.
+变更原因|Reason for change
+保存授权|Save access
+运行正常|Healthy
+任务积压|Task backlog
+结果待核对|Unconfirmed results
+发布投递异常|Publication issues
+运营超时|Overdue requests
+确认告警|Acknowledge
+互动与评价|Contact and reviews
+运营记录|Operations
+访客管理|Visitor access
+值班告警|On-call alerts
+近七天经营周报|Last seven days
+线索|Leads
+已办结|Resolved
+绩效分成|Revenue share
+服务市场加载失败，请检查连接后刷新。|Could not load the service market. Check your connection and refresh.
+此分享已失效，请联系发布者获取新链接。|This link has expired. Ask the publisher for a new link.
+正在核对市场授权…|Checking market access…
+· 已接收|· Received
+任务|Task
+其他设备已继续此会话，请从服务记录打开最新一轮。|This conversation continued on another device. Open the latest turn in Service history.
+发起服务会话|Start a conversation
+发送并计费|Send and charge credits
+同意按本版本输入与输出单价结算，实际积分以服务回执为准。|I agree to the listed input and output rates for this version. The receipt shows the final charge.
+条事件|events
+正在核对任务|Checking task
+继续对话|Continue conversation
+输入你的问题|Enter your question
+连接中断，正在续读|Connection lost. Resuming the response…
+重新查询任务|Check task again
+· 平台佣金|· Platform commission
+· 挂载版本|· Resource version
+· 模型版本|· Model version
+· 输入 / 输出|· Input / output
+下架后现有链接与授权均无法继续调用。确认下架？|Existing links and app grants will stop working. Withdraw this service?
+仅限站内调用|On-site use only
+作者绩效|Creator earnings
+作者绩效为累计计提，实际到账以钱包流水为准。|Creator earnings show accrued credits. Check the wallet ledger for posted credits.
+已计提|Accrued
+次 ·|calls ·
+待复核|Pending review
+待到账|Awaiting credit
+提交人|Submitted by
+复核人|Reviewed by
+确认向作者发放积分？|Issue these credits to the creator?
+提交结算|Submit for settlement
+复核并发放|Approve and credit
+驳回结算|Reject settlement
+按原批次重试|Retry this batch
+结算批次|Settlement batch
+钱包流水号|Wallet transaction
+允许应用调用|App access enabled
+允许授权应用调用|Allow authorized apps to use this service
+其他设备已更新此服务，请核对最新版本后重新编辑。|Another device updated this service. Check the latest version before editing again.
+分身版本|Avatar version
+发布服务|Publish service
+发布者|Publisher
+同意所选分身使用已挂载的技能和知识库回答购买者，不含私人笔记。新版本审核期间，旧版暂停服务。|I authorize the selected avatar to answer buyers using attached skills and knowledge bases, excluding private notes. The previous version will pause during review.
+处理说明|Decision notes
+已结算|Settled
+平台留存|Platform share
+扣款|Charged
+挂载资源|Attached resources
+提交新版本|Submit new version
+撤回申请|Withdraw submission
+教学班编号|Class ID
+暂无可用的已发布模型。|No published models are currently available.
+暂无已提交的服务|No services submitted
+暂无待处理服务|No services to review
+暂无服务结算记录|No settlements yet
+服务模型|Service model
+服务说明|Service description
+查看与分享|View and share
+积分/千 tokens|credits per 1,000 tokens
+请先在校园工作台创建分身。|Create an avatar in the campus workspace first.
+请由其他管理员审核。|Ask another administrator to review this submission.
+请选择模型|Select a model
+输入单价（积分/千 tokens）|Input rate (credits per 1,000 tokens)
+输出单价（积分/千 tokens）|Output rate (credits per 1,000 tokens)
+通过审核|Approve
+使用学校账号登录|Sign in with your school account
+关闭服务市场|Close service market
+其他页面已有待核对请求，请刷新。|Another tab has a pending request. Refresh to check it.
+刷新|Refresh
+刷新服务市场|Refresh service market
+复制链接|Copy link
+已复制|Copied
+已收到服务端回执。|Server receipt received.
+市场导航|Market navigation
+市场账号与工作台不一致，请重新登录。|The market and workspace accounts differ. Sign in again.
+当前账号没有市场管理权限。|This account cannot manage the service market.
+当前账号没有调用权限。|This account cannot invoke this service.
+待核对请求|Pending request
+按原内容重试|Retry original request
+提交结果待确认，请用原编号重试。|Submission status unknown. Retry using the original request ID.
+搜索服务、分身或模型|Search services, avatars or models
+无法保存请求编号，已暂停提交。|Unable to save the request ID. Submissions are paused.
+无法读取服务市场，请检查网络后重试。|Cannot load the service market. Check your connection and try again.
+暂无匹配的可用服务|No matching services
+暂无服务记录|No service history
+服务已下架、版本已变更或当前账号无权查看。|This version is unavailable or your account no longer has access.
+服务市场|Service market
+服务市场管理|Service market administration
+未能确认退出，请重试。|Could not confirm sign-out. Please try again.
+查看会话与回执|View conversation and receipt
+查看服务|View service
+版本分享链接|Version-specific link
+登录并获得调用权限后即可使用此服务。|Sign in and obtain access to use this service.
+登录身份已更改，请刷新页面。|The signed-in account has changed. Reload this page.
+请先登录校园账号。|Sign in with a school account first.
+请求编号|Request ID
+请选中链接并手动复制。|Select and copy the link manually.
+返回工作台|Back to workspace
+连接中断，恢复后将重新核对授权。|Disconnected. Access will be checked on reconnection.
+退出访客账号|Sign out as guest
+我的服务|My services
+商品审核|Product review
+应用授权|App permissions
+公开|Public
+校内|Campus
+指定教学班|Selected class
+发布中|Publishing
+已上架|Listed
+等待生成|Queued
+正在生成|Generating
+正在核对费用与结果，请勿重复提交|Checking charges and results. Do not resubmit.
+任务授权已撤销|Task access revoked
+开放应用授权|App access
+本站尚未启用开放平台。|App access is unavailable on this site.
+应用名称|App name
+最多请求次数|Maximum requests
+我同意该应用在 24 小时内调用此版本，按商品费率从我的账户扣除积分。|I authorize this app to call this version for 24 hours and charge my credits at the listed rates.
+重试原申请|Retry original request
+授权并生成凭据|Grant access and issue key
+凭据仅显示一次，请妥善保存。|Save the key securely. You will only see it once.
+刷新授权|Refresh access
+暂无应用授权。|No apps have been authorized.
+撤销授权|Revoke access
+已撤销授权。|Access revoked.
+授权已生成，凭据无法再次显示。请撤销后重新授权。|This grant exists and the key cannot be shown again. Revoke the grant before issuing a new one.
+授权结果待核对，请联网后刷新或重试原申请。|Authorization is unconfirmed. Reconnect to refresh or retry the original request.
+撤销结果待核对，请联网后刷新。|Revocation is unconfirmed. Reconnect and refresh to check.
+无法核对授权，请联网后刷新。|Unable to check app access. Reconnect and refresh.
+请求结果待核对，请检查积分流水。|Check your credit history to confirm this request.
+自动积分发放|Automatic credit grants
+自动发放规则有未保存修改，确认离开？|Leave without saving the automatic grant rules?
+规则已启用|Rules enabled
+规则未启用|Rules disabled
+后台按学校名单执行，关闭浏览器后继续发放。旧浏览器规则需重新核对。|The server uses the school directory and continues after you close the browser. Review previous browser rules before enabling them.
+重新读取规则|Reload rules
+载入本机规则草稿|Load local draft
+最近检查|Last checked
+确认停用规则|Disable these rules?
+停用规则|Disable rules
+确认启用并保存|Save and enable
+核对发放预览|Review grants
+生效日期|Effective date
+每月发放日|Monthly grant day
+北京时间，错过当月发放日可在当月补发。|Uses Beijing time. Missed grants can be applied within the same month.
+为生效日前已有账户补发一次注册赠送|Grant existing accounts a one-time sign-up bonus
+新账户当月基础赠送按剩余天数折算（注册赠送不折算）|Prorate monthly base credits for new accounts by remaining days. Sign-up bonuses are paid in full.
+· 已核对历史发放|· Verified past grants
+笔 · 待发笔数|grants · Pending
+· 预计积分|· Estimated credits
+导出校园作品|Export for campus Studio
+此作品无法导出，请核对来源和文件大小。|Unable to export this work. Check its sources and size.
+工作区输入文件|Workspace input file
+持久工作区|Persistent workspace
+请选择本人保存的文件版本|Select a saved file version
+在本次临时目录通过 inputs/source 读取副本。新产物独立保存，原件不变。|Read the copy at inputs/source in the temporary directory for this run. New outputs are saved separately.
+Studio 任务|Studio jobs
+下载私人文本|Download private text
+单独下载关联原件|Download linked originals separately
+可逐个保存本人上传的知识原件和本人当前技能包。课程引用、官方资料、他人或归属不明的资料、示例、缺件和仅有指令的旧快照均不导出。|You can save your uploaded originals and current skill packages one at a time. Course references, official resources, other or unknown owners, samples, incomplete files and instruction-only snapshots are excluded.
+请先核对文件归属和内容。下载后在校园工作台打开“资源与挂载”，逐个新建资源、上传并挂载到分身。这里不会自动上传。|Check the ownership and contents first. After downloading, open Resources and links in the campus workspace, create and upload each resource, then link it to your avatar. Nothing is uploaded automatically.
+没有可单独导出的关联原件。|No linked originals can be exported separately.
+知识原件|Knowledge original
+下载知识原件|Download knowledge original
+下载技能包 ZIP|Download skill ZIP
+已核对，确认下载|Reviewed, confirm download
+不随文本迁移|Excluded from the transfer
+分身名称|Avatar name
+分身简介|Avatar introduction
+只导出你选中的名称、简介和人格文本。文件含私人内容，请妥善保管，在校园工作台确认后导入。|Only the selected name, introduction and personality text are exported. Keep this private file safe and confirm the import in your campus workspace.
+我已核对文本归属和内容，确认可以导出。|I reviewed the text and confirm I have permission to export it.
+技能|Skills
+文件引用|File references
+文件缺失、为空或无法核对|Missing, empty or unverified files
+文本待核对|Text to review
+本人分身|My avatars
+本机实训订单|Local training orders
+本机用量记录|Local usage records
+本机积分流水|Local credit transactions
+本机账号、权限、订单、余额和成绩不随文件迁移。|Local accounts, permissions, orders, balances and grades are excluded.
+本机资料已变化或无法读取。请关闭后重新核对。|Local data changed or is unavailable. Close and reopen to review it.
+本机资料清单|Local inventory
+来源授权待核对|Source access to review
+正在清点本机资料…|Checking local data…
+知识条目|Knowledge entries
+创建者不明的知识条目|Knowledge entries with unknown authors
+他人创建的知识条目|Knowledge entries created by others
+示例知识条目|Sample knowledge entries
+示例技能|Sample skills
+Studio 示例任务|Sample Studio jobs
+统计范围限本机当前账号。检查知识库原件和技能包当前文件，不含其他设备与历史版本。|This inventory covers the current account on this device, including original knowledge files and current skill packages. Other devices and older versions are excluded.
+请选择分身|Choose an avatar
+迁移分身文本|Transfer avatar text
+选择本机分身|Select a local avatar
+项目版本|Project revision
+技能包|Skill packages
+子分身|Child avatars
+MCP 工具|MCP tools
+音色绑定|Voice settings
+记忆|Memory
+分享授权|Sharing permissions
+缺失的关联|Missing links
+授权待核实|Access to verify
+分身迁移文件格式无效。|Invalid avatar transfer file.
+分身迁移文件过大。|Avatar transfer file is too large.
 原件与校方文本核对|Check the original file against the school’s text
 文件指纹由提交设备计算。校方文本匹配仅核对章节节选，不能证明原件相同。|The submitting device calculates the file fingerprint. A match with the school’s text covers only chapter excerpts and cannot prove that the files are identical.
 原件指纹相同|The file fingerprints match
@@ -785,6 +1179,26 @@ export const extraTranslations=`
 核对支付|Verify Payment
 重试入账|Retry Credit
 登记财务处理|Record Finance Action
+回单已核对，待积分冲正|Receipt checked, point reversal pending
+积分冲正处理中|Point reversal in progress
+积分已冲正，待财务登记|Points reversed, finance entry pending
+核对退款回单|Check refund receipt
+冲正积分|Reverse points
+核对冲正结果|Check reversal
+退款冲正|Refund reversal
+已记录外部退款回单。|External refund receipt recorded.
+积分冲正已确认。|Point reversal confirmed.
+外部退款回单|External refund receipt
+渠道支付交易号|Payment provider transaction ID
+历史登记，需另核对回单与积分|Legacy entry. Verify the receipt and point adjustment separately.
+请先在支付渠道核验全额退款。登记回单不会发起渠道退款或扣减积分。|Verify the full refund with the payment provider first. Recording a receipt does not issue a refund or deduct points.
+渠道退款回单编号|Provider refund receipt number
+退款金额（元）|Refund amount (CNY)
+已核实原渠道全额退款回单|I verified the full refund with the original payment provider
+本操作从原账户扣回本单全部积分。重复确认同一笔冲正不会再次扣款。|This deducts all points for this order from the original account. Confirming the same reversal again will not deduct more points.
+已核对原账户和待冲正积分|I verified the original account and points to reverse
+保存退款回单|Save refund receipt
+确认积分冲正|Confirm point reversal
 凭证|Reference
 没有匹配的订单|No matching orders
 暂无充值订单|No recharge orders yet
@@ -3232,4 +3646,32 @@ CSV 名单预览|CSV roster preview
 教师可修改；完整填写并同步后才发布到学生端“试试这样问”|Instructors can edit these questions. Complete all fields and sync to publish them in the student portal under “Try asking”.
 整理后的内容保存为分身知识库条目，原对话保持不变。平台模型和积分规则沿用普通对话。|The edited content is saved as an avatar knowledge base entry. The original conversation is unchanged. Standard chat model and points rules apply.
 整理后的回复已保存到分身知识库，原聊天记录未修改。|The edited reply has been saved to the avatar knowledge base. The original chat history is unchanged.
+学生名单申请|Student roster requests
+新增学生申请|Request additional students
+学生账号（每行一个或用逗号分隔）|Student account IDs (one per line or comma-separated)
+提交新增学生申请|Submit student addition request
+提交或批准申请均不会直接增加班级成员，只有学校权威名单同步确认后才会显示生效。|Submitting or approving a request does not add class members directly. It becomes effective only after the official school roster confirms the change.
+该课程已结束，暂不能提交新增名单申请。|This course has ended. New roster requests cannot be submitted.
+学校申请记录|School request records
+正在核对或暂无法读取学校申请记录。|Checking school request records, or temporarily unable to read them.
+暂无名单申请。|No roster requests.
+申请学生账号：|Requested student account IDs:
+审核说明：|Review explanation:
+审核原因（必填）|Review reason (required)
+审核原因|Review reason
+驳回申请|Reject request
+批准申请|Approve request
+已提交 · 待审核|Submitted · Awaiting review
+已批准 · 等待学校名单同步|Approved · Awaiting school roster sync
+已生效 · 学校名单已确认|Effective · Confirmed by school roster
+已失效 · 名单或权限发生变化|Stale · Roster or permission changed
+请检查学生账号格式、名单数量或审核原因。|Check student account ID formatting, roster size or review reason.
+请求未发送，无法保存恢复记录。|Request not sent. Recovery record could not be saved.
+服务已确认，但无法清除恢复记录；请刷新核对。|The service confirmed the request, but its recovery record could not be cleared. Refresh to verify.
+服务已确认请求。请以下方学校记录为准；审核通过不会直接修改学生名单。|The service confirmed the request. Refer to the school records below; approval does not directly change the roster.
+请核对最新记录后重新操作。|Check the latest records before retrying.
+请求结果未确认；请使用原请求核对重试，不要重新提交。|The request result is unconfirmed. Retry the original request for verification; do not create a new one.
+无法读写请求恢复记录，请刷新页面后核对，暂不能提交。|Cannot read or write the request recovery record. Refresh to verify; submission is unavailable until then.
+存在结果未确认的请求。系统保留原请求编号，不会创建新的申请。|A request has an unconfirmed result. Its original identifier is preserved and no new request will be created.
+使用原请求核对重试|Verify and retry original request
 `;

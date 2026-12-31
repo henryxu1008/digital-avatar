@@ -4,7 +4,7 @@ export type AutomationSnapshot={
  users:{id:string;name:string;role:string;status:string;major?:string;createdAt?:string}[];
  visitors:{id:string;name:string;status?:string;createdAt?:string}[];
  classes:{id:string;teacherId:string;teacherIds?:string[];studentIds:string[]}[];
- courses:{id:number;courseGroupId?:string;name:string;classId:string;teachingStatus?:string;teachingStartDate?:string;teachingEndDate?:string}[];
+ courses:{id:number;courseGroupId?:string;name:string;classId:string;teacherIds?:string[];teachingStatus?:string;teachingStartDate?:string;teachingEndDate?:string}[];
 };
 export type CreditAutomationRule={
  enabled:boolean;effectiveDate:string;day:number;prorateNewAccounts:boolean;includeExistingRegistration:boolean;
@@ -19,6 +19,8 @@ export type AutomationLine={label:string;amount:number;courseKey?:string};
 export type AutomationAward={id:string;accountId:string;role:CreditRole;period:string;kind:'registration'|'monthly'|'special';amount:number;lines:AutomationLine[];createdAt:string;ruleVersion:string};
 export type AutomationPlan={awards:AutomationAward[];issues:string[];period:string;total:number;roleTotals:Partial<Record<CreditRole,number>>};
 export const creditRoles:CreditRole[]=['教师端','学生端','访客端'];
+export const automationAwardId=(kind:AutomationAward['kind'],bucket:string,role:CreditRole,accountId:string)=>
+ 'auto:'+kind+':'+encodeURIComponent(bucket)+':'+role+':'+encodeURIComponent(accountId);
 const rounded=(n:number)=>Math.round((n+Number.EPSILON)*10000)/10000;
 export function campusDate(now:Date){return new Date(now.getTime()+8*3600000).toISOString().slice(0,10)}
 function validDate(v:string){return /^\d{4}-\d{2}-\d{2}$/.test(v)&&Number.isFinite(Date.parse(v))&&new Date(v).toISOString().slice(0,10)===v}
@@ -62,11 +64,11 @@ export function planCreditAutomation(s:AutomationSnapshot,r:CreditAutomationRule
  const taughtBy=new Map<string,typeof courses>(),enrolledBy=new Map<string,typeof courses>();
  for(const c of courses){
   const cl=classes.get(c.classId)!;
-  for(const id of new Set(cl.teacherIds??(cl.teacherId?[cl.teacherId]:[]))){const list=taughtBy.get(id)||[];list.push(c);taughtBy.set(id,list)}
+  for(const id of new Set(c.teacherIds??cl.teacherIds??(cl.teacherId?[cl.teacherId]:[]))){const list=taughtBy.get(id)||[];list.push(c);taughtBy.set(id,list)}
   for(const id of new Set(cl.studentIds)){if(!studentIds.has(id))continue;const list=enrolledBy.get(id)||[];list.push(c);enrolledBy.set(id,list)}
  }
  function add(accountId:string,role:CreditRole,kind:AutomationAward['kind'],bucket:string,lines:AutomationLine[]){
-  const id='auto:'+kind+':'+encodeURIComponent(bucket)+':'+role+':'+encodeURIComponent(accountId);
+  const id=automationAwardId(kind,bucket,role,accountId);
   const amount=rounded(lines.reduce((n,l)=>n+l.amount,0));
   if(!Number.isSafeInteger(Math.round(amount*10000))||amount<0){
    if(!issues.includes('发放金额超出安全范围，请调整费率。'))issues.push('发放金额超出安全范围，请调整费率。');
@@ -90,9 +92,10 @@ export function planCreditAutomation(s:AutomationSnapshot,r:CreditAutomationRule
     const taught=taughtBy.get(u.id)||[];
     const groups=new Map<string,{share:number;course:typeof courses[number]}>(),classShares=new Map<string,{share:number;courses:Map<string,typeof courses[number]>}>(),studentShares=new Map<string,{share:number;course:typeof courses[number]}>();
     for(const c of taught){
-     const cl=classes.get(c.classId)!,teachers=new Set(cl.teacherIds??(cl.teacherId?[cl.teacherId]:[])),share=1/Math.max(1,teachers.size);
+     const cl=classes.get(c.classId)!,teachers=new Set(c.teacherIds??cl.teacherIds??(cl.teacherId?[cl.teacherId]:[])),share=1/Math.max(1,teachers.size);
      if(!groups.has(key(c))||groups.get(key(c))!.share<share)groups.set(key(c),{share,course:c});
      const classShare=classShares.get(cl.id)||{share,courses:new Map<string,typeof c>()};
+     classShare.share=Math.max(classShare.share,share);
      classShare.courses.set(key(c),c);classShares.set(cl.id,classShare);
      for(const id of new Set(cl.studentIds))if(studentIds.has(id)){
       const relation=JSON.stringify([key(c),id]);

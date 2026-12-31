@@ -39,13 +39,22 @@ async function coursesFor(client:PoolClient,actor:Actor,ids:number[]){
 }
 
 async function authorizeCommand(client:PoolClient,actor:Actor,command:Command):Promise<CourseRow[]>{
- if(isExperiment(command))return [await authorizeExperimentCommand(client,actor,command)];
+ if(isExperiment(command)){
+  const primary=await authorizeExperimentCommand(client,actor,command);
+  if(command.kind!=='expAssign'||!command.body.additional)return [primary];
+  const ids=[command.courseId,...command.body.additional.map(t=>t.courseId)];
+  if(new Set(ids).size!==ids.length)fail(400,'实验安排包含重复班级。');
+  return coursesFor(client,actor,ids);
+ }
  if(isIntervention(command))return [await authorizeInterventionCommand(client,actor,command)];
  if(command.kind==='alertDecision')return [await authorizeDecision(client,actor,command.courseId,command.body.studentId)];
  if(command.kind==='graph'||command.kind==='restoreGraph')return [await authorizedGraphCourse(client,actor,command.courseId)];
  if('courseId' in command)return [await authorizeLearning(client,actor,command)];
  if(actor.role!==(command.kind==='submit'?'学生端':'教师端'))fail(404,'教学资源不存在。');
- if(command.kind==='batch')return coursesFor(client,actor,command.body.targets.map(t=>t.courseId));
+ if(command.kind==='batch'){
+  const {targets,sourceCourse}=command.body;
+  return coursesFor(client,actor,(sourceCourse?[...targets,sourceCourse]:targets).map(t=>t.courseId));
+ }
  if(command.kind==='deadline'){
   const {rows}=await client.query<{course_id:number}>(`
    SELECT a.course_id FROM teaching.assignments a JOIN teaching.courses c USING(course_id)
@@ -70,7 +79,13 @@ async function readReceipt(client:PoolClient,actor:Actor,requestId:string):Promi
  else if(row.intervention_batch_id!==null)await authorizeInterventionBatch(client,actor,row.intervention_batch_id);
  else if(row.intervention_id!==null)await authorizeIntervention(client,actor,row.intervention_id);
  else if(row.experiment_template_id!==null)await authorizeExperimentTemplate(client,actor,row.experiment_template_id);
- else if(row.experiment_assignment_id!==null)await authorizeExperimentAssignment(client,actor,row.experiment_assignment_id);
+ else if(row.experiment_assignment_id!==null){
+  await authorizeExperimentAssignment(client,actor,row.experiment_assignment_id);
+  if(row.course_ids.length>1){
+   await coursesFor(client,actor,row.course_ids);
+   for(const target of row.result.targets.slice(1))await authorizeExperimentAssignment(client,actor,target.learningId!);
+  }
+ }
  else if(row.experiment_run_id!==null)await authorizeExperimentRun(client,actor,row.experiment_run_id);
  else if(row.alert_decision_id!=null)await authorizeDecisionReceipt(client,actor,row.alert_decision_id);
  else await coursesFor(client,actor,row.course_ids);
@@ -88,25 +103,33 @@ async function sharedSources(client:PoolClient,courses:CourseRow[],body:BatchInp
  const refs=body.questions.flatMap(q=>q.sourceQuestion?[q.sourceQuestion]:[]);
  const sources=new Map<string,PaperSource>();
  if(!refs.length)return sources;
- if(courses.some(c=>c.group_id!==courses[0].group_id))fail(400,'题库题目只能用于同一课程组。');
+ if(courses.some(c=>c.group_id!==courses[0].group_id||c.term!==courses[0].term))fail(400,'题库题目只能用于同一学期的同一课程组。');
  // Compare the approved originals, including keys and materials. Independent
  // random presentation orders are not a difference between approved versions.
- const {rows}=await client.query<PaperSource&{source:unknown}>(`
-  SELECT q.id,q.version,q.question,q.options,q.correct,q.explanation,q.point,q.material,q.definition,v.source
+ const {rows}=await client.query<PaperSource&{course_id:number;source:unknown}>(`
+  SELECT q.course_id,q.id,q.version,q.question,q.options,q.correct,q.explanation,q.point,q.material,q.definition,v.source
   FROM teaching.questions q JOIN teaching.question_versions v USING(course_id,id,version)
   WHERE q.course_id=ANY($1::int[]) AND q.id=ANY($2::text[]) AND q.enabled AND q.assignment_enabled
    AND ($3 OR q.definition IS NULL)
   ORDER BY q.course_id,q.id`,[courses.map(c=>c.course_id),refs.map(q=>q.id),body.paperVersion===2]);
  const approved=new Map<string,string>();
+ const byCourse=new Map<number,Map<string,typeof rows[number]>>();
  for(const row of rows){
+  if(!byCourse.has(row.course_id))byCourse.set(row.course_id,new Map());
+  byCourse.get(row.course_id)!.set(row.id,row);
+ }
+ for(const course of courses)for(const [index,item] of body.questions.entries()){
+  const ref=item.sourceQuestion;
+  if(!ref)continue;
+  const at=course.class_name+'第 '+(index+1)+' 题';
+  const row=byCourse.get(course.course_id)?.get(ref.id);
+  if(!row||row.version!==ref.version)fail(409,at+'已变更、停用或版本不一致，请重新选题。');
+  if(row.material&&!course.materials.includes(row.material))fail(409,at+'关联资料不可用，请重新选题。');
   const content=digest(row.source);
-  if(approved.has(row.id)&&approved.get(row.id)!==content)fail(409,'各班题库内容不一致，请重新选题。');
+  if(approved.has(row.id)&&approved.get(row.id)!==content)fail(409,at+'题库内容不一致，请重新选题。');
   approved.set(row.id,content);
   sources.set(row.id,row);
  }
- if(rows.length!==courses.length*new Set(refs.map(ref=>ref.id)).size)
-  fail(409,'题目已变更、停用或各班版本不一致，请重新选题。');
- if(refs.some(ref=>sources.get(ref.id)?.version!==ref.version))fail(409,'题目已变更、停用或各班版本不一致，请重新选题。');
  return sources;
 }
 
@@ -114,20 +137,27 @@ async function batch(client:PoolClient,actor:Actor,courses:CourseRow[],body:Batc
  if(new Set(courses.map(c=>c.course_id)).size!==courses.length)fail(400,'教学班不能重复。');
  for(const [i,c] of courses.entries()){
   if(c.phase==='已结束')fail(409,'已结课的教学班不能布置作业。');
-  const target=body.targets[i];
+  const target=body.targets[i]??body.sourceCourse;
+  if(!target||target.courseId!==c.course_id)fail(409,'教学班已变更，请重新选择。');
+  if(body.sourceCourse&&(c.group_id!==courses[0].group_id||c.term!==courses[0].term))fail(409,'课程组或学期已变更，请重新选择。');
   if(c.roster_version!==target.rosterVersion||c.bank_version!==target.bankVersion)
    fail(409,'名单或题库已更新，请刷新后核对。');
  }
  if(body.kind==='测验'&&body.paperVersion!==2)fail(400,'教师测验需要新版试卷。');
- const sources=await sharedSources(client,courses,body);
+ // Compare against the original bank even when it was not selected for delivery.
+ const recipients=courses.slice(0,body.targets.length);
+ const sources=await sharedSources(client,body.sourceCourse?[courses[courses.length-1],...recipients]:courses,body);
  const check=body.allowPublished?undefined:await confidentialCheck(client,{
   iss:actor.iss,groups:[...new Set(courses.map(c=>c.group_id))],
  });
  const batchId=randomUUID();
  const targets:Targets=[];
  await client.query('INSERT INTO teaching.batches(id,iss,teacher_id) VALUES ($1,$2,$3)',[batchId,actor.iss,actor.sub]);
- for(const course of courses){
+ for(const course of recipients){
   const courseId=course.course_id;
+  for(const [index,q] of body.questions.entries()){
+   if(q.material&&!course.materials.includes(q.material))fail(400,course.class_name+'第 '+(index+1)+' 题关联资料不可用。');
+  }
   const students=await activeStudentIds(client,courseId);
   if(!students.length)fail(409,'所选教学班没有有效学生。');
   const items=buildPaper(body.questions,course.materials,id=>sources.get(id),randomUUID,body.paperVersion);
@@ -274,7 +304,7 @@ export async function execute(pool:Pool,actor:Actor,requestId:string,input:Comma
     (command.kind==='intervene'&&!!(command.body.alertVersion||command.body.parentId));
    await lockCourseActivity(client,courses.map(c=>c.course_id),exclusive?'exclusive':'shared');
   }
-  const targets=isExperiment(command)?await recordExperiment(client,actor,courses[0],command):
+  const targets=isExperiment(command)?await recordExperiment(client,actor,courses[0],command,courses):
    command.kind==='alertDecision'?await recordDecision(client,actor,courses[0],command.body):
    isIntervention(command)?await recordIntervention(client,actor,courses[0],command):
    command.kind==='graph'||command.kind==='restoreGraph'?await recordGraph(client,actor,courses[0],command):

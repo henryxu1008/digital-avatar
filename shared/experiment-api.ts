@@ -18,6 +18,8 @@ const content={
  title:required(200),references:text.trim().max(4000),guide:required(8000),acceptance:required(4000),
  rewardPoints:points,teacherRewardPoints:points,
 };
+const limits={claimLimit:id.max(1000000).optional(),studentsPerTeacher:id.max(1000000).optional(),
+ lifecycle:z.enum(['草稿','已发布','已下架','已归档']).optional()};
 const step={runId:uuid,expectedRevision:id};
 const evidence=z.strictObject({title:required(200),kind:required(64),content:required(16000)});
 const upload=z.strictObject({
@@ -27,12 +29,19 @@ const upload=z.strictObject({
 const bytes=(value:string)=>value.length/4*3-(value.endsWith('==')?2:value.endsWith('=')?1:0);
 const review=z.strictObject({...step,submissionVersion:id,passed:z.boolean(),feedback:required(2000)});
 export const experimentInputs={
- expTemplate:z.strictObject({...content,templateId:uuid,expectedRevision:count,enabled:z.boolean()}),
+ expTemplate:z.strictObject({...content,...limits,templateId:uuid,expectedRevision:count,enabled:z.boolean()}),
  expAssign:z.strictObject({
   assignmentId:uuid,templateId:required(128),templateVersion:id,rosterVersion:id,dueAt:time,
+  additional:z.array(z.strictObject({courseId:id,assignmentId:uuid,rosterVersion:id,
+   studentIds:z.array(required(128)).min(1).max(1000)})).min(1).max(49).optional(),
   wholeClass:z.literal(true).optional(),studentIds:z.array(required(128)).min(1).max(1000)
    .refine(ids=>new Set(ids).size===ids.length).optional(),
- }).refine(v=>!!v.wholeClass!==!!v.studentIds),
+ }).refine(v=>!!v.wholeClass!==!!v.studentIds).refine(v=>{
+  if(!v.additional)return true;
+  const ids=[...(v.studentIds??[]),...v.additional.flatMap(t=>t.studentIds)];
+  return !!v.studentIds&&new Set(ids).size===ids.length&&ids.length<=1000&&
+   new Set([v.assignmentId,...v.additional.map(t=>t.assignmentId)]).size===1+v.additional.length;
+ }),
  expExtend:z.strictObject({assignmentId:uuid,expectedRevision:id,dueAt:time}),
  expStart:z.strictObject(step),
  expSubmit:z.strictObject({
@@ -53,7 +62,8 @@ declare module './teaching-api.ts' {
 }
 
 export const experimentTemplateSchema=z.strictObject({
- ...content,id:text,version:id,enabled:z.boolean(),official:z.boolean(),ownerId:text.optional(),
+ ...content,...limits,versions:z.array(z.strictObject({...content,...limits,version:id,publishedAt:text,teacherOnly:z.literal(true)})).optional(),
+ claims:count.optional(),claimed:z.boolean().optional(),id:text,version:id,enabled:z.boolean(),official:z.boolean(),ownerId:text.optional(),
 });
 export const experimentAssignmentSchema=z.strictObject({
  ...content,id:uuid,courseId:id,templateId:text,templateVersion:id,revision:id,official:z.boolean(),
