@@ -195,8 +195,13 @@ function reduce(store:Store,actor:User,action:Action):Store{
  switch(action.lane){
   case 'users':
    ensure(isFull(actor));
-   return action.row.role==='管理端'?
-    saveAdminAccount(store,actor,action.row,action.credential,action.expected===null):saveUser(store,actor,action.row);
+   if(action.row.role==='管理端')return saveAdminAccount(store,actor,action.row,action.credential,action.expected===null);
+   {
+    const result=saveUser(store,actor,action.row);
+    if(!action.credential||result===store)return result;
+    ensure(!store.school&&action.expected===null);
+    return {...result,accountCredentials:{...result.accountCredentials,[action.row.id]:action.credential}};
+   }
   case 'orgs':
    if(action.operation==='remove')return removeOrganization(store,actor,action.row.id);
    if(action.operation==='status')return setOrganizationStatus(store,actor,action.row.id,action.row.status??'启用');
@@ -270,6 +275,7 @@ export async function applyDirectory(store:Store,user:User,action:Action){
   // Credentials and legacy import decisions still live in the cold root.
   // No other field from the isolated view may replace the mounted store.
   const edit=next.adminCredentials!==before.adminCredentials?{adminCredentials:next.adminCredentials}:
+   next.accountCredentials!==before.accountCredentials?{accountCredentials:next.accountCredentials}:
    next.classImports!==before.classImports?{classImports:next.classImports}:undefined;
   return {patch,edit};
  });
@@ -278,8 +284,9 @@ export async function applyDirectory(store:Store,user:User,action:Action){
 
 // Import from the same bounded directory view in both editors. The directory
 // indexes enforce uniqueness across pages and concurrent writers at commit.
-export async function importDirectoryUsers(store:Store,user:User,role:Role,orgId:string,entries:Entry[],classIds:string[]){
- const patch=await read(store,user,'users',async(table,space,actor,anchor)=>{
+export async function importDirectoryUsers(store:Store,user:User,role:Role,orgId:string,entries:Entry[],classIds:string[],credentials?:import('./account-credentials.ts').AccountCredential[]){
+ ensure(!store.school);
+ const {patch,edit}=await read(store,user,'users',async(table,space,actor,anchor)=>{
   ensure(isFull(actor));
   const cells=new Map<string,Cell>([[anchor.key,anchor]]);
   async function include<K extends Section>(lane:K,id:string){
@@ -307,7 +314,7 @@ export async function importDirectoryUsers(store:Store,user:User,role:Role,orgId
   const ids=[...people];
   for(let i=0;i<ids.length;i+=64)await Promise.all(ids.slice(i,i+64).map(id=>include('users',id)));
   const before=directoryView({...store,archivedCourses:[],archivedDemoCourses:[]},cells);
-  const next=saveImportedUsers(before,actor,role,orgId,entries,classIds);
+  const next=saveImportedUsers(before,actor,role,orgId,entries,classIds,credentials);
   ensure(next!==before&&next.users.length===before.users.length+entries.length);
   const patch=patchFor(accountChanges(before,next,cells),cells);
   // A concurrently moved organization must not extend an import's scope.
@@ -315,7 +322,7 @@ export async function importDirectoryUsers(store:Store,user:User,role:Role,orgId
   if(role==='教师端')for(const id of new Set(classIds)){
    (patch.classCourses??=[]).push([id,before.courses.filter(course=>course.classId===id).length]);
   }
-  return patch;
+  return {patch,edit:credentials?{accountCredentials:next.accountCredentials}:undefined};
  });
- await commitDirectory(store,patch);
+ await commitDirectory(store,patch,edit);
 }

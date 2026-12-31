@@ -83,7 +83,7 @@ try {
  await btn('教师初验').first().click();const review=p.getByRole('dialog',{name:'教师初验'});await review.getByLabel('验收意见').fill('成果符合要求');await review.getByRole('button',{name:'初验通过并提交终验'}).click();
  await p.getByText('初验通过，已提交平台终验',{exact:true}).waitFor();
  await btn('退出登录').click();await login('管理端','A001','Admin@2026');await route('管理端','实训统计');
- await p.getByRole('tab',{name:/待终验/}).click();await btn('平台终验').first().click();const platformReview=p.getByRole('dialog',{name:'平台终验'});await platformReview.getByLabel('终验意见').fill('平台核验通过');await platformReview.getByRole('button',{name:'终验通过并结算'}).click();
+ await p.getByRole('tab',{name:/待终验/}).click();await btn('开始终验').first().click();const platformReview=p.getByRole('dialog',{name:'平台终验'});await platformReview.getByLabel('终验意见').fill('平台核验通过');await platformReview.getByRole('button',{name:'终验通过并结算'}).click();
  await p.getByText('平台终验已保存，符合条件的奖励已结算',{exact:true}).waitFor();
  await btn('退出登录').click();await login('学生端','S001','Student@2026');await route('学生端','我的实验');await p.getByText('已到账 12.5 积分',{exact:true}).waitFor();
  await btn('查看实验').click();await runDialog.getByRole('tab',{name:'成果记录'}).click();await runDialog.getByRole('button',{name:'查看积分流水'}).click();await p.getByRole('heading',{name:'实验积分',exact:true}).first().waitFor();
@@ -208,7 +208,7 @@ try {
  await initialReview.getByRole('button',{name:'初验通过并提交终验'}).click();
  await p.getByText('初验通过，已提交平台终验',{exact:true}).waitFor();
  await btn('退出登录').click();await login('管理端','A001','Admin@2026');await route('管理端','实训统计');
- await p.getByRole('tab',{name:/待终验/}).click();await btn('平台终验').first().click();
+ await p.getByRole('tab',{name:/待终验/}).click();await btn('开始终验').first().click();
  const attachmentReview=p.getByRole('dialog',{name:'平台终验'}),platformDownload=p.waitForEvent('download');
  await attachmentReview.getByRole('button',{name:'下载',exact:true}).click();assert.equal((await platformDownload).suggestedFilename(),'实验报告.txt');
  await attachmentReview.getByLabel('终验意见').fill('平台核验通过');await attachmentReview.getByRole('button',{name:'终验通过并结算'}).click();
@@ -249,7 +249,7 @@ try {
  await studentSelf.getByLabel('练习记录').fill('学生独立成果');await studentSelf.getByRole('button',{name:'提交平台终验'}).click();
  await p.getByText('已提交平台终验',{exact:true}).waitFor();
  await btn('退出登录').click();await login('管理端','A001','Admin@2026');await route('管理端','实训统计');
- await p.getByRole('tab',{name:/待终验/}).click();for(let i=0;i<2;i++){await btn('自主实验终验').first().click();const review=p.getByRole('dialog',{name:'自主实验终验'});await review.getByLabel('终验意见').fill('核验通过');await review.getByRole('button',{name:'通过并结算'}).click();await review.waitFor({state:'hidden'})}
+ await p.getByRole('tab',{name:/待终验/}).click();for(let i=0;i<2;i++){await p.locator('.practice-self-review').getByRole('button',{name:'开始终验'}).first().click();const review=p.getByRole('dialog',{name:'自主实验终验'});await review.getByLabel('终验意见').fill('核验通过');await review.getByRole('button',{name:'通过并结算'}).click();await review.waitFor({state:'hidden'})}
  const openBalances=await readPersistedStore(p);
  assert.ok(openBalances.personal.S001.ledger.some(l=>l.reason.includes('自主实验验收奖励 · 开放奖励测试')&&l.amount===12));
  assert.ok(openBalances.personal.T001.ledger.some(l=>l.reason.includes('自主实验验收奖励 · 开放奖励测试')&&l.amount===12));

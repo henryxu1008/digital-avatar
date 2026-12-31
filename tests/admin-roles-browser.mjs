@@ -27,10 +27,10 @@ try{
  const dialog=p.getByRole('dialog',{name:'管理员账号设置'});
  const id=await dialog.getByLabel('管理员账号').inputValue();
  await dialog.getByLabel('姓名').fill('运营专员账号');
- await dialog.getByLabel('测试手机号').fill('19900008888');
+ await dialog.getByLabel('手机号').fill('19900008888');
  await dialog.getByLabel('管理角色').selectOption({label:'运营专员'});
- await dialog.getByLabel('登录密码').fill('Operator@2026');
- await dialog.getByLabel('确认密码').fill('Operator@2026');
+ await dialog.getByLabel('登录密码',{exact:true}).fill('Operator@2026');
+ await dialog.getByLabel('确认密码',{exact:true}).fill('Operator@2026');
  await button(dialog,'保存').click();await dialog.waitFor({state:'hidden'});
  await button(p,'退出登录').click();await login(id,'Operator@2026');
  const nav=p.getByRole('navigation',{name:'管理端导航'});

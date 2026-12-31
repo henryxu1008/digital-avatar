@@ -14,13 +14,13 @@ export function migrateVisitorAccounts(s:Store){
 
 /** Remove retired built-in demo identities and their private data. Keep shared resources and financial/audit history. */
 export function pruneRetiredDemoAccounts(s:Store):Store{
- const personal={...s.personal},adminCredentials={...s.adminCredentials};
- for(const id of removedUsers){delete personal[id];delete adminCredentials[id]}
+ const personal={...s.personal},adminCredentials={...s.adminCredentials},accountCredentials={...s.accountCredentials};
+ for(const id of removedUsers){delete personal[id];delete adminCredentials[id];delete accountCredentials[id]}
  const communityWorks=s.communityWorks?.filter(w=>!removedPrincipal(w.ownerId));
  const workIds=new Set(communityWorks?.map(w=>w.id));
  const accounts=migrateVisitorAccounts(s);
  return {...s,
-  users:s.users.filter(u=>!removedUsers.has(u.id)),personal,adminCredentials,visitorAccounts:accounts,
+  users:s.users.filter(u=>!removedUsers.has(u.id)),personal,adminCredentials,accountCredentials,visitorAccounts:accounts,
   classes:s.classes.map(c=>{const teacherIds=classTeacherIds(c).filter(id=>!removedUsers.has(id));return {...c,...(c.teacherIds!==undefined?{teacherIds}:{}),teacherId:teacherIds.length===1?teacherIds[0]:'',studentIds:c.studentIds.filter(id=>!removedUsers.has(id))}}),
   courses:s.courses.map(c=>{const cls=s.classes.find(x=>x.id===c.classId);return cls&&classTeacherIds(cls).some(id=>removedUsers.has(id))?{...c,teacher:'未分配教师'}:c}),
   works:s.works.filter(w=>!removedUsers.has(w.studentId)),

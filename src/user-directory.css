@@ -65,6 +65,10 @@
 .user-editor-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
 .user-editor-fields .field,.user-editor-section .field{margin:0;min-width:0}
 .user-editor-fields .field input,.user-editor-fields .field select{width:100%;min-width:0}
+.user-editor-password{position:relative;display:block;min-width:0}
+.user-editor-password input{padding-right:58px}
+.user-editor-password button{position:absolute;top:50%;right:5px;padding:5px 7px;transform:translateY(-50%);border:0;background:transparent;color:#5b4bc4;font-size:12px}
+.user-editor-password button:focus-visible{outline:2px solid #7767f5;outline-offset:1px}
 .user-editor-path{font-size:12px;color:#68728b;overflow-wrap:anywhere;margin:7px 0 0}
 @media(max-width:700px){.user-directory .directory-table-card{padding:0 12px 12px}.user-directory-filters>.org-picker{flex:1 1 190px}.user-directory-filters .org-picker-popover{width:min(300px,80vw)}}
 @media(max-width:480px){.user-editor-fields{grid-template-columns:1fr}}

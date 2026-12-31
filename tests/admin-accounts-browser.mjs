@@ -27,8 +27,8 @@ try{
  await dialog.getByRole('button',{name:'组织',exact:true}).click();
  await dialog.getByRole('textbox',{name:'搜索组织'}).fill('branch-69');
  await dialog.getByRole('button',{name:/管理分支69/}).click();
- await dialog.getByLabel('管理员账号').fill('A-TEST');await dialog.getByLabel('姓名').fill('测试管理员');await dialog.getByLabel('测试手机号').fill('19900009998');
- await dialog.getByLabel('登录密码').fill('StrongPassword123');await dialog.getByLabel('确认密码').fill('StrongPassword123');
+ await dialog.getByLabel('管理员账号').fill('A-TEST');await dialog.getByLabel('姓名').fill('测试管理员');await dialog.getByLabel('手机号').fill('19900009998');
+ await dialog.getByLabel('登录密码',{exact:true}).fill('StrongPassword123');await dialog.getByLabel('确认密码',{exact:true}).fill('StrongPassword123');
  await dialog.getByRole('button',{name:'保存'}).click();
  const row=page.getByRole('row').filter({hasText:'A-TEST'});await row.waitFor();
  assert.ok((await row.textContent()).includes('测试角色'));

@@ -17,14 +17,14 @@ export async function makeAdminCredential(password:string):Promise<AdminCredenti
 }
 export async function verifyAdminCredential(store:Store,id:string,password:string):Promise<User|undefined>{
  const actor=activeUser(store,id),credential=store.adminCredentials?.[id];
- if(!actor||actor.role!=='管理端'||!accountRoleEnabled(store,actor)||!credential||!/^([0-9a-f]{2}){16}$/.test(credential.salt)||!/^([0-9a-f]{2}){32}$/.test(credential.hash)||password.length>128)return;
+ if(store.school||!actor||actor.role!=='管理端'||!accountRoleEnabled(store,actor)||!credential||!/^([0-9a-f]{2}){16}$/.test(credential.salt)||!/^([0-9a-f]{2}){32}$/.test(credential.hash)||password.length>128)return;
  const hash=await derive(password,credential.salt);
  let diff=0;for(let i=0;i<hash.length;i++)diff|=hash.charCodeAt(i)^credential.hash.charCodeAt(i);
  return diff===0?actor:undefined;
 }
 export function saveAdminAccount(store:Store,actor:User,input:User,credential?:AdminCredential,create=false):Store{
  const current=activeUser(store,actor.id),old=store.users.find(u=>u.id===input.id);
- if(!current||!isFull(current)||input.role!=='管理端'||(create?!!old:!old)||create&&!/^A[A-Z0-9-]{2,23}$/.test(input.id)||old&&old.role!=='管理端'||create&&!credential)return store;
+ if(store.school||!current||!isFull(current)||input.role!=='管理端'||(create?!!old:!old)||create&&!/^A[A-Z0-9-]{2,23}$/.test(input.id)||old&&old.role!=='管理端'||create&&!credential)return store;
  if(credential&&(!/^([0-9a-f]{2}){16}$/.test(credential.salt)||!/^([0-9a-f]{2}){32}$/.test(credential.hash)))return store;
  const next=saveUser(store,current,input);if(next===store)return store;
  return credential?audit({...next,adminCredentials:{...next.adminCredentials,[input.id]:credential}},current,'设置管理员密码 '+input.id):next;

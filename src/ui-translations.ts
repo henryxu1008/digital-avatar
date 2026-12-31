@@ -2210,6 +2210,20 @@ AI 辅助验收|AI review assistant
 课程概览|Course overview
 实训明细|Practice details
 资源保障|Resource assurance
+课程总览|Course overview
+学生任务|Student tasks
+覆盖评估|Coverage assessment
+课程实验汇总|Course experiment summary
+课程覆盖评估|Course coverage assessment
+有附件的任务|Tasks with attachments
+实验提问数|Experiment question count
+覆盖目标|Coverage target
+按课程查看实验安排、参与人数和验收进度。|Review experiment assignments, participation and acceptance progress by course.
+逐条查看学生任务状态和提交记录，可按状态筛选。|Review each student task and submission, with status filters.
+对照年度覆盖目标查看各课程参与和验收情况；并发能力需另行压测。|Compare course participation and acceptance with annual coverage targets. Concurrency requires separate load testing.
+集中处理教师初验通过的课程成果和师生自主实验申请。|Review course work approved by teachers and independent experiment reward requests.
+搜索课程、班级、实验项目或师生|Search courses, classes, experiments, teachers or students
+课程参与数据不代表平台并发承载能力；该能力需要单独压测。|Course participation does not measure platform concurrency; that requires separate load testing.
 待终验|Awaiting review
 待验收人次|Pending reviews
 实验安排|Experiment assignments
@@ -3695,4 +3709,52 @@ CSV 名单预览|CSV roster preview
 活跃天数|Active days
 目前没有待处理事项，可以继续课程学习。|There are no pending items. You can continue learning the course.
 这里汇总下一步行动；知识点详情见左侧，复习题详情见下方。|Next steps are listed here. See topic progress on the left and review questions below.
+密码须为 10 至 128 位。|Password must be 10 to 128 characters.
+显示登录密码|Show login password
+显示确认密码|Show confirmation password
+用户与权限 · 管理员账号|Users & permissions · Administrator accounts
+留空表示保留当前密码。|Leave blank to keep the current password.
+登录凭据|Login credentials
+组织归属用于管理员资料标识；具体可见菜单由管理角色控制。|Organization identifies the administrator profile; visible menus are controlled by the administrator role.
+维护管理员资料、组织归属和登录安全设置。|Maintain administrator profiles, organization membership and sign-in security.
+设置此管理员登录管理端时使用的密码。|Set the password this administrator uses to sign in to the admin console.
+隐藏登录密码|Hide login password
+隐藏确认密码|Hide confirmation password
+发送中…|Sending…
+短信服务接入后，可使用绑定手机号和验证码登录。|Once SMS is configured, users can sign in with their linked phone number and verification code.
+短信验证码|SMS verification code
+保存密码|Save password
+修改登录密码|Change login password
+尚未设置|Not set
+已设置|Set
+用于校园账号登录。|Used to sign in with the campus account.
+管理登录手机号和密码。|Manage your sign-in phone number and password.
+设置密码|Set password
+设置登录密码|Set login password
+账号安全|Account security
+人数按账号去重；同一实验多次提交只计一次。统计不含教学演示和自主练习。|People are deduplicated by account; multiple submissions for one experiment count once. Teaching demos and independent practice are excluded.
+复核教师初验通过的成果，通过后按规则结算奖励。|Review work approved by teachers. Approved work is rewarded according to the rules.
+开始终验|Start final review
+当前没有待终验成果|No work is awaiting final review
+教师完成初验后，提交记录会显示在这里。|Submissions appear here after a teacher completes the initial review.
+课程实验成果|Course experiment work
+师生提交的奖励申请会显示在这里。|Reward requests submitted by teachers and students appear here.
+当前没有自主实验待终验申请|No independent experiment reward requests are awaiting review
+验收师生自主提交的奖励申请，通过后发放对应奖励。|Review reward requests submitted for independent experiments. Approved requests receive the corresponding reward.
+为本次导入账号设置统一初始密码|Set one initial password for the accounts in this import
+再次输入初始密码|Enter the initial password again
+初始密码|Initial password
+显示|Show
+显示初始密码|Show initial password
+每个账号分别加密保存。建议通知用户首次登录后修改密码。|Each account password is encrypted separately. Ask users to change it after their first sign-in.
+登录方式|Sign-in method
+短信服务接入后，新账号可使用绑定手机号和验证码登录。|Once SMS is configured, new accounts can sign in with their linked phone number and verification code.
+确认初始密码|Confirm initial password
+账号将使用上方初始密码；短信服务接入后，也可使用绑定手机号登录。|Accounts will use the initial password above. Once SMS is configured, they can also sign in with their linked phone number.
+隐藏|Hide
+隐藏初始密码|Hide initial password
+新账号可使用该密码登录，密码会加密保存。|New accounts can use this password to sign in. Passwords are stored in encrypted form.
+输入 10 至 128 位密码|Enter a password of 10 to 128 characters
+账号可使用校园账号和密码登录；短信服务接入后，也可使用绑定手机号验证登录。班级权限需在班级管理中分配。|Accounts can sign in with their campus ID and password. Once SMS is configured, they can also sign in using their linked phone number and a verification code. Assign class access in class management.
+设置初始密码|Set initial password
 `;
