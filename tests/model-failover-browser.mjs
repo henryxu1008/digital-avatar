@@ -39,7 +39,7 @@ try{
  await allocation.getByLabel('指定模型').selectOption('999');await allocation.getByLabel('敏感课程仅使用本地模型').check();
  assert.equal(await allocation.getByRole('button',{name:'应用到草稿'}).isDisabled(),true);
  await allocation.getByRole('button',{name:'取消'}).click();
- await p.getByRole('tab',{name:'基础配置'}).click();await p.getByLabel('允许平台服务使用备用模型').check();await btn('保存配置').click();
+ await p.getByRole('tab',{name:'基础配置'}).click();await p.getByLabel('允许资源广场官方分身服务使用备用模型').check();await btn('保存配置').click();
  await p.getByText('模型分配已保存。',{exact:true}).waitFor();await btn('退出登录').click();
  const calls=[],models=await p.evaluate(()=>{const s=JSON.parse(localStorage.getItem('digital-avatar-demo-v2')),primary=s.models.find(m=>m.name==='test-model');return [{modelId:primary.id,model:primary.name,revision:1,enabled:true,inputRate:'1',outputRate:'2',kind:'cloud-compatible',endpoint:'https://example.com/v1'},{modelId:999,model:'backup-text',revision:1,enabled:true,inputRate:'2',outputRate:'4',kind:'cloud-compatible',endpoint:'https://api.openai.com/v1'}]});
  await p.route('**/api/skill-gateway',async route=>{const body=route.request().postDataJSON();if(body.action==='market-ai-chat')calls.push(body);return route.fulfill({json:body.action==='course-ai-available'?{managed:true,configs:models}:body.action==='market-ai-chat'?{model:'backup-text',text:'备用回复',inputTokens:3,outputTokens:4,fallbackFrom:'primary-text',fallbackReason:'主模型调用失败'}:{}})});

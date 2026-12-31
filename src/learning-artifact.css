@@ -1,7 +1,7 @@
 .artifact-workspace{gap:14px;min-width:0}
 .artifact-tabs{display:flex;gap:14px;border-bottom:1px solid var(--border);align-items:center}
 .artifact-tabs button,.artifact-tabs button.primary{border:0;border-radius:0;background:transparent;box-shadow:none;color:#657086;padding:11px 8px;border-bottom:2px solid transparent}
-.artifact-tabs button[aria-pressed=true]{color:#6557e6;border-bottom-color:var(--primary);font-weight:600}
+.artifact-tabs button[aria-pressed=true]{color:var(--ui-primary-hover);border-bottom-color:var(--primary);font-weight:600}
 .artifact-workspace .course-filters{justify-content:flex-start;width:100%}
 .artifact-table{overflow:auto;max-height:calc(100dvh - 300px);min-height:120px}
 .artifact-table table{min-width:740px;width:100%}
@@ -36,7 +36,7 @@
 .teaching-artifact-detail .artifact-detail-title h2{margin:0;color:#25283b;font-size:22px;line-height:1.4;letter-spacing:-.02em;overflow-wrap:anywhere}
 .teaching-artifact-detail>.modal-head>button{flex:none;width:36px;height:36px;padding:0;border-radius:10px;font-size:20px}
 .teaching-artifact-detail .artifact-detail-overview{flex:none;display:grid;gap:10px;padding:14px 0 12px}
-.teaching-artifact-detail .artifact-detail-facts{display:flex;align-items:center;gap:8px 16px;flex-wrap:wrap;color:#626b80;font-size:12px}
+.teaching-artifact-detail .artifact-detail-facts{display:flex;align-items:center;gap:8px 16px;flex-wrap:wrap;color:var(--ui-body);font-size:12px}
 .teaching-artifact-detail .artifact-detail-facts>span:first-child{color:#35394e;font-size:13px;font-weight:600}
 .teaching-artifact-detail .artifact-detail-facts>span+span{padding-left:15px;border-left:1px solid #e5e6ee}
 .teaching-artifact-detail .artifact-detail-facts time{color:#8a90a1;font-variant-numeric:tabular-nums}
@@ -56,7 +56,7 @@
 .artifact-detail-modal .artifact-detail-title h2{margin:0;color:#25283b;font-size:22px;line-height:1.4;letter-spacing:-.02em;overflow-wrap:anywhere}
 .artifact-detail-modal>.modal-head>button{flex:none;width:36px;height:36px;padding:0;border-radius:10px;font-size:20px}
 .artifact-detail-modal .artifact-detail-overview{display:grid;gap:12px;margin:0 0 12px;padding:0 0 14px;border-bottom:1px solid #ececf2}
-.artifact-detail-modal .artifact-detail-facts{display:flex;align-items:center;gap:8px 14px;flex-wrap:wrap;color:#626b80;font-size:12px}
+.artifact-detail-modal .artifact-detail-facts{display:flex;align-items:center;gap:8px 14px;flex-wrap:wrap;color:var(--ui-body);font-size:12px}
 .artifact-detail-modal .artifact-detail-facts>span:first-child{color:#35394e;font-size:13px;font-weight:600}
 .artifact-detail-modal .artifact-detail-facts>span+span{padding-left:14px;border-left:1px solid #e5e6ee}
 .artifact-detail-modal .artifact-detail-facts time{color:#858b9d;font-variant-numeric:tabular-nums}

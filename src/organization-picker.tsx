@@ -54,7 +54,13 @@ export function OrganizationPicker({store,value,onChange,label,allowAll=false,di
  function close(focus=false){setOpen(false);setQuery('');if(focus)trigger.current?.focus()}
  function pick(id:string){onChange(id);close(true)}
  const {visible,children,allowed}=tree;
- const menu=<div className="org-picker-popover" ref={popover} style={portal?popoverStyle:undefined}>
+ const menu=<div className="org-picker-popover" role={portal?'dialog':undefined} aria-label={portal?translate(label):undefined} data-escape-scope={open?'open':undefined} onKeyDown={e=>{
+  if(!portal)return;
+  if(e.key==='Escape'){e.preventDefault();e.stopPropagation();close(true);return}
+  if(e.key!=='Tab')return;
+  const items=Array.from(e.currentTarget.querySelectorAll<HTMLElement>('input:not(:disabled),button:not(:disabled)')).filter(el=>el.getClientRects().length>0);
+  if(items.length&&((!e.shiftKey&&document.activeElement===items.at(-1))||(e.shiftKey&&document.activeElement===items[0]))){e.preventDefault();items[e.shiftKey?items.length-1:0].focus()}
+ }} ref={popover} style={portal?popoverStyle:undefined}>
   <input ref={search} aria-label={translate('搜索组织')} placeholder={translate('搜索组织名称或路径')} value={query} onChange={e=>setQuery(e.target.value)}/>
   <div className="org-picker-options" style={portal&&popoverStyle?{maxHeight:Math.max(70,(Number(popoverStyle.maxHeight)||240)-65)}:undefined}>
    {allowAll&&!term&&<button type="button" className={'org-picker-option'+(!value?' selected':'')} onClick={()=>pick('')}>{translate('全部组织')}</button>}

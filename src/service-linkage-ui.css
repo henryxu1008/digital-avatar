@@ -1,0 +1,6 @@
+.support-course-classes{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:8px;margin:12px 0 16px;padding:12px;border:1px solid var(--border);border-radius:9px;background:#fbfbfe}
+.support-course-classes legend{padding:0 5px;color:#606981;font-size:13px}
+.support-course-classes .source{display:flex;align-items:center;gap:8px;min-width:0;margin:0;padding:9px 11px;border:1px solid #e7e8f0;border-radius:8px;background:#fff;color:#424a60;font-size:13px}
+.support-course-classes .source input{flex:none;margin:0}
+.support-course-classes>small{grid-column:1/-1;color:#7b8297}
+@media(max-width:560px){.support-course-classes{grid-template-columns:minmax(0,1fr)}}

@@ -78,7 +78,7 @@
 .runtime-diff div{display:flex;justify-content:space-between;gap:10px;padding:4px}
 .runtime-dialog-actions{justify-content:flex-end;margin-top:16px}
 .runtime-sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
-.runtime-pagination{display:flex;justify-content:center;align-items:center;gap:12px;margin:18px 0;color:#65718a;font-size:13px}
+.runtime-pagination{display:flex;justify-content:center;align-items:center;gap:12px;margin:18px 0;color:var(--ui-body);font-size:13px}
 @media(max-width:700px){
  .runtime-panel{gap:14px}.runtime-hero{padding:20px 16px 16px;border-radius:16px}.runtime-heading{gap:10px;align-items:flex-start}.runtime-hero-icon{width:40px;height:40px;border-radius:12px}.runtime-hero-icon svg{width:22px;height:22px}
  .runtime-summary{grid-template-columns:1fr;margin-top:16px}.runtime-summary>div{padding:9px 12px;grid-template-columns:1fr 1fr;align-items:center}.runtime-summary>div+div{border-left:0;border-top:1px solid #ffffff28}.runtime-summary strong{font-size:13px}

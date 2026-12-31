@@ -113,7 +113,7 @@
 .teacher-results-heading h4{margin:0;font-size:15px;font-weight:650;color:#353b55}
 .teacher-results-heading>span{font-size:12px;color:#68718a;background:#eeedf7;padding:4px 10px;border-radius:20px}
 .teacher-knowledge-modal .knowledge-source-picker{
- border:1px solid #e1e3ef;border-radius:13px;background:#fff;overflow:hidden
+ border:1px solid var(--ui-border);border-radius:13px;background:#fff;overflow:hidden
 }
 .teacher-knowledge-modal .knowledge-source-item{border-color:#e9e9f2;transition:background .15s ease}
 .teacher-knowledge-modal .knowledge-source-item:hover{background:#f7f5ff}

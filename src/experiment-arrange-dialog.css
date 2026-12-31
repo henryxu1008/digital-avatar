@@ -23,7 +23,7 @@
 .experiment-arrange-dialog .ea-columns{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.18fr);gap:18px;align-items:start;padding:22px 26px}
 .experiment-arrange-dialog .ea-config,.experiment-arrange-dialog .ea-roster{
  display:flex;flex-direction:column;gap:15px;min-width:0;padding:19px;
- background:#fff;border:1px solid #e1e3ef;border-radius:15px;
+ background:#fff;border:1px solid var(--ui-border);border-radius:15px;
 }
 .experiment-arrange-dialog .ea-section-title{display:flex;align-items:center;gap:9px;color:#5949bd}
 .experiment-arrange-dialog .ea-section-title h3{margin:0;color:#292c45;font-size:17px;font-weight:650;line-height:1.4}

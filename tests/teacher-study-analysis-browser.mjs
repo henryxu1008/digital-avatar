@@ -30,7 +30,8 @@ try{
  assert.equal(saved.studyInterventions[0].studentId,'S001');
  await page.getByRole('button',{name:'返回学情分析',exact:false}).click();
  await page.getByRole('heading',{name:'学习数据概览'}).waitFor();
- assert.equal(await page.locator('label.tsa-course-select select').inputValue(),'1');
+ const expectedCourseKey=await page.evaluate(()=>{const s=JSON.parse(localStorage.getItem('digital-avatar-demo-v2'));const c=s.courses.find(c=>c.id===1);return c.courseGroupId||'course:'+c.id});
+ assert.equal(await page.locator('label.tsa-course-select select').inputValue(),expectedCourseKey);
  await page.evaluate(()=>sessionStorage.setItem('digital-avatar-session-v2','S001'));
  await page.goto(origin+pagePath('学生端','我的学情'));
  const cards=page.locator('.student-study-grid > .study-compact');

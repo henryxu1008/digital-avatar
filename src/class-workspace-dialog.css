@@ -14,7 +14,7 @@
  border-bottom:1px solid #e5e2f4;flex:none
 }
 .class-workspace-head h2{margin:0;font-size:22px;line-height:1.35}
-.class-workspace-head p{margin:5px 0 0;font-size:13px;color:#626b82;overflow-wrap:anywhere}
+.class-workspace-head p{margin:5px 0 0;font-size:13px;color:var(--ui-body);overflow-wrap:anywhere}
 .class-workspace-head button{
  flex:none;width:34px;height:34px;padding:0;border:0;border-radius:9px;
  background:#e8e4fb;color:#5843b9;font-size:21px
@@ -96,7 +96,7 @@
 .class-detail-tabs{display:flex;gap:20px;border-bottom:1px solid #e5e7f0;flex:none}
 .class-detail-tabs button{
  display:flex;align-items:center;gap:7px;padding:10px 2px;border:0;border-bottom:2px solid transparent;
- border-radius:0;background:transparent;box-shadow:none;color:#626b82;font-size:14px
+ border-radius:0;background:transparent;box-shadow:none;color:var(--ui-body);font-size:14px
 }
 .class-detail-tabs button[aria-selected=true]{border-bottom-color:#6147d0;color:#513ab9;font-weight:650}
 .class-detail-tabs button span{padding:2px 7px;border-radius:20px;background:#f0eff7;color:#666580;font-size:12px}

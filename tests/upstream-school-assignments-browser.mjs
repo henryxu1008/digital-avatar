@@ -99,7 +99,7 @@ test('original assignment pages deliver a bank question to the other class and r
   await editor.getByRole('checkbox',{name:/人工智能一班/}).uncheck();
   await button(editor,'＋ 从题库添加题目').click();
   const picker=editor.getByRole('dialog',{name:'选择作业题目'});
-  await picker.getByRole('checkbox').filter({visible:true}).first().check();
+  await picker.getByRole('checkbox',{name:/判断模型泛化能力/}).check();
   await picker.getByRole('button',{name:/添加所选题目/}).click();
   const publish=button(editor,'发布作业 · 1 个班级');
   await publish.click();

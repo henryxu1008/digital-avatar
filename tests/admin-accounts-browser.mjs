@@ -1,21 +1,20 @@
 import {legacySeedStore as seedStore} from './legacy-demo-store.ts';
 import assert from 'node:assert/strict';
 import {emptyPersonal} from '../src/identity.ts';
-import {spawn} from 'node:child_process';
+import {startDemoServer} from './demo-vite.mjs';
 import {chromium} from 'playwright';
 
-const origin='http://127.0.0.1:4217',server=spawn(process.execPath,['node_modules/vite/bin/vite.js','--host','127.0.0.1','--port','4217','--strictPort'],{stdio:'ignore'});
+const server=await startDemoServer('upstream-admin-accounts'),{origin}=server;
 let browser;
 try{
- for(let i=0;i<80;i++){try{if((await fetch(origin)).ok)break}catch{}await new Promise(r=>setTimeout(r,250))}
  browser=await chromium.launch();const page=await browser.newPage(),store=seedStore(),errors=[];page.on('pageerror',e=>errors.push(e.message));
  // A small legacy directory mounts everyone and hides missing page dependencies.
  for(let i=0;i<70;i++)store.orgs.push({id:'branch-'+i,name:'管理分支'+i,parentId:'O00'});
  store.users.push({...store.users.find(u=>u.id==='A001'),id:'A-PEER',phone:'19900009997',name:'分支管理员',orgId:'branch-69'});
  store.personal['A-PEER']=emptyPersonal();
- await page.goto(origin);await page.evaluate(store=>{localStorage.setItem('digital-avatar-demo-v2',JSON.stringify(store));sessionStorage.setItem('digital-avatar-session-v2','A001')},store);
- await page.goto(origin+'/#/'+encodeURIComponent('管理端')+'/'+encodeURIComponent('管理员账号'));await page.reload();
- await page.getByRole('heading',{name:'管理员账号'}).waitFor();
+ await page.addInitScript(store=>{if(!localStorage.getItem('digital-avatar-demo-v2')){localStorage.setItem('digital-avatar-demo-v2',JSON.stringify(store));sessionStorage.setItem('digital-avatar-session-v2','A001')}},store);
+ await page.goto(origin+'/#/'+encodeURIComponent('管理端')+'/'+encodeURIComponent('管理员账号'));
+ await page.getByRole('heading',{name:'管理员账号'}).waitFor({timeout:60000});
  await page.getByRole('row').filter({hasText:'A-PEER'}).waitFor();
  assert.equal(await page.getByRole('row').filter({hasText:'A-PEER'}).count(),1);
  await page.goto(origin+'/#/'+encodeURIComponent('管理端')+'/'+encodeURIComponent('用户与权限'));
@@ -25,7 +24,11 @@ try{
  await page.goto(origin+'/#/'+encodeURIComponent('管理端')+'/'+encodeURIComponent('管理员账号'));
  await page.getByRole('button',{name:'新增管理员'}).click();const dialog=page.getByRole('dialog',{name:'管理员账号设置'});
  await dialog.getByRole('button',{name:'所属组织',exact:true}).click();
- await page.getByRole('textbox',{name:'搜索组织'}).fill('branch-69');
+ const search=page.getByRole('textbox',{name:'搜索组织'});await search.waitFor();await search.focus();await page.keyboard.press('Tab');
+ assert.ok(await page.locator('.org-picker-popover,.dm-options').evaluate(el=>el.contains(document.activeElement)));
+ await page.keyboard.press('Escape');await search.waitFor({state:'hidden'});await dialog.waitFor();
+ await dialog.getByRole('button',{name:'所属组织',exact:true}).click();
+ await search.fill('branch-69');
  await page.getByRole('button',{name:/管理分支69/}).click();
  await dialog.getByLabel('管理员账号').fill('A-TEST');await dialog.getByLabel('姓名').fill('测试管理员');await dialog.getByLabel('手机号').fill('19900009998');
  await dialog.getByLabel('登录密码',{exact:true}).fill('StrongPassword123');await dialog.getByLabel('确认密码',{exact:true}).fill('StrongPassword123');
@@ -39,4 +42,4 @@ try{
  await page.locator('nav.menu-scroll').waitFor();
  assert.equal(await page.getByRole('button',{name:'管理员账号'}).count(),0);
  assert.deepEqual(errors,[]);console.log('Administrator account browser flow passed');
-}finally{await browser?.close();server.kill()}
+}finally{await browser?.close();await server.close()}

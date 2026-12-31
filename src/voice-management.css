@@ -30,7 +30,7 @@
 .voice-preset-top{display:flex;align-items:center;justify-content:space-between;margin-bottom:3px}
 .voice-wave{width:34px;height:34px;border-radius:10px}
 .voice-admin-preset strong{font-size:15px;overflow-wrap:anywhere}
-.voice-preset-id{font-size:12px;color:#65718a;overflow-wrap:anywhere}
+.voice-preset-id{font-size:12px;color:var(--ui-body);overflow-wrap:anywhere}
 .voice-preset-description{overflow-wrap:anywhere}
 .voice-preset-actions{display:flex;justify-content:flex-end;border-top:1px solid #e8e7f2;padding-top:9px;margin-top:5px}
 .voice-admin .voice-preset-actions button,.voice-admin .voice-admin-row button{display:inline-flex;align-items:center;gap:6px}
@@ -159,7 +159,7 @@
 .voice-library .voice-preset-state{position:relative;z-index:1;color:#e4e2f6;background:#ffffff19;border:1px solid #ffffff30;padding:4px 9px;font-size:11px;font-weight:600;letter-spacing:.02em}
 .voice-library .voice-preset-state.on{color:#d1f9e5;background:#266e5b66;border-color:#8de6bc55}
 .voice-preset-content{display:grid;gap:5px;padding:18px 18px 14px;min-width:0}
-.voice-library .voice-admin-preset strong{font-size:19px;font-weight:700;line-height:1.35;color:#222841}
+.voice-library .voice-admin-preset strong{font-size:19px;font-weight:700;line-height:1.35;color:var(--ui-ink)}
 .voice-library .voice-preset-id{font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-size:11px;color:#6c7590;letter-spacing:.01em}
 .voice-library .voice-preset-description{min-height:0;margin-top:5px;font-size:13px;color:#5d6780;line-height:1.5}
 .voice-library .voice-preset-actions{margin:0 18px 16px;padding-top:13px;border-top:1px solid #e9ebf3;justify-content:flex-start;gap:9px}

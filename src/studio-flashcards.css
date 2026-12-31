@@ -1,18 +1,18 @@
 .studio-flashcard-dialog{width:min(820px,calc(100vw - 32px));max-width:calc(100vw - 32px);padding:26px 30px 20px;border:1px solid #e7e3f2;border-radius:20px;box-shadow:0 28px 90px rgba(34,27,70,.22)}
 .studio-flashcard-dialog>.modal-head{align-items:center;gap:18px;margin:0 0 20px;padding:0 0 17px;border-bottom:1px solid #eceaf3}
-.studio-flashcard-dialog>.modal-head h2{margin:0;color:#292641;font-size:20px;font-weight:680;line-height:1.4;letter-spacing:-.015em}
+.studio-flashcard-dialog>.modal-head h2{margin:0;color:var(--ui-ink);font-size:20px;font-weight:680;line-height:1.4;letter-spacing:-.015em}
 .studio-flashcard-dialog>.modal-head button{display:grid;place-items:center;width:36px;height:36px;flex:none;padding:0;border:1px solid #e7e4f0;border-radius:11px;background:#fff;color:#69718a;font-size:21px;line-height:1}
 .studio-flashcard-dialog>.modal-head button:hover{border-color:#d4cdf2;background:#f8f6ff;color:#5545b8}
 .studio-flash-review{display:grid;gap:15px;margin:0;padding:0;border:0;background:transparent;box-shadow:none}
 .studio-flash-progress-head{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:0 2px;color:#6f7890}
 .studio-flash-progress-head>div{display:flex;align-items:baseline;gap:10px}
 .studio-flash-progress-head>div>span{color:#6c5bc0;font-size:12px;font-weight:650;letter-spacing:.035em}
-.studio-flash-progress-head>div>b{color:#292641;font-size:15px;font-weight:650;font-variant-numeric:tabular-nums}
+.studio-flash-progress-head>div>b{color:var(--ui-ink);font-size:15px;font-weight:650;font-variant-numeric:tabular-nums}
 .studio-flash-progress-head>small{font-size:12px;color:#7a8298}
 .studio-flash-progress-track{height:5px;overflow:hidden;border-radius:999px;background:#eeedf5}
 .studio-flash-progress-track>i{display:block;height:100%;border-radius:inherit;background:linear-gradient(90deg,#7868df,#a38fed);transition:width .2s ease}
-.studio-flash-face{position:relative;display:flex;flex-direction:column;align-items:flex-start;justify-content:center;gap:14px;width:100%;min-height:270px;padding:30px 36px;border:1px solid #e4e0f0;border-radius:18px;background:radial-gradient(ellipse at 92% 8%,rgba(220,214,255,.72),transparent 42%),linear-gradient(145deg,#f9f8ff,#f2f0fb 78%,#f7f6fc);color:#292641;text-align:left;white-space:normal;box-shadow:inset 0 1px rgba(255,255,255,.9),0 8px 26px rgba(49,40,91,.055);transition:background .2s ease,border-color .2s ease,box-shadow .2s ease,transform .2s ease}
-.studio-flash-face:hover{border-color:#cfc7ef;background:radial-gradient(ellipse at 92% 8%,rgba(215,208,255,.78),transparent 42%),linear-gradient(145deg,#faf9ff,#f1effb 78%,#f7f6fc);color:#292641;box-shadow:inset 0 1px rgba(255,255,255,.95),0 12px 30px rgba(49,40,91,.09);transform:translateY(-1px)}
+.studio-flash-face{position:relative;display:flex;flex-direction:column;align-items:flex-start;justify-content:center;gap:14px;width:100%;min-height:270px;padding:30px 36px;border:1px solid #e4e0f0;border-radius:18px;background:radial-gradient(ellipse at 92% 8%,rgba(220,214,255,.72),transparent 42%),linear-gradient(145deg,#f9f8ff,#f2f0fb 78%,#f7f6fc);color:var(--ui-ink);text-align:left;white-space:normal;box-shadow:inset 0 1px rgba(255,255,255,.9),0 8px 26px rgba(49,40,91,.055);transition:background .2s ease,border-color .2s ease,box-shadow .2s ease,transform .2s ease}
+.studio-flash-face:hover{border-color:#cfc7ef;background:radial-gradient(ellipse at 92% 8%,rgba(215,208,255,.78),transparent 42%),linear-gradient(145deg,#faf9ff,#f1effb 78%,#f7f6fc);color:var(--ui-ink);box-shadow:inset 0 1px rgba(255,255,255,.95),0 12px 30px rgba(49,40,91,.09);transform:translateY(-1px)}
 .studio-flash-face.is-answer{border-color:#d9e7df;background:radial-gradient(ellipse at 92% 8%,rgba(212,239,225,.7),transparent 43%),linear-gradient(145deg,#fbfdfb,#f2f8f4 80%,#f7faf8)}
 .studio-flash-face-label{display:inline-flex;align-items:center;min-height:25px;padding:3px 10px;border:1px solid #e1dcf3;border-radius:999px;background:rgba(255,255,255,.78);color:#6959b5;font-size:11px;font-weight:700;letter-spacing:.045em}
 .studio-flash-face.is-answer .studio-flash-face-label{border-color:#d8e9df;color:#32815c}
@@ -23,7 +23,7 @@
 .studio-flash-face-hint>i{display:grid;place-items:center;width:20px;height:20px;border:1px solid #e4e1ef;border-radius:7px;background:#ffffffb8;color:#6959b5;font-size:15px;font-style:normal}
 .studio-flash-source-row{display:flex;align-items:center;justify-content:space-between;gap:12px;min-width:0;padding:0 2px}
 .studio-flash-source-row>.studio-citation{min-width:0;max-width:calc(100% - 90px);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#747c91;font-size:12px}
-.studio-flash-source-row>.studio-citation button{max-width:100%;padding:6px 9px;border:1px solid #ebe8f2;border-radius:9px;background:#fff;color:#626b83;font-size:12px;text-align:left;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.studio-flash-source-row>.studio-citation button{max-width:100%;padding:6px 9px;border:1px solid #ebe8f2;border-radius:9px;background:#fff;color:var(--ui-body);font-size:12px;text-align:left;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .studio-flash-source-row>span{flex:none;padding:5px 9px;border:1px solid #e8e6ef;border-radius:999px;background:#faf9fc;color:#70798f;font-size:11px;line-height:1.35}
 .studio-flash-footer{display:flex;align-items:center;justify-content:space-between;gap:14px;padding:14px 2px 1px;border-top:1px solid #eceaf3}
 .studio-flash-mastered{display:flex;align-items:baseline;gap:4px;color:#747c91;font-size:12px;white-space:nowrap}
@@ -36,7 +36,7 @@
 .studio-flash-actions>button:disabled{opacity:.42}
 .studio-flash-actions>button.studio-flash-mastered-button{border-color:#bfe3cf;background:#f1faf5;color:#24794e}
 .studio-flashcard-dialog>.modal-actions{display:flex;justify-content:flex-end;padding-top:15px;margin-top:17px;border-top:1px solid #eceaf3}
-.studio-flashcard-dialog>.modal-actions button{min-height:38px;border-radius:10px;background:#fff;color:#626b83;font-size:12px}
+.studio-flashcard-dialog>.modal-actions button{min-height:38px;border-radius:10px;background:#fff;color:var(--ui-body);font-size:12px}
 .studio-flashcard-dialog>.modal-actions button:hover{border-color:#cbc2ef;background:#f8f6ff;color:#5545b8}
 @media(max-width:620px){
  .studio-flashcard-dialog{width:calc(100vw - 20px);max-width:calc(100vw - 20px);padding:19px 16px 15px;border-radius:16px}

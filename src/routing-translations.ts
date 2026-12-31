@@ -177,6 +177,9 @@ export const routingTranslations=`模型分配|Model Allocation
 本地|Local
 条|records
 查看候选顺序|View candidate order
+当前首选|Current primary
+首选|Primary
+另有|Also has
 查看敏感课程|View sensitive courses
 查看选模结果|View selection result
 根据请求类型从已启用、已接入的模型中自动选择。新增模型会自动参与，课程与服务单独指定仍优先。媒体生成按对应类型预选模型，提交前可查看费率。|Automatically select from enabled, connected models based on request type. New models participate automatically. Explicit course and service assignments take priority. Media models are preselected by type and rates can be reviewed before submission.
@@ -295,4 +298,57 @@ export const routingTranslations=`模型分配|Model Allocation
 学校已允许课程联网检索|The institution allows course web search.
 当前场景路由有未保存修改，离开后将丢失。是否离开？|You have unsaved routing changes. Leave and discard them?
 保存配置|Save configuration
-模型分配|Model Allocation`;
+模型分配|Model Allocation
+个班| classes
+仅调整当前所选班级。|Only this class will be changed.
+使用分身绑定模型|Use the model bound to this avatar
+允许资源广场官方分身服务使用备用模型|Allow Resource Plaza official avatars to use backup models
+允许资源广场官方分身自动故障切换|Allow automatic failover for Resource Plaza official avatars
+先设置默认文本模型，再按需要为课程、资源广场官方分身或教学场景指定模型。|Set a default text model first, then assign models to courses, Resource Plaza official avatars or teaching scenarios as needed.
+全部对象|All targets
+单独设置|Set individually
+发送后会真实调用选中的模型，可能产生供应商接口费用；平台用量按当前计费规则记录。|This sends a real request to the selected model and may incur provider charges. Platform usage is recorded using current billing rules.
+发送测试并查看回答|Send test and view response
+各班配置不同|Different settings by class
+各班配置不同（选择后统一）|Different settings by class (choose to apply one setting to all)
+名称与范围|Name and scope
+含敏感班级|Includes sensitive classes
+备用模型的回答可能不同。敏感课程仅使用本地模型；官方分身服务默认使用自己的绑定模型。|Backup responses may differ. Sensitive courses use local models only. Official avatar services use their bound model by default.
+实际调用模型并按平台用量规则记账|Makes a real model request and records usage under platform billing rules
+对象|Target type
+对象范围|Target scope
+分配对象范围|Assignment target scope
+当前没有符合能力要求的已接入模型。|No connected models currently meet the capability requirements.
+搜索模拟课程|Search test courses
+搜索模拟账号|Search test accounts
+搜索课程、班级或服务|Search courses, classes or services
+搜索课程或班级|Search courses or classes
+无推理模型时会回退到普通问答模型。|Falls back to a general Q&A model when no reasoning model is available.
+暂无课程或资源广场官方分身服务记录。|No courses or Resource Plaza official avatar services are available.
+本次使用模型|Model used for this request
+本次平台用量 ·|Platform usage ·
+根据请求类型从已启用、已接入的模型中自动选择。新增模型会自动参与，课程与资源广场官方分身的单独指定仍优先。媒体生成按对应类型预选模型，提交前可查看费率。|Automatically selects from enabled, connected models based on request type. New models are included automatically. Individual course and Resource Plaza official avatar assignments take priority. Media models are preselected by task type; review rates before submitting.
+模型回答|Model response
+模拟课程|Test course
+模拟课程（可选）|Test course (optional)
+模拟身份|Test identity
+正在处理|Processing
+测试未完成|Test not completed
+测试问题|Test question
+班级分别配置|Different settings by class
+统一设置|Apply one setting to all
+请在「模拟特殊使用条件」中选择有效的学生或教师账号。|Choose a valid student or teacher account under “Simulate special conditions.”
+请求中…|Requesting…
+请求场景|Request scenario
+课程按课程组汇总，统一设置会应用到组内各班；列表中也可按班级单独设置。未单独指定的课程继续使用教学场景或默认模型。资源广场官方分身服务仅在需要覆盖分身绑定模型时设置。|Courses are grouped by course group. A shared setting applies to every class in the group; you can also configure each class separately. Courses without an individual assignment continue to use the teaching scenario or default model. Configure a Resource Plaza official avatar service only when you need to override its bound model.
+课程没有单独指定模型或教学场景模型时，使用此模型。资源广场官方分身未单独指定时使用分身绑定的模型。|Courses use this model when no course or teaching scenario model is assigned. Resource Plaza official avatars use their bound model unless individually assigned.
+调整该官方分身服务使用的模型。|Change the model used by this official avatar service.
+资源广场官方分身服务|Resource Plaza official avatar service
+路由与回答测试|Routing and response test
+输入一条常见问题|Enter a common question
+输入一条常见问题，系统会按当前规则选择模型并实际返回回答。|Enter a common question. The system will select a model using the current rules and return its actual response.
+还没有资源广场官方分身服务记录。请到「资源广场管理 → 官方智能分身」创建并发布官方分身，之后才会显示在这里。|There are no Resource Plaza official avatar services yet. Go to “Resource Plaza management → Official AI avatars” to create and publish one. It will appear here afterward.
+选择使用的模型，或恢复继承规则；应用后还需保存配置。|Choose a model or restore inherited rules. Save the configuration after applying.
+选择学生或教师账号|Choose a student or teacher account
+高级场景设置（账号 / 课程 / 场景）|Advanced scenario settings (account / course / scenario)
+默认使用通用对话场景和平台选定的代表身份；启用白名单时，可在这里指定具体账号。|Uses the general conversation scenario and a representative account by default. When the allowlist is enabled, choose a specific account here.`;

@@ -86,9 +86,9 @@ function renderList(lines:string[],start:number):{node:ReactNode;next:number}{
  return {node:ordered?<ol start={parseInt(first[2],10)}>{items}</ol>:<ul>{items}</ul>,next:i};
 }
 
-export function ModelTestResponse({text,study=false,organize=false,citationKeys,onCitation}:{text:string;study?:boolean;organize?:boolean;citationKeys?:string[];onCitation?:(key:string)=>void}){
- const normalized=displayText(text),lines=((organize||study)?formatTeachingResponse(normalized):normalized).split('\n'),blocks:ReactNode[]=[];
- const begins=(i:number)=>heading.test(lines[i]||'')||(study&&studyHeading.test(lines[i]||''))||list.test(lines[i]||'')||fence.test(lines[i]||'')||divider.test(lines[i]||'')||/^\s*>/.test(lines[i]||'')||!!(lines[i]?.includes('|')&&tableRule.test(lines[i+1]||''));
+export function ModelTestResponse({text,study=false,studyHeadings=false,organize=false,citationKeys,onCitation,editable=false,className='',onEdit,editorElement}:{text:string;study?:boolean;studyHeadings?:boolean;organize?:boolean;citationKeys?:string[];onCitation?:(key:string)=>void;editable?:boolean;className?:string;onEdit?:(element:HTMLDivElement)=>void;editorElement?:(element:HTMLDivElement|null)=>void}){
+ const normalized=displayText(text),lines=((organize||study||studyHeadings)?formatTeachingResponse(normalized):normalized).split('\n'),blocks:ReactNode[]=[];
+ const begins=(i:number)=>heading.test(lines[i]||'')||((study||studyHeadings)&&studyHeading.test(lines[i]||''))||list.test(lines[i]||'')||fence.test(lines[i]||'')||divider.test(lines[i]||'')||/^\s*>/.test(lines[i]||'')||!!(lines[i]?.includes('|')&&tableRule.test(lines[i+1]||''));
  for(let i=0;i<lines.length;){
   const line=lines[i],key=i;if(!line.trim()){i++;continue}
   if(fence.test(line)){
@@ -97,7 +97,7 @@ export function ModelTestResponse({text,study=false,organize=false,citationKeys,
   }
   const h=line.match(heading);
   if(h){blocks.push(<h4 key={key} className={'response-heading-'+Math.min(h[1].length,4)}>{inline(h[2])}</h4>);i++;continue}
-  const sh=study&&line.match(studyHeading);
+  const sh=(study||studyHeadings)&&line.match(studyHeading);
   if(sh){blocks.push(<Fragment key={key}><h4 className="response-heading-2">{inline(sh[1]+sh[2])}</h4>{sh[3]&&<p>{inline(sh[3])}</p>}</Fragment>);i++;continue}
   if(divider.test(line)){blocks.push(<hr key={key}/>);i++;continue}
   if(line.includes('|')&&tableRule.test(lines[i+1]||'')){
@@ -118,5 +118,5 @@ export function ModelTestResponse({text,study=false,organize=false,citationKeys,
   while(i<lines.length&&lines[i].trim()&&!begins(i))paragraph.push(lines[i++].trim());
   blocks.push(<p key={key}>{inline(paragraph.join(' '))}</p>);
  }
- return <CitationContext.Provider value={study?{keys:citationKeys||[],onCitation}:null}><div className="model-test-response response-markdown">{blocks}</div></CitationContext.Provider>;
+ return <CitationContext.Provider value={study?{keys:citationKeys||[],onCitation}:null}><div ref={editable?editorElement:undefined} className={['model-test-response','response-markdown',className].filter(Boolean).join(' ')} contentEditable={editable||undefined} suppressContentEditableWarning={editable} role={editable?'textbox':undefined} aria-multiline={editable||undefined} tabIndex={editable?0:undefined} onBlur={editable&&onEdit?event=>onEdit(event.currentTarget):undefined}>{blocks}</div></CitationContext.Provider>;
 }

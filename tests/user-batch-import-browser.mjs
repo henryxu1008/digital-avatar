@@ -1,15 +1,12 @@
 import assert from 'node:assert/strict';
-import getPort from 'get-port';
 import {chromium} from 'playwright';
-import {createServer} from 'vite';
+import {startDemoServer} from './demo-vite.mjs';
 import {STORE_KEY,SESSION_KEY,initialStore} from '../src/identity.ts';
 import {workspaceHref} from '../src/app-routes.ts';
 
-const host='127.0.0.1',port=await getPort({host}),origin='http://'+host+':'+port;
-const server=await createServer({cacheDir:'node_modules/.vite-user-import',logLevel:'error',server:{host,port,strictPort:true,hmr:false}});
+const server=await startDemoServer('user-batch-import'),{origin}=server;
 let browser;
 try{
- await server.listen();
  browser=await chromium.launch();
  for(const paged of [false,true]){
   const page=await browser.newPage();
@@ -26,11 +23,17 @@ try{
   const button=name=>page.getByRole('button',{name,exact:true});
   const route=new URL(workspaceHref('管理端','用户管理'),origin).href;
   await page.goto(route);
+  await button('批量导入').waitFor({timeout:60000}).catch(async()=>{throw Error('Import is not reachable: '+new URL(page.url()).pathname+'; headings: '+(await page.getByRole('heading').allTextContents()).join('/'))});
   await button('批量导入').click();
   const dialog=page.getByRole('dialog',{name:'批量新增用户'}),csv=dialog.getByLabel('批量账号 CSV 内容');
   await dialog.getByLabel('账号类型').selectOption('教师端');
   await dialog.getByRole('checkbox',{name:/人工智能实验班甲/}).check();
   await csv.fill('姓名,手机号,工号,职称\n教师丙,19900008801,IMP001,讲师');
+  await button('创建 1 个账号').click();
+  await dialog.getByText('初始密码长度须为 10 至 128 位。',{exact:true}).waitFor();
+  const initialPassword='Isolated-Import-Only-2027';
+  await dialog.getByPlaceholder('为本次导入账号设置统一初始密码').fill(initialPassword);
+  await dialog.getByPlaceholder('再次输入初始密码').fill(initialPassword);
   await button('创建 1 个账号').click();
   await dialog.waitFor({state:'hidden'});
   await page.reload();
@@ -51,11 +54,18 @@ try{
    let rejected=false;
    try{await importDirectoryUsers(store,actor,'学生端','O01',[first,duplicate],['C01'])}catch{rejected=true}
    const after=(await queryDirectory(repo.currentProject(),actor,'classes',{by:'id',value:'C01'})).rows[0].row;
-   return {teacher:teacher?.employeeNumber,inClass:cls.teacherIds.includes(teacher.id),
+   return {teacherId:teacher.id,teacher:teacher?.employeeNumber,inClass:cls.teacherIds.includes(teacher.id),
     allCourses:courses.length>0&&courses.every(({row})=>row.teacherIds.includes(teacher.id)),
     rejected,created:(await byPhone(first.phone)).length,unchanged:JSON.stringify(cls.studentIds)===JSON.stringify(after.studentIds)};
   },paged);
-  assert.deepEqual(result,{teacher:'IMP001',inClass:true,allCourses:true,rejected:true,created:0,unchanged:true});
+  const {teacherId,...facts}=result;
+  assert.deepEqual(facts,{teacher:'IMP001',inClass:true,allCourses:true,rejected:true,created:0,unchanged:true});
+  await button('退出登录').click();await button('教师端').click();
+  await button('校园账号').click();
+  await page.getByLabel('校园账号',{exact:true}).fill(teacherId);
+  await page.getByPlaceholder('请输入密码').fill(initialPassword);
+  await button('登录').click();
+  await page.getByRole('navigation',{name:'教师端导航'}).waitFor();
   await page.close();
  }
  console.log('Whole and paged directories import teacher permissions atomically and roll back conflicting students');

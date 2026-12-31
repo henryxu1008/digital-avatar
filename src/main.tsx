@@ -116,6 +116,7 @@ import type {ErrorInfo,ReactNode} from 'react';
 import {createRoot} from 'react-dom/client';
 import {flushSync} from 'react-dom';
 import './style.css';
+import './design-system.css';
 import './student-home.css';
 import './student-courses.css';
 import {StudentCourses} from './student-courses';

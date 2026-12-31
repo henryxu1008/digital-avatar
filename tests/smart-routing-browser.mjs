@@ -28,12 +28,11 @@ try{
  await price.getByRole('button',{name:'单独设置成本'}).click();
  await price.getByLabel(/输入成本/).fill('2');await price.getByLabel(/输出成本/).fill('5');
  await btn('保存配置').click();await p.getByText('模型分配已保存。',{exact:true}).waitFor();
- await btn('检查模型选择').click();
- await p.getByLabel('模拟问题').fill('请推导公式');await btn('查看选模结果').click();
- await p.getByRole('status').filter({hasText:/vision-reason.*智能匹配/}).waitFor();
- await p.getByText('高级设置',{exact:true}).click();await p.getByLabel('模拟用户上传图片').check();await btn('查看选模结果').click();
- await p.getByRole('status').filter({hasText:/vision-reason.*图片理解/}).waitFor();
- await p.getByRole('dialog',{name:'检查模型选择'}).getByRole('button',{name:'关闭'}).click();
+ await btn('路由与回答测试').click();
+ const preview=p.getByRole('dialog',{name:'路由与回答测试'});await preview.waitFor();
+ await preview.getByLabel('测试问题').fill('请推导公式');
+ await preview.getByText('当前使用 · 已保存配置').waitFor();
+ await preview.getByRole('button',{name:'关闭'}).click();
  await btn('退出登录').click();
  const modelConfig=await p.evaluate(()=>{const s=JSON.parse(localStorage.getItem('digital-avatar-demo-v2'));const m=s.models.find(x=>x.name==='test-model');return {modelId:m.id,model:m.name,inputRate:m.pointRates.inputRate,outputRate:m.pointRates.outputRate}}),calls=[];
  await p.route('**/api/skill-gateway',async route=>{const body=route.request().postDataJSON();if(body.action==='market-ai-chat')calls.push(body);return route.fulfill({json:body.action==='course-ai-available'?{managed:true,configs:[{...modelConfig,revision:1,enabled:true}]}:body.action==='market-ai-chat'?{text:'识别成功',model:'test-model',inputTokens:3,outputTokens:4}:{}})});

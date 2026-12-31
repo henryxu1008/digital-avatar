@@ -37,7 +37,7 @@ export function PracticeStatistics({store,user,courses,classes,assignments,runs,
  const resetPage=()=>{setPage(0);setClassPage(0)};
  const changeView=(next:View)=>{setView(next);setQuery('');setStatus('');resetPage()};
  const drill=(key:string)=>{setGroupKey(key);changeView('details')};
- const filteredGroups=view==='resources'?visibleGroups.filter(g=>g.key!=='__independent'):matchingGroups;
+ const filteredGroups=view==='resources'?matchingGroups.filter(g=>g.key!=='__independent'):matchingGroups;
  const scopedCount=data?.count??(view==='details'?matchingRecords.length:view==='reviews'?reviewRuns.length:filteredGroups.length);
  const pageCount=Math.max(1,Math.ceil(scopedCount/size)),safePage=Math.min(page,pageCount-1);
  const choices=data?.groups??yearGroups.map(g=>({...g,courses:g.classes.length}));

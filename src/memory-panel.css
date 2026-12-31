@@ -9,11 +9,11 @@
 .memory-settings-panel {background:#fff;border:1px solid #e0e2ef;border-radius:16px;padding:20px;min-width:0}
 .memory-settings-head {display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
 .memory-settings-head h2 {margin:0;font-size:20px}
-.memory-settings-head p,.memory-settings-panel>p {font-size:13px;color:#626b82;line-height:1.6}
+.memory-settings-head p,.memory-settings-panel>p {font-size:13px;color:var(--ui-body);line-height:1.6}
 .memory-setting-list {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(240px,100%),1fr));gap:10px;margin:12px 0}
 .memory-setting-item {display:flex;align-items:center;justify-content:space-between;gap:10px;border:1px solid #e4e4f0;border-radius:10px;padding:12px;background:#faf9ff}
 .memory-setting-item>div {min-width:0;display:grid;gap:3px;overflow-wrap:anywhere}
-.memory-setting-item small {color:#626b82;font-size:12px}
+.memory-setting-item small {color:var(--ui-body);font-size:12px}
 .memory-setting-item label {display:flex;align-items:center;gap:5px;white-space:nowrap;font-size:13px}
 .memory-course-settings summary {cursor:pointer;color:#5545a2;font-weight:600}
 @media(max-width:720px){.memory-settings-panel{padding:14px}}

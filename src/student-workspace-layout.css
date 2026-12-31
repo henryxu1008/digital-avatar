@@ -43,7 +43,7 @@
 .student-workbench .wb-panel-heading h2{white-space:nowrap;font-size:16px}
 .student-workbench .wb-studio-toggle,.student-workbench .wb-studio-close{font-size:12px;padding:6px 10px;border-radius:8px}
 .student-workbench .wb-studio-toggle[aria-pressed=true]{background:#eee8ff;color:#5134b2}
-.student-workbench .wb-welcome-line{font-size:14px;color:#626b82;padding:10px 0 16px}
+.student-workbench .wb-welcome-line{font-size:14px;color:var(--ui-body);padding:10px 0 16px}
 .student-workbench .wb-chat .messages>[data-study-turn]{width:100%;max-width:none;margin:0 0 22px}
 .student-workbench .wb-chat .question{
  width:fit-content;max-width:85%;margin:8px 0 18px auto;padding:10px 15px;
@@ -93,7 +93,7 @@
 /* Course answers keep content, evidence and follow-up actions in separate sections. */
 .student-workbench .wb-chat .study-answer-card{
  max-width:1000px;width:100%;padding:18px 22px 14px;
- background:#fff;border:1px solid #e1e3ef;border-radius:15px;
+ background:#fff;border:1px solid var(--ui-border);border-radius:15px;
  box-shadow:0 3px 12px #28245408;color:#30374d;
 }
 .student-workbench .study-answer-card .wb-answer-label{

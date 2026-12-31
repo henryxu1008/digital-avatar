@@ -43,13 +43,16 @@ try{
  assert.equal(await insightTool.isEnabled(),true);
  await tools.getByRole('button',{name:/^AI 备课/}).click();
  const examples=wb.getByRole('region',{name:'AI 备课示例'});await examples.waitFor();
- await examples.getByRole('button',{name:/生成学生自学讲解/}).click();
+ const selfStudyGuide=examples.getByRole('button',{name:/生成学生自学讲解/});
+ assert.equal(await selfStudyGuide.isDisabled(),true);
+ assert.match(await selfStudyGuide.getAttribute('title'),/先生成一份教学文档/);
+ await wb.getByLabel('教学问题').fill('请根据本章资料生成学生自学讲解');
  assert.match(await wb.getByLabel('教学问题').inputValue(),/生成学生自学讲解/);
- await examples.getByLabel('收起备课示例').click();
+ await examples.locator('.teach-question-prompt-toggle').click();
  await wb.getByLabel('教学问题').fill('');
  await openTools();await tools.getByRole('button',{name:/^AI 出题/}).click();
- const quizPrompts=wb.locator('.teach-question-prompt-picker[aria-label="出题提示"]');await quizPrompts.waitFor();
- await quizPrompts.getByLabel('关闭出题提示').click();
+ const quizPrompts=wb.locator('.teach-question-prompt-picker[aria-label="题型与出题范围"]');await quizPrompts.waitFor();
+ await quizPrompts.getByLabel('收起题型设置').click();
  assert.deepEqual(errors,[]);
  console.log('Teacher teaching workspace layout and AI teaching tools passed');
 }finally{if(browser)await browser.close();await close()}

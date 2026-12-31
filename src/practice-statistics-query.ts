@@ -61,15 +61,22 @@ export async function readPracticePage(store:Store,user:User,filter:Choices,sign
     const people=await indexedNames(table,space,'users',new Set(jobs.map(j=>j.teacherId)));
     found=jobs.some(j=>match(j.title)||match(people.get(j.teacherId)??j.teacherId));
    },size);
+   if(!found)await scanIndex<string>(table,space,['rows',groupScope(g.key)],async ids=>{
+    if(found)return;
+    ctx.check();
+    const students=new Set((await taskRecords(table,space,ids)).map(r=>r.studentId));
+    const people=await indexedNames(table,space,'users',students);
+    found=[...students].some(id=>match(id)||match(people.get(id)??id));
+   },size);
    return found;
   }
   const includeIndependent=hasIndependent&&view!=='resources';
   const groupsCount=year?(state.years.get(normalized)??0):state.totals.courseGroups;
   let count=groupsCount+Number(includeIndependent),overview:GroupSummary[]=[];
   if(groupKey){
-   if(selected&&(selected.key!==independent.key||includeIndependent)&&(!q||view!=='overview'||await matches(selected)))overview=[selected];
+   if(selected&&(selected.key!==independent.key||includeIndependent)&&(!q||(view!=='overview'&&view!=='resources')||await matches(selected)))overview=[selected];
    count=overview.length;
-  }else if(q&&view==='overview'){
+  }else if(q&&(view==='overview'||view==='resources')){
    let after:IDBValidKey=prefix;
    count=0;
    const accept=(g:GroupSummary)=>{
@@ -110,7 +117,7 @@ export async function readPracticePage(store:Store,user:User,filter:Choices,sign
    const jobs=await jobRecords(table,space,rows.map(r=>r.assignmentId));
    const assignments=[...jobs.values()].map(v=>v.job);
    for(const r of rows)users.add(r.studentId);
-   if(display)for(const a of assignments)users.add(a.teacherId);
+   for(const a of assignments)users.add(a.teacherId);
    await Promise.all([...new Set(rows.map(r=>r.courseId))].map(async id=>{
     if(id===undefined)return;
     const ref=await promisifyRequest<Address|undefined>(table.get([space,12,'course',id]));
@@ -135,7 +142,8 @@ export async function readPracticePage(store:Store,user:User,filter:Choices,sign
     ctx.check();
     const rows=await taskRecords(table,space,ids);
     const {userName,className,titles,assignments}=await resolve(rows,false);
-    return rows.map(r=>[userName(r.studentId),r.studentId,assignments.find(a=>a.id===r.assignmentId)?.title,titles.get(r.courseId),className(r.courseId)].some(t=>!!t&&match(t)));
+    const teachers=new Map(assignments.map(a=>[a.id,a]));
+    return rows.map(r=>{const job=teachers.get(r.assignmentId);return [userName(r.studentId),r.studentId,job?.title,job&&userName(job.teacherId),titles.get(r.courseId),className(r.courseId)].some(t=>!!t&&match(t))});
    }:undefined);
    shown=await taskRecords(table,space,filtered.entries);
    count=filtered.count;
