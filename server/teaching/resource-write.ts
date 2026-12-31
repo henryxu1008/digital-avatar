@@ -1,9 +1,10 @@
 import {randomUUID} from 'node:crypto';
 import type {Pool,PoolClient} from 'pg';
 import type {FileInfo} from '../../shared/resource-files.ts';
-import type {Resource,ResourceCommand,ResourceInput,ResourceReceipt} from '../../shared/resource-api.ts';
+import type {Resource,ResourceCommand,ResourceInput,ResourceReceipt,StudioNoteInput} from '../../shared/resource-api.ts';
+import {studioNoteId,studioNoteInput} from './studio-note-source.ts';
 import {fileFromBytes,packageLimits,skillPackageCodec} from '../../shared/skill-package.ts';
-import {authorizeCourse,inTransaction,lockSchool} from './db.ts';
+import {authorizeCourse,inTransaction,lockSchool,lockCourseActivity} from './db.ts';
 import {fail,knowledgeAdmin,type Actor} from './context.ts';
 import {digest} from './digest.ts';
 import type {PublicationPolicy} from './library-graph.ts';
@@ -84,6 +85,13 @@ async function validateSource(client:PoolClient,actor:Actor,input:ResourceInput,
    }
   }
  }
+ if(meta?.kind==='knowledge'&&meta.source==='学习笔记'&&meta.sourceId){
+  const derived=await client.query(`SELECT 1 FROM teaching.asset_heads h JOIN teaching.asset_versions v
+   ON (h.iss,h.id,h.revision)=(v.iss,v.resource_id,v.revision)
+   WHERE h.iss=$1 AND h.owner_id=$2 AND h.owner_role=$3 AND h.id=$4
+    AND h.kind='note' AND v.private_meta ? 'studio'`,[...identity(actor),meta.sourceId]);
+  if(derived.rowCount)fail(403,'当前仅支持个人 Studio 笔记，不能将来源受限的内容另存为资料库快照。');
+ }
  if(input.library){
   const {rows:[lib]}=await client.query<{revision:number;public:boolean}>(`
    SELECT l.revision,v.enabled AND v.visibility='public' AS public
@@ -157,6 +165,20 @@ function fields(item:Resource):ResourceInput{
  // Restoring never silently re-grants publication or private note indexing.
  return {resourceId,expectedRevision:revision,kind,title,text,fileId,library,links,runId,privateMeta,indexed:false,published:false};
 }
+// Only the dedicated Studio operation may first attach authoritative
+// provenance. A normal private edit can change the person's own title/text
+// or attachments, but not detach the source, rebind it or index it.
+function resourceFields(command:Exclude<ResourceCommand,{kind:'mount'}>,prior?:Resource):ResourceInput{
+ if(command.kind!=='resource')return fields(prior!);
+ const input=command.body,meta=input.privateMeta,source=prior?.privateMeta;
+ if(meta?.kind==='note'&&meta.studio)fail(400,'学习产物来源只能由服务器确认。');
+ if(source?.kind==='note'&&source.studio){
+  if(meta?.kind!=='note'||meta.courseId!==source.courseId||meta.material!==source.material||input.indexed)
+   fail(409,'不能改变原始学习产物的来源或权限。');
+  return {...input,privateMeta:{...meta,studio:source.studio}};
+ }
+ return input;
+}
 async function previous(client:PoolClient,actor:Actor,command:Exclude<ResourceCommand,{kind:'mount'}>,lock:boolean){
  const id=command.kind==='resource'?command.body.resourceId:command.resourceId;
  if(!id)return;
@@ -215,7 +237,7 @@ export async function executeResource(pool:Pool,actor:Actor,requestId:string,com
    const replay=await receipt(client,actor,requestId,checksum);
    if(replay)return {replay};
    const prior=await previous(client,actor,command,false);
-   const input=command.kind==='resource'?command.body:fields(prior!);
+   const input=resourceFields(command,prior);
    rules(actor,input);
    await validateSource(client,actor,input,policy);
    return {input,file:await inputFile(client,actor,input,prior)};
@@ -253,7 +275,7 @@ export async function executeResource(pool:Pool,actor:Actor,requestId:string,com
    return result;
   }
   const prior=await previous(client,actor,command,true);
-  const input=command.kind==='resource'?command.body:fields(prior!);
+  const input=resourceFields(command,prior);
   if(command.kind==='resourceArchive'){
    await store(client,actor,result,input,{parser:prior!.parser,status:prior!.status,fragments:[]},true);
    return result;
@@ -272,6 +294,45 @@ export async function executeResource(pool:Pool,actor:Actor,requestId:string,com
     parsed!.fragments.map(f=>f.text).join('\n')].some(t=>check(t)))fail(403,'资源未通过当前发布规则。');
   }
   await store(client,actor,result,input,parsed!,false);
+  return result;
+ });
+}
+
+// The POST is idempotent by both source and explicit request ID. A lost
+// response does not regenerate a card, charge a wallet or create another
+// note. Archive and restore retain the immutable resource history, and a
+// delayed replay cannot silently undo a user's deletion on another device.
+export async function saveStudioNote(pool:Pool,actor:Actor,requestId:string,body:StudioNoteInput):Promise<ResourceReceipt>{
+ return inTransaction(pool,async client=>{
+  await lockIntent(client,actor,requestId);
+  const checksum=digest({kind:'studioNote',body}),replay=await receipt(client,actor,requestId,checksum);
+  await authorizeCourse(client,actor,body.courseId,false);
+  await lockCourseActivity(client,[body.courseId]);
+  const input=await studioNoteInput(client,actor,body);
+  const resourceId=studioNoteId(actor,body.taskId);
+  await client.query('SELECT pg_advisory_xact_lock(hashtextextended($1,0))',
+   [JSON.stringify(['studio-note',actor.iss,resourceId])]);
+  const {rows:[head]}=await client.query<{owner_id:string;owner_role:string;kind:string;revision:number}>(`
+   SELECT owner_id,owner_role,kind,revision FROM teaching.asset_heads
+   WHERE iss=$1 AND id=$2 FOR NO KEY UPDATE`,[actor.iss,resourceId]);
+  if(head&&(head.owner_id!==actor.sub||head.owner_role!==actor.role||head.kind!=='note'))return missingResource();
+  const prior=head?(await visible(client,actor,undefined,{ids:[resourceId],detail:true}))[0]:undefined;
+  const archived=head&&!prior?(await visible(client,actor,undefined,{ids:[resourceId],archived:true,detail:true}))[0]:undefined;
+  const original=prior||archived;
+  if(head&&(!original||original.privateMeta?.kind!=='note'||original.privateMeta.studio?.taskId!==body.taskId||
+    original.privateMeta.studio.digest!==body.digest))return missingResource();
+  if(replay){
+   if(!prior||replay.resourceId!==resourceId||replay.revision>prior.revision)stale();
+   return replay;
+  }
+  const result={requestId,resourceId,revision:prior?.revision??((head?.revision??0)+1)};
+  // A fresh explicit save may restore a removed note; a replay of an old
+  // request above may not. This does not replace a live personally edited one.
+  await client.query(`INSERT INTO teaching.resource_receipts
+   (iss,actor_id,actor_role,request_id,digest,resource_id,revision,kind)
+   VALUES($1,$2,$3,$4,$5,$6,$7,'resource')`,[...identity(actor),requestId,checksum,resourceId,result.revision]);
+  if(!prior)await store(client,actor,result,result.revision===1?input:{...input,resourceId,expectedRevision:result.revision-1},
+   {parser:'plain-v1',status:'ready',fragments:[]},false);
   return result;
  });
 }

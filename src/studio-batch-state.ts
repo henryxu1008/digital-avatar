@@ -6,15 +6,15 @@ import {debitParts} from './wallet-allocation.ts';
 import {validModelPointRates} from './model-point-pricing.ts';
 import {isOutlineKind} from './studio-outline.ts';
 import {studioTasksFor,completeStudioTask,type StudioRun,type StudioTask} from './studio-tasks.ts';
-import {studioBatchOutput,courseUsageUnits,type StudioEvent,type StudioCard,type StudioQuestion,type StudioSource} from '../shared/studio-batch.mjs';
+import {studioBatchOutput,courseUsageUnits,isCardDeckPlan,type StudioEvent,type StudioCard,type StudioQuestion,type StudioSource} from '../shared/studio-batch.mjs';
 
 export function batchTitles(task:StudioTask){
  return task.kind==='自测题'?(task.partialQuiz||[]).map(q=>q.question):(task.partialCards||[]).map(c=>c.heading);
 }
 // A document is committed atomically. Its nodes and slides are not checkpoints.
 export const savedCount=(task:StudioTask)=>task.run?.restored?.saved??
- (isOutlineKind(task.kind)?Number(task.status==='已完成'):batchTitles(task).length);
-export const batchSize=(task:StudioTask)=>isOutlineKind(task.kind)?1:task.kind==='自测题'?task.quizCount||5:task.cardCount||6;
+ (isOutlineKind(task.kind)||isCardDeckPlan(task)?Number(task.status==='已完成'):batchTitles(task).length);
+export const batchSize=(task:StudioTask)=>isOutlineKind(task.kind)||isCardDeckPlan(task)?1:task.kind==='自测题'?task.quizCount||5:task.cardCount||6;
 export function runEvent(run:StudioRun,type:StudioEvent['type'],step:number):StudioRun{
  return {...run,events:[...run.events.slice(-127),{type,step,at:Date.now()}]};
 }

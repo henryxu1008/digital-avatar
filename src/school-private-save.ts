@@ -29,7 +29,9 @@ export async function searchSchoolLibrary(store:Store,libraryId:string,q:string)
 }
 
 async function saveNote(row:LearningNote,prior:Resource|undefined,s:Store,signal:AbortSignal){
- if(row.publishedForStudents||row.studentIds?.length||row.chatSnapshot||row.agentSnapshot||row.sourceArtifactId||
+ const studio=prior?.privateMeta?.kind==='note'?prior.privateMeta.studio:undefined;
+ if(row.publishedForStudents||row.studentIds?.length||row.chatSnapshot||row.agentSnapshot||
+   (row.sourceArtifactId!==undefined&&row.sourceArtifactId!==studio?.taskId)||studio&&row.sourceArtifactId!==studio.taskId||
    row.classIds?.some(id=>id!=='course:'+row.courseId))throw Error('当前仅支持个人笔记，不能替代课程发布。');
  const files=[];
  for(const attachment of row.attachments??[]){

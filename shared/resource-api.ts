@@ -10,9 +10,19 @@ const revision=id.max(2147483646);
 export const resourcePinSchema=z.strictObject({resourceId:z.uuid(),revision});
 const links=z.array(resourcePinSchema).max(100).refine(items=>new Set(items.map(i=>i.resourceId)).size===items.length);
 const section={courseId:id.optional(),material:text.trim().max(255).optional()};
+// Identifies a server-derived note, never client-supplied content or permission.
+export const studioNoteInputSchema=z.strictObject({
+ courseId:id.max(2147483647),taskId:z.uuid(),digest:z.string().regex(/^[a-f0-9]{64}$/),
+}).openapi('StudioNoteInput');
+export type StudioNoteInput=z.infer<typeof studioNoteInputSchema>;
+const studioNoteSource=z.strictObject({
+ taskId:z.uuid(),digest:z.string().regex(/^[a-f0-9]{64}$/),
+ sources:z.array(z.strictObject({material:text.min(1).max(250),fileId:z.uuid(),
+  labels:z.array(text.max(150)).max(20)})).min(1).max(12),
+});
 const privateMeta=z.discriminatedUnion('kind',[
  z.strictObject({kind:z.literal('note'),...section,book:text.trim().max(200).optional(),chapter:text.trim().max(200).optional(),
-  files:z.array(resourceFileInfoSchema).max(5).optional()}),
+  files:z.array(resourceFileInfoSchema).max(5).optional(),studio:studioNoteSource.optional()}),
  z.strictObject({kind:z.literal('knowledge'),...section,source:z.enum(['手工文本','上传文件','学习笔记','课程资料']),
   sourceId:z.uuid().optional(),officialEntry:text.min(1).max(256).optional(),enabled:z.boolean()}),
  z.strictObject({kind:z.literal('skill'),enabled:z.boolean(),roles:z.array(z.enum(['教师端','学生端'])).min(1).max(2).optional(),category:text.trim().max(80).optional(),

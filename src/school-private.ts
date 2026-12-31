@@ -46,8 +46,12 @@ function source(me:Me,r:Resource){
 function note(me:Me,r:Resource):LearningNote{
  const meta=r.privateMeta?.kind==='note'?r.privateMeta:undefined;
  const {courseId,material,book,chapter}=meta??{};
- return {id:r.resourceId,title:r.title,content:r.text,createdAt:r.updatedAt,updatedAt:r.updatedAt,origin:'手工记录',
+ const studio=meta?.studio;
+ return {id:r.resourceId,title:r.title,content:r.text,createdAt:r.updatedAt,updatedAt:r.updatedAt,origin:studio?'Studio':'手工记录',
   courseId,courseName:me.courses.find(c=>c.id===courseId)?.name,material,book,chapter,
+  ...(studio?{sourceArtifactId:studio.taskId,sourceMaterials:studio.sources.map(s=>s.material),
+   sourceVersions:Object.fromEntries(studio.sources.map(s=>[s.material,s.fileId])),
+   citationLabels:Object.fromEntries(studio.sources.map(s=>[s.material,s.labels]))}:{}),
   attachments:meta?.files?.map(file=>({id:file.fileId,name:file.name,size:file.size,type:'',school:source(me,r)}))};
 }
 function entry(me:Me,r:Resource):KnowledgeEntry{
@@ -87,11 +91,18 @@ export async function readSchoolAssets(me:Me,page:string,signal:AbortSignal){
   await (await import('./school-official.ts')).readOfficialLibraries(me,signal):undefined;
  const tools=page==='我的分身'||page==='技能库'?await (await import('./school-tools.ts')).readTools(me,'mcp',signal):undefined;
  const mounts=await mapLimited(rows,a=>request(mountsPath(a.avatarId),mountsSchema,me,signal));
- const resources=await mapLimited(summary.filter(r=>r.canEdit||['skill','knowledge'].includes(r.kind)&&r.available),r=>{
-  if(r.canEdit&&(r.kind==='note'||r.kind==='knowledge')&&['学习笔记','知识库','AI学习工作台'].includes(page))
-   return request(resourcePath+'/'+r.resourceId+'?revision='+r.revision,resourceSchema,me,signal);
-  return Promise.resolve(r);
- });
+ const resources=(await mapLimited(summary.filter(r=>r.canEdit||['skill','knowledge'].includes(r.kind)&&r.available),async r=>{
+  if(r.canEdit&&(r.kind==='note'||r.kind==='knowledge')&&['学习笔记','知识库','AI学习工作台'].includes(page)){
+   try{return await request(resourcePath+'/'+r.resourceId+'?revision='+r.revision,resourceSchema,me,signal)}
+   catch(e){
+    // The original may have been withdrawn during list -> detail reads.
+    // Never display the former Studio snapshot after a current denial.
+    if(r.privateMeta?.kind==='note'&&r.privateMeta.studio&&e instanceof TeachingError&&[403,404,409].includes(e.status))return;
+    throw e;
+   }
+  }
+  return r;
+ })).filter((r):r is Resource=>!!r);
  const graphs=page==='知识库'?await mapLimited(libraries.filter(l=>l.entityCount>0||l.relationCount>0),
   l=>request(libraryPath+'/'+l.libraryId,libraryGraphSchema,me,signal)):[];
  const bases:PersonalKnowledge[]=libraries.map(l=>({id:l.libraryId,name:l.name,intro:l.intro,createdAt:l.updatedAt,
@@ -126,33 +137,84 @@ export async function readSchoolAssets(me:Me,page:string,signal:AbortSignal){
  signal.throwIfAborted();
  return {tools,officialKnowledge,schoolAssets:{resources,libraries,mounts,page},platformSkills,data:{avatars,skills,skillBindings,knowledgeBases:bases,learningNotes}};
 }
+// Merge one acknowledged note, not a stale copy of the account's private
+// asset catalogue. The caller still checks the live actor/source.
+export function applyStudioNote(store:Store,resource:Resource,me:Me){
+ const assets=store.schoolAssets,p=store.personal[me.userId];
+ if(store.school!==me||!assets||!p||resource.kind!=='note'||!resource.canEdit||!resource.available||
+   resource.privateMeta?.kind!=='note'||!resource.privateMeta.studio)return store;
+ const previous=assets.resources.find(r=>r.resourceId===resource.resourceId);
+ if(previous&&previous.revision>resource.revision)return store;
+ return {...store,schoolAssets:{...assets,resources:[resource,...assets.resources.filter(r=>r.resourceId!==resource.resourceId)]},
+  personal:{...store.personal,[me.userId]:{...p,learningNotes:[note(me,resource),...(p.learningNotes??[]).filter(n=>n.id!==resource.resourceId)]}}};
+}
+
 export function applySchoolAssets(store:Store,assets:Awaited<ReturnType<typeof readSchoolAssets>>){
  const id=store.school!.userId;
  return {...store,officialKnowledge:assets.officialKnowledge,mcpServices:assets.tools?.services,mcpCallRecords:assets.tools?.records,platformSkills:assets.platformSkills,schoolAssets:assets.schoolAssets,personal:{...store.personal,[id]:{...store.personal[id],...assets.data}}};
 }
 
+function studioResources(resources:Resource[]){
+ return resources.filter(r=>r.kind==='note'&&r.canEdit&&r.privateMeta?.kind==='note'&&!!r.privateMeta.studio);
+}
+const studioFingerprint=(resources:Resource[])=>studioResources(resources).map(r=>r.resourceId+':'+r.revision).sort().join('|');
+function removeStudioNotes(store:Store,me:Me,allowed=new Set<string>()):Store{
+ const p=store.personal[me.userId],assets=store.schoolAssets;
+ if(store.school!==me||!p||!assets)return store;
+ const removed=new Set(studioResources(assets.resources).filter(r=>!allowed.has(r.resourceId)).map(r=>r.resourceId));
+ if(!removed.size)return store;
+ return {...store,schoolAssets:{...assets,resources:assets.resources.filter(r=>!removed.has(r.resourceId))},
+  personal:{...store.personal,[me.userId]:{...p,learningNotes:p.learningNotes?.filter(n=>!removed.has(n.id))}}};
+}
+
 export function useSchoolAssets(me:Me|undefined,page:string,set:Dispatch<SetStateAction<Store>>,notify:(s:string)=>void){
  useEffect(()=>{
   if(!me||me.role==='管理端'||!pages.has(page))return;
-  let read:AbortController|undefined,ready=false;
+  let read:AbortController|undefined,authority:AbortController|undefined,ready=false,lastStudio='';
+  const notesPage=['学习笔记','AI学习工作台','学习产物'].includes(page);
   const refresh=async()=>{
-   read?.abort();
+   authority?.abort();read?.abort();
    const controller=read=new AbortController();
    try{
     const data=await readSchoolAssets(me,page,controller.signal);
     if(!controller.signal.aborted){
-     ready=true;
+     ready=true;lastStudio=studioFingerprint(data.schoolAssets.resources);
      set(s=>s.school===me?applySchoolAssets(s,data):s);
     }
    }catch(e){
     if(controller.signal.aborted)return;
+    lastStudio='';set(s=>removeStudioNotes(s,me));
     if(e instanceof TeachingError&&[401,403].includes(e.status))window.dispatchEvent(new Event('school-refresh'));
     if(detailPages.includes(page))notify(e instanceof TeachingError?e.message:'资料暂时无法读取，请联网后重新打开。');
-   }
+   }finally{if(read===controller)read=undefined}
   };
-  const online=()=>{if(!ready)void refresh()};
+  // Do not start a second timer or reload the entire private workspace on
+  // each heartbeat. A lightweight server catalogue recheck drops revoked
+  // derived bodies (ordinary notes are unchanged); load detail only if the
+  // derived collection changed, including a save from a different device.
+  const recheck=async()=>{
+   // A slow catalogue call must reach its own deadline. Aborting it on
+   // every heartbeat could otherwise keep revoked content indefinitely.
+   if(!notesPage||!ready||read||authority)return;
+   const controller=authority=new AbortController();
+   try{
+    const rows=await scan<Resource>(me,resourcePath+'?kind=note',resourceListSchema,controller.signal,r=>r.resourceId);
+    if(controller.signal.aborted)return;
+    const allowed=new Set(studioResources(rows).map(r=>r.resourceId));
+    set(s=>removeStudioNotes(s,me,allowed));
+    if(studioFingerprint(rows)!==lastStudio)void refresh();
+   }catch{
+    if(!controller.signal.aborted){lastStudio='';set(s=>removeStudioNotes(s,me))}
+   }finally{if(authority===controller)authority=undefined}
+  };
+  const online=()=>{if(!ready||notesPage)void refresh()};
+  const focus=()=>{if(notesPage)void refresh()};
   void refresh();
   window.addEventListener('online',online);
-  return ()=>{read?.abort();window.removeEventListener('online',online)};
+  window.addEventListener('focus',focus);
+  window.addEventListener('school-assets-refresh',focus);
+  window.addEventListener('school-authority-checked',recheck);
+  return ()=>{authority?.abort();read?.abort();window.removeEventListener('online',online);window.removeEventListener('focus',focus);
+   window.removeEventListener('school-assets-refresh',focus);window.removeEventListener('school-authority-checked',recheck)};
  },[me,page,set,notify]);
 }

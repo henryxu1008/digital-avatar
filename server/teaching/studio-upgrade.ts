@@ -21,7 +21,11 @@ export function studioUpgrade(file:Migration,row:Migration,release:Migration[]){
 const index='CREATE UNIQUE INDEX studio_provider_calls_single_phase ON teaching.studio_provider_calls USING btree (invocation_id, phase) WHERE ';
 const predicate="(phase <> 'continuation'::text)";
 const kinds="(kind = ANY (ARRAY['自测题'::text, '记忆闪卡'::text, '思维导图'::text, '课件PPT'::text]))";
-const channelKinds="CHECK ((((channel = 'studio'::text) AND "+kinds+" AND (course_id IS NOT NULL) AND (model_id IS NOT NULL) AND (revision IS NOT NULL)) OR ((channel <> 'studio'::text) AND (kind = channel))))";
+const channelDefinition=(kindList:string)=>"CHECK ((((channel = 'studio'::text) AND "+kindList+" AND (course_id IS NOT NULL) AND (model_id IS NOT NULL) AND (revision IS NOT NULL)) OR ((channel <> 'studio'::text) AND (kind = channel))))";
+const channelKinds=channelDefinition(kinds);
+const cardKinds="(kind = ANY (ARRAY['自测题'::text, '记忆闪卡'::text, '思维导图'::text, '课件PPT'::text, '知识信息图'::text, '知识卡片与学习笔记'::text]))";
+const cardChannelKinds=channelDefinition(cardKinds);
+const cardMigration='077_studio_card_decks.sql';
 const rules="(phase = 'generation'::text) OR ((kind = ANY (ARRAY['自测题'::text, '记忆闪卡'::text])) AND (phase = ANY (ARRAY['repair'::text, 'review'::text]))) OR ((kind = ANY (ARRAY['思维导图'::text, '课件PPT'::text])) AND (phase = 'continuation'::text))";
 const repairRule=" OR ((kind = '课件PPT'::text) AND (phase = 'repair'::text))";
 async function guards(db:Pool|PoolClient,variant:'original'|'029'|'current',layered=false){
@@ -32,7 +36,10 @@ async function guards(db:Pool|PoolClient,variant:'original'|'029'|'current',laye
  const result=await db.query(`SELECT 1 FROM pg_constraint c
   LEFT JOIN teaching.migrations m ON m.version=33
   WHERE c.conrelid=to_regclass('teaching.studio_provider_calls') AND c.contype='c' AND c.convalidated
-   AND c.conname=$1 AND pg_get_constraintdef(c.oid)=$2
+   AND c.conname=$1 AND pg_get_constraintdef(c.oid)=CASE WHEN EXISTS
+     (SELECT 1 FROM teaching.migrations WHERE version=77 AND filename=$12) THEN $13 ELSE $2 END
+   AND (NOT EXISTS (SELECT 1 FROM teaching.migrations WHERE version=77) OR EXISTS
+      (SELECT 1 FROM teaching.migrations WHERE version=77 AND filename=$12))
    AND EXISTS (SELECT 1 FROM teaching.migrations WHERE filename=$3)
    AND (NOT $4 OR EXISTS (SELECT 1 FROM teaching.migrations WHERE filename=$5 AND version=30))
    AND (m.version IS NULL OR m.filename=$9) AND (NOT $10 OR m.version IS NOT NULL)
@@ -50,7 +57,7 @@ async function guards(db:Pool|PoolClient,variant:'original'|'029'|'current',laye
   legacy?'020_studio_documents.sql':documents,current,phases,variant==='029',
   definition+'))',
   index+(current?"((channel = 'studio'::text) AND "+predicate+")":predicate),
-  repairs,layered,definition+repairRule+'))'
+  repairs,layered,definition+repairRule+'))',cardMigration,cardChannelKinds
  ]);
  return result.rowCount===1;
 }
@@ -70,6 +77,10 @@ async function conversionReady(db:Pool|PoolClient){
 // A pool may reconnect to a restored database. Never cache a positive result.
 export async function studioDocumentsReady(db:Pool|PoolClient,layered=false){
  return await guards(db,'current',layered)&&await conversionReady(db);
+}
+export async function studioCardDecksReady(db:Pool|PoolClient){
+ return !!(await db.query("SELECT 1 FROM teaching.migrations WHERE version=77 AND filename=$1",[cardMigration])).rowCount&&
+  await studioDocumentsReady(db);
 }
 export async function checkStudioHistory(client:PoolClient,history:Migration[]){
  const row=history.find(m=>m.version===20),alternate=alternateStudio(row);

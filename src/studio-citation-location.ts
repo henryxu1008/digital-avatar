@@ -4,6 +4,17 @@ import {courseChapterSections} from './course-files';
 import {outlineChapters} from './studio-chapters';
 import {chapterLabel} from './studio-outline-sources';
 
+// An authoritative card deck deliberately uses neutral fragment labels. Only
+// the evidence itself can locate a section in the original. A capped index or
+// repeated excerpt cannot establish a unique section.
+export function locateStudioEvidence(doc:LocalDocument,evidence:string){
+ const normalize=(value:string)=>value.normalize('NFKC').replace(/\s+/gu,'');
+ const excerpt=normalize(evidence);
+ if(!excerpt||doc.indexLimited||doc.pageCount&&doc.pageCount>doc.sections.length)return;
+ const matches=doc.sections.map((section,index)=>normalize(section.text).includes(excerpt)?index+1:0).filter(Boolean);
+ if(matches.length===1)return {page:matches[0]};
+}
+
 // Match the sampler's derived labels, never parse a page number out of a title.
 // Keep the original PDF page indices. Only this Word preview uses chapter pages.
 export async function locateStudioCitation(doc:LocalDocument,asset:MaterialAsset,target:string,signal:AbortSignal){

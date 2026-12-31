@@ -10,6 +10,7 @@ import {listedMaterialLocation,materialLocation} from './course-materials';
 import {fileKind} from './course-file-meta';
 import type {MaterialAsset,DocumentSection} from './course-file-meta';
 import {loadCourseFile,openPdf,prepareCourseFile,discardCourseFile,releaseCourseFile,checkCourseFiles,LOCAL_FILE_LIMIT} from './course-files';
+import {locateStudioEvidence} from './studio-citation-location';
 import {materialSections,materialReferenceCount} from './course-materials';
 import './course-library.css';
 import {useDialogKeyboard} from './use-dialog-keyboard';
@@ -28,7 +29,7 @@ function PageJump({page,total,onPage}:{page:number;total:number;onPage:(n:number
  return <span className="document-page-jump"><label>页码 <input aria-label="跳转页码" aria-invalid={invalid} type="number" min={1} max={total} value={value} onChange={e=>{setValue(e.target.value);setInvalid(false)}} onBlur={apply} onKeyDown={e=>{if(e.key==='Enter'){e.preventDefault();apply()}}}/></label><span>/ {total}</span>{invalid&&<small role="status">请输入 1–{total} 之间的整数</small>}</span>;
 }
 type LocateChapter=(doc:Loaded,asset:MaterialAsset,label:string,signal:AbortSignal)=>Promise<{page:number;sections?:DocumentSection[]}|undefined>;
-export function CourseDocumentPreview({course,name,onClose,onStudy,studyLabel,initialLabel,locateChapter,archiveInfo,fitToWidth=false}:{course:Course;name:string;onClose:()=>void;onStudy?:(section?:{label:string;text:string})=>void;studyLabel?:string;initialLabel?:string;locateChapter?:LocateChapter;archiveInfo?:string;fitToWidth?:boolean}){
+export function CourseDocumentPreview({course,name,onClose,onStudy,studyLabel,initialLabel,initialEvidence,locateChapter,archiveInfo,fitToWidth=false}:{course:Course;name:string;onClose:()=>void;onStudy?:(section?:{label:string;text:string})=>void;studyLabel?:string;initialLabel?:string;initialEvidence?:string;locateChapter?:LocateChapter;archiveInfo?:string;fitToWidth?:boolean}){
  const asset=course.materialAssets?.[name];const [loaded,setLoaded]=useState<Loaded|null>(null),[error,setError]=useState(''),[page,setPage]=useState(1),[zoom,setZoom]=useState(1),[loading,setLoading]=useState(true),[attempt,setAttempt]=useState(0);
  const previewDialog=useDialogKeyboard(true,onClose);
  const [textView,setTextView]=useState(false);
@@ -46,7 +47,10 @@ export function CourseDocumentPreview({course,name,onClose,onStudy,studyLabel,in
   loadCourseFile(asset).then(async doc=>{
    signal.throwIfAborted();
    const index=initialLabel?doc.sections.findIndex(s=>s.label===initialLabel):0;
-   if(index<0&&initialLabel&&locateChapter){
+   if(initialEvidence){
+    const location=locateStudioEvidence(doc,initialEvidence);
+    if(location)setPage(location.page);else setMissingChapter(true);
+   }else if(index<0&&initialLabel&&locateChapter){
     const chapter=await locateChapter(doc,asset,initialLabel,signal);
     signal.throwIfAborted();
     if(chapter){
@@ -58,7 +62,7 @@ export function CourseDocumentPreview({course,name,onClose,onStudy,studyLabel,in
   }).catch(e=>{if(!signal.aborted)setError(e instanceof Error?e.message:'文件读取失败')})
    .finally(()=>{if(!signal.aborted)setLoading(false)});
   return ()=>controller.abort();
- },[asset?.id,name,initialLabel,locateChapter,attempt]);
+ },[asset?.id,name,initialLabel,initialEvidence,locateChapter,attempt]);
  const total=loaded?(loaded.pageCount||loaded.sections.length):0;const loc=materialLocation(course,name);const section=loaded?.sections[page-1];
  return <div className="overlay document-overlay" onClick={onClose}><div ref={previewDialog} className="modal document-modal" role="dialog" aria-modal="true" aria-label="课程资料预览" onClick={e=>e.stopPropagation()}><div className="modal-head"><div className="document-name"><h2>{name}</h2>{archiveInfo&&<p className="course-archive-badge">归档原文 · 只读 · {archiveInfo}</p>}<p className="muted">{course.name}{loc?' · '+loc.book+' / '+loc.chapter:''}{asset?.demo?' · 演示教材':''}</p></div><button aria-label="关闭预览" onClick={onClose}>×</button></div>
  {loaded&&<div className="document-toolbar">
