@@ -251,6 +251,9 @@ test('original assignment pages deliver a bank question to the other class and r
   assert.equal(status.effect.received,1);
   assert.equal(status.effect.learned,0);
   await open(qa,'教师端','学情分析');
+  await button(qa,'班级学习情况').click();
+  const authorizedClass=qa.getByRole('row').filter({has:qa.getByText('人工智能一班',{exact:true})});
+  await button(authorizedClass,'班级明细').click();
   await qa.locator('.tsa-class-metrics').waitFor();
   await open(qa,'教师端','会话工作区');
   await button(qa,'小组讨论').click();
