@@ -47,12 +47,13 @@ export function ModelRoutingPanel({store,user,setStore,notify,onModels,leaveGuar
  const testAbort=useRef<AbortController|undefined>(undefined);
  const receiptSlot='avatar:school-route-trial:'+JSON.stringify([store.school?.school,user.id]);
  const [trial,setTrial]=useState<string>(()=>{try{return store.school?sessionStorage.getItem(receiptSlot)||'':''}catch{return ''}});
- const [complete,setComplete]=useState(false);
- async function recoverTrial(){
+ const [complete,setComplete]=useState(false),[canCancel,setCanCancel]=useState(false);
+ async function recoverTrial(cancel=false){
   if(!trial||busy||testAbort.current)return;const controller=new AbortController();testAbort.current=controller;setBusy(true);
-  try{const r=await providerCall<{trialState:string;text?:string;model:string;inputTokens:number;outputTokens:number}>(user.id,'trial-status',{id:trial},controller.signal);
-   if(r.trialState!=='succeeded'){setComplete(r.trialState==='rejected-before-dispatch');setResult(r.trialState==='rejected-before-dispatch'?'已确认未派发，可以重新检查配置。':'结果待核对；不会重新请求模型。');return}
-   setResult({model:r.model,location:'服务端',details:['已核对服务器回执 · 输入 '+r.inputTokens+' / 输出 '+r.outputTokens+' tokens'],answer:r.text||'已完成，本次回答正文已过期。'});setComplete(true)
+  try{const r=await providerCall<{trialState:string;text?:string;model:string;inputTokens:number;outputTokens:number;truncated?:boolean}>(user.id,cancel?'trial-cancel':'trial-status',{id:trial},controller.signal);
+   setCanCancel(r.trialState==='not-recorded');
+   if(r.trialState!=='succeeded'){setComplete(r.trialState==='rejected-before-dispatch');setResult(r.trialState==='rejected-before-dispatch'?'已确认未派发，可以重新检查配置。':r.trialState==='not-recorded'?'服务器尚无记录。可取消此编号，阻止迟到的请求。':'结果待核对；不会重新请求模型。');return}
+   setResult({model:r.model,location:'服务端',details:['已核对服务器回执 · 输入 '+r.inputTokens+' / 输出 '+r.outputTokens+' tokens',...(r.truncated?['回答因长度上限截断，未自动续写。']:[])],answer:r.text||'已完成，本次回答正文已过期。'});setComplete(true)
   }catch(e){if((e as {trialState?:string})?.trialState==='rejected-before-dispatch')setComplete(true);setResult(e instanceof Error?e.message:'尚未收到服务端回执；不会重发模型请求。')}finally{testAbort.current=undefined;setBusy(false)}
  }
  const savedSnapshot=JSON.stringify([routingFor(store),store.models,store.courses.map(c=>[c.id,c.classId]),store.classes,store.users]);
@@ -163,9 +164,9 @@ export function ModelRoutingPanel({store,user,setStore,notify,onModels,leaveGuar
     if(!canManageAdminPage(store,user,'模型管理')||store.workspaceRevision===undefined)throw Error('请先读取有管理权限的学校模型目录。');
     await refreshProviders(user.id,controller.signal);
     const provider=serverModel(user.id,model);if(!provider)throw Error('学校模型试调只能使用已配置的服务端供应商。');
-    const id=crypto.randomUUID();sessionStorage.setItem(receiptSlot,id);setTrial(id);setComplete(false);
-    const answer=await providerCall<{text:string;model:string;inputTokens:number;outputTokens:number}>(user.id,'trial',{id,modelId:model.id,revision:store.workspaceRevision,model:model.name,provider:provider.name,system:'',input:testText},controller.signal);
-    setResult({model:answer.model,location:r.local?'本地':'外部',details:['服务端回执 · 输入 '+answer.inputTokens+' / 输出 '+answer.outputTokens+' tokens'],answer:answer.text});setComplete(true);return;
+    const id=crypto.randomUUID();sessionStorage.setItem(receiptSlot,id);setTrial(id);setComplete(false);setCanCancel(false);
+    const answer=await providerCall<{text:string;model:string;inputTokens:number;outputTokens:number;truncated?:boolean}>(user.id,'trial',{id,modelId:model.id,revision:store.workspaceRevision,model:model.name,provider:provider.name,system:'',input:testText},controller.signal);
+    setResult({model:answer.model,location:r.local?'本地':'外部',details:['服务端回执 · 输入 '+answer.inputTokens+' / 输出 '+answer.outputTokens+' tokens',...(answer.truncated?['回答因长度上限截断，未自动续写。']:[])],answer:answer.text});setComplete(true);return;
    }
    if(!authorization)throw Error('没有有效费率。');
    let routedProvider=serverModel(user.id,model);
@@ -268,7 +269,7 @@ export function ModelRoutingPanel({store,user,setStore,notify,onModels,leaveGuar
  {eligibleUsers.length>0&&!validTestUser&&<p className="muted" role="status">请在「模拟特殊使用条件」中选择有效的学生或教师账号。</p>}
  {invalidTestCourse&&<p className="muted" role="status">所选课程已删除，请重新选择或选择不指定课程。</p>}
  {invalidPreviewSource&&<p className="muted" role="status">草稿已失效，请在高级设置中切换至已保存配置。</p>}
- <div className="routing-preview-footer"><small className="muted">{busy?'正在等待模型响应…':store.school?'学校试调由服务端执行和记录':'实际调用模型并按平台用量规则记账'}</small><button className="primary routing-preview-submit" disabled={busy||(!trial&&(!validTestUser||invalidTestCourse||!testText.trim()||invalidPreviewSource))} onClick={()=>void check()}>{busy?'请求中…':trial?'核对此次服务端回执':'发送测试并查看回答'}</button>{store.school&&trial&&complete&&<button type="button" onClick={()=>{sessionStorage.removeItem(receiptSlot);setTrial('');setComplete(false);setResult('')}}>开始另一项测试</button>}</div>
+ <div className="routing-preview-footer"><small className="muted">{busy?'正在等待模型响应…':store.school?'学校试调由服务端执行和记录':'实际调用模型并按平台用量规则记账'}</small><button className="primary routing-preview-submit" disabled={busy||(!trial&&(!validTestUser||invalidTestCourse||!testText.trim()||invalidPreviewSource))} onClick={()=>void check()}>{busy?'请求中…':trial?'核对此次服务端回执':'发送测试并查看回答'}</button>{store.school&&trial&&canCancel&&!complete&&<button type="button" disabled={busy} onClick={()=>void recoverTrial(true)}>取消尚未送达的试调</button>}{store.school&&trial&&complete&&<button type="button" onClick={()=>{sessionStorage.removeItem(receiptSlot);setTrial('');setComplete(false);setCanCancel(false);setResult('')}}>开始另一项测试</button>}</div>
  {result&&<div ref={previewResultRef} className={'routing-preview-result'+(typeof result==='string'&&!busy?' is-error':'')} role="status">
   {typeof result!=='string'?<><small>本次使用模型</small><div className="routing-preview-model"><strong>{result.model}</strong><span>{tr(result.location)}</span></div>
    {result.details.map((part,i)=><p key={i}>{tr(part)}</p>)}{result.points!==undefined&&<p>本次平台用量 · {result.points.toFixed(4)} 积分</p>}{result.answer&&<div className="routing-preview-answer"><h3>模型回答</h3><ModelTestResponse text={result.answer}/></div>}</>:<><strong>{busy?'正在处理':'测试未完成'}</strong><p>{tr(result)}</p></>}

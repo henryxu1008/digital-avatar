@@ -22,7 +22,7 @@ test('school routing dialog recovers a lost response after close and reload with
  let count=0,trialId='',release,entered;const started=new Promise(r=>entered=r),hold=new Promise(r=>release=r);
  t.after(()=>release());
  const gateway=createSkillGateway({env:{...env,TEACHING_DATABASE_URL:connectionString},accountingPool:async()=>pool,redis:db,fetcher:async()=>{count++;entered();await hold;
-  return Response.json({choices:[{message:{content:'已核对的隔离回答'},finish_reason:'stop'}],usage:{prompt_tokens:3,completion_tokens:1}});
+  return Response.json({choices:[{message:{content:'已核对的隔离回答'},finish_reason:'length'}],usage:{prompt_tokens:3,completion_tokens:1}});
  }});
  t.after(()=>gateway.close());const call=body=>gateway(request('管理端',actor,body,perms));
  const model={id:17,provider:'OpenAI',name:'fixture-model',inputRate:'2',outputRate:'3'};
@@ -33,7 +33,7 @@ test('school routing dialog recovers a lost response after close and reload with
  const origin='http://127.0.0.1:'+site.httpServer.address().port;
  const browser=await chromium.launch({channel:process.env.DIGITAL_AVATAR_BROWSER_CHANNEL});t.after(()=>browser.close());
  const page=await browser.newPage({serviceWorkers:'block',viewport:{width:390,height:844}});page.setDefaultTimeout(20000);
- let trialAttempts=0,lookups=0;const errors=[];page.on('pageerror',e=>errors.push(e.message));
+ let trialAttempts=0,lookups=0,dropInbound=false,withheld;const errors=[];page.on('pageerror',e=>errors.push(e.message));
  await page.route('**/*',async route=>{
   const r=route.request(),u=new URL(r.url());if(u.origin!==origin)return route.abort();
   if(r.isNavigationRequest()){const response=await route.fetch();return route.fulfill({response,body:(await response.text()).replace('<head>','<head><meta name="school-login" content="oidc">')})}
@@ -41,7 +41,7 @@ test('school routing dialog recovers a lost response after close and reload with
   if(u.pathname==='/api/school/session')return route.fulfill({json:{authenticated:true,sessionTag:'school-test',expiresAt:Math.floor(Date.now()/1000)+240}});
   assert.equal(r.headers()['x-school-session'],'school-test');assert.ok(!r.headers().authorization);
   if(u.pathname==='/api/teaching/v1/me'){const res=await api.request(u.pathname+u.search,{headers:{'X-Teaching-Format':'2'}});return route.fulfill({status:res.status,json:await res.json()})}
-  if(u.pathname==='/api/skill-gateway'){const b=r.postDataJSON();if(b.action==='provider-trial'){trialAttempts++;trialId=b.id;assert.equal(b.revision,2);assert.equal(b.modelId,17)}
+  if(u.pathname==='/api/skill-gateway'){const b=r.postDataJSON();if(b.action==='provider-trial'){trialAttempts++;trialId=b.id;assert.equal(b.revision,2);assert.equal(b.modelId,17);if(dropInbound){withheld=b;return route.abort('connectionreset')}}
    if(b.action==='provider-trial-status'){lookups++;assert.equal(b.id,trialId)}
    const res=await call(b);if(b.action==='provider-trial'&&trialAttempts===1){assert.equal(res.status,200);return route.abort('connectionreset')}
    return route.fulfill({status:res.status,json:res.body})}
@@ -51,13 +51,20 @@ test('school routing dialog recovers a lost response after close and reload with
  });
  await page.goto(origin+'/#/'+encodeURIComponent('管理端')+'/'+encodeURIComponent('场景路由'));
  const button=s=>page.getByRole('button',{name:s,exact:true}),dialog=page.getByRole('dialog',{name:'路由与回答测试'});
- await button('路由与回答测试').click();await dialog.getByRole('button',{name:'发送测试并查看回答'}).click();
+ await button('路由与回答测试').click({timeout:60000});await dialog.getByRole('button',{name:'发送测试并查看回答'}).click();
  await Promise.race([started,new Promise((_,rej)=>{const h=setTimeout(()=>rej(Error('fixture provider not reached')),18000);h.unref()})]);
  await dialog.getByRole('button',{name:'关闭',exact:true}).click();await dialog.waitFor({state:'hidden'});
  const lost=page.waitForEvent('requestfailed',r=>r.url().endsWith('/api/skill-gateway')&&r.postDataJSON()?.action==='provider-trial');release();await lost;
- await page.reload();await button('路由与回答测试').click();await dialog.getByRole('button',{name:'核对此次服务端回执'}).click();
+ await page.reload();await button('路由与回答测试').click({timeout:60000});await dialog.getByRole('button',{name:'核对此次服务端回执'}).click();
  await dialog.getByText('已核对的隔离回答',{exact:true}).waitFor();await dialog.getByText(/输入 3 \/ 输出 1 tokens/).waitFor();
+ await dialog.getByText('回答因长度上限截断，未自动续写。',{exact:true}).waitFor();
+ // An outbound POST never arrived. Status stays read-only until the user explicitly seals that ID.
+ await dialog.getByRole('button',{name:'开始另一项测试'}).click();dropInbound=true;
+ const missing=page.waitForEvent('requestfailed',r=>r.url().endsWith('/api/skill-gateway')&&r.postDataJSON()?.action==='provider-trial');
+ await dialog.getByRole('button',{name:'发送测试并查看回答'}).click();await missing;
+ await dialog.getByRole('button',{name:'核对此次服务端回执'}).click();await dialog.getByRole('button',{name:'取消尚未送达的试调'}).click();
+ await dialog.getByRole('button',{name:'开始另一项测试'}).waitFor();assert.equal((await call(withheld)).body.trialState,'rejected-before-dispatch');
  const calls=await pool.query('SELECT channel, outcome FROM teaching.studio_provider_calls WHERE iss=$1',[env.SKILL_SESSION_ISSUER]);assert.deepEqual(calls.rows,[{channel:'probe',outcome:'validated'}]);
- assert.equal(count,1);assert.equal(trialAttempts,1);assert.equal(lookups,1);assert.deepEqual(errors,[]);
+ assert.equal(count,1);assert.equal(trialAttempts,2);assert.equal(lookups,2);assert.deepEqual(errors,[]);
  assert.equal(await page.evaluate(()=>!!localStorage.getItem('digital-avatar-demo-v2')),false);
 });

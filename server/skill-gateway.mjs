@@ -1456,16 +1456,23 @@ async function schoolRoutingTrial(b,actor,env,db,fetcher,onModel,deadline){
  async function view(record,readOnly){
   if(!allowed)throw reject(403,'需要当前账号的模型管理权限。',record?.state===rejected?rejected:unknown);
   if(!record)return {trialState:'not-recorded'};
+  if(!readOnly&&record.cancelled)throw reject(409,'本次试调已在派发前取消。',rejected);
   if(!readOnly&&record.digest!==digest)throw reject(409,'试调编号已被其他请求使用。',unknown);
   if(record.state===success){
    const data=JSON.parse(await db(['GET',details])||'null');
-   return {...data,trialState:success,model:record.model,inputTokens:record.inputTokens,outputTokens:record.outputTokens};
+   return {...data,trialState:success,truncated:!!record.truncated,model:record.model,inputTokens:record.inputTokens,outputTokens:record.outputTokens};
   }
   if(readOnly)return {trialState:record.state};
   throw reject(409,record.state===rejected?'本次试调在模型派发前已拒绝。':'本次试调的派发结果待核对；没有重新请求模型。',record.state);
  }
  const prior=await get();
  if(b.action==='provider-trial-status')return view(prior,true);
+ if(b.action==='provider-trial-cancel'){
+  if(!allowed||prior)return view(prior,true);
+  // Compete with the original request's NX claim: never undo a dispatch or infer rejection from absence.
+  await put({state:rejected,cancelled:true},true);
+  return view(await get(),true);
+ }
  if(prior)return view(prior,false);
  let owned=false,dispatched=false;
  try{
@@ -1484,7 +1491,7 @@ async function schoolRoutingTrial(b,actor,env,db,fetcher,onModel,deadline){
    {maxOutputTokens:4096,timeoutMs:modelTimeout(deadline,90000),stage:'school-routing-probe',beforeDispatch:()=>{dispatched=true;onModel?.(p.name)}});
   const output={text:result.text,model:b.model,inputTokens:result.inputTokens,outputTokens:result.outputTokens,truncated:isLengthStop(result.finishReason)};
   await db(['SET',details,JSON.stringify(output),'EX',86400]);
-  await put({state:success,digest,model:b.model,inputTokens:result.inputTokens,outputTokens:result.outputTokens});
+  await put({state:success,digest,truncated:output.truncated,model:b.model,inputTokens:result.inputTokens,outputTokens:result.outputTokens});
   return {...output,trialState:success};
  }catch(e){
   if(dispatched||e.trialState)throw e.trialState?e:reject(e.status||503,'模型请求状态待核对；不要重新发送。',unknown);
@@ -1495,7 +1502,7 @@ async function schoolRoutingTrial(b,actor,env,db,fetcher,onModel,deadline){
  }
 }
 async function providerAction(b,actor,env,db,fetcher,onModel,deadline){
- if(b.action==='provider-trial'||b.action==='provider-trial-status')return schoolRoutingTrial(b,actor,env,db,fetcher,onModel,deadline);
+ if(['provider-trial','provider-trial-status','provider-trial-cancel'].includes(b.action))return schoolRoutingTrial(b,actor,env,db,fetcher,onModel,deadline);
  if(actor.role!=='管理端'||!Array.isArray(actor.permissions)||!actor.permissions.includes('models:manage')||actor.sub!==b.owner)
   throw fail(403,'需要当前账号的模型管理权限。');
  key(env);

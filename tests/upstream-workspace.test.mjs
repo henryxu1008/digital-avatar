@@ -114,6 +114,11 @@ test('two gateway instances share one atomic model revision, replay receipts and
  const routeProbe={...trial,action:'provider-trial',id:randomUUID()};
  const lookup={action:'provider-trial-status',owner:routeProbe.owner,id:routeProbe.id};
  assert.equal((await call(b,lookup)).body.trialState,'not-recorded');assert.equal(probes,1);
+ const cancelledProbe={...routeProbe,id:randomUUID()},cancel={...lookup,id:cancelledProbe.id,action:'provider-trial-cancel'};
+ assert.equal((await call(b,{...lookup,id:cancelledProbe.id})).body.trialState,'not-recorded');
+ assert.equal((await call(b,cancel,[])).status,403);
+ assert.equal((await call(b,cancel)).body.trialState,'rejected-before-dispatch');
+ assert.equal((await call(a,cancelledProbe)).body.trialState,'rejected-before-dispatch');assert.equal(probes,1);
  const invalid={...routeProbe,revision:undefined,id:randomUUID()};assert.equal((await call(a,invalid)).body.trialState,'rejected-before-dispatch');assert.equal((await call(b,{...lookup,id:invalid.id})).body.trialState,'rejected-before-dispatch');
  assert.equal((await call(b,{...routeProbe,id:randomUUID(),modelId:18})).status,409);
  assert.equal((await call(a,{...routeProbe,id:randomUUID()},[])).status,403);assert.equal(probes,1);
@@ -128,7 +133,7 @@ test('two gateway instances share one atomic model revision, replay receipts and
  const delayed=call(slower,routeProbe);await readEmpty;
  let performed;try{performed=await call(a,routeProbe)}finally{unpause()}
  assert.deepEqual((await delayed).body,performed.body);
-assert.equal(performed.status,200);
+ assert.equal(performed.status,200);
  assert.equal((await call(b,{...lookup,owner:'A002'})).status,403);
  assert.equal((await call(b,lookup,[])).status,403);
  assert.deepEqual((await call(b,lookup)).body,performed.body);
@@ -139,6 +144,7 @@ assert.equal(performed.status,200);
  const uncertain={...routeProbe,id:randomUUID()};transportFails=true;
  assert.equal((await call(a,uncertain)).body.trialState,'dispatch-unknown');assert.equal(probes,3);
  assert.equal((await call(b,{...lookup,id:uncertain.id})).body.trialState,'dispatch-unknown');
+ assert.equal((await call(b,{...cancel,id:uncertain.id})).body.trialState,'dispatch-unknown');
  assert.equal((await call(b,uncertain)).body.trialState,'dispatch-unknown');assert.equal(probes,3);transportFails=false;
  const publish={action:'platform-workspace-publish',expectedRevision:1,requestId:randomUUID(),
   routing:{automaticRouting:false,scenes:{'课堂答疑':17},sensitiveCourseIds:[],localEndpoints:{},
