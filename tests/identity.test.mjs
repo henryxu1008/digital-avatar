@@ -392,7 +392,10 @@ test('Studio batch stores one artifact per successful task, supports retry witho
  next=completeStudioTask(next,a,flash.id,output);assert.equal(artifactsFor(next,a).length,1);assert.equal(completeStudioTask(next,a,flash.id,output),next);assert.equal(artifactsFor(next,b).length,0);
  const item=artifactsFor(next,a)[0];assert.equal(item.taskId,flash.id);assert.equal(item.sourceVersions[material],asset.id);
  next=updateStudioProgress(next,a,item.id,{mastered:[0]});assert.deepEqual(artifactsFor(next,a)[0].studyProgress.mastered,[0]);
- next=startStudioTask(next,a,audio.id);assert.throws(()=>deriveStudioOutput(audio,[]),/语音合成/);next=failStudioTask(next,a,audio.id,'语音服务未接入');next=startStudioTask(next,a,audio.id);assert.equal(studioTasksFor(next,a).find(t=>t.id===audio.id).attempts,2);assert.equal(artifactsFor(next,a).length,1);
+ next=startStudioTask(next,a,audio.id);assert.throws(()=>deriveStudioOutput(audio,[]),/语音合成/);
+ // A text-only completion, even with valid source cards, is not an audio artifact.
+ assert.equal(completeStudioTask(next,a,audio.id,{...output,kind:audio.kind}),next);
+ next=failStudioTask(next,a,audio.id,'语音服务未接入');next=startStudioTask(next,a,audio.id);assert.equal(studioTasksFor(next,a).find(t=>t.id===audio.id).attempts,2);assert.equal(artifactsFor(next,a).length,1);
  assert.equal(next.personal[a.id].points,s.personal[a.id].points);
  const revoked=saveClass(next,admin,{...next.classes.find(c=>c.id==='C01'),studentIds:['S003']});assert.equal(studioTasksFor(revoked,a).length,0);assert.equal(artifactsFor(revoked,a).length,0);assert.equal(updateStudioProgress(revoked,a,item.id,{mastered:[]}),revoked);
  const deleted=removeArtifact(next,a,item.id);assert.equal(artifactsFor(deleted,a).length,0);assert.equal(studioTasksFor(deleted,a).some(t=>t.id===flash.id),false);

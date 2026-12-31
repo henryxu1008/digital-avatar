@@ -134,7 +134,7 @@ export function deriveStudioOutput(t:StudioTask,sources:Source[]):StudioOutput{
  return output;
 }
 export function completeStudioTask(s:Store,u:User,id:string,output:StudioOutput):Store{
- const a=owner(s,u),t=studioTasksFor(s,u).find(t=>t.id===id);if(!a||!t||t.status!=='生成中'||output.kind!==t.kind||!output.cards.length||output.cards.some(c=>!t.materials.includes(c.source)))return s;
+ const a=owner(s,u),t=studioTasksFor(s,u).find(t=>t.id===id);if(!a||!t||t.status!=='生成中'||t.kind==='音频播客'||output.kind!==t.kind||!output.cards.length||output.cards.some(c=>!t.materials.includes(c.source)))return s;
  if(t.templateVersion===2&&!matchesOutlinePlan(a,t,output))return s;
  const p=s.personal[a.id],artifactId=t.run?.library?t.id:randomId(),createdAt=new Date().toISOString();
  const item=studioArtifact(t,output,artifactId,createdAt);

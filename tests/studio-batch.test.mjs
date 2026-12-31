@@ -175,6 +175,11 @@ test('Studio background batches use PostgreSQL jobs and real Redis settlement',a
   assert.equal(available.studioOutlineBatch,true);
   assert.equal((await api(request(make('自测题',{courseId:otherCourseId}),'submit'))).status,404);
   assert.equal((await api(request(make('自测题',{count:21}),'submit'))).status,400);
+  // A podcast is not a text generation job. No dispatch, debit or recoverable job.
+  const podcast=make('音频播客'),balance=await redis(['GET',wallet]);
+  assert.equal((await api(request(podcast,'submit'))).status,400);
+  assert.equal((await pool.query('SELECT 1 FROM teaching.studio_batches WHERE task_id=$1',[podcast.id])).rowCount,0);
+  assert.equal(await redis(['GET',wallet]),balance);
   assert.equal((await api(request(plan,'submit',{digest:'0'.repeat(64)}))).status,400);
   assert.equal((await api(request(plan,'submit'),'S002')).status,403);
   assert.equal(inputs.length,0);
