@@ -7,6 +7,7 @@ import {join} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {DatabaseSync} from 'node:sqlite';
 import test from 'node:test';
+import {Pool} from 'pg';
 import {promisify} from 'node:util';
 import {GenericContainer,Wait} from 'testcontainers';
 import {recoveryIdentity} from '../deploy/pilot-recovery.mjs';
@@ -18,11 +19,12 @@ import {parseExecutionConfig,pilotIdentity} from '../server/deployment-config.mj
 import {executionService} from '../server/execution-store.mjs';
 import {executionSite,initializePilotDatabase,initializePilotFiles,initializePilotRedis} from '../server/pilot-isolation.mjs';
 import {migrateStudio} from '../server/teaching/studio-batch.ts';
+import {migrate} from '../server/teaching/db.ts';
 import {beginResourceFile,putResourcePart,completeResourceFile} from '../server/teaching/resource-uploads.ts';
 import {resourceObjectKey,sha256} from '../server/teaching/resource-file-store.ts';
 import {clearFileConfig,isolatedMinio} from './resource-files-minio.mjs';
 import {installTeachingRelease,teachingDatabase} from './teaching-postgres.mjs';
-import {recoveryMarket,checkRecoveryMarket} from './pilot-recovery-market.mjs';
+import {recoveryMarket,checkRecoveryMarket,readRestoredMarket} from './pilot-recovery-market.mjs';
 
 const exec=promisify(execFile);
 const school={SCHOOL_OIDC_ISSUER:'https://identity.school-a.test',SCHOOL_OIDC_CLIENT_ID:'campus-web',
@@ -268,6 +270,22 @@ test('pair one frozen school across PostgreSQL, Redis, SQLite WAL and objects, r
   assert.equal((await pool.query('SELECT count(*)::int AS n FROM teaching.school_sessions')).rows[0].n,3);
   assert.equal((await pool.query('SELECT teaching.model_permit(duty) AS ok FROM teaching.model_duties')).rows[0].ok,true);
   assert.equal(await sql('SET ROLE runtime; SELECT source_digest FROM teaching.schools'),original);
+  // The separate drill already verified rollback of the untouched frozen
+  // database. Now upgrade this disposable restored clone to exercise the
+  // current read API against the original receipt, not newly generated data.
+  const port=Number((await exec('docker',['port',result.postgres,'5432/tcp'])).stdout.trim().split(':').at(-1));
+  assert.ok(Number.isInteger(port)&&port>0&&port<65536);
+  const restoredPassword=randomUUID();
+  await sql(`ALTER ROLE "${result.admin}" PASSWORD '${restoredPassword}'`);
+  const restoredPool=new Pool({host:'127.0.0.1',port,user:result.admin,password:restoredPassword,database:result.database,connectionTimeoutMillis:5000});
+  try{
+   await migrate(restoredPool);
+   await applySchoolFeed(restoredPool,iss,{kind:'snapshot',iss,revision:3,issuedAt:new Date().toISOString(),accounts,classes:[],courses:[]});
+   await readRestoredMarket(restoredPool,{...env,SERVICE_SHARING_DB:join(restored,'sqlite','SERVICE_SHARING_DB.sqlite')},async command=>{
+    const reply=await exec('docker',['exec',result.redis,'redis-cli','--json',...command.map(String)]);
+    return JSON.parse(reply.stdout);
+   },market);
+  }finally{await restoredPool.end()}
   if(process.env.P6_DRILL_REPORT)await writeFile(process.env.P6_DRILL_REPORT,JSON.stringify(report)+'\n',{flag:'wx',mode:0o600});
   t.diagnostic('Isolated joint drill elapsed '+report.elapsedMs+' ms. '+JSON.stringify(report.migration));
  }finally{memory.close()}

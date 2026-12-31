@@ -76,8 +76,8 @@ async function finishHistoricalTask(pool,buyer,room,taskId,receipt){
   await c.query('UPDATE teaching.conversations SET revision=3 WHERE iss=$1 AND id=$2',[buyer.iss,room]);
   await c.query(`INSERT INTO teaching.conversation_messages(iss,room_id,seq,role,author_id,body,task_id)
    VALUES($1,$2,3,'assistant',$3,$4,$5)`,[buyer.iss,room,buyer.sub,JSON.parse(receipt.text).answer,taskId]);
-  await c.query("UPDATE teaching.conversation_tasks SET status='completed',points=$2,references_used='[]' WHERE id=$1 AND status='running'",[taskId,receipt.points]);
-  await c.query("INSERT INTO teaching.conversation_events(task_id,seq,kind,body) VALUES($1,1,'completed','回复已保存')",[taskId]);
+  await c.query("UPDATE teaching.conversation_tasks SET status='completed',points=$2,references_used=$3 WHERE id=$1 AND status='running'",[taskId,receipt.points,{citations:[]}]);
+  await c.query("INSERT INTO teaching.conversation_events(task_id,seq,kind,body) VALUES($1,2,'completed','回复已保存')",[taskId]);
  });
 }
 
@@ -147,7 +147,10 @@ export async function recoveryMarket(pool,env,redis){
   }};
   if(legacy){
    const receipt=await gateway.invoke(buyer,{service:service(published)},{
-    begin:async hash=>{await pool.query("UPDATE teaching.conversation_tasks SET status='running',dispatched_at=now(),request_digest=$2 WHERE id=$1",[taskId,hash])},
+    begin:hash=>inTransaction(pool,async c=>{
+     await c.query("UPDATE teaching.conversation_tasks SET status='running',dispatched_at=now(),request_digest=$2,references_used=$3 WHERE id=$1 AND dispatched_at IS NULL",[taskId,hash,{citations:[]}]);
+     await c.query("INSERT INTO teaching.conversation_events(task_id,seq,kind,body) VALUES($1,1,'dispatch','已提交模型')",[taskId]);
+    }),
     commit:fn=>fn()
    });
    await finishHistoricalTask(pool,buyer,dispatch.room,taskId,receipt);
@@ -160,8 +163,31 @@ export async function recoveryMarket(pool,env,redis){
   // Check the independent Redis history here, then compare its exact PG
   // receipt and ledger after restoring the frozen prior release.
   assert.deepEqual((await reconcileWallet({env,redis})).issues,[]);
-  return {id,taskId,grant:grant.ref};
+  return {id,taskId,room:dispatch.room??dispatch.conversationId,grant:grant.ref};
  }finally{apps.close();local.close()}
+}
+
+// Read the original market room through current authorization after upgrading a
+// restored clone and obtaining a fresh school session. The old browser session
+// is not reused; reading receipts never calls the model or changes its wallet.
+export async function readRestoredMarket(pool,env,redis,source){
+ const issuer=env.SKILL_SESSION_ISSUER,local=createPublicationCopies(env);
+ const copies=publicationTargets(env,redis,local);
+ const model={modelId:9,model:'fixture',revision:1,inputRate:'1',outputRate:'2'};
+ const config={issuer,oidc:true,models:async()=>[model],copies,open:true,dispatch:false,paused:false,
+  commissionRate:20,commissionVersion:'fixture'};
+ const buyer=(await createSchoolSession(pool,issuer,'sub-S001',600)).actor;
+ const call=body=>marketRequest(pool,buyer,{actorId:buyer.sub,...body},config);
+ try{
+  const result=await call({action:'room-history',id:source.id,version:1,conversationId:source.room,revision:3,start:0,size:2});
+  assert.deepEqual(result.messages.map(({role,text})=>[role,text]),[['用户','如何复习？'],['分身','课堂讨论。']]);
+  assert.equal(result.messages[1].id,source.taskId);
+  const task=await call({action:'task',taskId:source.taskId});
+  assert.equal(task.status,'completed');assert.equal(task.answer,'课堂讨论。');
+  assert.deepEqual(task.events.map(({kind})=>kind),['dispatch','completed']);
+  assert.equal(await redis(['GET','wallet:units:S001']),'1234');
+  assert.equal(Number(await redis(['LLEN','skill:usage:S001'])),1);
+ }finally{local.close()}
 }
 
 export async function checkRecoveryMarket(root,source,sql,redis){
@@ -179,6 +205,8 @@ export async function checkRecoveryMarket(root,source,sql,redis){
  assert.equal(await sql(`SELECT t.id,t.status,a.author_units,a.platform_units,e.usage_units
   FROM teaching.market_accruals a JOIN teaching.wallet_entries e USING(iss,attempt)
   JOIN teaching.conversation_tasks t ON t.id=a.task_id`),source.taskId+'|completed|40000|10000|50000');
+ assert.equal(await sql(`SELECT references_used='{"citations":[]}'::jsonb FROM teaching.conversation_tasks WHERE id='${source.taskId}'`),'t');
+ assert.equal(await sql(`SELECT string_agg(kind,',' ORDER BY seq) FROM teaching.conversation_events WHERE task_id='${source.taskId}'`),'dispatch,completed');
  const version=await sql(`SELECT version FROM teaching.wallet_heads WHERE account_id='S001' AND available=1234 AND held=0`);
  assert.equal(await redis('GET','wallet:version:S001'),version);
  assert.equal(await redis('LLEN','skill:usage:S001'),'1');
