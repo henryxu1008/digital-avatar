@@ -9,8 +9,8 @@ import {remoteAccountCredits,creditsChanged} from './account-credits-client';
 import {spendablePoints} from './wallet-allocation';
 import {quizOutputTokens} from './quiz-counts';
 import {studioOutputTokens,studioSystem} from '../shared/studio-format.mjs';
-import {studioItem,studioRequest,studioPlanInput,studioDigestInput,quizPrompt,courseUsageUnits,documentPlanIssue,documentOutput,
- type StudioPlan,type StudioReceipt,type StudioBatchView,type StudioProgress,type StudioStepRequest} from '../shared/studio-batch.mjs';
+import {studioItem,studioRequest,studioPlanInput,studioDigestInput,quizPrompt,courseUsageUnits,documentPlanIssue,documentOutput,isCardDeckPlan,
+ type StudioPlan,type StudioDeckMode,type StudioReceipt,type StudioBatchView,type StudioProgress,type StudioStepRequest} from '../shared/studio-batch.mjs';
 import type {GrsaiResult} from './grsai-client';
 import {completeAIStudioCards,pinOutline,type StudioRun,type StudioTask} from './studio-tasks';
 import type {prepareOutline} from './studio-outline-input';
@@ -106,6 +106,21 @@ async function applyView(ctx:BatchControl,plan:StudioPlan|undefined,view:StudioP
   }
   observed.restored={...run.restored,saved:saved+missing.length};
   if(missing.length)observed.model=missing[0].model;
+ }else if(isCardDeckPlan(task)){
+  if(state==='completed'){
+   // The server owns the entire 4–10-card result, never a browser-paid
+   // partial. Verify the exact archived original and its receipt again.
+   const record=await loadStudioRecord(ctx.user.id,task.courseId,task.id,ctx.signal);
+   if(record.digest!==run.digest||!record.artifact)throw Error('云端学习产物尚未保存，请稍后重新找回。');
+   const {store}=ctx.current(),next=restoreStudioRecord(store,ctx.user,record,true);
+   if(next===store)throw Error('学习产物未保存，请核对课程和资料授权。');
+   await ctx.commit(next);
+   if(remoteAccountCredits)creditsChanged();
+   return true;
+  }
+  if(JSON.stringify(observed)!==JSON.stringify(run))await updateRun(ctx,observed);
+  if(state==='failed')throw Error(view.error||'生成失败，请核对进度后重试。');
+  return false;
  }else if(task.templateVersion===2){
   if(state==='completed'){
    await finishDocument(ctx,plan,steps[0],observed);
@@ -151,7 +166,7 @@ async function observeQueue(ctx:BatchControl,plan:StudioPlan|undefined,fresh:boo
     const view=documentReceipt&&frame.from===1&&Array.isArray(frame.steps)&&!frame.steps.length?
      {...frame,from:0,steps:[documentReceipt]}:frame;
     if(await applyView(ctx,plan,view))return;
-    if(task.templateVersion===2&&!run.restored&&view.steps.length)documentReceipt=view.steps[0];
+    if((task.templateVersion===2||isCardDeckPlan(task))&&!run.restored&&view.steps.length)documentReceipt=view.steps[0];
     if(frame.steps.length||Date.now()-started>=15000)failures=0;
    }
    // Only JSON-only gateways need the old polling interval.
@@ -263,9 +278,32 @@ export async function runStudioDocument(ctx:BatchControl,prepared:Awaited<Return
  await observeQueue(ctx,plan,!task.run);
 }
 
+export async function runStudioCardDeck(ctx:BatchControl,files:Parameters<typeof quizSources>[0]){
+ const {task,store}=ctx.current();
+ if(!store.school||!isCardDeckPlan(task))throw Error('当前任务缺少正式课程授权。');
+ const sources=quizSources(files).map((s,i)=>({...s,section:'片段'+(i+1)}));
+ if(!sources.length||new Set(sources.map(s=>s.material)).size!==task.materials.length)
+  throw Error('每次最多引用12份有可核实原文的课程资料。');
+ const course=store.courses.find(c=>c.id===task.courseId);
+ const sourceRefs=task.sourceRefs;
+ if(sourceRefs?.length!==task.materials.length||!sourceRefs.every(ref=>{
+  const asset=course?.materialAssets?.[ref.material],meta=asset?.school;
+  return !!asset&&asset.id===task.versions[ref.material]&&asset.id===ref.fileId&&
+   meta?.courseId===task.courseId&&meta.resourceId===ref.edition&&meta.revision===ref.revision&&meta.file?.fileId===ref.fileId;
+ }))throw Error('课程原件版本已变更，请核对原资料。');
+ const run=task.run??await configure(ctx);
+ if(run.backend!=='queue'||!run.library)throw Error('当前任务需要平台生成队列和作品归档。');
+ const plan:StudioPlan={id:task.id,courseId:task.courseId,kind:task.kind,count:1,goal:'',avoidQuestion:'',sources,
+  sourceRefs,deckMode:task.mode as StudioDeckMode,modelId:run.modelId,revision:run.revision};
+ const digest=await hash(studioPlanInput(plan));
+ if(task.run&&run.digest!==digest)throw Error('任务配置或课程资料已变化，无法恢复本次生成。');
+ if(!task.run)await updateRun(ctx,runEvent({...run,digest},'queued',0));
+ await observeQueue(ctx,plan,!task.run);
+}
+
 export async function runStudioBatch(ctx:BatchControl,files:Parameters<typeof quizSources>[0]){
  const {task}=ctx.current();
- if(task.run?.backend==='queue'&&(task.run.restored||task.templateVersion===2))return observeQueue(ctx,undefined,false);
+ if(task.run?.backend==='queue'&&(task.run.restored||task.templateVersion===2||isCardDeckPlan(task)))return observeQueue(ctx,undefined,false);
  if(task.kind!=='自测题'&&task.kind!=='记忆闪卡')throw Error('不支持的批量资源。');
  const sources=quizSources(files,task.goal);
  if(!sources.length)throw Error('所选资料没有可用文本。');

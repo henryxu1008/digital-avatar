@@ -8,6 +8,7 @@ import {listStudioRecords,loadStudioRecord,restoreStudioRecord} from './studio-l
 import {studioTasksFor} from './studio-tasks';
 import {CourseGatewayError} from './course-ai-gateway';
 import type {StudioSummary} from '../shared/studio-batch.mjs';
+import {studioDeckActionKey,confirmAction} from './school-paid-action';
 import './studio-library.css';
 
 type Props={store:Store;user:User;setStore:Dispatch<SetStateAction<Store>>;notify:(message:string)=>void;courseId?:number};
@@ -72,6 +73,14 @@ export function StudioLibrary({store,user,setStore,notify,courseId}:Props){
     signal.throwIfAborted();
     if(remoteAccountCredits)creditsChanged();
     notify('已找回生成记录。');
+   }
+   // A submitting browser may have reloaded before its original receipt
+   // arrived. Recover the exact local claim from the authenticated archived
+   // plan/context. Confirming a different device's ID cannot retire another
+   // operation; confirmAction checks the same immutable ID.
+   if(local.school&&record.state==='completed'&&record.artifact){
+    const claim=studioDeckActionKey(local.school,record.plan,record.context);
+    if(claim)await confirmAction(claim,record.id);
    }
    close();
   });

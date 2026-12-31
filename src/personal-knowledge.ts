@@ -67,7 +67,7 @@ export function courseKnowledgeSourceAllowed(s:Store,teacher:User,entry:Knowledg
 function sourceAllowed(s:Store,u:User,e:Parameters<typeof knowledgeSourceIssue>[2]){return !knowledgeSourceIssue(s,u,e)}
 export function knowledgeEntryAllowed(s:Store,u:User,id:string,eid:string){const e=knowledgeFor(s,u).find(k=>k.id===id)?.entries.find(e=>e.id===eid);return !!e&&sourceAllowed(s,u,e)}
 export function knowledgeSourceChoices(s:Store,u:User){
- const items=artifactsFor(s,u),notes=new Map(notesFor(s,u).filter(n=>noteSourceAllowed(s,u,n)).map(n=>[n.id,n]));
+ const items=artifactsFor(s,u),notes=new Map(notesFor(s,u).filter(n=>noteSourceAllowed(s,u,n)&&(!s.school||n.origin!=='Studio')).map(n=>[n.id,n]));
  const sources=[...[...notes.values()].map(n=>({sourceType:'学习笔记' as const,sourceId:n.id,title:n.title,content:n.content,courseId:n.courseId,courseName:n.courseName,sourceMaterials:n.sourceMaterials||(n.material?[n.material]:[]),sourceVersions:n.sourceVersions,sourceChatTime:n.chatSnapshot?.time,sourceVersion:n.updatedAt})),...items.map(a=>({sourceType:'学习产物' as const,sourceId:a.id,title:a.title,content:a.content,courseId:a.courseId,courseName:a.courseName,sourceMaterials:a.materials,sourceVersions:a.sourceVersions,sourceVersion:a.createdAt}))].filter(e=>sourceAllowed(s,u,e));
  // Keep the reader's handles separate from the snapshots copied to a knowledge base.
  const artifacts=new Map(items.map(a=>[a.id,a]));

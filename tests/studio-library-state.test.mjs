@@ -39,7 +39,27 @@ test('campus task preparation rejects unsupported outputs and never recreates th
  const input={batchId:id,schoolIntent:'pending-receipt',courseId:course.id,materials:[name],
   mode:'课后复习',goal:'复习',difficulty:'基础'};
  for(const kinds of [['音频播客'],['知识信息图'],['知识卡片与学习笔记'],['记忆闪卡','自测题']])
-  assert.equal(createStudioTasks(s,user,{...input,kinds}),s);
+  assert.equal(createStudioTasks(s,user,{...input,kinds,goal:''}),s);
+ const fileId=crypto.randomUUID();
+ course.materialAssets[name]={id:fileId,school:{courseId:course.id,resourceId:'teacher-'+crypto.randomUUID(),revision:1,file:{fileId}}};
+ for(const kind of ['知识信息图','知识卡片与学习笔记']){
+  const request={...input,kinds:[kind],goal:''};
+  const refs=[{material:name,edition:course.materialAssets[name].school.resourceId,revision:1,fileId}];
+  const pending=createStudioTasks(s,user,request,refs);
+  const prepared=studioTasksFor(pending,user).find(t=>t.id===id);
+  assert.equal(prepared?.status,'待生成');
+  assert.deepEqual(prepared.sourceRefs,[{material:name,edition:course.materialAssets[name].school.resourceId,revision:1,fileId}]);
+  // An editor can revise metadata without uploading a new file. Neither
+  // pending generation nor its idempotency claim may silently adopt it.
+  const revisions=s.courses.map(c=>c.id!==course.id?c:{...c,materialAssets:{...c.materialAssets,
+   [name]:{...c.materialAssets[name],school:{...c.materialAssets[name].school,revision:2}}}});
+  const revised={...pending,courses:revisions};
+  assert.equal(studioTasksFor(revised,user).some(t=>t.id===id),false);
+  const beforeCreation={...s,courses:revisions};
+  assert.equal(beforeCreation.school,s.school,'same projected campus session');
+  assert.equal(createStudioTasks(beforeCreation,user,request,refs),beforeCreation,'a version change during the original claim must reject admission');
+  assert.equal(createStudioTasks(pending,user,request,refs),pending);
+ }
  const valid={...input,kinds:['记忆闪卡']};
  assert.equal(createStudioTasks(s,user,{...valid,schoolIntent:undefined}),s);
  const switched={...s,school:{...s.school,userId:'S002'}};

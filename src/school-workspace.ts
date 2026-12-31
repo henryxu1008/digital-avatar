@@ -101,7 +101,13 @@ export function watchWorkspace(initial:Me,apply:(next:Store,reset:boolean)=>void
    if(e instanceof TeachingError&&[401,403,404].includes(e.status)||schoolSession&&!schoolSession.active){retire();return}
    if(schoolSession&&schoolSession.expires<=Date.now())retire();
   }finally{
-   if(reading===controller){reading=undefined;schedule()}
+   if(reading===controller){
+    reading=undefined;
+    // The existing campus-session/roster watch is also a cue to recheck
+    // protected derived resources even if /me's bank revision did not move.
+    if(!stopped)window.dispatchEvent(new Event('school-authority-checked'));
+    schedule();
+   }
   }
  };
  function schedule(){

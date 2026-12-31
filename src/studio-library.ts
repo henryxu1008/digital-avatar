@@ -3,8 +3,9 @@ import {isPersonalUser} from './personal-access.ts';
 import {studioArtifact,studioTasksFor,type StudioTask} from './studio-tasks.ts';
 import {savedCount} from './studio-batch-state.ts';
 import {courseAIGateway} from './course-ai-gateway.ts';
-import {isDocumentPlan,studioMaterials,type StudioRecord,type StudioSummary,type StudioStudy} from '../shared/studio-batch.mjs';
+import {isDocumentPlan,isCardDeckPlan,studioMaterials,type StudioRecord,type StudioSummary,type StudioStudy} from '../shared/studio-batch.mjs';
 import {checkStudioRecord} from './studio-record.ts';
+import {studioDeckActionKey} from './school-paid-action.ts';
 export {studioHash,checkStudioRecord} from './studio-record.ts';
 
 export function listStudioRecords(ownerId:string,courseId:number,signal:AbortSignal,before?:string){
@@ -38,6 +39,9 @@ export function restoreStudioRecord(s:Store,user:User,record:StudioRecord,finish
  if(s.school&&(s.school.userId!==user.id||s.school.role!==user.role))return s;
  if(!p||!isPersonalUser(actor)||actor.role!==user.role||!course||!courseIds(s,actor).includes(course.id))return s;
  const materials=studioMaterials(plan),document=isDocumentPlan(plan)?plan.document:undefined;
+ if(isCardDeckPlan(plan)&&!plan.sourceRefs.every(r=>{
+  const asset=course.materialAssets?.[r.material];return course.materials.includes(r.material)&&(!asset||asset.id===r.fileId&&asset.school?.resourceId===r.edition&&asset.school?.revision===r.revision);
+ }))return s;
  const tasks=p.studioTasks??[],artifacts=p.learningArtifacts??[],prior=tasks.find(t=>t.id===id);
  if(prior){
   if(prior.run?.backend!=='queue'||prior.run.digest!==digest||prior.courseId!==course.id||prior.kind!==plan.kind)return s;
@@ -53,9 +57,10 @@ export function restoreStudioRecord(s:Store,user:User,record:StudioRecord,finish
  }
  if(artifact&&artifacts.some(a=>a.id===artifact.id&&a.taskId!==id))return s;
  const failed=state==='failed',first=steps[0];
+ const schoolIntent=prior?.schoolIntent??(s.school?studioDeckActionKey(s.school,plan,context):undefined);
  const task:StudioTask={
-  id,batchId:context?.batchId??prior?.batchId??id,courseId:course.id,courseName:course.name,
-  kind:plan.kind,mode:document?.mode??context?.mode??prior?.mode??'课后复习',materials,versions:{},template:'课程资料与模型',
+  id,batchId:context?.batchId??prior?.batchId??id,...(schoolIntent?{schoolIntent}:{}),courseId:course.id,courseName:course.name,
+  kind:plan.kind,mode:document?.mode??plan.deckMode??context?.mode??prior?.mode??'课后复习',materials,versions:isCardDeckPlan(plan)?Object.fromEntries(plan.sourceRefs.map(r=>[r.material,r.fileId])):{},...(isCardDeckPlan(plan)?{sourceRefs:plan.sourceRefs}:{}),template:'课程资料与模型',
   templateVersion:document?2:1,batchVersion:1,goal:plan.goal,difficulty:document?.difficulty??context?.difficulty??prior?.difficulty??'基础',
   ...(document?{outlinePart:document.coverage.selection?.part??0}:{}),
   createdAt,startedAt:createdAt,attempts:Math.max(1,prior?.attempts??0,record.attempt),

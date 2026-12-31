@@ -5,6 +5,7 @@ import {authorizedCourses,inTransaction,lockSchool} from './db.ts';
 import {fail,knowledgeAdmin,type Actor} from './context.ts';
 import {publishedLibraryAllowed,type PublicationPolicy} from './library-graph.ts';
 import {searchResources} from './resource-search.ts';
+import {studioNoteVisible} from './studio-note-source.ts';
 
 export const missingResource=()=>fail(404,'资源不存在、已撤回或当前账号无权访问。');
 export function identity(actor:Actor){
@@ -63,6 +64,7 @@ export async function visible(client:PoolClient,actor:Actor,policy:PublicationPo
   const meta=item.privateMeta;
   if(!meta)delete item.privateMeta;
   if(meta&&meta.kind!=='skill'&&meta.courseId&&!courses?.has(meta.courseId))continue;
+  if(meta?.kind==='note'&&meta.studio&&!await studioNoteVisible(client,actor,item.resourceId,meta))continue;
   if(meta&&meta.kind!=='note'&&!meta.enabled)item.available=false;
   if(item.runId&&(!courseId||!courses?.has(courseId)))continue;
   if(!item.canEdit&&!item.available)continue;

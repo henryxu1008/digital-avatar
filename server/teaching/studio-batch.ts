@@ -3,11 +3,13 @@ import {createHash} from 'node:crypto';
 import {createPostgresBackend,withBackend,runMigrations,DelayedError,type Job} from 'bullmq';
 import type {Pool,PoolClient} from 'pg';
 import {z} from 'zod';
-import {verifyDocumentStep,documentPlanIssue,isDocumentPlan,studioBatchOutput,studioDigestInput,studioItem,studioMaterials,studioPlanInput,studioRequest,
+import {verifyDocumentStep,documentPlanIssue,isDocumentPlan,isCardDeckPlan,cardDeckOutput,studioBatchOutput,studioDigestInput,studioItem,studioMaterials,studioPlanInput,studioRequest,
  type StudioBatchOutput,type StudioBatchView,type StudioDocument,type StudioProgress,type StudioEvent,type StudioPlan,
  type StudioReceipt,type StudioStepRequest} from '../../shared/studio-batch.mjs';
 import {fail,type Actor} from './context.ts';
-import {authorizeCourse,inTransaction,snapshot} from './db.ts';
+import {authorizeCourse,inTransaction,lockCourseActivity,lockSchool,snapshot} from './db.ts';
+import {studioCardDecksReady} from './studio-upgrade.ts';
+import {requireStudioCardSources} from './studio-card-sources.ts';
 import {assertBatchAccess,batchRecord,batchView,findBatch,insertBatch,listBatches,publicReceipt,type Task} from './studio-records.ts';
 import {checkPublicationPlan,isPublicationPlan,previousDocument} from './studio-previous.ts';
 import {confirmStudioCalls,requireDocumentLedger,studioMeter} from './studio-cost.ts';
@@ -28,15 +30,18 @@ const source=z.strictObject({
  section:z.string().max(150),text:z.string().min(1).max(800).refine(v=>!!v.trim())
 });
 const batch=z.strictObject({
- id:z.uuid(),courseId:courseNumber,modelId:number,revision:number,kind:z.enum(['自测题','记忆闪卡','思维导图','课件PPT']),
+ id:z.uuid(),courseId:courseNumber,modelId:number,revision:number,kind:z.enum(['自测题','记忆闪卡','思维导图','课件PPT','知识信息图','知识卡片与学习笔记']),
  quizType:z.enum(['单选题','多选题','判断题']).optional(),
  count:number.max(20),goal:z.string().max(300),avoidQuestion:z.string().max(500),
  sources:z.array(source).min(1).max(12),
+ sourceRefs:z.array(z.strictObject({material:z.string().min(1).max(250),edition:z.string().min(1).max(160),revision:number,fileId:z.uuid()})).min(1).max(12).optional(),
+ deckMode:z.enum(['课前预习','课堂答疑','课后复习','作业辅导','考前冲刺']).optional(),
  // The shared v2 validator checks the complete nested schema and its correspondence to sources.
  document:z.custom<StudioDocument>(value=>!!value&&typeof value==='object'&&!Array.isArray(value)).optional()
 }).refine(p=>p.quizType===undefined||p.kind==='自测题')
  .refine(p=>p.sources.every((s,i)=>s.id==='D'+(i+1)))
- .refine(p=>isDocumentPlan(p)?!documentPlanIssue(p):p.document===undefined);
+ .refine(p=>isDocumentPlan(p)?!documentPlanIssue(p):p.document===undefined)
+ .refine(p=>isCardDeckPlan(p)?!!p.sourceRefs&&!!p.deckMode&&p.count===1&&!p.goal&&!p.avoidQuestion&&p.sources.every((s,i)=>s.section==='片段'+(i+1)):p.sourceRefs===undefined&&p.deckMode===undefined);
 const scopeFields={action:z.literal('course-ai-studio-batch'),ownerId:z.string(),courseId:courseNumber};
 const command=z.strictObject({
  ...scopeFields,op:z.enum(['submit','read','resume']),id:z.uuid(),
@@ -56,7 +61,8 @@ type Lookup={state:'pending'|'unknown'}|{state:'complete';result:PrivateReceipt}
 export type StudioGateway={
  (actor:Actor,request:StudioStepRequest,verify:()=>Promise<void>,lookup:true):Promise<Lookup>;
  (actor:Actor,request:StudioStepRequest,verify:()=>Promise<void>,lookup:false,context:{
-  plan:StudioPlan;retrying:boolean;previousFailures:number;meter:ReturnType<typeof studioMeter>
+  plan:StudioPlan;retrying:boolean;previousFailures:number;meter:ReturnType<typeof studioMeter>;
+  deckAuthority?:<T>(run:()=>Promise<T>)=>Promise<T>
  }):Promise<PrivateReceipt>;
 };
 const day=86400000;
@@ -75,9 +81,14 @@ function verifiedItem(plan:StudioPlan,previous:string[],receipt:StudioReceipt){
 function verifiedSteps({steps,plan,digest}:Task){
  const titles:string[]=[],items:ReturnType<typeof verifiedItem>[]=[];
  let document:StudioBatchOutput|undefined;
- if(isDocumentPlan(plan)&&(documentPlanIssue(plan)||hash(studioPlanInput(plan))!==digest))
+ if(isDocumentPlan(plan)&&(documentPlanIssue(plan)||hash(studioPlanInput(plan))!==digest)||isCardDeckPlan(plan)&&hash(studioPlanInput(plan))!==digest)
   fail(409,'生成任务与请求摘要不匹配。');
  function append(receipt:StudioReceipt){
+  if(isCardDeckPlan(plan)){
+   if(document||receipt.digest!==hash(studioDigestInput(studioRequest(plan,titles))))fail(409,'原知识卡片回执不匹配。');
+   document=cardDeckOutput(plan,receipt.text);if(!document)fail(409,'原知识卡片证据校验失败。');
+   titles.push(receipt.text);return;
+  }
   if(isDocumentPlan(plan)){
    if(document||receipt.digest!==hash(studioDigestInput(studioRequest(plan,titles))))
     fail(409,'已结算内容与当前步骤不匹配，请核对积分用量。');
@@ -93,7 +104,7 @@ function verifiedSteps({steps,plan,digest}:Task){
  }
  for(const receipt of steps)append(receipt);
  function output(){
-  if(!isDocumentPlan(plan))return studioBatchOutput(plan,items);
+  if(!isDocumentPlan(plan)&&!isCardDeckPlan(plan))return studioBatchOutput(plan,items);
   if(!document)fail(409,'生成记录缺少整份导图或课件。');
   return document;
  }
@@ -129,6 +140,7 @@ export async function studioBatches(pool:Pool,connectionString:string,issuer:str
    const current=await authorizeCourse(client,{...actor,courseIds:[plan.courseId]},plan.courseId,false);
    if(!!plan.grounding!==!!agent)fail(409,'任务缺少已确认的分身授权。');
    if(agent)await authorizeAgent(client,actor,agent.input,policy,false);
+   if(isCardDeckPlan(plan))await requireStudioCardSources(client,actor,current,plan);
    return current;
   });
   if(!studioMaterials(plan).every(name=>course.materials.includes(name)))fail(404,'任务来源不可用。');
@@ -177,6 +189,21 @@ export async function studioBatches(pool:Pool,connectionString:string,issuer:str
     await checkPublicationPlan(client,owner,course,plan,verifiedOutput);
    });
   };
+  // The supplier call journal is durable before transport. Start the
+  // actual HTTP dispatch under the same school/course locks as source and
+  // roster changes, but return its promise without holding the network wait.
+  const deckAuthority=isCardDeckPlan(plan)?async <T>(action:()=>Promise<T>)=>{
+   await checkLease();
+   return inTransaction(pool,async client=>{
+    await lockSchool(client,owner);
+    await lockCourseActivity(client,[plan.courseId]);
+    const course=await authorizeCourse(client,owner,plan.courseId,false);
+    if(course.phase!=='进行中')fail(409,'仅进行中的课程可以生成学习资源。');
+    await requireStudioCardSources(client,owner,course,plan);
+    await checkLease();
+    return action();
+   });
+  }:undefined;
   const save=async(type:StudioEvent['type'],step:number,output?:StudioBatchOutput)=>{
    await checkLease();
    event(data,type,step);
@@ -194,7 +221,7 @@ export async function studioBatches(pool:Pool,connectionString:string,issuer:str
   try{
    const {titles,items,append,output}=verifiedSteps(data);
    // A crash between saved and completed leaves a full document with no step left to dispatch.
-   if(isDocumentPlan(plan)&&steps.length||data.agent)await verify();
+   if(isDocumentPlan(plan)&&steps.length||data.agent||isCardDeckPlan(plan))await verify();
    // Only failed jobs can be explicitly resumed. A stalled worker may
    // reconcile a settled call but cannot silently repeat an unknown one.
    const resumed=data.failedAttempt===attempt-1;
@@ -224,8 +251,8 @@ export async function studioBatches(pool:Pool,connectionString:string,issuer:str
      // metering transaction repeats the check to fence late worker races.
      else if((await pool.query(`SELECT 1 FROM teaching.studio_provider_calls
       WHERE iss=$1 AND channel='studio' AND batch_key=$2 AND step=$3 AND phase<>'review'
-       AND (receipt_confirmed OR outcome='validated' OR ($4 AND outcome<>'rejected')) LIMIT 1`,[issuer,id,index,!!data.agent])).rowCount)
-      fail(409,data.agent?'原供应商请求尚未核清，请核对原回执和用量，不能再次派发。':
+       AND (receipt_confirmed OR outcome='validated' OR ($4 AND outcome<>'rejected')) LIMIT 1`,[issuer,id,index,!!data.agent||isCardDeckPlan(plan)])).rowCount)
+      fail(409,data.agent||isCardDeckPlan(plan)?'原供应商请求尚未核清，请核对原回执和用量，不能再次派发。':
        '原回执不可用，无法排除已结算，请先核对积分用量。');
     }
     if(!result){
@@ -243,7 +270,7 @@ export async function studioBatches(pool:Pool,connectionString:string,issuer:str
      const retrying=resumed&&!firstDispatch;
      const previousFailures=retrying?data.events.filter(e=>e.step===index&&e.type==='failed').length:0;
      const meter=studioMeter(pool,scope,items);
-     try{result=await invoke(owner,request,verifyDispatch,false,{plan,retrying,previousFailures,meter})}
+     try{result=await invoke(owner,request,verifyDispatch,false,{plan,retrying,previousFailures,meter,deckAuthority})}
      catch(e){
       // A busy wallet rejects the step before inference. Let BullMQ delay
       // it without holding a worker slot or retrying uncertain payments.
@@ -263,6 +290,7 @@ export async function studioBatches(pool:Pool,connectionString:string,issuer:str
       result=saved.result;recovered=true;
      }
     }
+    if(isCardDeckPlan(plan))await verify();
     const {studioInvocation}=result,receipt=publicReceipt(result);
     append(receipt);
     if(studioInvocation)await confirmStudioCalls(pool,scope,studioInvocation,receipt.points);
@@ -272,7 +300,7 @@ export async function studioBatches(pool:Pool,connectionString:string,issuer:str
     delete data.busyUntil;
     await save('saved',index);
    }
-   if(data.agent)await verify();
+   if(data.agent||isCardDeckPlan(plan))await verify();
    await save('completed',steps.length,output());
   }catch(e){
    if(e instanceof DelayedError)throw e;
@@ -506,9 +534,11 @@ export async function studioBatches(pool:Pool,connectionString:string,issuer:str
   const {op,id,courseId,digest,plan,attempt,from,context}=request;
   if(op==='submit'&&(!plan||plan.id!==id||plan.courseId!==courseId||hash(studioPlanInput(plan))!==digest))
    fail(400,'生成任务与请求摘要不匹配。');
+  if(context&&plan&&isCardDeckPlan(plan)&&context.mode!==plan.deckMode)fail(400,'知识卡片任务与课程场景不匹配。');
   if(context&&plan&&isDocumentPlan(plan)&&(context.mode!==plan.document.mode||context.difficulty!==plan.document.difficulty))
    fail(400,'生成任务的模式或难度与导图、课件计划不匹配。');
   if(op==='submit'&&plan&&isDocumentPlan(plan))await requireDocumentLedger(pool,!!plan.document.layered);
+  if(op==='submit'&&plan&&isCardDeckPlan(plan)&&!await studioCardDecksReady(pool))fail(503,'知识卡片后台生成需要先升级教学数据库。');
   const transaction=op==='read'?snapshot:inTransaction;
   return transaction(pool,async client=>{
    const course=await authorizeCourse(client,actor,courseId,op!=='read');
@@ -525,13 +555,27 @@ export async function studioBatches(pool:Pool,connectionString:string,issuer:str
      if(!studioMaterials(plan).every(name=>course.materials.includes(name)))fail(404,'任务来源不可用。');
      if(course.phase!=='进行中')fail(409,'仅进行中的课程可以生成学习资源。');
      await checkPublicationPlan(client,actor,course,plan,verifiedOutput);
+     let deckBusinessDigest:string|undefined;
+     if(isCardDeckPlan(plan)){
+      await lockCourseActivity(client,[courseId]);
+      await requireStudioCardSources(client,actor,course,plan);
+      // A second device cannot buy the same pending or uncertain work under
+      // a fresh UUID. A deliberately new task after completion is allowed.
+      deckBusinessDigest=hash(JSON.stringify([plan.kind,plan.deckMode,plan.modelId,plan.revision,
+       plan.sourceRefs.map(r=>[r.edition,r.revision,r.fileId]).sort((a,b)=>String(a[0]).localeCompare(String(b[0])))]));
+      await client.query('SELECT pg_advisory_xact_lock(hashtextextended($1,0))',[JSON.stringify(['studio-deck',actor.iss,actor.sub,actor.role,courseId,deckBusinessDigest])]);
+      if((await client.query(`SELECT 1 FROM teaching.studio_batches
+       WHERE iss=$1 AND owner_id=$2 AND owner_role=$3 AND course_id=$4 AND state<>'completed'
+        AND data->>'deckBusinessDigest'=$5 LIMIT 1`,[issuer,actor.sub,actor.role,courseId,deckBusinessDigest])).rowCount)
+       fail(409,'相同知识卡片任务已有原生成记录，请先在后台生成记录核对。');
+     }
      // A job already purged before this upgrade cannot be reconstructed.
      // Existing supplier calls still prohibit a second purchase under its ID.
      if((await client.query("SELECT 1 FROM teaching.studio_provider_calls WHERE channel='studio' AND iss=$1 AND batch_key=$2 LIMIT 1",
       [issuer,jobId])).rowCount)fail(409,'原任务已过期，请先核对积分用量。');
      const owner={iss:issuer,sub:actor.sub,role:actor.role,courseIds:[courseId]};
      if(agent)await authorizeAgent(client,actor,agent.input,policy);
-     const data:Task={owner,plan,digest,context,steps:[],events:[],...(agent?{agent}:{})};
+     const data:Task={owner,plan,digest,context,steps:[],events:[],...(agent?{agent}:{}),...(deckBusinessDigest?{deckBusinessDigest}:{})};
      if(isPublicationPlan(plan)){
       // Same school lock as admission. A material-only import advances
       // the school revision even when course membership does not change.
@@ -556,6 +600,10 @@ export async function studioBatches(pool:Pool,connectionString:string,issuer:str
    if(op==='resume'&&row.state==='failed'&&attempt===row.attempt){
     if(course.phase!=='进行中')fail(409,'仅进行中的课程可以生成学习资源。');
     await checkPublicationPlan(client,actor,course,row.data.plan,verifiedOutput);
+    if(isCardDeckPlan(row.data.plan)){
+     await lockCourseActivity(client,[courseId]);
+     await requireStudioCardSources(client,actor,course,row.data.plan);
+    }
     row.data.attemptBase=attempt;
     row.data.failedAttempt=attempt;
     await client.query(`UPDATE teaching.studio_batches SET state='waiting',data=$2,updated_at=clock_timestamp()
