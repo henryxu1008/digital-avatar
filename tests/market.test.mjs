@@ -243,12 +243,16 @@ test(useModel?'P6 local inference and replay':'P5 real market delivery, P3 conve
  });
  await t.test('media generation is never accepted or billed as a text service',async()=>{
   const balance=await raw(['GET','wallet:units:S001']);
+  const projection=await state(student);
+  assert.match(projection.items.find(p=>p.id===ref.id).capabilityNotice,/仅支持文字输入与答复/);
+  const before=await value('SELECT (SELECT count(*)::int FROM teaching.market_calls) AS calls,(SELECT count(*)::int FROM teaching.conversation_tasks) AS tasks');
   for(const prompt of ['请生成一张图片：微积分图示','请朗读：入门','制作一个视频：课堂介绍']){
    const command=invoke(ref,prompt);
    await api(student,command,422);
    await api(student,command,422);
   }
   assert.equal((await state(student)).calls.length,0);
+  assert.deepEqual(await value('SELECT (SELECT count(*)::int FROM teaching.market_calls) AS calls,(SELECT count(*)::int FROM teaching.conversation_tasks) AS tasks'),before);
   assert.equal(prompts.length,0);
   assert.equal(await raw(['GET','wallet:units:S001']),balance);
  });

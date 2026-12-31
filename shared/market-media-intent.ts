@@ -8,4 +8,5 @@ export function marketMediaIntent(text:string):MediaTask|undefined{
  if(/^(?:请(?:你|帮我)?|帮我|给我|麻烦(?:你)?|为我)?\s*(?:生成|制作)(?:一段|一个)?\s*(?:视频|短视频|动画视频)(?:[，,。\s：:]|$)/.test(value))return 'video-generation';
  return undefined;
 }
+export const marketVersionCapabilityNotice='此版本仅支持文字输入与答复，图片、音频和视频生成暂不可用。';
 export const textOnlyMarketNotice='当前商品只提供文字答复，不能生成图片、音频或视频。本次请求未扣费。';

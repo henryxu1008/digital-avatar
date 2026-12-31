@@ -9,6 +9,7 @@ import {avatarMounts,visible} from './resource-read.ts';
 import {parseSkill} from './resource-write.ts';
 import type {ConversationGateway} from './conversation-tasks.ts';
 import {digest} from './digest.ts';
+import {marketVersionCapabilityNotice} from '../../shared/market-media-intent.ts';
 
 export type Visitor={iss:string;sub:string;role:'访客端';courseIds:number[];permissions?:string[];visitorRef:string;exp?:number};
 export type Principal=Actor|Visitor;
@@ -27,7 +28,7 @@ export function product(p:Product,privateView=false){
  const {id,version,revision,name,description,owner_id:ownerId,state,spec:s}=p;
  const {audience,courseId,model:{modelId,model,revision:modelRevision},inputRate,outputRate,commissionRate,avatarName,allowOpen}=s;
  return {id,version,revision,name,description,category:s.category,ownerId:s.official?'platform':ownerId,ownerRole:p.owner_role,state,audience,courseId,modelId,model,modelRevision,inputRate,
-  outputRate,commissionRate,avatarName,allowOpen,...(privateView?{...s.selection.avatar,resources:s.resources,reason:p.reason,updatedAt:p.updated_at}: {})};
+  outputRate,commissionRate,avatarName,allowOpen,capabilityNotice:marketVersionCapabilityNotice,...(privateView?{...s.selection.avatar,resources:s.resources,reason:p.reason,updatedAt:p.updated_at}: {})};
 }
 export function service(p:Product){
  const {commissionRate,commissionVersion,inputRate,outputRate,model}=p.spec;

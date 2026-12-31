@@ -1,4 +1,12 @@
 export const extraTranslations=`
+此版本仅支持文字输入与答复，图片、音频和视频生成暂不可用。|This version supports text input and replies only. Image, audio and video generation are unavailable.
+小组讨论不支持调用付费市场商品、代扣其他成员积分或使用成员私人挂载与附件。|Groups cannot invoke paid marketplace products, charge other members, or use members' private linked resources and attachments.
+小组仅发送文字消息，不调用付费市场商品。|Groups send text messages only and do not invoke paid marketplace products.
+输入小组讨论文字，输入 @ 可提及成员…|Enter a group message; use @ to mention a member…
+暂不可用|Unavailable
+最多邀请 20 位同课程学生。|Invite up to 20 students from the same course.
+校内小组不开放付费市场商品。|Paid marketplace products are unavailable in school groups.
+邀请有效课程成员加入文字讨论，小组不开放付费市场商品。|Invite authorized course members to a text discussion. Paid marketplace products are unavailable.
 当前商品只提供文字答复，不能生成图片、音频或视频。本次请求未扣费。|This service only answers in text. It cannot generate images, audio or video. No points were charged.
 资料暂时无法读取，请联网后重新打开。|Could not load these materials. Reconnect and reopen the page.
 当前任务需要平台生成队列和作品归档。|This task requires the platform generation queue and artifact archive.

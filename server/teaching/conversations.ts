@@ -45,6 +45,7 @@ async function rooms(c:PoolClient,a:Actor,id?:string,page=1){
   ORDER BY r.updated_at DESC,r.id LIMIT $6 OFFSET $7`,[...who(a),courses,id,pageSize+1,(page-1)*pageSize]);
  return rows.map(({updated,archived,...room})=>{
   if(!room.isGroup)delete room.ownerRole;
+  else room.groupCapabilityNotice='小组讨论不支持调用付费市场商品、代扣其他成员积分或使用成员私人挂载与附件。';
   if(room.assignments)room.assignments=Object.fromEntries(Object.entries(room.assignments).filter(([id])=>room.participants.includes(id)));
   else delete room.assignments;
   if(archived)room.archivedAt=archived.toISOString();

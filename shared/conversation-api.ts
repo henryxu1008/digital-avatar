@@ -23,6 +23,7 @@ export const sendMessageSchema=z.strictObject({
 });
 export const roomSchema=createRoomSchema.extend({
  conversationId:z.uuid(),ownerId:name,participants:z.array(name).min(1).max(21),isGroup:z.boolean(),
+ groupCapabilityNotice:z.string().optional(),
  ownerRole:z.enum(['学生端','教师端']).optional(),
  assignments:z.record(z.string(),z.string()).optional(),
  groupPreview:z.strictObject({createdAt:z.iso.datetime().optional(),count,last:z.string().optional()}).optional(),

@@ -133,6 +133,25 @@ test('upstream conversation survives lost acknowledgement, interrupted stream, c
   const other=await classroom('S002');
   await other.getByLabel('会话消息',{exact:true}).waitFor();
   assert.equal(await row(other).count(),0);
+  // School group projection explains the unavailable paid market and private attachments.
+  await first.getByRole('button',{name:'小组讨论',exact:true}).click();
+  await first.getByRole('dialog',{name:'小组讨论'}).getByRole('button',{name:'创建小组',exact:true}).click();
+  const setup=first.getByRole('dialog',{name:'创建小组讨论'});
+  assert.equal(await setup.getByRole('tab',{name:/智能服务/}).isDisabled(),true);
+  await setup.getByRole('button',{name:'取消',exact:true}).click();
+  const group=await backend.request('S001','/conversations',{body:{title:'政策讨论组',courseId:backend.courseId,participants:['S002']},key:crypto.randomUUID()});
+  assert.equal(group.status,200);
+  await reload(first);
+  await first.locator('.chat-session-row').filter({hasText:'政策讨论组'}).locator('.chat-session-open').click();
+  await first.locator('.room-compose-status').getByText(/不支持调用付费市场商品/).waitFor();
+  assert.equal(await first.getByRole('button',{name:'上传文件',exact:true}).isDisabled(),true);
+  const groupInput=first.getByLabel('群聊消息，输入 @ 可提及成员和智能体');
+  await groupInput.fill('组内普通讨论');
+  await groupInput.press('Enter');
+  await first.getByRole('log',{name:'群聊记录'}).getByText('组内普通讨论',{exact:true}).waitFor();
+  const groupWrite=writes.find(w=>w.path.includes(group.data.conversationId)&&w.path.endsWith('/messages'));
+  assert.ok(groupWrite&&!groupWrite.body.generate&&!groupWrite.body.attachments&&!groupWrite.receipt.taskId);
+
   // An FAQ hit is recorded in the existing course Q&A without a model call.
   const learn=await classroom('S001','AI学习工作台');
   await learn.getByLabel('学习问题',{exact:true}).fill('什么是泛化能力？');

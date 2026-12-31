@@ -152,7 +152,7 @@ function groupMessages(detail:Conversation){
   const q=item.redacted?'授权已失效':item.text;
   const original=item.role==='assistant'&&item.taskId?detail.messages.find(m=>m.taskId===item.taskId&&m.role==='user'):undefined;
   const row=original&&messages.find(m=>m.id===String(original.seq));
-  if(row){row.serviceReply={text:q,name:'智能对话',usageId:item.taskId!,points:0};continue}
+  if(row){row.serviceReply={text:q,name:'智能对话'};continue}
   messages.push({id:String(item.seq),q,senderId:item.authorId,mentions:[],time:item.createdAt});
  }
  return messages;
