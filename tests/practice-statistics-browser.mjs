@@ -39,7 +39,7 @@ try{
  await p.getByRole('tab',{name:'覆盖评估'}).click();
  assert.ok(await p.getByText('覆盖未达标',{exact:true}).count()>0);
  await p.getByRole('tab',{name:/待终验/}).click();
- await btn('平台终验').waitFor();
+ await btn('开始终验').waitFor();
  await p.getByRole('tab',{name:'课程总览'}).click();
  await p.getByLabel('搜索实训记录').fill('不存在的课程');
  await p.getByText('暂无匹配的实训记录').waitFor();
