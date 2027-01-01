@@ -99,6 +99,18 @@ export function teachingQuizDraft(raw,sourceCount){
    answer:q.answer??'',tolerance:q.tolerance??0};
  }catch{return}
 }
+// The upstream question builder emits a bounded segment marker. Do not
+// accept more questions (or the wrong type) than this invocation requested.
+export function teachingQuizBatchSpec(question){
+ const markers=String(question).split(/\r?\n/).filter(line=>/^本批.+批次标识/.test(line));
+ if(!markers.length)return undefined;
+ if(markers.length!==1)return null;
+ const match=/^本批(单选题|多选题|判断题|填空题|简答题|论述题|案例分析题|排序题|连线题|计算题|材料分析题)第 (\d+) 至 (\d+) 道（共 (\d+) 道）；补充次序 (\d+)；批次标识 [0-9a-f-]{36}。/.exec(markers[0]);
+ if(!match)return null;
+ const [,type,startText,endText,totalText,attemptText]=match,[start,end,total,attempt]=[startText,endText,totalText,attemptText].map(Number);
+ if(![start,end,total,attempt].every(Number.isSafeInteger)||start<1||end<start||end>total||total>20||end-start+1>10||attempt<1)return null;
+ return {type,count:end-start+1};
+}
 export function teachingOutputIssue(raw,sourceCount,mode,requestQuestion='',prepStage){
  try{
   const d=JSON.parse(raw.trim().replace(/^\x60{3}(?:json)?\s*/i,'').replace(/\s*\x60{3}$/,''));
@@ -123,6 +135,15 @@ export function teachingOutputIssue(raw,sourceCount,mode,requestQuestion='',prep
   if(intent==='classroom-prompts'&&Array.isArray(d.studentPrompts)&&d.studentPrompts.some(p=>typeof p?.answer!=='string'||!p.answer.trim()||p.answer.length>2000))return 'student-prompt-answer-invalid';
   if(d.studentPrompts!==undefined&&(mode!=='备课'&&intent!=='classroom-prompts'||!Array.isArray(d.studentPrompts)||d.studentPrompts.length!==3||d.studentPrompts.some(p=>!p||typeof p.label!=='string'||!p.label.trim()||p.label.length>60||typeof p.prompt!=='string'||!p.prompt.trim()||p.prompt.length>500)))return 'student-prompts-invalid';
   if(d.quizzes!==undefined&&(!Array.isArray(d.quizzes)||d.quizzes.length>10||!d.quizzes.every(q=>teachingQuizDraft(q,sourceCount))))return 'quiz-invalid';
+  if(mode==='出题'){
+   const batch=teachingQuizBatchSpec(requestQuestion);
+   if(batch===null)return 'quiz-batch-invalid';
+   if(batch){
+    if(!Array.isArray(d.quizzes)||!d.quizzes.length||d.quizzes.length>batch.count||
+       d.quizzes.some(q=>teachingQuizDraft(q,sourceCount)?.type!==batch.type)||
+       new Set(d.quizzes.map(q=>q.question.trim())).size!==d.quizzes.length)return 'quiz-batch-mismatch';
+   }
+  }
   return '';
  }catch{return 'not-json'}
 }

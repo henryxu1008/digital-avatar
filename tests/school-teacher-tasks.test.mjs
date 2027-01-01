@@ -53,11 +53,11 @@ test('teacher paperless tasks: shared registration, original gateway debit, inde
  await redis(['SET','course-ai:config:9',JSON.stringify({model:'fixture',revision,enabled:true,inputRate:'2',outputRate:'4',managedIssuer:issuer,kind:'local-compatible',endpoint:'http://127.0.0.1:9999/v1'})]);
  await redis(['SET',wallet,1000000]);
  const proposed={point:'课程知识点',question:'讲义中哪项正确？',options:['甲','乙'],correct:0,explanation:'原文支持甲',source:1};
- let calls=0,networkLost=false,length=false,dangling=false,lastInput;
+ let calls=0,networkLost=false,length=false,dangling=false,batchOver=false,lastInput;
  gateway=createSkillGateway({env,redis,fetcher:async(_url,options)=>{
   calls++;lastInput=JSON.parse(JSON.parse(options.body).messages.at(-1).content);
   if(networkLost)throw Error('fixture supplier accepted request then response disappeared');
-  return Response.json({choices:[{message:{content:JSON.stringify({answer:'本节课讨论独立课程原件。',sources:[1],quizzes:[proposed],...(dangling?{lesson:'课程教学内容。'.repeat(20)+'\n成本为 12',review:'请核对数值。'}:{})})},finish_reason:length?'length':'stop'}],usage:{prompt_tokens:1000,completion_tokens:500}});
+  return Response.json({choices:[{message:{content:JSON.stringify({answer:'本节课讨论独立课程原件。',sources:[1],quizzes:batchOver?[proposed,{...proposed,question:'超量题目？'}]:[proposed],...(dangling?{lesson:'课程教学内容。'.repeat(20)+'\n成本为 12',review:'请核对数值。'}:{})})},finish_reason:length?'length':'stop'}],usage:{prompt_tokens:1000,completion_tokens:500}});
  }});
  server=createProductionServer({env,redis,gateway});server.listen(0,'127.0.0.1');await once(server,'listening');
  const scope={...tag,id:record.id,teacherTask:true,teachingActor:actorKey({school:env.SKILL_SESSION_ISSUER,userId:owner,role:'教师端'})};
@@ -214,12 +214,18 @@ test('teacher paperless tasks: shared registration, original gateway debit, inde
  await send(qaInvoke,200);assert.equal(calls,7);
  assert.equal((await request(owner,'/courses/'+courseId+'/qa-requests',{body:{action:'handle',ids:[qaId]}})).status,200);
  await send(qaLookup,409);await send(qaInvoke,409);
+ // A batch requesting one question cannot settle a same-type response
+ // containing two drafts. The dispatch stays fenced, with no extra debit.
+ const over=await task('范围试验\n本批单选题第 1 至 1 道（共 2 道）；补充次序 1；批次标识 '+randomUUID()+'。','出题');
+ batchOver=true;await send(over.input,502);batchOver=false;
+ await send(over.input,409);assert.equal(calls,8);
+ assert.equal(await redis(['LLEN','skill:usage:'+owner]),3);
  await version(2,true);
  await send(lookup,409);await send(invoke,409);
  assert.equal((await request(owner,path)).data.items.length,0);
  const revoked=teachingSnapshot(6);revoked.courses[0].teacherIds=['T002'];await replaceRoster(pool,revoked);
  assert.ok([403,404].includes((await request(owner,path)).status));
- assert.equal(calls,7);assert.equal(await redis(['LLEN','skill:usage:'+owner]),3);
+ assert.equal(calls,8);assert.equal(await redis(['LLEN','skill:usage:'+owner]),3);
 });
 
 test('staged preparation reads only settled same-teacher/course/version receipts and never resends a predecessor',async t=>{

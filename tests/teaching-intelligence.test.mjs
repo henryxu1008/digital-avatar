@@ -1,4 +1,4 @@
-import {lessonRepair,normalizeTeachingOutput,teachingOutputIssue} from '../shared/teaching-format.mjs';
+import {lessonRepair,normalizeTeachingOutput,teachingOutputIssue,teachingQuizBatchSpec} from '../shared/teaching-format.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {seedStore,activeUser,courseIds,visibleCourseChats} from '../src/identity.ts';
@@ -141,4 +141,18 @@ test('upstream three step preparation displays explicit review-only and complete
  assert.equal(parseTeachingResult(completed,hits,supplementQuestion).lesson,lesson);
  assert.equal(parseTeachingResult(completed,hits,reviewQuestion,'supplement').lesson,lesson);
  assert.equal(parseTeachingResult(completed,hits,'生成学生自学讲解','guide').lesson,lesson);
+});
+
+test('bounded upstream quiz segment refuses excess, wrong types and duplicate rows',()=>{
+ const marker='批次要求\n本批单选题第 1 至 2 道（共 10 道）；补充次序 1；批次标识 12345678-1234-4234-8234-123456789abc。';
+ const q={type:'单选题',point:'资料知识点',question:'原件对应概念为何？',options:['甲','乙'],correct:0,explanation:'原文支持。',source:1};
+ const issue=quizzes=>teachingOutputIssue(JSON.stringify({answer:'生成',sources:[1],quizzes}),1,'出题',marker);
+ assert.deepEqual(teachingQuizBatchSpec(marker),{type:'单选题',count:2});
+ assert.equal(issue([q]),''); // Accept a genuinely partial result, never pretend missing questions exist.
+ assert.equal(issue([q,{...q,question:'另一题？'},{...q,question:'额外题？'}]),'quiz-batch-mismatch');
+ assert.equal(issue([q,{...q,type:'判断题',question:'判断资料准确吗？',options:['正确','错误']}]),'quiz-batch-mismatch');
+ assert.equal(issue([q,q]),'quiz-batch-mismatch');
+ assert.equal(teachingQuizBatchSpec(marker.replace('至 2 道','至 11 道').replace('共 10 道','共 20 道')),null);
+ assert.equal(teachingQuizBatchSpec(marker.replace('共 10 道','共 21 道')),null);
+ assert.equal(teachingQuizBatchSpec('普通自然语言出题'),undefined);
 });

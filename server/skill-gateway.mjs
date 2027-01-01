@@ -438,6 +438,7 @@ async function courseAIAction(b,actor,env,db,fetcher,{deadline=Date.now()+gatewa
  const assignment=b.assignment!==undefined;
  const digest=courseDigest(b);
  let modelInput=b.input,verifyReview,tutor,teacherProof,prepContext;
+ if(teaching&&input.mode==='出题'&&teachingQuizBatchSpec(input.question)===null)throw fail(400,'题型批次范围无效，请重新选择。');
  if(!b.teacherTask&&(input.prepRef!==undefined||input.prepStage!==undefined))throw fail(400,'备课前序任务仅用于正式校园登记。');
  // Local workbench payloads contain unverified question text and local IDs.
  // They must never create a school discussion even when numeric IDs coincide.
@@ -2049,6 +2050,6 @@ export function createSkillGateway({env=process.env,fetcher=fetch,redis,teaching
 import {outlineInputIssue,outlinePrompt,readOutlineResult} from '../shared/studio-outline.mjs';
 import {lessonClaimIssues} from '../shared/studio-lesson-quality.mjs';
 import {studioTextKinds,studioSystem,studioCardsIssue,studioOutputTokens} from '../shared/studio-format.mjs';
-import {classroomPromptInstructions,isExplicitPrepReview,teachingSystem,lessonRepair,teachingQuizInstructions,teachingIntent,normalizeTeachingOutput,validTeachingOutput,teachingOutputIssue} from '../shared/teaching-format.mjs';
+import {classroomPromptInstructions,isExplicitPrepReview,teachingSystem,lessonRepair,teachingQuizInstructions,teachingQuizBatchSpec,teachingIntent,normalizeTeachingOutput,validTeachingOutput,teachingOutputIssue} from '../shared/teaching-format.mjs';
 
 export {encrypt as encryptSetting,decrypt as decryptSetting};
