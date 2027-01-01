@@ -2429,4 +2429,100 @@ CSV 名单预览|CSV roster preview
 ＋ 从题库添加题目|＋ Add from question bank
 条，共|entries, total
 题库分页|Question bank pagination
+个人分身对话|Personal Avatar Chat
+对话|Chat
+按实际 Token 用量计费 · 本窗口关闭后对话记录不保留|Billed by actual token usage · Chat history is not retained after this window closes
+输入问题，与当前个人分身交流。|Ask a question and chat with this personal avatar.
+个人分身 · 仅本人使用|Personal avatar · Only you can use it
+个人分身对话 · 按实际 Token 计费|Personal avatar chat · Billed by actual token usage
+个可用分身 · 已选|available avatars · selected
+先在分身管理中创建个人分身，再回来选择。|Create a personal avatar in Avatar Management, then return to select it.
+关闭个人分身选择|Close personal avatar selector
+已创建|Created
+已创建的个人分身|Created personal avatars
+搜索个人分身|Search personal avatars
+搜索分身名称或介绍|Search avatar names or descriptions
+没有匹配的个人分身|No matching personal avatars
+试试其他名称或关键词。|Try another name or keyword.
+还没有可用的个人分身|No personal avatars available yet
+选择个人分身|Select personal avatar
+选择已创建的分身直接开始对话，无需发布或通过资源审核。|Select a created avatar to start chatting. No publishing or resource review is required.
+个挂载库 ·|linked libraries ·
+保存关联后自动用于所选课程，不需要在这里重复添加|After saving, the linked content is used for the selected course automatically. No need to add it again here.
+分身已挂载内容|Avatar linked content
+分身当前已挂载、启用且对课程有权限的内容会自动带入；需要增删挂载时，请到「我的分身」管理。|Enabled content linked to this avatar and authorized for the course is included automatically. Manage linked content in My Avatars.
+条可用资料|available resources
+自动沿用|Use automatically
+保存到个人记忆|Save to personal memory
+保存到知识库|Save to knowledge base
+原问题会作为记忆标题，编辑后的回复会直接保存为记忆内容。|The original question becomes the memory title, and the edited reply is saved as the memory content.
+原问题（可编辑）|Original question (editable)
+编辑原问题|Edit original question
+问题和回复都可在原位置编辑；保存后加入当前选择的分身知识库。|Edit the question and reply in place. Saving adds them to the selected avatar knowledge base.
+找不到这个分身，请检查分身状态|Avatar not found. Check its status.
+与此分身对话 →|Chat with this avatar →
+个人记忆|Personal memories
+个人记忆最多 4000 字，请先在原回复中精简内容。|Personal memories are limited to 4,000 characters. Shorten the reply before saving.
+个人记忆仅你本人可用；要让其他人也能检索，请保存到分身已关联的知识库。|Personal memories are visible only to you. To make content searchable by others, save it to a knowledge base linked to the avatar.
+全部关联分身|All linked avatars
+创建个人分身后，可在这里管理它的个人记忆。|Create a personal avatar to manage its personal memories here.
+只在你使用自己的分身时生效。打开对话后，可把有用回复保存为个人记忆。|Only applies when you use your own avatar. Save useful replies as personal memories from the chat.
+对话保存|Save from chat
+开启某个分身的个人记忆后，点“与此分身对话”进入自由对话。每条回复下方都可以选择保存到个人记忆，保存前可核对内容。|Enable personal memories for an avatar, then select “Chat with this avatar” to start a free chat. Save and review useful replies as personal memories.
+怎么使用|How to use
+还没有个人记忆。进入分身自由对话，在有用的回复下点击“保存到个人记忆”。|No personal memories yet. Start a free chat with an avatar and click “Save to personal memory” below a useful reply.
+个人记忆的启用状态和记录统一在记忆管理中设置。个人记忆仅你本人使用；要供他人检索，请保存到分身关联的知识库。|Manage personal memory settings and records in Memory Management. Personal memories are visible only to you. Save content to an avatar knowledge base to make it searchable by others.
+管理个人记忆|Manage personal memories
+AI 服务未连接|AI service is not connected
+检查中…|Checking…
+不受课程资料限制|Not limited to course materials
+会话已变化，请重新打开后再保存。|The conversation has changed. Reopen it before saving.
+先为分身关联个人知识库，之后即可把整理好的回复保存进去。|Link a personal knowledge base to the avatar first. Then you can save edited replies there.
+内容与知识库现有条目重复，或会话已不可编辑。|This content duplicates an existing knowledge base entry, or the conversation can no longer be edited.
+内容可能包含密码、验证码等敏感信息，请在原回复中移除后再保存。|This content may contain sensitive information such as passwords or verification codes. Remove it from the reply before saving.
+回复为空或未通过内容安全检查，无法保存。|The reply is empty or did not pass the safety check, so it cannot be saved.
+学生自由对话|Student free chat
+当前没有可用分身，请先创建个人分身。|No avatars are available. Create a personal avatar first.
+当前目标分身|Current target avatar
+新对话|New chat
+目标分身|Target avatar
+直接与平台模型交流。每条回复可保存到分身知识库供服务检索，或保存到个人记忆仅供自己使用。|Chat directly with a platform model. Save replies to the avatar knowledge base for service retrieval, or to personal memories for your own use.
+编辑保存后，修改会同步到本次对话，并新增为分身知识库条目。平台模型和积分规则沿用普通对话。|Saving edits updates this conversation and adds a new avatar knowledge base entry. Platform models and credit rules are the same as regular chat.
+自由对话|Free chat
+记忆未保存，请检查内容是否重复或无效。|Memory not saved. Check whether the content is a duplicate or invalid.
+该分身暂无关联知识库|This avatar has no linked knowledge base
+请先选择目标分身，并关联一个知识库。|Select a target avatar and link a knowledge base first.
+请先选择要关联的个人分身。|Select the personal avatar to link first.
+选择目标分身|Select target avatar
+选择知识库|Select knowledge base
+不绑定课程资料，与平台模型自由交流。|Chat freely with platform models, without course materials.
+工作模式|Workspace mode
+STUDIO 创作|Studio Creation
+个人主题或学习内容|Personal topic or learning material
+个人使用|Personal use
+个人使用 · 不关联课程|Personal use · Not linked to a course
+个人使用成果|Personal work
+个人内容 ·|Personal content ·
+个人成果已删除。|Personal work deleted.
+个人成果已无法访问，请刷新后重试。|Personal work is no longer available. Refresh and try again.
+关联课程生成前，请选择已上传原文的课程资料；也可以使用个人内容独立创作。|Before generating course-linked content, select course materials with uploaded text, or create from personal content independently.
+可关联当前课程资料生成，也可用个人主题或内容独立创作；按模型实际用量扣除积分。|Generate from current course materials, or create independently from a personal topic or content. Credits are charged based on actual model usage.
+已提交后台生成，可继续操作；完成后到「我的资源 → 学习产物 → 任务」查看进度和结果|Submitted for background generation. You can continue working; check progress and results in My Resources → Learning Artifacts → Tasks.
+成果使用方式|How to use this work
+生成任务未创建，请检查输入内容或账号状态|The generation task was not created. Check the input or account status.
+至少 4 个字符，最多 12000 个字符；成果保存到个人空间，不绑定课程。|Enter 4 to 12,000 characters. The result is saved to your personal space and is not linked to a course.
+请输入至少 4 个字符的个人主题或学习内容|Enter a personal topic or learning material with at least 4 characters.
+课程成果|Course work
+输入想学习的主题，或粘贴自己的学习材料。独立创作不会引用当前课程资料。|Enter a topic you want to learn or paste your own materials. Independent creation does not use current course materials.
+专注教学|Focused teaching
+建议已生成，请逐份审核|Suggestions generated. Review each one.
+暂停|Pause
+暂无待批阅作业|No assignments awaiting review
+查看待批阅作业，生成建议后由教师审核并发布。|View assignments awaiting review. Generate suggestions for the teacher to review and publish.
+直接与平台模型交流。每条回复可保存到分身知识库供服务检索，或保存到个人记忆仅供自己使用。|Chat directly with a platform model. Save replies to the avatar knowledge base for service retrieval, or to personal memories for your own use.
+内容可能包含敏感信息，请先在原回复中移除密码、验证码等内容。|The reply may contain sensitive information. Remove passwords, verification codes and similar content before saving.
+等待批阅|Awaiting review
+继续批阅|Continue reviewing
+记忆未保存，请检查是否与已有记录重复。|Memory not saved. Check whether it duplicates an existing record.
+请先选择要关联的个人分身。|Select the personal avatar to link first.
 `;
