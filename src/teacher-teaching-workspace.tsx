@@ -263,7 +263,8 @@ export function TeacherTeachingWorkspace({commitGraph,leaveGuard,store,user,cour
  const quizBatchScopeRef=useRef(quizBatchScope);quizBatchScopeRef.current=quizBatchScope;
  const schoolPrepSelection=useRef<SchoolPrepSelection|undefined>(undefined);
  const [schoolPrepReady,setSchoolPrepReady]=useState<{scope:string;review?:PrepReference;lesson?:PrepReference}>();
- const selectedPrepSources=sources.map(name=>{const source=course.materialAssets?.[name]?.school;
+ const prepOrderedSources=[...sources].sort((a,b)=>(course.materialAssets?.[a]?.school?.resourceId||a).localeCompare(course.materialAssets?.[b]?.school?.resourceId||b));
+ const selectedPrepSources=prepOrderedSources.map(name=>{const source=course.materialAssets?.[name]?.school;
   return source?.file&&source.courseId===course.id?{edition:source.resourceId,revision:source.revision,fileId:source.file.fileId}:undefined});
  const sourceSignature=(items:{edition:string;revision:number;fileId:string}[])=>JSON.stringify(items.map(x=>[x.edition,x.revision,x.fileId]));
  const prepSourceSignature=selectedPrepSources.length&&selectedPrepSources.every(Boolean)?sourceSignature(selectedPrepSources.filter((x):x is NonNullable<typeof x>=>!!x)):'';
@@ -279,11 +280,11 @@ export function TeacherTeachingWorkspace({commitGraph,leaveGuard,store,user,cour
    try{
     // All three stages use the same deterministic coverage sample and
     // preserve its source order (including when a large selection is sampled).
-    const loaded=await searchCourseFiles(store,user,course.id,sources,modeGuides['备课'].prompts[0],{
+    const loaded=await searchCourseFiles(store,user,course.id,prepOrderedSources,modeGuides['备课'].prompts[0],{
      context:prepContextLimits,coverage:true,check:()=>request.signal.throwIfAborted()
     });
     const ordered=new Map<string,NonNullable<typeof selectedPrepSources[number]>>();
-    for(const hit of loaded.hits){const ref=selectedPrepSources[sources.indexOf(hit.material)];
+    for(const hit of loaded.hits){const ref=selectedPrepSources[prepOrderedSources.indexOf(hit.material)];
      if(!ref||ref.fileId!==hit.assetId)return;ordered.set(ref.edition,ref)}
     if(!ordered.size)return;
     const effectiveSources=sourceSignature([...ordered.values()]);
@@ -480,9 +481,9 @@ export function TeacherTeachingWorkspace({commitGraph,leaveGuard,store,user,cour
  const visibleSources=availableSources.filter(matchesSource);
  function selectVisible(){setSources(old=>[...new Set([...old,...visibleSources])])}
  function changeDraft(next:{title:string;content:string}){setDraft(next);setSavedDraft(old=>old?{...old,...next}:old)}
- async function loadSelected(token:number,q:string,context?:ContextLimits,coverage=false,snapshot=store){
+ async function loadSelected(token:number,q:string,context?:ContextLimits,coverage=false,snapshot=store,materials=sources){
   setProgress({done:0,total:sources.length});
-  return searchCourseFiles(snapshot,user,course.id,sources,q,{context,coverage,
+  return searchCourseFiles(snapshot,user,course.id,materials,q,{context,coverage,
    check:()=>{if(operation.current!==token)throw new DOMException('Cancelled','AbortError')},
    progress:done=>{if(operation.current===token&&mounted.current)setProgress({done,total:sources.length})}
   });
@@ -622,7 +623,7 @@ export function TeacherTeachingWorkspace({commitGraph,leaveGuard,store,user,cour
   try{
    const contextLimits=turnMode==='出题'?{maxChars:6000,maxHits:10,excerptChars:700,maxPerSection:3}:turnMode==='批阅'?{maxChars:5000,maxHits:8,excerptChars:700,maxPerSection:2}:turnMode==='答疑'?{maxChars:5500,maxHits:8,excerptChars:700,maxPerSection:2}:prepContextLimits;
    const isCoverageCheck=turnMode==='备课'&&isTeachingCoverageQuestion(q),isStudentGuide=turnMode==='备课'&&isStudentLearningGuide(q),isContinuation=!!continuationContextRef.current;
-   const loaded=turnMode==='学情分析'&&!isReviewTurn?{hits:[],unavailable:[],coverageScope:undefined}:await loadSelected(token,q,contextLimits,!!schoolPrep||isCoverageCheck||isStudentGuide||turnMode==='备课'&&isContinuation,store);
+   const loaded=turnMode==='学情分析'&&!isReviewTurn?{hits:[],unavailable:[],coverageScope:undefined}:await loadSelected(token,q,contextLimits,!!schoolPrep||isCoverageCheck||isStudentGuide||turnMode==='备课'&&isContinuation,store,schoolPrep?prepOrderedSources:sources);
    if(operation.current!==token)return;
    const {hits,coverageScope}=loaded;
    if(!hits.length&&(turnMode!=='学情分析'||isReviewTurn)){setFeedback('所选资料没有可读取的原文，请检查文件。');return}
