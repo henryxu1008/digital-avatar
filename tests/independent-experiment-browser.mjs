@@ -82,10 +82,10 @@ try{
  await review.getByLabel('验收意见').fill('符合要求');await review.getByRole('button',{name:'初验通过并提交终验'}).click();
  await p.getByText('初验通过，已提交平台终验',{exact:true}).waitFor();
  await button('退出登录').click();await login('管理端','A001','Admin@2026');await route('管理端','实训统计');
- await p.getByRole('tab',{name:/待终验/}).click();await button('平台终验').click();
+ await p.getByRole('tab',{name:/待终验/}).click();await button('开始终验').click();
  const final=p.getByRole('dialog',{name:'平台终验'});await final.getByLabel('终验意见').fill('通过');await final.getByRole('button',{name:'终验通过并结算'}).click();
  await p.getByText('平台终验已保存，符合条件的奖励已结算',{exact:true}).waitFor();
- await p.getByRole('tab',{name:'实训明细'}).click();
+ await p.getByRole('tab',{name:'学生任务'}).click();
  await p.getByRole('row').filter({hasText:'独立实验浏览器测试'}).getByText('已验收').waitFor();
  const state=await readPersistedStore(p);
  const assignment=state.experimentAssignments.find(a=>a.title==='独立实验浏览器测试');

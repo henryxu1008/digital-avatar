@@ -1,3 +1,4 @@
+import {scopedCourseGroup} from './course-display';
 import {useEffect,useMemo,useState} from 'react';
 import {readCourseStudy} from './school-study';
 import {useStudyDay} from './use-study-day';
@@ -5,7 +6,6 @@ import {BarChart3,ChevronRight,ClipboardCheck,Users} from 'lucide-react';
 import type {Store,User} from './identity';
 import {classStudyReport,classStudyScope,classStudyWindows} from './class-study-analysis';
 import type {ClassStudyDays} from './class-study-analysis';
-import {courseDisplayLabel} from './course-display';
 import {translate} from './i18n';
 import {recommendClassReview} from '../shared/study-policy';
 
@@ -16,7 +16,11 @@ const valueOrEmpty=(n:number,d:number)=>d?n:'—';
 const chartLabel=(i:number,days:ClassStudyDays)=>days<=7||i===0||i===days-1||(i%7===0&&days-1-i>=4);
 
 export function TeacherClassStudyAnalysis({store,user,classId,courseId,days,onClass,onCourse,onDays,onStudent,onIntervention,onAIInsight}:Props){
- const {classes,courses}=useMemo(()=>classStudyScope(store,user),[store,user]),options=courses.filter(c=>c.classId===classId);
+ const {classes,courses}=useMemo(()=>classStudyScope(store,user),[store,user]);
+ const courseKey=(c:typeof courses[number])=>scopedCourseGroup(c,!!store.school);
+ const courseChoices=[...new Map(courses.map(c=>[courseKey(c),c] as const)).values()];
+ const activeCourse=courses.find(c=>c.id===courseId),activeCourseKey=activeCourse?courseKey(activeCourse):courseChoices[0]?courseKey(courseChoices[0]):'';
+ const classOptions=courses.filter(c=>courseKey(c)===activeCourseKey);
  const today=useStudyDay();
  const [server,update]=useState<Awaited<ReturnType<typeof readCourseStudy>>>();
  const {school}=store;
@@ -39,9 +43,9 @@ export function TeacherClassStudyAnalysis({store,user,classId,courseId,days,onCl
  const [expanded,setExpanded]=useState(false),[allPoints,setAllPoints]=useState(false);
  return <div className="tsa-class">
   <section className="tsa-panel tsa-class-scope">
-   <div><h2>班级学情概览</h2><p>按当前教师授权的单个班级与课程统计，查看参与、作业、自测及知识点进展。</p><p className="tsa-class-source">统计来源：当前工作台可见的已保存记录，部分数据仅保存在本浏览器，不代表全校或其他设备的完整数据。</p></div>
-   <div className="tsa-class-selects"><label><span>授课班级</span><select aria-label="授课班级" value={classId} disabled={!classes.length} onChange={e=>{onClass(e.target.value);setExpanded(false);setAllPoints(false)}}>{!classes.length&&<option value="">暂无授权班级</option>}{classes.map(c=><option key={c.id} value={c.id}>{c.name}</option>)}</select></label>
-    <label><span>班级课程</span><select aria-label="班级课程" value={courseId??''} disabled={!options.length} onChange={e=>{onCourse(Number(e.target.value));setExpanded(false);setAllPoints(false)}}>{!options.length&&<option value="">暂无授权课程</option>}{options.map(c=><option key={c.id} value={c.id}>{courseDisplayLabel(store,c)}</option>)}</select></label></div>
+   <div><h2>班级学情概览</h2><p>按当前教师授权的单个班级与课程统计，查看参与、作业、自测及知识点进展。</p><p className="tsa-class-source">{store.school?'统计来源：当前授权班级与课程的服务端记录。':'统计来源：当前工作台可见的已保存记录，部分数据仅保存在本浏览器，不代表全校或其他设备的完整数据。'}</p></div>
+   <div className="tsa-class-selects"><label><span>第一步 · 选择课程</span><select aria-label="选择课程" value={activeCourseKey} disabled={!courseChoices.length} onChange={e=>{const next=courses.find(c=>courseKey(c)===e.target.value);if(next){const nextClass=courses.find(c=>courseKey(c)===e.target.value&&c.classId===classId)||next;onClass(nextClass.classId);onCourse(nextClass.id)}setExpanded(false);setAllPoints(false)}}>{!courseChoices.length&&<option value="">暂无授权课程</option>}{courseChoices.map(c=><option key={courseKey(c)} value={courseKey(c)}>{c.name}{c.academicYear?' · '+c.academicYear:''}{c.semester?' · '+c.semester:''}</option>)}</select></label>
+    <label><span>第二步 · 选择班级</span><select aria-label="选择班级" value={classId} disabled={!classOptions.length} onChange={e=>{const next=classOptions.find(c=>c.classId===e.target.value);if(next){onClass(next.classId);onCourse(next.id)}setExpanded(false);setAllPoints(false)}}>{!classOptions.length&&<option value="">当前课程暂无授权班级</option>}{[...new Map(classOptions.map(c=>[c.classId,c] as const)).values()].map(c=><option key={c.classId} value={c.classId}>{classes.find(row=>row.id===c.classId)?.name||c.classId}</option>)}</select></label></div>
   </section>
   {!report?<section className="tsa-panel tsa-empty">暂无可分析的授权班级课程，请联系管理员分配授课范围。</section>:<>
    <div className="tsa-class-heading"><div><h3>{report.cls.name} · {report.course.name}</h3><p>近 {days} 天统计学习行为（{report.from} 至 {report.to}）；作业、自测及成绩使用本课程全部可见记录。</p></div>

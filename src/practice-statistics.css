@@ -8,12 +8,15 @@
 .practice-tabs button{border:0;border-bottom:2px solid transparent;border-radius:0;background:transparent;padding:11px 15px;color:#596782;white-space:nowrap;font-weight:550}
 .practice-tabs button.active{color:#5143d9;border-bottom-color:#6254e8}
 .practice-tabs button span,.practice-section-title span{margin-left:7px;border-radius:20px;padding:2px 7px;background:#eeecff;color:#5143d9;font-size:12px}
+.practice-view-help{margin:-8px 0 0;padding:10px 12px;border-left:3px solid #d9d4ff;border-radius:0 8px 8px 0;background:#faf9ff;color:#606d86;font-size:12px;line-height:1.5}
 .practice-filters{display:flex;align-items:end;gap:12px;flex-wrap:wrap}
 .practice-filters label{display:grid;gap:5px;font-size:13px;color:#58657e;min-width:150px}
 .practice-filters select,.practice-filters input{min-height:40px;border:1px solid #d6deeb;border-radius:9px;background:var(--surface,#fff);color:inherit;padding:8px 11px;max-width:100%}
-.practice-filters .practice-search{display:flex;align-items:center;gap:8px;border:1px solid #d6deeb;border-radius:9px;padding:0 10px;color:#71809a;background:var(--surface,#fff);min-width:210px}
-.practice-search input{border:0;padding:8px 0;outline:none;min-width:0;width:100%;background:transparent}
-.practice-search:focus-within{outline:2px solid #8b81ff;outline-offset:1px}
+.practice-filters .practice-search{display:grid;gap:5px;flex:1 1 250px;min-width:220px;color:#58657e}
+.practice-search-control{display:flex;align-items:center;gap:9px;min-width:0;min-height:40px;padding:0 11px;border:1px solid #d6deeb;border-radius:9px;background:var(--surface,#fff);color:#71809a;box-sizing:border-box}
+.practice-search-control:focus-within{border-color:#8b81ff;box-shadow:0 0 0 2px #8b81ff2b}
+.practice-filters .practice-search input{flex:1;min-width:0;width:100%;min-height:36px;padding:8px 0;border:0;border-radius:0;outline:none;box-shadow:none;background:transparent;color:inherit}
+.practice-filters .practice-search input:focus{border:0;outline:0;box-shadow:none}
 .practice-metrics{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
 .practice-metric{display:grid;grid-template-columns:1fr auto;gap:8px;align-items:center;padding:17px 19px;border:1px solid #dce2ed;border-radius:13px;background:var(--surface,#fff)}
 .practice-metric svg{grid-column:2;grid-row:1;color:#6658e5}
@@ -35,10 +38,30 @@
 .practice-paging button:disabled{opacity:.45;cursor:default}
 .practice-empty{display:grid;justify-items:center;gap:8px;text-align:center;padding:28px 12px;color:#68758c;font-size:13px}
 .practice-empty strong{color:#35415a;font-size:15px}
-.practice-review{display:grid;gap:15px}
-.practice-review-row{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 0;border-bottom:1px solid #e4e8f0}
+.practice-review{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-items:start;gap:14px}
+.practice-review-card{min-height:205px;align-content:start;padding:18px}
+.practice-review-heading{display:flex;align-items:center;gap:11px;min-width:0;padding-bottom:13px;border-bottom:1px solid #eceef4}
+.practice-review-heading>div:nth-child(2){min-width:0;flex:1}
+.practice-review-heading h3{font-size:16px}
+.practice-review-heading p{margin-top:3px;font-size:12px}
+.practice-review-icon{display:grid;place-items:center;width:38px;height:38px;flex:none;border-radius:11px;background:#f0eeff;color:#5c4bd3}
+.practice-review-count{flex:none;padding:4px 9px;border-radius:20px;background:#f2f3f8;color:#5d6880;font-size:12px;font-weight:600}
+.practice-review-list{display:grid;gap:8px}
+.practice-review-row{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 11px;border:1px solid #eaecf3;border-radius:10px;background:#fff}
+.practice-review-row>div{display:grid;gap:4px;min-width:0}
+.practice-review-row strong{overflow:hidden;color:#303751;font-size:13px;text-overflow:ellipsis;white-space:nowrap}
+.practice-review-row small{color:#758098;font-size:12px}
+.practice-review-row button{flex:none}
+.practice-review-empty{display:flex;align-items:center;gap:11px;min-height:84px;padding:11px 13px;border:1px dashed #e1e4ee;border-radius:10px;background:#fbfbfd}
+.practice-review-empty>span{display:grid;place-items:center;width:36px;height:36px;flex:none;border-radius:10px;background:#f0eff8;color:#7b72b5}
+.practice-review-empty svg{width:18px;height:18px}
+.practice-review-empty>div{display:grid;gap:4px;min-width:0}
+.practice-review-empty strong{color:#424a60;font-size:13px;font-weight:600}
+.practice-review-empty small{color:#788299;font-size:12px;line-height:1.5}
+.practice-self-review{margin:0}
 .practice-breakdown summary{cursor:pointer;color:#5145c5;font-weight:550}
 .practice-breakdown[open] summary{margin-bottom:12px}
 @media(max-width:800px){.practice-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}.practice-filters label,.practice-filters .practice-search{flex:1 1 180px}.practice-surface{padding:13px}}
-@media(max-width:440px){.practice-metric{padding:12px}.practice-tabs button{padding:10px}.practice-review-row{align-items:start;flex-direction:column}}
+@media(max-width:900px){.practice-review{grid-template-columns:1fr}}
+@media(max-width:440px){.practice-metric{padding:12px}.practice-tabs button{padding:10px}.practice-review-row{align-items:flex-start;flex-direction:column}.practice-review-row button{align-self:flex-start}}
 

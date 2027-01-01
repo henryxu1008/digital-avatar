@@ -64,6 +64,9 @@ test('typing reuses the class report, while a new local day and a roster update 
    await read(table.count([space,ops,'gross','']))
   ]);
  },STORE_KEY),[1,0]);
+ await page.getByRole('button',{name:'班级学习情况',exact:true}).click();
+ const classRow=page.getByRole('row').filter({hasText:'人工智能实验班甲'});
+ await classRow.getByRole('button',{name:'班级明细',exact:true}).click();
  await page.getByRole('button',{name:/打开 AI 学情分析/}).click();
  const panel=page.locator('.teach-workspace'),input=panel.getByLabel('教学问题');
  const refresh=panel.getByRole('button',{name:'重新生成匿名摘要'});

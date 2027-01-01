@@ -29,7 +29,7 @@ try{
  await page.getByRole('button',{name:'Studio 创作',exact:true}).click();
  await page.getByRole('button',{name:'自测题',exact:true}).click();
  const dialog=page.getByRole('dialog',{name:'生成学习资源'});
- const count=dialog.getByLabel('自定义题量');
+ const count=dialog.getByRole('spinbutton',{name:'题量'});
  await count.fill('21');assert.equal(await dialog.getByRole('button',{name:'生成',exact:true}).isDisabled(),true);
  await count.fill('2.5');assert.equal(await dialog.getByRole('button',{name:'生成',exact:true}).isDisabled(),true);
  await count.fill('6');await dialog.getByRole('button',{name:'增加题量'}).click();assert.equal(await count.inputValue(),'7');

@@ -12,9 +12,29 @@ export function noteSections(n:Pick<LearningNote,'book'|'chapter'|'sections'>):N
 export type AgentNoteSnapshot=AgentChat&{agentId:string;index:number};
 export type LearningNote={id:string;title:string;content:string;courseId?:number;courseName?:string;classIds?:string[];studentIds?:string[];material?:string;book?:string;chapter?:string;sections?:NoteSection[];attachments?:ChatAttachment[];createdAt:string;updatedAt:string;origin:'手工记录'|'课程对话'|'旧笔记'|'Studio'|'分身对话';sourceArtifactId?:string;sourceVersions?:Record<string,string>;sourceMaterials?:string[];chatSnapshot?:CourseChat;agentSnapshot?:AgentNoteSnapshot;citationLabels?:Record<string,string[]>;publishedForStudents?:boolean;studentScene?:LearningMode;studentDisplayMode?:'replace'|'supplement';studentPrompts?:StudentPrepPrompt[];studentShortcutTemplate?:true};
 export function learningNoteScene(note:Pick<LearningNote,'studentScene'|'studentPrompts'>):LearningMode{return note.studentPrompts?.length===3?'课堂答疑':note.studentScene||'课前预习'}
+// This is an import adapter, not a second store. Keep complete canonical teacher records
+// (even withdrawn ones), and import only explicitly published legacy handout fields.
+export function canonicalNoteProfile(p:Store['personal'][string]){
+ if(!Object.hasOwn(p,'publishedStudentMaterials'))return p;
+ const {publishedStudentMaterials:legacy,...profile}=p;
+ if(!Array.isArray(legacy))throw Error('导入的讲义格式无效。');
+ const notes=[...(profile.learningNotes??[])],ids=new Set(notes.map(n=>n.id));
+ for(const n of legacy){
+  if(!n?.publishedForStudents||typeof n.id!=='string'||!n.id||ids.has(n.id))continue;
+  if(typeof n.title!=='string'||typeof n.content!=='string'||typeof n.createdAt!=='string'||typeof n.updatedAt!=='string'||!Array.isArray(n.classIds))throw Error('导入的讲义格式无效。');
+  const {id,title,content,courseId,courseName,classIds,studentIds,material,book,chapter,createdAt,updatedAt,sourceMaterials,sourceVersions,studentScene,studentDisplayMode}=n;
+  notes.push({id,title,content,courseId,courseName,classIds,studentIds,material,book,chapter,createdAt,updatedAt,sourceMaterials,sourceVersions,studentScene,studentDisplayMode,
+   sections:n.sections?.map(({book,chapter})=>({book,chapter})),studentPrompts:n.studentPrompts?.map(({label,prompt})=>({label,prompt})),origin:'手工记录',publishedForStudents:true});ids.add(n.id);
+ }
+ return {...profile,learningNotes:notes};
+}
+export function canonicalNoteImport(s:Store):Store{
+ if(!Object.values(s.personal).some(p=>Object.hasOwn(p,'publishedStudentMaterials')))return s;
+ return {...s,personal:Object.fromEntries(Object.entries(s.personal).map(([k,p])=>[k,canonicalNoteProfile(p)]))};
+}
 export function notesFor(s:Store,u:User):LearningNote[]{
  const actor=activeUser(s,u.id);if(!isPersonalUser(actor))return [];
- return s.personal[actor.id]?.learningNotes||[];
+ return s.personal[actor.id]?.learningNotes??[];
 }
 /** A published handout never confers access to a teacher's original note, chat, or attachments. */
 export function studentSupplement(s:Store,actor:User,courseId:number,ownerId:string,note:LearningNote):LearningNote|undefined{
@@ -22,7 +42,7 @@ export function studentSupplement(s:Store,actor:User,courseId:number,ownerId:str
  if(!course||!source||!note.publishedForStudents||!note.classIds?.includes(course.classId))return;
  if(actor.role!=='学生端'||!courseIds(s,actor).includes(courseId)||activeUser(s,ownerId)?.role!=='教师端'||!courseTeacherIds(s,course).includes(ownerId))return;
  if(note.studentIds?.length&&!note.studentIds.includes(actor.id))return;
- if(source.id!==course.id&&(!source.courseGroupId||source.courseGroupId!==course.courseGroupId))return;
+ if(source.id!==course.id&&(!source.courseGroupId||source.courseGroupId!==course.courseGroupId||s.school&&(!source.semester||source.semester!==course.semester)))return;
  const sourceClass=s.classes.find(c=>c.id===source.classId),targetClass=s.classes.find(c=>c.id===course.classId);
  if(sourceClass&&targetClass&&sourceClass.orgId!==targetClass.orgId)return;
  const sourceTeachers=sourceClass?courseTeacherIds(s,source):directoryState(s)?.sourceCourseTeachers?.get(source.id)??[];
@@ -31,13 +51,13 @@ export function studentSupplement(s:Store,actor:User,courseId:number,ownerId:str
  const {id,title,material,sourceMaterials,sourceVersions,book,chapter,sections,createdAt,updatedAt,origin,studentScene,studentDisplayMode,studentPrompts}=note;
  const content=(reference(note)?.studentText??note.content).slice(0,6000);
  if(!content)return;
- return {id,title,content,material,sourceMaterials,sourceVersions,book,chapter,sections,createdAt,updatedAt,origin,studentScene,studentDisplayMode,studentPrompts,
+ return {id,title,content,material,sourceMaterials,sourceVersions,book,chapter,sections,createdAt,updatedAt,origin,studentScene,studentDisplayMode,studentPrompts:studentPrompts?.map(({label,prompt})=>({label,prompt})),
   publishedForStudents:true,courseId:course.id,courseName:course.name,classIds:[course.classId],studentIds:note.studentIds?.length?[actor.id]:undefined};
 }
 export function teacherPublishedNotesForStudent(s:Store,u:User,courseId:number,materials:string[]=[]):LearningNote[]{
  const actor=activeUser(s,u.id),course=s.courses.find(c=>c.id===courseId);
  if(actor?.role!=='学生端'||!course||!courseIds(s,actor).includes(courseId))return [];
- return courseTeacherIds(s,course).flatMap(ownerId=>(s.personal[ownerId]?.learningNotes||[]).flatMap(n=>{
+ return courseTeacherIds(s,course).flatMap(ownerId=>(s.personal[ownerId]?.learningNotes??[]).flatMap(n=>{
    const note=studentSupplement(s,actor,courseId,ownerId,n);
    if(!note)return [];
    const noteMaterials=note.sourceMaterials||(note.material?[note.material]:[]);
@@ -50,7 +70,7 @@ export function teacherPublishedNotesForStudent(s:Store,u:User,courseId:number,m
 export function saveLearningNote(s:Store,u:User,input:{id?:string;title:string;content:string;courseId?:number;classIds?:string[];studentIds?:string[];material?:string;book?:string;chapter?:string;attachments?:ChatAttachment[];origin?:LearningNote['origin'];sourceArtifactId?:string;sourceVersions?:Record<string,string>;sourceMaterials?:string[];chatSnapshot?:CourseChat;agentSnapshot?:AgentNoteSnapshot;citationLabels?:Record<string,string[]>;publishedForStudents?:boolean;studentScene?:LearningMode;studentDisplayMode?:LearningNote['studentDisplayMode'];studentPrompts?:StudentPrepPrompt[];studentShortcutTemplate?:true}):Store{
  const actor=activeUser(s,u.id);if(!isPersonalUser(actor))return s;
  const p=s.personal[actor.id];if(!p)return s;
- const all=p.learningNotes||[],old=all.find(n=>n.id===input.id),title=input.title.trim(),content=input.content.trim();
+ const all=p.learningNotes??[],old=all.find(n=>n.id===input.id),title=input.title.trim(),content=input.content.trim();
  if(input.agentSnapshot&&all.some(n=>n.agentSnapshot?.agentId===input.agentSnapshot?.agentId&&n.agentSnapshot?.index===input.agentSnapshot?.index))return s;
  if(input.chatSnapshot&&all.some(n=>n.courseId===input.courseId&&n.chatSnapshot?.time===input.chatSnapshot?.time))return s;
  if(input.sourceArtifactId&&all.some(n=>n.sourceArtifactId===input.sourceArtifactId))return s;
@@ -83,7 +103,7 @@ export function migrateLegacyNotes(s:Store,u:User):Store{
 }
 export function removeLearningNote(s:Store,u:User,id:string):Store{
  const actor=activeUser(s,u.id);if(!isPersonalUser(actor)||!notesFor(s,actor).some(n=>n.id===id))return s;
- const p=s.personal[actor.id];return {...s,personal:{...s.personal,[actor.id]:{...p,learningNotes:notesFor(s,actor).filter(n=>n.id!==id)}}};
+ const p=s.personal[actor.id];return {...s,personal:{...s.personal,[actor.id]:{...p,learningNotes:p.learningNotes?.filter(n=>n.id!==id)}}};
 }
 
 /** Save an actual authorized answer; selected files are not presented as citations. */

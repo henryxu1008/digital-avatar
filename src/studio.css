@@ -142,7 +142,7 @@
 .skill-service-settings[open]>summary{margin-bottom:12px}
 .skill-service-settings .creation-settings{margin:0;border:0;box-shadow:none;padding:8px 0}
 .skill-studio .skill-editor-footer{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:12px 20px;border-top:1px solid #e6e8f1;background:#fafaff;flex-shrink:0}
-.skill-studio .skill-editor-footer small{color:#626b82;font-size:12px;line-height:1.5}
+.skill-studio .skill-editor-footer small{color:var(--ui-body);font-size:12px;line-height:1.5}
 .skill-studio .skill-editor-footer button{display:inline-flex;align-items:center;gap:7px;padding:9px 14px;border-radius:10px}
 .studio-outline-options{display:grid;grid-template-columns:minmax(0,1fr);gap:10px;margin:10px 0}
 .studio-outline-options label{display:flex;align-items:center;gap:10px;font-size:14px}

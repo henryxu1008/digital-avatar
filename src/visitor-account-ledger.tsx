@@ -42,13 +42,16 @@ export function VisitorAccountLedger({store,visitor,onOpen,onBrowse}:Props){
       </select>
     </div>}
     {!history.data?<HistoryReadStatus {...history}/>:total?<div className="visitor-table-wrap"><table className="visitor-ledger">
+      <colgroup><col className="visitor-ledger-time-col"/><col className="visitor-ledger-amount-col"/><col/></colgroup>
       <thead><tr><th>{t('时间')}</th><th>{t('变动积分')}</th><th>{t('关联记录')}</th></tr></thead>
       <tbody>{rows.map((row,i)=><tr key={row.orderId+':'+row.time+':'+i}>
-        <td>{new Date(row.time).toLocaleString(getLanguage()==='zh'?'zh-CN':'en-GB',{hour12:false})}</td>
-        <td className={row.amount>0?'ledger-income':row.amount<0?'ledger-expense':''}>{row.amount>0?'+':''}{row.amount.toFixed(4)}</td>
-        <td>{row.label&&<small className="visitor-ledger-source">{row.label}</small>}
-          {row.label!==undefined?<button onClick={()=>onOpen('usageId',row.orderId)}>{t('查看会话计量')}</button>:
-          <span title={row.orderId}>{t(row.source)}</span>}</td>
+        <td><time dateTime={row.time}>{new Date(row.time).toLocaleString(getLanguage()==='zh'?'zh-CN':'en-GB',{hour12:false})}</time></td>
+        <td><strong className={`visitor-ledger-amount ${row.amount>0?'ledger-income':row.amount<0?'ledger-expense':''}`}>{row.amount>0?'+':''}{row.amount.toFixed(4)}</strong></td>
+        <td><div className="visitor-ledger-record">
+          <span className="visitor-ledger-kind">{t(row.source)}</span>
+          <span className="visitor-ledger-record-name" title={row.label||row.orderId}>{row.label||row.orderId}</span>
+          {row.label!==undefined?<button className="visitor-ledger-detail" onClick={()=>onOpen('usageId',row.orderId)}>{t('查看会话计量')} <span aria-hidden="true">→</span></button>:null}
+        </div></td>
       </tr>)}</tbody>
     </table></div>:<div className="visitor-empty">
       <p>{t(count?'没有匹配的积分流水。':'暂无积分流水。充值或使用服务后可查看积分变动。')}</p>

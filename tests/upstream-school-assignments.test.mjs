@@ -219,9 +219,11 @@ test('exam selections stay tied to the authorized course, question version and c
  assert.equal(JSON.stringify(question).includes('甲、乙'),false);
  assert.deepEqual(schoolQuizInput(question,'["丙","甲"]'),{questionId:'shared',version:2,expectedRevision:1,format:2,answer:'["丙","甲"]'});
  checkExamSelection(data,'bank',[examKey(question)]);
+ checkExamSelection(data,'quiz',[examKey(question)]);
  checkExamSelection(data,'wrong',[attempt.id]);
  current={...q,revision:2,latest:{...latest,isCorrect:true,answer:'["甲","乙"]'}};
  const retaken=await readSchoolPractice(student,11);
+ assert.throws(()=>checkExamSelection(retaken,'quiz',[examKey(question)]),/更新/);
  assert.throws(()=>checkExamSelection(retaken,'wrong',[attempt.id]),/更新/);
  current={...current,lastWrong:{...latest,revision:1}};
  const summary=await readSchoolPractice(student,11,undefined,true);
@@ -238,6 +240,7 @@ test('exam selections stay tied to the authorized course, question version and c
  current={...q,version:3,revision:0,latest:undefined,point:'新版本知识点'};
  const changed=await readSchoolPractice(student,11);
  assert.equal(changed.attempts.length,0);
+ assert.throws(()=>checkExamSelection(changed,'quiz',[examKey(question)]),/更新/);
  assert.throws(()=>checkExamSelection(changed,'bank',[examKey(question)]),/更新/);
  const history=await readPracticeHistory(student,11,1,20,new AbortController().signal,changed.questions);
  assert.equal(history.rows[0].point,face.question);

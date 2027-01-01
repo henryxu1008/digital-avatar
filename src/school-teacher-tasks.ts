@@ -40,10 +40,10 @@ export async function schoolTeacherTurn(store:Store,work:TeachingRequest,revisio
  if(identity){if(work.mode!=='答疑'||work.id!==identity.legacyId)throw Error('学生疑问与原拟答任务不匹配。');work.id=identity.id}
  const mode=teacherTaskMode.parse(work.mode),{digest}=await teachingReceiptQuery({...work,revision});
  const originalSources=sourceRefs(course,work.hits),businessDigest=await teacherTaskBusinessDigest(course.id,work.modelId,revision,originalSources,teacherTaskModelInput.parse(JSON.parse(teachingInput(work))),qa?.requestIds);
- const body={mode,modelId:work.modelId,revision,digest,businessDigest,sources:originalSources,...(qa?{qa:{ids:qa.requestIds,question:qa.question}}:{})};
+ const body={mode,modelId:work.modelId,revision,digest,businessDigest,sources:originalSources,...(work.prepStage?{prepStage:work.prepStage}:{}),...(work.prepRef?{prepRef:work.prepRef}:{}),...(qa?{qa:{ids:qa.requestIds,question:qa.question}}:{})};
  assertCurrent();
  const record=await request(path(course.id),teacherTaskRow,me,signal,{id:work.id,command:{kind:'teacherTask',body}});
- if(record.businessDigest!==businessDigest||record.revision!==revision||record.modelId!==work.modelId||record.mode!==mode)
+ if(record.businessDigest!==businessDigest||record.revision!==revision||record.modelId!==work.modelId||record.mode!==mode||record.prepStage!==work.prepStage)
   throw Error('教学任务登记与本次操作不匹配。');
  updated();
  const original=scope(me,course.id,record);

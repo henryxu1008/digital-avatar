@@ -596,7 +596,7 @@ function save(s:Session,next:Store,mode:'journal'|'screen'|'direct',ownsLock=fal
 
 // A paged editor owns only its target rows. Never publish the temporary
 // reducer input as a project, or diff it against an unrelated mounted page.
-type DirectoryRootEdit=Partial<Pick<Store,'adminCredentials'|'classImports'>>;
+type DirectoryRootEdit=Partial<Pick<Store,'adminCredentials'|'accountCredentials'|'classImports'>>;
 export function commitDirectory(store:Store,patch:Patch,edit?:DirectoryRootEdit){
  return commitScoped(store,patch,edit);
 }

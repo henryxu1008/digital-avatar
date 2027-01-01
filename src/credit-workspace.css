@@ -1,4 +1,4 @@
-.credit-workspace{--cw-ink:#24283d;--cw-muted:#626b80;--cw-line:#e0e4ed;--cw-accent:#5147c8;--cw-soft:#f2f0ff;color:var(--cw-ink);max-width:1500px;margin:0 auto}
+.credit-workspace{--cw-ink:#24283d;--cw-muted:var(--ui-body);--cw-line:#e0e4ed;--cw-accent:#5147c8;--cw-soft:#f2f0ff;color:var(--cw-ink);max-width:1500px;margin:0 auto}
 .credit-workspace [hidden]{display:none!important}
 .cw-heading{display:flex;align-items:center;justify-content:space-between;margin:0 0 20px}
 .cw-heading h1{font-size:26px;letter-spacing:-.035em;margin:0 0 5px;font-weight:700}

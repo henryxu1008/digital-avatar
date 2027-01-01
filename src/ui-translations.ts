@@ -1,4 +1,21 @@
 export const extraTranslations=`
+本条保存后继续核对其余|After saving this Q&A entry, you will have
+条问答。|left to review.
+取消尚未送达的试调|Cancel the test request that has not been received
+学校试调由服务端执行和记录|The server runs and records school test requests
+开始另一项测试|Start another test
+核对此次服务端回执|Check the server receipt for this test
+手机号和密码由学校统一身份认证管理。|Your school’s identity service manages your phone number and password.
+统计来源：当前授权班级与课程的服务端记录。|These statistics use server records for the class and course you are authorized to view.
+班级明细|Class details
+返回学习数据概览|Back to the learning analytics overview
+将选中的|Add the current Q&A selection to the draft:
+条问答加入待保存草稿。请选择学生实际可以使用的范围。|in total. Choose a scope your students can access.
+题目已更新或不再开放，请关闭后重新进入。|Questions have changed or are no longer available. Close and reopen the picker.
+先生成一份教学文档并取得当前原件版本的正式回执，再设计学生预习指令。|First generate a teaching document and obtain its official receipt for the current source version before designing student prep instructions.
+选择自测题目|Choose self-test questions
+已默认选中本课程全部开放题目，可取消不想作答的题目后开始。|All available questions are selected by default. Deselect any you do not want before starting.
+请至少选择一道有效自测题。|Choose at least one available self-test question.
 使用当前校园身份访问沙盒。|Use your current campus identity to access the sandbox.
 执行服务暂不可用，当前只显示已保存的学校回执。|The execution service is unavailable. Only saved school receipts are shown.
 使用当前校园身份读取执行产物。|Use your current campus identity to access execution artifacts.
@@ -2210,6 +2227,20 @@ AI 辅助验收|AI review assistant
 课程概览|Course overview
 实训明细|Practice details
 资源保障|Resource assurance
+课程总览|Course overview
+学生任务|Student tasks
+覆盖评估|Coverage assessment
+课程实验汇总|Course experiment summary
+课程覆盖评估|Course coverage assessment
+有附件的任务|Tasks with attachments
+实验提问数|Experiment question count
+覆盖目标|Coverage target
+按课程查看实验安排、参与人数和验收进度。|Review experiment assignments, participation and acceptance progress by course.
+逐条查看学生任务状态和提交记录，可按状态筛选。|Review each student task and submission, with status filters.
+对照年度覆盖目标查看各课程参与和验收情况；并发能力需另行压测。|Compare course participation and acceptance with annual coverage targets. Concurrency requires separate load testing.
+集中处理教师初验通过的课程成果和师生自主实验申请。|Review course work approved by teachers and independent experiment reward requests.
+搜索课程、班级、实验项目或师生|Search courses, classes, experiments, teachers or students
+课程参与数据不代表平台并发承载能力；该能力需要单独压测。|Course participation does not measure platform concurrency; that requires separate load testing.
 待终验|Awaiting review
 待验收人次|Pending reviews
 实验安排|Experiment assignments
@@ -3684,4 +3715,106 @@ CSV 名单预览|CSV roster preview
 学习产物来源只能由服务器确认。|Only the server can verify learning artifact provenance.
 不能改变原始学习产物的来源或权限。|The original artifact's source or permissions cannot be changed.
 当前仅支持个人 Studio 笔记，不能将来源受限的内容另存为资料库快照。|Studio notes are private; source-restricted content cannot be copied into a library snapshot.
+个知识点| knowledge points
+章节自测|Chapter self-test
+学习行为总数|Total learning activities
+尚无可用自测记录，完成自测后显示掌握情况。|Complete a self-test to see your progress for this chapter.
+按课程章节归类；掌握情况依据真实自测记录，未评估内容不显示掌握率。|Grouped by course chapter. Progress is based on actual self-test results; unassessed topics do not show a mastery rate.
+最活跃日期（|Most active day (
+最活跃日期|Most active day
+ 次）| activities)
+活跃天数|Active days
+目前没有待处理事项，可以继续课程学习。|There are no pending items. You can continue learning the course.
+这里汇总下一步行动；知识点详情见左侧，复习题详情见下方。|Next steps are listed here. See topic progress on the left and review questions below.
+密码须为 10 至 128 位。|Password must be 10 to 128 characters.
+显示登录密码|Show login password
+显示确认密码|Show confirmation password
+用户与权限 · 管理员账号|Users & permissions · Administrator accounts
+留空表示保留当前密码。|Leave blank to keep the current password.
+登录凭据|Login credentials
+组织归属用于管理员资料标识；具体可见菜单由管理角色控制。|Organization identifies the administrator profile; visible menus are controlled by the administrator role.
+维护管理员资料、组织归属和登录安全设置。|Maintain administrator profiles, organization membership and sign-in security.
+设置此管理员登录管理端时使用的密码。|Set the password this administrator uses to sign in to the admin console.
+隐藏登录密码|Hide login password
+隐藏确认密码|Hide confirmation password
+发送中…|Sending…
+短信服务接入后，可使用绑定手机号和验证码登录。|Once SMS is configured, users can sign in with their linked phone number and verification code.
+短信验证码|SMS verification code
+保存密码|Save password
+修改登录密码|Change login password
+尚未设置|Not set
+已设置|Set
+用于校园账号登录。|Used to sign in with the campus account.
+管理登录手机号和密码。|Manage your sign-in phone number and password.
+设置密码|Set password
+设置登录密码|Set login password
+账号安全|Account security
+人数按账号去重；同一实验多次提交只计一次。统计不含教学演示和自主练习。|People are deduplicated by account; multiple submissions for one experiment count once. Teaching demos and independent practice are excluded.
+复核教师初验通过的成果，通过后按规则结算奖励。|Review work approved by teachers. Approved work is rewarded according to the rules.
+开始终验|Start final review
+当前没有待终验成果|No work is awaiting final review
+教师完成初验后，提交记录会显示在这里。|Submissions appear here after a teacher completes the initial review.
+课程实验成果|Course experiment work
+师生提交的奖励申请会显示在这里。|Reward requests submitted by teachers and students appear here.
+当前没有自主实验待终验申请|No independent experiment reward requests are awaiting review
+验收师生自主提交的奖励申请，通过后发放对应奖励。|Review reward requests submitted for independent experiments. Approved requests receive the corresponding reward.
+为本次导入账号设置统一初始密码|Set one initial password for the accounts in this import
+再次输入初始密码|Enter the initial password again
+初始密码|Initial password
+显示|Show
+显示初始密码|Show initial password
+每个账号分别加密保存。建议通知用户首次登录后修改密码。|Each account password is encrypted separately. Ask users to change it after their first sign-in.
+登录方式|Sign-in method
+短信服务接入后，新账号可使用绑定手机号和验证码登录。|Once SMS is configured, new accounts can sign in with their linked phone number and verification code.
+确认初始密码|Confirm initial password
+账号将使用上方初始密码；短信服务接入后，也可使用绑定手机号登录。|Accounts will use the initial password above. Once SMS is configured, they can also sign in with their linked phone number.
+隐藏|Hide
+隐藏初始密码|Hide initial password
+新账号可使用该密码登录，密码会加密保存。|New accounts can use this password to sign in. Passwords are stored in encrypted form.
+输入 10 至 128 位密码|Enter a password of 10 to 128 characters
+账号可使用校园账号和密码登录；短信服务接入后，也可使用绑定手机号验证登录。班级权限需在班级管理中分配。|Accounts can sign in with their campus ID and password. Once SMS is configured, they can also sign in using their linked phone number and a verification code. Assign class access in class management.
+设置初始密码|Set initial password
+从课程题库选题|Choose from course question bank
+选一道或多道都可以；题干和答案会自动带入，满分按 100 分分配|Choose one or more questions. Question text and answers are added automatically, with points distributed across 100 total.
+已选题目的分值合计须为 100 分|The selected questions must total 100 points.
+请从课程题库至少选择一道题目|Choose at least one question from the course question bank.
+发布作业 ·|Publish assignment ·
+发布测验 ·|Publish quiz ·
+发布测验|Publish quiz
+切换课程会清空已选题目，确定继续？|Changing the course will clear selected questions. Continue?
+有题目已失效或不允许用于作业，请移除后重新选择|A question is unavailable or cannot be used in an assignment. Remove it and choose another.
+请填写作业标题|Enter an assignment title.
+全部题型|All question types
+按题型筛选题目|Filter questions by type
+搜索课程题库题目|Search course question bank
+搜索题目或知识点|Search questions or concepts
+输入题目关键词或知识点|Enter question keywords or a concept
+· 已按关键词筛选|· Filtered by keyword
+没有符合当前筛选条件的题目。|No questions match these filters.
+找到|Found
+选择作业题目|Choose assignment questions
+可按题型筛选，也可以搜索题目或知识点；支持一次选择多道题。|Filter by type or search questions and concepts. You can select multiple questions.
+关闭题库选题|Close question picker
+从课程题库中选择题目，题干和答案会自动带入。|Choose questions from the course bank. Question text and answers are added automatically.
+题目已加入作业，可继续添加或调整分值。|Questions added. You can add more or adjust their points.
+还没有选择题目，点击“从题库添加题目”开始选择。|No questions selected. Click “Add from question bank” to begin.
+＋ 从题库添加题目|＋ Add from question bank
+条，共|entries, total
+题库分页|Question bank pagination
+PowerPoint 原始版式预览不可用，当前显示真实文件提取文本。|Native PowerPoint layout preview is unavailable. Showing text extracted from the original file.
+当前幻灯片暂无可读取文本。|This slide contains no readable text.
+资料列表按所选班级汇总；上传时可再次调整关联范围。|Materials are combined for the selected classes. You can adjust sharing when uploading.
+请选择查看资料的班级|Select the classes whose materials you want to view
+所选班级暂无资料|No materials in the selected classes
+正在读取授权班级的资料…|Loading materials for authorized classes…
+来源班级：|Source classes:
+服务器原文|Original on server
+只读资料|Read-only material
+资料由服务器存储并按班级授权访问；当前文件解析支持 25MB 以内的文件。|Materials are stored on the server and accessed according to class permissions. File parsing currently supports files up to 25 MB.
+本地预览版：文件保存在当前浏览器，单文件最大 25MB。|Local preview: files are stored in this browser, up to 25 MB each.
+课程或资料版本已更新，请重新核对。|The course or material version changed. Please check again.
+班级授权已变化，请重新核对。|Class permissions changed. Please check again.
+当前资料版本已变化，请关闭后重新编辑。|The material version changed. Close and reopen the editor.
+班级授权已变化，请重新选择。|Class permissions changed. Please select again.
+所选班级已有同名资料，请更换名称或编辑现有资料|A selected class already has materials with this name. Choose a different name or edit the existing item.
 `;

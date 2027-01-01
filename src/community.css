@@ -1,4 +1,4 @@
-.community-page{max-width:1440px;margin:0 auto;color:#222841}
+.community-page{max-width:1440px;margin:0 auto;color:var(--ui-ink)}
 .community-tabs{display:flex;gap:8px;flex-wrap:wrap;margin:20px 0}
 .community-tabs button{border:1px solid #e5e3f1;border-radius:9px;background:white;padding:9px 15px;color:#515a72}
 .community-tabs button.selected{background:#f0ecff;color:#5738c7;border-color:#c9bcff;font-weight:600}
@@ -10,7 +10,7 @@
 .community-card{display:flex;flex-direction:column;gap:10px;overflow-wrap:anywhere}
 .community-card h2,.community-card p,.community-box h2{margin:0}
 .community-card h2{font-size:19px}.community-card p,.community-modal p{line-height:1.65}
-.community-card small{color:#626b83;font-size:13px}
+.community-card small{color:var(--ui-body);font-size:13px}
 .community-card .actions{margin-top:auto;padding-top:8px;flex-wrap:wrap}
 .community-card-top{display:flex;justify-content:space-between;gap:8px;color:#5d45c5;font-size:13px}
 .community-empty{text-align:center;padding:42px 20px}

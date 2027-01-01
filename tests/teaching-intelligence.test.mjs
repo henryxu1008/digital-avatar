@@ -1,4 +1,4 @@
-import {lessonRepair,normalizeTeachingOutput,teachingOutputIssue} from '../shared/teaching-format.mjs';
+import {lessonRepair,normalizeTeachingOutput,teachingOutputIssue,teachingQuizBatchSpec} from '../shared/teaching-format.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {seedStore,activeUser,courseIds,visibleCourseChats} from '../src/identity.ts';
@@ -116,4 +116,43 @@ test('lesson repair only edits an unambiguous fragment and rechecks the entire r
  assert.deepEqual(JSON.parse(repair('净收益为11','净收益为11元。')),{...original,lesson:prefix+'净收益为11元。'});
  assert.throws(()=>repair('学生','学员'),/repair-target/);
  assert.throws(()=>repair('净收益为11','净收益为12'),/lesson-dangling-amount/);
+});
+
+test('only an explicit classroom shortcut Q&A request admits three bounded teacher answers tied to this turn’s materials',()=>{
+ const q='为学生端生成三条课堂答疑快捷问题：结合已选资料，每题附教师参考答案。';
+ const prompts=['内容','难点','自测'].map(label=>({label,prompt:label+'是什么？',answer:label+'的隔离参考答案。'}));
+ const issue=(rows=prompts,mode='答疑',question=q,sources=[1])=>teachingOutputIssue(JSON.stringify({answer:'已生成',studentPrompts:rows,sources}),1,mode,question);
+ assert.equal(issue(),'');assert.equal(issue(prompts,'答疑','现在解释这个章节'),'student-prompts-invalid');assert.equal(issue(prompts,'学情分析'),'student-prompts-invalid');
+ assert.equal(issue(prompts.slice(0,2)),'student-prompts-invalid');assert.equal(issue([{...prompts[0],answer:''},...prompts.slice(1)]),'student-prompt-answer-invalid');
+ assert.equal(issue([{...prompts[0],answer:'长'.repeat(2001)},...prompts.slice(1)]),'student-prompt-answer-invalid');assert.equal(issue(prompts,'答疑',q,[]),'source-index-invalid');
+});
+
+test('upstream three step preparation displays explicit review-only and complete supplement receipts',()=>{
+ const hit={material:'讲义',assetId:'original',label:'第一章',excerpt:'课程原文'},hits=[hit];
+ const reviewQuestion='检查已选资料对教学目标、重点难点、案例、练习和预习任务的覆盖情况，指出已覆盖与待补充内容；只做核查，不自动补齐。';
+ const supplementQuestion='根据上一条核查报告，补齐缺失的案例、练习和预习任务；课程事实以已选资料为准，并返回完善后的完整资料正文。';
+ const review='范围已核对，预习活动需补充。',lesson='完善后的学生学习资料。'.repeat(10);
+ const reviewOutput=JSON.stringify({answer:'已核查',sources:[1],review,coverageComplete:false});
+ const result=parseTeachingResult(reviewOutput,hits,reviewQuestion,'review');
+ assert.equal(result.review,review);assert.equal(result.coverageComplete,false);assert.equal(result.lesson,undefined);
+ assert.match(teachingMessages('备课',reviewQuestion,hits,[])[0].content,/不自动补齐/);
+ const completed=JSON.stringify({answer:'已补齐',sources:[1],lesson});
+ assert.equal(parseTeachingResult(completed,hits,supplementQuestion,'supplement').lesson,lesson);
+ assert.equal(parseTeachingResult(completed,hits,supplementQuestion).lesson,lesson);
+ assert.equal(parseTeachingResult(completed,hits,reviewQuestion,'supplement').lesson,lesson);
+ assert.equal(parseTeachingResult(completed,hits,'生成学生自学讲解','guide').lesson,lesson);
+});
+
+test('bounded upstream quiz segment refuses excess, wrong types and duplicate rows',()=>{
+ const marker='批次要求\n本批单选题第 1 至 2 道（共 10 道）；补充次序 1；批次标识 12345678-1234-4234-8234-123456789abc。';
+ const q={type:'单选题',point:'资料知识点',question:'原件对应概念为何？',options:['甲','乙'],correct:0,explanation:'原文支持。',source:1};
+ const issue=quizzes=>teachingOutputIssue(JSON.stringify({answer:'生成',sources:[1],quizzes}),1,'出题',marker);
+ assert.deepEqual(teachingQuizBatchSpec(marker),{type:'单选题',count:2});
+ assert.equal(issue([q]),''); // Accept a genuinely partial result, never pretend missing questions exist.
+ assert.equal(issue([q,{...q,question:'另一题？'},{...q,question:'额外题？'}]),'quiz-batch-mismatch');
+ assert.equal(issue([q,{...q,type:'判断题',question:'判断资料准确吗？',options:['正确','错误']}]),'quiz-batch-mismatch');
+ assert.equal(issue([q,q]),'quiz-batch-mismatch');
+ assert.equal(teachingQuizBatchSpec(marker.replace('至 2 道','至 11 道').replace('共 10 道','共 20 道')),null);
+ assert.equal(teachingQuizBatchSpec(marker.replace('共 10 道','共 21 道')),null);
+ assert.equal(teachingQuizBatchSpec('普通自然语言出题'),undefined);
 });

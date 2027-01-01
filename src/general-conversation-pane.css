@@ -5,12 +5,12 @@
 .general-response-toolbar>button{min-height:30px;padding:0 9px;border:1px solid transparent;border-radius:6px;background:transparent;color:#4b4663;font-size:12px}
 .general-response-toolbar>button:hover{border-color:#e3def2;background:#faf9ff;color:#5947b4}
 .general-response-toolbar>span{width:1px;height:18px;margin:0 2px;background:#e5e0ee}
-.general-response-rich-editor{min-height:180px;width:100%;box-sizing:border-box;overflow:auto;padding:14px 16px;border:1px solid #dcd7eb;border-radius:10px;background:#fff;color:#292641;font-size:14px;font-weight:400;line-height:1.7;overflow-wrap:anywhere;outline:none;white-space:normal}
+.general-response-rich-editor{min-height:180px;width:100%;box-sizing:border-box;overflow:auto;padding:14px 16px;border:1px solid #dcd7eb;border-radius:10px;background:#fff;color:var(--ui-ink);font-size:14px;font-weight:400;line-height:1.7;overflow-wrap:anywhere;outline:none;white-space:normal}
 .general-response-rich-editor:focus{border-color:#9c8bf0;box-shadow:0 0 0 3px #e8e2ff}
 .general-response-rich-editor p{margin:0 0 10px}
 .general-response-rich-editor h1,.general-response-rich-editor h2,.general-response-rich-editor h3,.general-response-rich-editor h4{margin:15px 0 7px;color:#302b4a;line-height:1.4}
 .general-response-rich-editor h2{font-size:19px}.general-response-rich-editor h3{font-size:16px}.general-response-rich-editor ul,.general-response-rich-editor ol{padding-left:24px;margin:7px 0 11px}.general-response-rich-editor li{padding-left:3px;margin:4px 0}
 .general-response-rich-editor b,.general-response-rich-editor strong{color:#393157}.general-response-rich-editor code{padding:2px 5px;border-radius:4px;background:#f3f1f8;font-family:Consolas,monospace;font-size:.92em}
 .general-response-inline-footer{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:10px;padding:10px 12px;border:1px solid #ded9f7;border-radius:9px;background:#faf9ff}
-.general-response-inline-footer>small{color:#626b82;font-size:12px;line-height:1.5}.general-response-inline-footer>div{display:flex;align-items:center;gap:8px;flex:none}.general-response-inline-error{color:#b13c45;font-size:12px}
+.general-response-inline-footer>small{color:var(--ui-body);font-size:12px;line-height:1.5}.general-response-inline-footer>div{display:flex;align-items:center;gap:8px;flex:none}.general-response-inline-error{color:#b13c45;font-size:12px}
 @media(max-width:640px){.general-response-inline-footer{align-items:flex-start;flex-direction:column}.general-response-inline-footer>div{align-self:flex-end}.general-response-toolbar{overflow:auto}}

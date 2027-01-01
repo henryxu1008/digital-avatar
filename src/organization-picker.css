@@ -2,14 +2,16 @@
 .org-picker .org-picker-trigger{display:flex;align-items:center;justify-content:space-between;gap:10px;width:100%;min-width:0;text-align:left;border:1px solid #d7ddeb;background:#fff;border-radius:9px;padding:10px 12px;color:#323951}
 .org-picker-trigger>span:first-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .org-picker-trigger[aria-expanded=true]{border-color:#8272eb;box-shadow:0 0 0 3px #8170ee20}
-.org-picker-popover{position:absolute;top:100%;left:0;z-index:20;width:100%;box-sizing:border-box;margin-top:5px;border:1px solid #dce0ed;border-radius:11px;background:#fff;padding:8px;box-shadow:0 6px 18px #29224c12}
-.org-picker-popover input{width:100%;min-width:0;padding:8px 10px;border:1px solid #dce0ed;border-radius:7px}
-.org-picker-options{max-height:min(160px,35dvh);overflow:auto;overscroll-behavior:contain;display:grid;align-content:start;gap:2px;margin-top:5px}
-.org-picker-row{display:flex;align-items:center;min-width:0}
-.org-picker .org-picker-expand,.org-picker .org-picker-option{border:0;background:transparent;box-shadow:none}
-.org-picker-expand,.org-picker-spacer{width:25px;flex:none}
-.org-picker .org-picker-expand{padding:5px;color:#68718a}
-.org-picker .org-picker-option{display:block;width:100%;min-width:0;text-align:left;padding:8px 9px;border-radius:7px;color:#3b4260;overflow-wrap:anywhere}
-.org-picker .org-picker-option:hover:not(:disabled),.org-picker .org-picker-option.selected{background:#eeebff;color:#5141bd}
-.org-picker .org-picker-option:disabled{opacity:.55}
+.org-picker-popover{position:absolute;top:100%;left:0;z-index:20;width:100%;box-sizing:border-box;margin-top:5px;border:1px solid #e5e3f2;border-radius:13px;background:#fff;padding:9px;box-shadow:0 12px 34px #24204420}
+.org-picker-popover input{width:100%;min-width:0;height:38px;box-sizing:border-box;padding:8px 11px;border:1px solid #e2e3ee;border-radius:9px;background:#fbfbfe;color:#333a55;font-size:13px}
+.org-picker-options{max-height:min(230px,35dvh);overflow:auto;overscroll-behavior:contain;display:grid;align-content:start;gap:2px;margin-top:7px;padding:2px 1px}
+.org-picker-row{display:flex;align-items:center;gap:3px;min-width:0;padding-right:2px;border-radius:8px}
+.org-picker .org-picker-expand,.org-picker .org-picker-option,.org-picker-popover .org-picker-expand,.org-picker-popover .org-picker-option{appearance:none;border:0!important;background:transparent;box-shadow:none}
+.org-picker-expand,.org-picker-spacer{display:grid;place-items:center;width:20px;height:28px;flex:none}
+.org-picker .org-picker-expand,.org-picker-popover .org-picker-expand{width:20px;min-height:0!important;padding:0;border-radius:6px;color:#747b92;font-size:11px}
+.org-picker .org-picker-expand:hover,.org-picker-popover .org-picker-expand:hover{background:#f1effb;color:#5d4dcc}
+.org-picker .org-picker-option,.org-picker-popover .org-picker-option{display:block;flex:1;width:auto;min-width:0;min-height:32px;text-align:left;padding:6px 9px;border-radius:7px;color:#3b4260;font-size:13px;line-height:1.4;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.org-picker .org-picker-option:hover:not(:disabled),.org-picker-popover .org-picker-option:hover:not(:disabled){background:#f5f3ff;color:#5141bd}
+.org-picker .org-picker-option.selected,.org-picker-popover .org-picker-option.selected{background:#eeebff;color:#5141bd;font-weight:600}
+.org-picker .org-picker-option:disabled,.org-picker-popover .org-picker-option:disabled{opacity:.55}
 .org-picker-empty{padding:7px;color:#69748b;font-size:13px}

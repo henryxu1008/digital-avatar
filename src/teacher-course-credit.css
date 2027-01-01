@@ -1,4 +1,4 @@
-.teacher-credit{--tc-line:#e0e4ed;--tc-muted:#626b80;--tc-accent:#5147c8;color:#252a40;max-width:1500px;margin:auto}
+.teacher-credit{--tc-line:#e0e4ed;--tc-muted:var(--ui-body);--tc-accent:#5147c8;color:#252a40;max-width:1500px;margin:auto}
 .teacher-credit header h1{font-size:26px;letter-spacing:-.035em;margin:0 0 5px}
 .teacher-credit p{font-size:14px;color:var(--tc-muted);line-height:1.6;margin:4px 0 14px}
 .tc-balance{display:flex;align-items:end;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:20px 24px;margin:18px 0;background:linear-gradient(110deg,#f0edff,#fff);border:1px solid #ded9fa;border-radius:15px}

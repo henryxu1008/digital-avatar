@@ -45,6 +45,8 @@ test('a course unlinked in another tab cannot receive an open draft or follow-up
   await waitForProject(page,90000);
  };
  await go('学情分析');
+ await page.getByRole('button',{name:'班级学习情况',exact:true}).click();
+ await page.getByRole('button',{name:'班级明细',exact:true}).first().click();
  await page.getByRole('button',{name:/发起全班教学干预/}).click();
  const compose=page.getByRole('dialog',{name:'发起教学干预'});
  await compose.getByLabel('学习建议').fill('解绑时仍在编写的建议');
@@ -60,9 +62,9 @@ test('a course unlinked in another tab cannot receive an open draft or follow-up
 
  await page.getByRole('button',{name:/返回学情分析/}).click();
  await page.getByRole('heading',{name:'班级学情概览'}).waitFor();
- assert.equal(await page.getByLabel('班级课程').locator('option[value="1"]').count(),0);
- await page.getByRole('button',{name:'学生学情',exact:true}).click();
- assert.equal(await page.getByLabel('授课课程').locator('option[value="1"]').count(),0);
+ const scopedCourses=page.getByRole('combobox',{name:'选择课程',exact:true});
+ assert.equal(await scopedCourses.getByRole('option',{name:/人工智能导论/}).count(),0);
+ assert.ok(await scopedCourses.getByRole('option',{name:/大模型应用开发/}).count()>0,'other authorized courses remain selectable');
  await go('教学干预');
  await page.getByText('历史干预内容',{exact:true}).waitFor();
  await start.click();

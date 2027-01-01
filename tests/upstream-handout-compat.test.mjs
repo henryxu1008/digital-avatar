@@ -1,0 +1,34 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {legacySeedStore} from './legacy-demo-store.ts';
+import {resourceRoot,resourceRows,resourceView,resourceAccess} from '../src/resource-records.ts';
+import {documentSummary} from '../src/resource-body.ts';
+import {directoryChanges} from '../src/directory-records.ts';
+import {canonicalNoteImport,notesFor,removeLearningNote,saveLearningNote,teacherPublishedNotesForStudent} from '../src/learning-notes.ts';
+test('imported published-only handout is owner-editable but learner reads are scoped/redacted and withdrawal wins',()=>{
+ let s=legacySeedStore();const t=s.users.find(x=>x.id==='T001'),student=s.users.find(x=>x.id==='S001');
+ const note={id:'published-only',courseId:1,title:'资料',content:'允许学生查看的正文',classIds:['C01'],studentIds:[student.id],origin:'手工记录',publishedForStudents:true,createdAt:'2026-01-01',updatedAt:'2026-01-01',studentPrompts:[{label:'问题',prompt:'题目？',answer:'教师专用'}],attachments:[{id:'private-attachment'}]};
+ note.chatSnapshot={q:'private-question',a:'private-original-response',sources:[]};
+ const previous=structuredClone(s);s.personal[t.id].publishedStudentMaterials=[note,{...note,id:'withdrawn'}];s.personal[t.id].learningNotes=[{...note,id:'withdrawn',publishedForStudents:false}];
+ const markers=/教师专用|private-attachment|private-question|private-original-response|publishedStudentMaterials/;
+ assert.doesNotMatch(JSON.stringify(resourceRoot(s)),markers);
+ const shells=[...directoryChanges({...previous,personal:{}},{...previous,personal:s.personal},new Map())];assert.doesNotMatch(JSON.stringify(shells),markers);
+ const catalog=(data,actor)=>{
+  const links=new Set(),resources=resourceAccess(data,actor,links),scope={actor,owners:new Set([actor]),visitor:null,links,resources};
+  const cells=new Map([...resourceRows(null,data,new Map())].map(({key,value})=>{const cell={key,value,tag:'test'};if(key.startsWith('doc-note:'))cell.value=documentSummary('test',cell);return [key,cell]}));
+  return resourceView(data,cells,scope);
+ };
+ assert.doesNotMatch(JSON.stringify(catalog(s,student.id).personal[t.id]),markers);
+ assert.equal(catalog(s,student.id).personal[t.id].learningNotes[0].id,note.id);
+ assert.ok(!catalog(s,'S003').personal[t.id].learningNotes?.some(n=>n.id===note.id));
+ s=canonicalNoteImport(s);assert.equal(s.personal[t.id].publishedStudentMaterials,undefined);
+ assert.equal(s.personal[t.id].learningNotes.filter(n=>n.id===note.id).length,1);
+ assert.equal(s.personal[t.id].learningNotes.find(n=>n.id==='withdrawn').publishedForStudents,false);
+ assert.equal(notesFor(s,t).some(n=>n.id===note.id),true);
+ const view=teacherPublishedNotesForStudent(s,student,1).find(n=>n.id===note.id);
+ assert.equal(view.content,note.content);assert.equal(view.attachments,undefined);assert.equal(view.studentPrompts[0].answer,undefined);
+ assert.ok(!teacherPublishedNotesForStudent(s,{...student,id:'S101'},1).some(n=>n.id===note.id));
+ const removed=removeLearningNote(s,t,note.id);assert.ok(!notesFor(removed,t).some(n=>n.id===note.id));
+ const withdrawn=saveLearningNote(s,t,{id:note.id,courseId:1,title:note.title,content:note.content,publishedForStudents:false});
+ assert.notEqual(withdrawn,s);assert.ok(!catalog(structuredClone(withdrawn),student.id).personal[t.id].learningNotes?.some(n=>n.id===note.id));assert.ok(!teacherPublishedNotesForStudent(withdrawn,student,1).some(n=>n.id===note.id));
+});

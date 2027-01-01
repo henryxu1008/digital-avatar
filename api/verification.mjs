@@ -28,11 +28,13 @@ export default {async fetch(request){
  if(!permitted)return reply(403,{error:'请求来源不受支持'});
  if(request.method==='OPTIONS')return new Response(null,{status:204,headers});
  if(request.method!=='POST')return reply(405,{error:'请求方式错误'});
- if(!['TWILIO_ACCOUNT_SID','TWILIO_AUTH_TOKEN','TWILIO_VERIFY_SERVICE_SID','UPSTASH_REDIS_REST_URL','UPSTASH_REDIS_REST_TOKEN','OTP_RATE_SECRET'].every(k=>process.env[k]))return reply(503,{error:'验证码服务尚未配置'});
  if(Number(request.headers.get('content-length')||0)>maxBytes)return reply(413,{error:'请求过大'});
  try{
   const raw=await request.text();if(Buffer.byteLength(raw)>maxBytes)return reply(413,{error:'请求过大'});
   let body;try{body=JSON.parse(raw)}catch{return reply(400,{error:'请求格式错误'})}
+  const smsEnabled=['TWILIO_ACCOUNT_SID','TWILIO_AUTH_TOKEN','TWILIO_VERIFY_SERVICE_SID','UPSTASH_REDIS_REST_URL','UPSTASH_REDIS_REST_TOKEN','OTP_RATE_SECRET'].every(k=>process.env[k]);
+  if(body.action==='status')return reply(200,{smsEnabled});
+  if(!smsEnabled)return reply(503,{error:'验证码服务尚未配置'});
   const contact=typeof body.contact==='string'?body.contact.trim().toLowerCase():'',kind=contactType(contact);
   if(!kind||!['send','check'].includes(body.action)||(body.action==='check'&&!/^\d{6}$/.test(String(body.code||''))))return reply(400,{error:'请输入有效联系方式和验证码'});
   const ip=request.headers.get('x-vercel-forwarded-for')?.split(',')[0]?.trim()||request.headers.get('x-forwarded-for')?.split(',')[0]?.trim();

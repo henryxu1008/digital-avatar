@@ -1,6 +1,6 @@
 import type {Pool,PoolClient} from 'pg';
 import {teacherTaskDraftId} from '../../shared/teacher-task-draft-id.ts';
-import {teacherTaskBusinessDigest,teacherTaskModelInput,type TeacherTask,type TeacherTaskInput} from '../../shared/teacher-tasks.ts';
+import {teacherTaskBusinessDigest,teacherTaskModelInput,type TeacherTask,type TeacherTaskInput,type TeacherTaskPrepRef,type TeacherTaskPrepStage} from '../../shared/teacher-tasks.ts';
 import {type Actor,fail} from './context.ts';
 import {authorizeCourse,authorizedCourses,inTransaction,lockCourseActivity,lockSchool} from './db.ts';
 import {createHash} from 'node:crypto';
@@ -9,9 +9,9 @@ import {verifyTaskQA} from './course-qa-requests.ts';
 
 const fields=`id,mode,model_id::float8 AS "modelId",model_revision::float8 AS revision,digest,sources,
  (SELECT business_digest FROM teaching.teacher_task_business_refs b WHERE (b.iss,b.teacher_id,b.id)=(teacher_task_refs.iss,teacher_task_refs.teacher_id,teacher_task_refs.id)) AS "businessDigest",
- created_at AS "createdAt",created_at<=statement_timestamp()-interval '24 hours' AS expired`;
-type Row=Omit<TeacherTask,'createdAt'|'businessDigest'>&{createdAt:Date;businessDigest:string|null};
-const view=({businessDigest,...row}:Row):TeacherTask=>({...row,...(businessDigest?{businessDigest}:{}),createdAt:row.createdAt.toISOString()});
+ created_at AS "createdAt",created_at<=statement_timestamp()-interval '24 hours' AS expired,prep_stage AS "prepStage",prep_task_id AS "prepId"`;
+type Row=Omit<TeacherTask,'createdAt'|'businessDigest'|'prepStage'>&{createdAt:Date;businessDigest:string|null;prepStage:TeacherTaskPrepStage|null;prepId:string|null};
+const view=({businessDigest,prepStage,prepId,...row}:Row):TeacherTask=>({...row,...(businessDigest?{businessDigest}:{}),...(prepStage?{prepStage}:{}),createdAt:row.createdAt.toISOString()});
 async function noHold(c:PoolClient,actor:Actor){
  if((await c.query("SELECT FROM teaching.school_holds WHERE iss=$1 AND active AND target IN ('',$2)",[actor.iss,actor.sub])).rowCount)fail(403,'学校或教师账户已暂停。');
 }
@@ -35,10 +35,29 @@ export async function editions(c:PoolClient,courseId:number,ids:string[],include
 function available(sources:TeacherTaskInput['sources'],current:Awaited<ReturnType<typeof editions>>){
  return sources.every(s=>current.get(s.edition)?.version===s.revision&&current.get(s.edition)?.file===s.fileId);
 }
+const prepFailure=()=>fail(409,'前序备课回执或原件范围已变化，请重新核对；未发送新请求。');
+const equalSourceRefs=(a:TeacherTaskInput['sources'],b:TeacherTaskInput['sources'])=>a.length===b.length&&a.every((x,i)=>{const y=b[i];return x.edition===y.edition&&x.revision===y.revision&&x.fileId===y.fileId});
+function equalPrepRef(a:TeacherTaskPrepRef|undefined,b:TeacherTaskPrepRef|undefined){
+ return !a&&!b||!!a&&!!b&&a.id===b.id&&a.modelId===b.modelId&&a.revision===b.revision&&a.digest===b.digest&&a.phase===b.phase;
+}
+async function prepDependency(c:PoolClient,actor:Actor,courseId:number,mode:string,modelId:number,revision:number,sources:TeacherTaskInput['sources'],stage:TeacherTaskPrepStage|undefined,previousId:string|undefined,currentId:string):Promise<TeacherTaskPrepRef|undefined>{
+ if(!stage||stage==='review'){
+  if(previousId||stage&&mode!=='备课')prepFailure();
+  return;
+ }
+ if(mode!=='备课'||!previousId||previousId===currentId)prepFailure();
+ const {rows:[prior]}=await c.query<Row>(`SELECT ${fields} FROM teaching.teacher_task_refs WHERE iss=$1 AND teacher_id=$2 AND course_id=$3 AND id=$4`,[actor.iss,actor.sub,courseId,previousId]);
+ if(!prior||prior.expired||prior.mode!=='备课'||(stage==='supplement'?prior.prepStage!=='review':prior.prepStage==='review')||
+    prior.modelId!==modelId||prior.revision!==revision||!equalSourceRefs(prior.sources,sources))prepFailure();
+ if(!(await c.query(`SELECT FROM teaching.teacher_task_settlements s JOIN teaching.teacher_task_dispatches d USING(iss,teacher_id,id) WHERE s.iss=$1 AND s.teacher_id=$2 AND s.id=$3`,[actor.iss,actor.sub,prior.id])).rowCount)prepFailure();
+ return {id:prior.id,modelId:prior.modelId,revision:prior.revision,digest:prior.digest,phase:stage==='supplement'?'review':'lesson'};
+}
 export function registerTeacherTask(pool:Pool,actor:Actor,courseId:number,id:string,input:TeacherTaskInput){
  return inTransaction(pool,async c=>{
   const courses=await course(c,actor,courseId);
   const sources=input.sources;
+  const previous=await prepDependency(c,actor,courseId,input.mode,input.modelId,input.revision,sources,input.prepStage,input.prepRef?.id,id);
+  if(!equalPrepRef(previous,input.prepRef))prepFailure();
   const qa=input.qa,identity=qa&&await teacherQAIdentity(qa.ids);
   if(qa){
    if(input.mode!=='答疑'||identity!.id!==id)fail(409,'学生疑问与原拟答任务不匹配。');
@@ -53,14 +72,14 @@ export function registerTeacherTask(pool:Pool,actor:Actor,courseId:number,id:str
    AND (id=$4 OR digest=$5 OR EXISTS(SELECT FROM teaching.teacher_task_business_refs b WHERE (b.iss,b.teacher_id,b.id)=(teacher_task_refs.iss,teacher_task_refs.teacher_id,teacher_task_refs.id) AND b.business_digest=$6))`,
    [...scope,id,input.digest,input.businessDigest]);
   if(!rows.length){
-  await c.query(`INSERT INTO teaching.teacher_task_refs(iss,teacher_id,course_id,id,mode,model_id,model_revision,digest,sources)
-   VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9) ON CONFLICT DO NOTHING`,
-   [...scope,id,input.mode,input.modelId,input.revision,input.digest,JSON.stringify(sources)]);
+  await c.query(`INSERT INTO teaching.teacher_task_refs(iss,teacher_id,course_id,id,mode,model_id,model_revision,digest,sources,prep_stage,prep_task_id)
+   VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) ON CONFLICT DO NOTHING`,
+   [...scope,id,input.mode,input.modelId,input.revision,input.digest,JSON.stringify(sources),input.prepStage??null,previous?.id??null]);
   ({rows}=await c.query<Row>(`SELECT ${fields} FROM teaching.teacher_task_refs WHERE iss=$1 AND teacher_id=$2 AND course_id=$3 AND (id=$4 OR digest=$5)`,[...scope,id,input.digest]));
   }
   if(!rows.length)fail(409,'任务登记内容不一致。');
   const row=rows[0];
-  if(rows.length!==1||row.id===id&&row.digest!==input.digest||row.businessDigest&&row.businessDigest!==input.businessDigest||row.mode!==input.mode||row.modelId!==input.modelId||row.revision!==input.revision||
+  if(rows.length!==1||row.id===id&&row.digest!==input.digest||row.businessDigest&&row.businessDigest!==input.businessDigest||row.mode!==input.mode||row.modelId!==input.modelId||row.revision!==input.revision||row.prepStage!==(input.prepStage??null)||row.prepId!==(previous?.id??null)||
    row.sources.length!==sources.length||!row.sources.every((s,i)=>s.edition===sources[i].edition&&s.revision===sources[i].revision&&s.fileId===sources[i].fileId))
    fail(409,'请求编号或课程资料与原登记不一致。');
   await c.query('INSERT INTO teaching.teacher_task_business_refs(iss,teacher_id,id,course_id,business_digest) VALUES($1,$2,$3,$4,$5) ON CONFLICT DO NOTHING',[actor.iss,actor.sub,row.id,courseId,input.businessDigest]);
@@ -100,7 +119,7 @@ const hashText=(value:string)=>createHash('sha256').update(value).digest('hex');
 async function taskQA(c:PoolClient,actor:Actor,id:string){
  const {rows:[r]}=await c.query<{request_ids:string[];question_digest:string}>('SELECT request_ids,question_digest FROM teaching.teacher_task_qa WHERE iss=$1 AND teacher_id=$2 AND id=$3',[actor.iss,actor.sub,id]);return r;
 }
-type Target={id:string;courseId:number;modelId:number;revision:number;digest:string;settledText?:string;input?:{question:string;mode:string;coverageScope?:unknown;recentContext?:unknown;currentLessonDraft?:unknown;previousReview?:unknown;sources:{material:string;text:string}[]}};
+type Target={id:string;courseId:number;modelId:number;revision:number;digest:string;settledText?:string;input?:{question:string;mode:string;coverageScope?:unknown;prepStage?:unknown;prepRef?:unknown;recentContext?:unknown;currentLessonDraft?:unknown;previousReview?:unknown;sources:{material:string;text:string}[]}};
 async function check(c:PoolClient,actor:Actor,t:Target){
   const courses=await course(c,actor,t.courseId);
   const {rows:[r]}=await c.query<Row>(`SELECT ${fields} FROM teaching.teacher_task_refs
@@ -109,9 +128,10 @@ async function check(c:PoolClient,actor:Actor,t:Target){
   const current=await editions(c,t.courseId,r.sources.map(s=>s.edition),!!t.input);
   if(!available(r.sources,current))fail(409,'原课程资料已更新或撤回。');
   const qa=await taskQA(c,actor,r.id);
+  const previous=await prepDependency(c,actor,t.courseId,r.mode,r.modelId,r.revision,r.sources,r.prepStage??undefined,r.prepId??undefined,r.id);
   if(t.input){
    const typed=teacherTaskModelInput.safeParse(t.input);
-   if(!typed.success||!r.businessDigest||r.businessDigest!==await teacherTaskBusinessDigest(t.courseId,t.modelId,t.revision,r.sources,typed.data,qa?.request_ids))fail(409,'教学任务业务键不匹配，请核对原记录。');
+   if(!typed.success||typed.data.prepStage!==(r.prepStage??undefined)||!equalPrepRef(typed.data.prepRef,previous)||!r.businessDigest||r.businessDigest!==await teacherTaskBusinessDigest(t.courseId,t.modelId,t.revision,r.sources,typed.data,qa?.request_ids))fail(409,'教学任务业务键不匹配，请核对原记录。');
    const names=r.sources.map((s,i)=>t.input!.coverageScope?'资料'+(i+1):current.get(s.edition)!.name);
    const used=[...new Set(t.input.sources.map(s=>s.material))];
    for(const hit of t.input.sources){
@@ -125,13 +145,13 @@ async function check(c:PoolClient,actor:Actor,t:Target){
    const question=await verifyTaskQA(c,courses,qa.request_ids,qa.question_digest);
    if(identity!.id!==r.id||t.input&&t.input.question!==teacherQAPrompt(question))fail(409,'学生疑问与原拟答任务不匹配。');
   }
-  return {mode:r.mode,legacyId:identity?.legacyId};
+  return {mode:r.mode,legacyId:identity?.legacyId,prepRef:previous};
 }
 export async function verifyTeacherTask(pool:Pool,actor:Actor,t:Target,launch?:()=>Promise<{response:Promise<Response>}>,commit?:()=>Promise<unknown>){
  if(commit)return inTransaction(pool,async c=>{await check(c,actor,t);return commit()});
  const key=[actor.iss,actor.sub,t.id];
  const proof=await inTransaction(pool,async c=>{
-  const {mode,legacyId}=await check(c,actor,t);
+  const {mode,legacyId,prepRef}=await check(c,actor,t);
   if(launch){
    const claim=await c.query('INSERT INTO teaching.teacher_task_dispatches(iss,teacher_id,id) VALUES($1,$2,$3) ON CONFLICT DO NOTHING',key);
    if(!claim.rowCount)fail(409,'原任务已提交或结果未知，只能核对回执。');
@@ -145,7 +165,7 @@ export async function verifyTeacherTask(pool:Pool,actor:Actor,t:Target,launch?:(
    }
   }
   const dispatched=!!(await c.query('SELECT FROM teaching.teacher_task_dispatches WHERE iss=$1 AND teacher_id=$2 AND id=$3',key)).rowCount;
-  return {dispatched,legacyId};
+  return {dispatched,legacyId,prepRef};
  });
  if(!launch)return proof;
  // A committed dispatch fence survives process death. Reacquire the same

@@ -1,6 +1,6 @@
 import {legacySeedStore as seedStore} from './legacy-demo-store.ts';
 import assert from 'node:assert/strict';
-import {spawn} from 'node:child_process';
+import {startDemoServer} from './demo-vite.mjs';
 import {chromium} from 'playwright';
 import {zipSync,strToU8} from 'fflate';
 import {activeUser,removeCourseMaterial,saveCourseTeachingPlans} from '../src/identity.ts';
@@ -13,12 +13,10 @@ Object.assign(store,removeCourseMaterial(store,activeUser(store,'T001'),1,'第�
 store.classes.push({id:'C99',name:'测试三班',orgId:store.classes[0].orgId,teacherId:'T001',studentIds:[]});
 Object.assign(store,saveCourseTeachingPlans(store,activeUser(store,'T001'),1,[{classId:'C99',start:'',end:''}]));
 const secondCourse=store.courses.find(c=>c.classId==='C99');
-const origin='http://127.0.0.1:4196';
-const server=spawn(process.execPath,['node_modules/vite/bin/vite.js','--host','127.0.0.1','--port','4196','--strictPort'],{stdio:'ignore'});
+const server=await startDemoServer('course-library-regression'),{origin}=server;
 let browser;
 try{
- for(let i=0;i<80;i++){try{if((await fetch(origin)).ok)break}catch{}await new Promise(r=>setTimeout(r,200))}
- browser=await chromium.launch();const page=await browser.newPage();
+ browser=await chromium.launch({channel:process.env.DIGITAL_AVATAR_BROWSER_CHANNEL||undefined});const page=await browser.newPage();
  await page.goto(origin);
  await page.evaluate(s=>{localStorage.setItem('digital-avatar-demo-v2',JSON.stringify(s));sessionStorage.setItem('digital-avatar-session-v2','T001')},store);
  await page.goto(origin+'/#/'+encodeURIComponent('教师端')+'/'+encodeURIComponent('教材与资料'));
@@ -42,6 +40,7 @@ try{
  const preview=page.getByRole('dialog',{name:'课程资料预览'});
  const jump=preview.getByLabel('跳转页码');await jump.fill('3');await jump.press('Enter');
  await preview.getByText('提示词应明确任务、上下文和输出要求。',{exact:true}).waitFor();
+ await preview.getByText('PowerPoint 原始版式预览不可用，当前显示真实文件提取文本。',{exact:true}).waitFor();
  assert.equal(await preview.getByRole('button',{name:'下一张'}).isDisabled(),true);
  await jump.fill('999');await jump.press('Enter');assert.equal(await jump.inputValue(),'3');
  await preview.getByRole('status').getByText('请输入 1–3 之间的整数').waitFor();
@@ -57,7 +56,9 @@ try{
  await row.getByRole('button',{name:'预览'}).click();
  await page.getByRole('dialog',{name:'课程资料预览'}).waitFor();
  await page.keyboard.press('Escape');
- const scope=page.getByLabel('教材所属课程');
+ const scope=page.getByLabel('选择课程');
+ const classScope=page.locator('.course-library-class-scope');
+ const second=classScope.getByRole('checkbox',{name:/测试三班/});
  assert.equal(await scope.getByRole('option',{name:/公用资料/}).count(),0);
  const outlineBox=await page.getByRole('navigation',{name:'书籍与章节'}).boundingBox();
  assert.ok(outlineBox&&outlineBox.height<200,'empty outline must fit its content');
@@ -66,7 +67,19 @@ try{
  await dialog.getByLabel('课程资料文件').setInputFiles({name:'共享讲义.docx',mimeType:'application/vnd.openxmlformats-officedocument.wordprocessingml.document',buffer:Buffer.from(file)});
  await dialog.getByRole('button',{name:'保存并发布'}).click();
  await page.getByRole('row').filter({hasText:'共享讲义.docx'}).getByText('已发布',{exact:true}).waitFor();
- await scope.selectOption(String(secondCourse.id));
- await page.getByRole('row').filter({hasText:'共享讲义.docx'}).waitFor();
+ await second.check();
+ const shared=page.getByRole('row').filter({hasText:'共享讲义.docx'});
+ assert.equal(await shared.count(),1);await shared.getByText(/来源班级：.*测试三班/).waitFor();
+ const first=classScope.getByRole('checkbox',{name:/C01/});
+ await first.uncheck();assert.ok(await second.isChecked());await shared.waitFor();
+ assert.equal(await row.count(),0);await second.uncheck();
+ await page.getByText('请选择查看资料的班级',{exact:true}).waitFor();
+ assert.ok(await page.getByRole('button',{name:'＋ 上传资料'}).isDisabled());
+ await second.check();
+ await page.getByRole('button',{name:'＋ 上传资料'}).click();
+ assert.equal(await dialog.getByRole('checkbox',{checked:true}).count(),1);
+ assert.ok(await dialog.getByRole('checkbox',{name:/测试三班/}).isChecked());
+ await dialog.getByRole('button',{name:'取消'}).click();
+ await first.check();assert.equal(await shared.count(),1);
  console.log('Course library missing-file recovery passed');
-}finally{if(browser)await browser.close();server.kill()}
+}finally{if(browser)await browser.close();await server.close()}

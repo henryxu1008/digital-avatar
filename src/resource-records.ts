@@ -2,7 +2,7 @@ import {directoryState} from './directory-state.ts';
 import {courseRanges} from './directory-load.ts';
 import type {Store,Personal,Course} from './identity.ts';
 import type {LearningNote} from './learning-notes.ts';
-import {studentSupplement} from './learning-notes.ts';
+import {canonicalNoteProfile,studentSupplement} from './learning-notes.ts';
 import {activeUser,courseIds,courseTeacherIds} from './identity.ts';
 import type {KnowledgeEntry,PersonalKnowledge} from './personal-knowledge.ts';
 import type {OfficialKnowledge,OfficialKnowledgeEntry} from './official-knowledge.ts';
@@ -223,7 +223,7 @@ export function* resourceRows(before:Store|null,next:Store,cells:Map<string,Cell
    yield {key:key('settings',owner),value:data};
   }
   const k=key('refs',owner),old=cells.get(k)?.value as Counts|undefined,counts={...old};
-  yield* list('note',[owner],a?.learningNotes,p?.learningNotes,cells,n=>n.id,undefined,counts);
+  yield* list('note',[owner],a&&canonicalNoteProfile(a).learningNotes,p&&canonicalNoteProfile(p).learningNotes,cells,n=>n.id,undefined,counts);
   yield* list('memory',[owner],a?.memories,p?.memories,cells,m=>m.id,undefined,counts);
   yield* libraries(owner,a?.knowledgeBases,p?.knowledgeBases,cells,false,counts);
   const changed=!old||Object.keys(old).length!==Object.keys(counts).length||Object.keys(counts).some(k=>counts[k]!==old[k]);

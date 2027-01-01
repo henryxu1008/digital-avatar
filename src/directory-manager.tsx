@@ -22,7 +22,7 @@ import './directory-manager.css';
 
 type Props=Access&{page:string;setStore:(s:Access['store'])=>void};
 type Draft=(
- | {lane:'users';row:User;mode:'create'|'edit'|'password';expected:string|null}
+ | {lane:'users';row:User;mode:'create'|'edit';expected:string|null}
  | {lane:'orgs';row?:Org;expected:string|null}
  | {lane:'classes';row:Classroom;roster?:boolean;expected:string|null}
  | {lane:'courses';row:Course;expected:string}
@@ -107,7 +107,7 @@ function Manager({store,user,page,setStore}:Props){
   switch(d.lane){
    case 'users':return d.row.role==='管理端'?
     <AdminAccountDialog {...props} draft={{mode:d.mode,account:d.row}} onSave={(row:User,credential?:import('./admin-accounts').AdminCredential)=>save({lane:'users',row,expected,credential})}/>:
-    <UserEditor {...props} initial={d.row} roleLocked={!!role} store={{...store,users:d.expected?[d.row]:[]}} onSave={row=>next({lane:'users',row,expected})}/>;
+    <UserEditor {...props} initial={d.row} roleLocked={!!role} store={{...store,users:d.expected?[d.row]:[]}} onSave={(row,credential)=>next({lane:'users',row,expected,credential})}/>;
    case 'orgs':return <OrganizationEditor {...props} initial={d.row} onSave={row=>next({lane:'orgs',row,expected})}/>;
    case 'classes':return d.roster?
     <DirectoryRoster {...props} cls={d.row} onSave={row=>next({lane:'classes',row,expected,operation:'roster'})}/>:
@@ -125,7 +125,7 @@ function Manager({store,user,page,setStore}:Props){
    <td><div className="actions">
     <button onClick={()=>setDetail(id)}>详情</button>
     {full&&<><button onClick={()=>open({lane:'users',row,expected:tag,mode:'edit'})}>编辑</button>
-     {isAdmin&&<button onClick={()=>open({lane:'users',row,expected:tag,mode:'password'})}>重置密码</button>}
+
      {id!==user.id&&<button disabled={busy} onClick={()=>window.confirm('确认'+status+'账号 '+row.name+'？')&&next({lane:'users',row:{...row,status},expected:tag})}>{status}</button>}</>}
     {!isAdmin&&classes&&<button onClick={()=>related('classes',row.role==='教师端'?'teacherId':'studentId',id)}>关联班级</button>}
    </div></td>

@@ -1,4 +1,4 @@
-import {useEffect,useState,type ReactNode} from 'react';
+import {useEffect,useId,useRef,useState,type ReactNode} from 'react';
 import type {Store,User,Org} from './identity';
 import {queryDirectory,readDirectoryItems,type Section,type ManagedRow} from './directory-management';
 
@@ -96,15 +96,25 @@ export function OrgField({store,user,label,value,onChange,exclude}:Access&{
  const name=useOrgPaths({store,user},[value])?.paths.get(value);
  const page=usePage({store,user},'orgs',{text:query.trim()||undefined,status:'启用',limit:8},open);
  const paths=useOrgPaths({store,user},exclude&&open?page.rows.map(r=>r.id):[]);
+ const trigger=useRef<HTMLButtonElement>(null),optionsId=useId();
+ function close(){setOpen(false);trigger.current?.focus()}
  return <div className="dm-field" data-escape-scope={open?'open':undefined} onKeyDown={e=>{
-  if(open&&e.key==='Escape'){e.preventDefault();e.stopPropagation();setOpen(false)}
+  if(open&&e.key==='Escape'){e.preventDefault();e.stopPropagation();close()}
  }}>
-  <button type="button" aria-label={label} aria-expanded={open} onClick={()=>setOpen(!open)}>{name||value||'选择组织'}{name&&' · '+value} ▾</button>
-  {open&&<div className="dm-options">
+  <button ref={trigger} type="button" aria-label={label} aria-expanded={open} aria-controls={open?optionsId:undefined} onClick={()=>setOpen(!open)}>{name||value||'选择组织'}{name&&' · '+value} ▾</button>
+  {open&&<div id={optionsId} className="dm-options" role="group" aria-label={label} onKeyDown={e=>{
+   if(e.key!=='Tab')return;
+   // Like the original organization picker, keep keyboard navigation within
+   // the open scope, even before IndexedDB rows arrive or a search is empty.
+   const items=Array.from(e.currentTarget.querySelectorAll<HTMLElement>('input:not(:disabled),button:not(:disabled)')).filter(el=>el.getClientRects().length>0);
+   if(items.length&&((!e.shiftKey&&e.target===items.at(-1))||(e.shiftKey&&e.target===items[0]))){
+    e.preventDefault();e.stopPropagation();items[e.shiftKey?items.length-1:0].focus();
+   }
+  }}>
    <input autoFocus aria-label="搜索组织" placeholder="搜索组织名称或编号" value={query} onKeyDown={e=>{if(e.key==='Enter')e.preventDefault()}} onChange={e=>{setQuery(e.target.value);page.first()}}/>
    {page.message}
    {paths?.error&&<p role="alert">{paths.error}</p>}
-   {page.rows.filter(({id})=>!exclude||paths?.ancestors.get(id)?.has(exclude)===false).map(({id,row})=><button key={id} type="button" aria-label={label==='上级组织'?row.name:undefined} aria-pressed={id===value} onClick={()=>{onChange(id);setOpen(false);setQuery('');page.first()}}>{row.name} · {id}</button>)}
+   {page.rows.filter(({id})=>!exclude||paths?.ancestors.get(id)?.has(exclude)===false).map(({id,row})=><button key={id} type="button" aria-label={label==='上级组织'?row.name:undefined} aria-pressed={id===value} onClick={()=>{onChange(id);close();setQuery('');page.first()}}>{row.name} · {id}</button>)}
    {page.navigation('组织')}
   </div>}
  </div>;

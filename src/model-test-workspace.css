@@ -7,7 +7,7 @@
 .model-test-input{display:flex;flex-direction:column;gap:10px;overflow:auto;background:#fafaff}
 .model-test-output{display:flex;flex-direction:column;background:#fff}
 .model-test-section-title h3{font-size:16px;margin:0;color:#30354d}
-.model-test-section-title p{font-size:12px;color:#68728a;margin:4px 0 0;line-height:1.5}
+.model-test-section-title p{font-size:12px;color:var(--ui-body);margin:4px 0 0;line-height:1.5}
 .model-test-model{display:grid;gap:4px;padding:12px;background:#efedff;border:1px solid #e1dcff;border-radius:10px;overflow-wrap:anywhere}
 .model-test-model small,.model-test-model span{font-size:12px;color:#646a83}
 .model-test-model strong{font-size:15px;color:#423b87}

@@ -15,8 +15,7 @@ try{
  browser=await chromium.launch(process.env.DIGITAL_AVATAR_BROWSER_CHANNEL?{channel:process.env.DIGITAL_AVATAR_BROWSER_CHANNEL}:{});const page=await browser.newPage(),errors=[];
  page.on('pageerror',e=>errors.push(e.message));
  await page.addInitScript(()=>{if(!sessionStorage.getItem('digital-avatar-session-v2'))sessionStorage.setItem('digital-avatar-session-v2','T001')});
- await openDemoPage(page,origin+pagePath('教师端','学情分析'),page.getByRole('heading',{name:'班级学情概览'}),{key:'digital-avatar-demo-v2',store:s});
- await page.getByRole('button',{name:'学生学情',exact:true}).click();
+ await openDemoPage(page,origin+pagePath('教师端','学情分析'),page.getByRole('heading',{name:'学习数据概览'}),{key:'digital-avatar-demo-v2',store:s});
  await page.getByRole('button',{name:/待复习/}).click();
  await page.getByLabel('搜索学生学情').fill('S001');
  await page.getByRole('button',{name:'查看学情'}).first().click();
@@ -30,7 +29,8 @@ try{
  assert.equal(saved.studyInterventions[0].studentId,'S001');
  await page.getByRole('button',{name:'返回学情分析',exact:false}).click();
  await page.getByRole('heading',{name:'学习数据概览'}).waitFor();
- assert.equal(await page.locator('label.tsa-course-select select').inputValue(),'1');
+ const expectedCourseKey=c.courseGroupId||'course:'+c.id;
+ assert.equal(await page.locator('label.tsa-course-select select').inputValue(),expectedCourseKey);
  await page.evaluate(()=>sessionStorage.setItem('digital-avatar-session-v2','S001'));
  await page.goto(origin+pagePath('学生端','我的学情'));
  const cards=page.locator('.student-study-grid > .study-compact');

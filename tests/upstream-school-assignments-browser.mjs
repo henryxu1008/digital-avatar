@@ -97,8 +97,11 @@ test('original assignment pages deliver a bank question to the other class and r
   await editor.getByLabel('作业标题').fill('从一班题库发给二班');
   await button(editor,'全选班级').click();
   await editor.getByRole('checkbox',{name:/人工智能一班/}).uncheck();
-  await editor.getByLabel(/引用已确认题目/).selectOption('q1');
-  const publish=button(editor,'发布任务 · 1 个班级');
+  await button(editor,'＋ 从题库添加题目').click();
+  const picker=editor.getByRole('dialog',{name:'选择作业题目'});
+  await picker.getByRole('checkbox',{name:/判断模型泛化能力/}).check();
+  await picker.getByRole('button',{name:/添加所选题目/}).click();
+  const publish=button(editor,'发布作业 · 1 个班级');
   await publish.click();
   await teacher.getByText(/连接中断或响应无效/).first().waitFor();
   await publish.click();
@@ -140,9 +143,20 @@ test('original assignment pages deliver a bank question to the other class and r
    await picker.waitFor({state:'hidden'});
    return device.getByLabel('学习问题',{exact:true}).inputValue();
   };
+  const pickQuiz=async(device)=>{
+   await button(device,'开始教师开放自测（1题）').click();
+   const picker=device.getByRole('region',{name:'选择自测题目'});
+   const question=picker.getByRole('checkbox');
+   assert.equal(await question.count(),1);
+   assert.equal(await question.isChecked(),true);
+   await question.uncheck();
+   assert.equal(await picker.getByRole('button',{name:'开始自测（0题）'}).isDisabled(),true);
+   await question.check();
+   return picker;
+  };
   const first=await exam();
   assert.match(await pick(first,'选择题目梳理重点（1题）'),/题号 p1（第 1 版）/);
-  await button(first,'开始教师开放自测（1题）').click();
+  const firstQuiz=await pickQuiz(first);await button(firstQuiz,'开始自测（1题）').click();
   await first.getByRole('radio',{name:/欠拟合/}).check();
   await button(first,'提交答案').click();
   await first.getByText('回答错误',{exact:true}).waitFor();
@@ -154,11 +168,16 @@ test('original assignment pages deliver a bank question to the other class and r
   assert.equal(writes.length,5,'preparing a review prompt is not a new attempt');
   assert.match(review,/题号 p1（第 1 版）/);
   assert.match(review,/我的作答：欠拟合/);
-  await button(other,'开始教师开放自测（1题）').click();
+  const stalePicker=await pickQuiz(first);
+  const nextQuiz=await pickQuiz(other);await button(nextQuiz,'开始自测（1题）').click();
   await other.getByRole('radio',{name:/过拟合/}).check();
   await button(other,'提交答案').click();
   await other.getByText('回答正确',{exact:true}).waitFor();
   assert.deepEqual(writes[5].body,{questionId:'p1',version:1,expectedRevision:1,selected:0});
+  await button(stalePicker,'开始自测（1题）').click();
+  await stalePicker.waitFor({state:'hidden'});
+  await first.getByText(/更新.*重新|重新.*更新/).first().waitFor();
+  assert.equal(writes.length,6,'a stale selection never submits or retries');
   await reload(first);
   await first.getByText(/已答 1 题 · 当前错题 0 题/).waitFor();
   await first.getByRole('button',{name:/答题历史.*2/}).click();
@@ -248,6 +267,9 @@ test('original assignment pages deliver a bank question to the other class and r
   assert.equal(status.effect.received,1);
   assert.equal(status.effect.learned,0);
   await open(qa,'教师端','学情分析');
+  await button(qa,'班级学习情况').click();
+  const authorizedClass=qa.getByRole('row').filter({has:qa.getByText('人工智能一班',{exact:true})});
+  await button(authorizedClass,'班级明细').click();
   await qa.locator('.tsa-class-metrics').waitFor();
   await open(qa,'教师端','会话工作区');
   await button(qa,'小组讨论').click();
@@ -393,32 +415,48 @@ async function teacherDraftRecovery(t,backend,office,qa,open,classroom){
   await redis(['SET','platform-models:v1:'+issuer,JSON.stringify({ids:[model.id]})]);
   await redis(['SET','course-ai:config:'+model.id,JSON.stringify({...model.pointRates,model:model.name,revision:1,enabled:true,managedIssuer:issuer,kind:'local-compatible',endpoint:'http://127.0.0.1:9999/v1'})]);
   await redis(['SET','wallet:units:T001',1000000]);
-  let modelCalls=0,lose=true,dropResponse;
+  let modelCalls=0,lose=true,dropResponse;const stagedReview='已完成核查，下一步补齐案例与预习任务。',stagedLesson='基于真实讲义的完整学生资料，包含案例和练习。'.repeat(8),transports=[],wireTurns=[];
   const originalResponseDropped=new Promise(resolve=>{dropResponse=resolve});
-  const personalGateway=createSkillGateway({env,redis,fetcher:async()=>{
+  const personalGateway=createSkillGateway({env,redis,fetcher:async(_url,options)=>{
    modelCalls++;
-   return Response.json({choices:[{message:{content:JSON.stringify({answer:'仅本次备课原回执',sources:[1],quizzes:[{point:'讲义',question:'讲义说的是哪项概念？',options:['甲','乙'],correct:0,explanation:'原文支持甲。',source:1}]})},finish_reason:'stop'}],usage:{prompt_tokens:100,completion_tokens:50}});
+   const input=JSON.parse(JSON.parse(options.body).messages.at(-1).content);
+   transports.push(input);
+   const q=input.question,match=q.match(/本批(单选题|判断题)第 (\d+) 至 (\d+) 道（共 (\d+) 道）/);
+   let result={answer:'仅本次备课原回执',sources:[1],quizzes:[{point:'讲义',question:'讲义说的是哪项概念？',options:['甲','乙'],correct:0,explanation:'原文支持甲。',source:1}]};
+   if(q.includes('只做核查，不自动补齐'))result={answer:'仅核查完成',sources:[1],review:stagedReview,coverageComplete:false};
+   else if(q.includes('根据上一条核查报告'))result={answer:'补齐完成',sources:[1],lesson:stagedLesson};
+   else if(q.includes('生成学生自学讲解'))result={answer:'自学讲解完成',sources:[1],lesson:stagedLesson,review:'已核对自学讲解的来源。'};
+   else if(match){const [,type,start,end]=match;result={answer:'题目已生成',sources:[1],quizzes:Array.from({length:Number(end)-Number(start)+1},(_,i)=>({type,point:'讲义知识点'+(Number(start)+i),question:'讲义'+type+'第'+(Number(start)+i)+'题？',options:type==='判断题'?['正确','错误']:['甲','乙'],correct:0,explanation:'原文支持参考答案。',source:1}))}}
+   return Response.json({choices:[{message:{content:JSON.stringify(result)},finish_reason:'stop'}],usage:{prompt_tokens:100,completion_tokens:50}});
   }});
   const app=createProductionServer({env,redis,gateway:personalGateway});app.listen(0,'127.0.0.1');await once(app,'listening');
   try{
   const paid=async route=>{
    const b=route.request().postDataJSON();
    if(!b.teacherTask)return route.fallback();
+   if(b.action==='course-ai-teaching')wireTurns.push({id:b.id,input:JSON.parse(b.input)});
    assert.equal(b.courseId,backend.courseId);
    const reply=await fetch('http://127.0.0.1:'+app.address().port+'/api/skill-gateway',{method:'POST',headers:{authorization:backend.authorization('T001'),'content-type':'application/json'},body:JSON.stringify(b)});
    const data=await reply.json();assert.equal(reply.status,200,JSON.stringify(data));
    if(lose&&b.action==='course-ai-teaching'){lose=false;await route.abort();dropResponse();return}
    return route.fulfill({json:data});
   };
-  for(const device of [office,qa])await device.route('**/api/skill-gateway',paid);
-  // The source selection is intentionally reset by a school refresh after
-  // publishing the previous reviewed FAQ. Re-select as a real teacher would.
-  await office.locator('.teach-source-row').filter({hasText:'讲义.docx'}).getByRole('checkbox').check();
-  const tools=button(office,'教学工具');if(await tools.isVisible())await tools.click();
-  await office.getByRole('button',{name:/^AI 备课/}).click();
-  await office.getByRole('textbox',{name:'教学问题'}).fill('请根据讲义准备本节课。');
+  // A different teacher device settled the earlier dropped FAQ request. Start
+  // this distinct prep task in a freshly authenticated workspace, not that old FAQ tab.
+  const prepDevice=await classroom('T001','AI学习工作台',async device=>{
+   await device.route('**/api/skill-gateway',gateway);
+   await device.route('**/api/skill-gateway',paid);
+  });
+  const material=prepDevice.locator('.teach-source-row').filter({hasText:'讲义.docx'}).getByRole('checkbox');
+  await material.check();
+  const tools=button(prepDevice,'教学工具');if(await tools.isVisible())await tools.click();
+  await prepDevice.getByRole('button',{name:/^AI 备课/}).click();
+  await prepDevice.getByText('会话模式 · 备课',{exact:true}).waitFor();
+  await material.check();
+  await prepDevice.getByRole('textbox',{name:'教学问题'}).fill('请根据讲义准备本节课。');
+  assert.ok(await material.isChecked());assert.ok(await button(prepDevice,'发送').isEnabled());
   const isOriginal=r=>r.url().endsWith('/api/skill-gateway')&&r.postDataJSON()?.action==='course-ai-teaching'&&r.postDataJSON()?.teacherTask;
-  await Promise.all([office.waitForEvent('requestfailed',{predicate:isOriginal}),button(office,'发送').click(),originalResponseDropped]);
+  await Promise.all([prepDevice.waitForEvent('requestfailed',{predicate:isOriginal}),button(prepDevice,'发送').click(),originalResponseDropped]);
   // Begin on a genuinely independent, empty browser context after the
   // original response was lost. Install both gateway routes before its
   // first navigation; none of the earlier QA page's local state is shared.
@@ -428,6 +466,7 @@ async function teacherDraftRecovery(t,backend,office,qa,open,classroom){
    await page.route('**/api/skill-gateway',gateway);
    await page.route('**/api/skill-gateway',paid);
   });
+  assert.notEqual(recovery.context(),prepDevice.context());
   assert.notEqual(recovery.context(),office.context());
   assert.notEqual(recovery.context(),qa.context());
   await button(recovery,'核对教学任务').click();
@@ -444,7 +483,7 @@ async function teacherDraftRecovery(t,backend,office,qa,open,classroom){
   await recovery.getByRole('button',{name:/^AI 出题/}).click();
   await recovery.getByRole('textbox',{name:'教学问题'}).fill('根据课程讲义出一道单选题。');
   const generated=recovery.waitForResponse(r=>isOriginal(r.request()));
-  await button(recovery,'发送').click();
+  await button(recovery,'生成题目').click();
   const generatedReply=await generated;
   assert.equal(generatedReply.status(),200,await generatedReply.text());
   await button(recovery,'审核题目').last().click();
@@ -456,6 +495,75 @@ async function teacherDraftRecovery(t,backend,office,qa,open,classroom){
   assert.equal(draft.content.question.enabled,false);
   assert.equal(draft.content.question.question,'讲义说的是哪项概念？');
   assert.equal(modelCalls,2);assert.equal(await redis(['LLEN','skill:usage:T001']),2);
+  // Three explicit upstream teaching stages use real school task receipts.
+  const openPrep=async page=>{
+   await page.locator('.teach-source-row').filter({hasText:'讲义.docx'}).getByRole('checkbox').check();
+   const tools=button(page,'教学工具');if(await tools.isVisible())await tools.click();
+   await page.getByRole('button',{name:/^AI 备课/}).click();
+   return page.getByRole('region',{name:'AI 备课示例'});
+  };
+  const prep=await openPrep(recovery);
+  const reviewButton=prep.getByRole('button',{name:/只做核查，不自动补齐/}),supplementButton=prep.getByRole('button',{name:/根据上一条核查报告/});
+  assert.equal(await supplementButton.isDisabled(),true);
+  const stageSend=async(page,stage,buttonToClick)=>{
+   await buttonToClick.click();
+   const response=page.waitForResponse(r=>isOriginal(r.request())&&JSON.parse(r.request().postDataJSON().input).prepStage===stage);
+   await button(page,'发送').click();
+   const completed=await response;assert.equal(completed.status(),200,await completed.text());
+   await page.getByText('教学内容已生成，可通过原任务核对用量与结果。',{exact:true}).waitFor();
+   return completed.json();
+  };
+  const reviewReceipt=await stageSend(recovery,'review',reviewButton);
+  assert.equal(JSON.parse(reviewReceipt.text).lesson,undefined);
+  await supplementButton.waitFor();await recovery.waitForFunction(()=>!document.querySelector('.teach-question-prompt-options button:nth-child(2)')?.disabled);
+  const supplementReceipt=await stageSend(recovery,'supplement',supplementButton);
+  assert.equal(JSON.parse(supplementReceipt.text).lesson,stagedLesson);
+  const guideDevice=await classroom('T001','AI学习工作台',async page=>{
+   await page.route('**/api/skill-gateway',gateway);await page.route('**/api/skill-gateway',paid);
+  });
+  const guidePrep=await openPrep(guideDevice),guideButton=guidePrep.getByRole('button',{name:/生成学生自学讲解/});
+  await guideDevice.waitForFunction(()=>!document.querySelector('.teach-question-prompt-options button:nth-child(3)')?.disabled);
+  const guideReceipt=await stageSend(guideDevice,'guide',guideButton);
+  assert.equal(JSON.parse(guideReceipt.text).lesson,stagedLesson);
+  assert.deepEqual(wireTurns.slice(2,5).map(x=>x.input.prepStage),['review','supplement','guide']);
+  assert.equal(wireTurns[3].input.prepRef.digest,reviewReceipt.digest);
+  assert.equal(wireTurns[4].input.prepRef.digest,supplementReceipt.digest);
+  assert.ok(wireTurns.slice(2,5).every(x=>x.input.previousReview===undefined&&x.input.currentLessonDraft===undefined&&x.input.recentContext===undefined));
+  assert.equal(transports[3].previousReview,stagedReview);assert.equal(transports[4].currentLessonDraft,stagedLesson);
+  assert.equal(modelCalls,5);assert.equal(await redis(['LLEN','skill:usage:T001']),5);
+  // Exercise the maximum 20-question UI request using separate, unique,
+  // authorized gateway executions and original per-call reconciliation.
+  const openBuilder=async page=>{
+   const tools=button(page,'教学工具');if(await tools.isVisible())await tools.click();
+   await page.getByRole('button',{name:/^AI 出题/}).click();
+   return page.getByRole('region',{name:'题型与出题范围'});
+  };
+  const builder=await openBuilder(guideDevice);
+  const types=builder.getByRole('group',{name:'选择题型'});
+  await button(builder,'清空').click();await button(types,'单选题').click();await button(types,'判断题').click();
+  const perType=builder.getByLabel('每种题型');await perType.selectOption('10');
+  const progress=guideDevice.getByRole('status',{name:'题目生成进度'});
+  await button(guideDevice,'生成题目').click();
+  await progress.getByText('完成 2 / 2 种题型',{exact:true}).waitFor({timeout:90000});
+  const batch=wireTurns.slice(5),ranges=batch.map(x=>x.input.question.match(/本批(单选题|判断题)第 (\d+) 至 (\d+) 道/));
+  assert.equal(batch.length,8);assert.equal(new Set(batch.map(x=>x.id)).size,8);
+  assert.equal(ranges.reduce((n,m)=>n+Number(m[3])-Number(m[2])+1,0),20);
+  assert.ok(ranges.every(m=>Number(m[3])-Number(m[2])+1<=10));
+  assert.equal(modelCalls,13);assert.equal(await redis(['LLEN','skill:usage:T001']),13);
+  // Lost last delivery must stop remaining batch steps. Only its original
+  // task can later be recovered, without an extra wallet debit.
+  const nextBuilder=await openBuilder(guideDevice),nextTypes=nextBuilder.getByRole('group',{name:'选择题型'});
+  await button(nextBuilder,'清空').click();await button(nextTypes,'单选题').click();await button(nextTypes,'判断题').click();
+  await nextBuilder.getByLabel('每种题型').selectOption('4');
+  lose=true;await button(guideDevice,'生成题目').click();
+  await progress.getByText('本批生成已结束',{exact:true}).waitFor();
+  assert.equal(modelCalls,14);assert.equal(wireTurns.length,14);
+  const balance=await redis(['GET','wallet:units:T001']);
+  await button(guideDevice,'核对教学任务').click();
+  await guideDevice.getByRole('button',{name:/^出题 ·/}).first().click();
+  await guideDevice.getByRole('status').filter({hasText:'题目已生成'}).waitFor();
+  assert.equal(modelCalls,14);assert.equal(await redis(['LLEN','skill:usage:T001']),14);
+  assert.equal(await redis(['GET','wallet:units:T001']),balance);
   }finally{app.close();await app.teachingClosed;await personalGateway.close()}
   assert.equal((await backend.request('S001',courseApi+'/questions',{body:{
    questionId:crypto.randomUUID(),question:draftQuestion,publishedOnly:true}})).status,200);

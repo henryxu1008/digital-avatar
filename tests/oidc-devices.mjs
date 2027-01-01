@@ -308,8 +308,11 @@ test('school OIDC controls campus and teaching access across tabs, devices and r
  await editor.getByLabel('作业标题').fill(title);
  await editor.getByRole('checkbox',{name:/人工智能一班/}).check();
  await editor.getByRole('checkbox',{name:/人工智能二班/}).uncheck();
- await editor.getByLabel(/引用已确认题目/).selectOption('q1');
- await button(editor,'发布任务 · 1 个班级').click();
+ await button(editor,'＋ 从题库添加题目').click();
+ const picker=editor.getByRole('dialog',{name:'选择作业题目'});
+ await picker.getByRole('checkbox',{name:/判断模型泛化能力/}).check();
+ await picker.getByRole('button',{name:/添加所选题目/}).click();
+ await button(editor,'发布作业 · 1 个班级').click();
  await editor.waitFor({state:'hidden'});
 
  const laptop=await device(),phone=await device(390);

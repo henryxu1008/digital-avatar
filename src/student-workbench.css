@@ -1,7 +1,7 @@
 /* Student learning workspace shares the teaching workspace's surfaces and spacing. */
 .student-workbench {
- --study-ink:#292641;--study-muted:#626b82;--study-line:#e1e3ef;
- --study-accent:#6246c7;--study-soft:#f2efff;--study-blue:#365f9d;
+ --study-ink:var(--ui-ink);--study-muted:var(--ui-body);--study-line:var(--ui-border);
+ --study-accent:var(--ui-primary);--study-soft:#f2efff;--study-blue:#365f9d;
  max-width:1740px;margin:0 auto;gap:16px;color:var(--study-ink);
 }
 .student-workbench>.back-link {color:#625792;font-size:14px;padding:4px 0}
@@ -149,7 +149,7 @@
 .study-source-actions {display:flex;gap:8px;justify-content:flex-end;margin:0 0 8px}
 .study-source-actions button {font-size:12px;padding:4px 8px;border-radius:7px}
 .study-sr-only {position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
-.study-studio-intro {font-size:13px;color:#626b82;line-height:1.5;margin:0 0 10px}
+.study-studio-intro {font-size:13px;color:var(--ui-body);line-height:1.5;margin:0 0 10px}
 .study-generation-dialog .studio-selected-sources {max-height:160px;overflow:auto}
 .student-workbench .wb-composer button:disabled {opacity:.55;cursor:not-allowed}
 .student-workbench .messages:focus-visible {outline:2px solid #8674d5}
