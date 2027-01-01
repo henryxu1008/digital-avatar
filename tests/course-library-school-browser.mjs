@@ -22,6 +22,11 @@ const teacherPath='/#/'+encodeURIComponent('教师端')+'/'+encodeURIComponent('
 
 test('formal course library aggregates exact authorized editions and never merges unrelated same names',{timeout:240000},async t=>{
  const backend=await teachingTestServer(t,{browser:false});
+ const initial=teachingSnapshot(2);
+ const nextClass={id:'C03',name:'另组同名课程班',teacherIds:['T001'],studentIds:[]};
+ initial.classes.push(nextClass);
+ initial.courses.push({...initial.courses[0],externalId:'AI101-C03-next',classId:'C03',term:'2026-2',groupId:'AI101-2026-2',teacherIds:['T001'],materials:['外组隔离资料.pdf'],resources:[{id:'r2',version:1,title:'外组隔离资料.pdf',enabled:true,content:'另一个学期的课堂资料'}],faqs:[],questions:[]});
+ const ids=await replaceRoster(backend.pool,initial),third=ids.get('AI101-C03-next');assert.ok(third);
  const dist=await mkdtemp(join(tmpdir(),'avatar-course-library-'));
  let site,browser;
  t.after(async()=>{
@@ -53,7 +58,7 @@ test('formal course library aggregates exact authorized editions and never merge
    if(!path.startsWith('/api/teaching/'))return route.fulfill({status:503,json:{}});
    const headers=await r.allHeaders(),forwarded=Object.fromEntries(Object.entries(headers).filter(([k])=>['content-type','x-teaching-format','x-teaching-actor','idempotency-key','x-part-sha256'].includes(k)));
    const response=await fetch(backend.origin+path+url.search,{method:r.method(),body:r.postDataBuffer()??undefined,redirect:'error',
-    headers:{...forwarded,origin:backend.env.PLATFORM_ORIGIN,authorization:backend.authorization(sub)}});
+    headers:{...forwarded,origin:backend.env.PLATFORM_ORIGIN,authorization:backend.authorization(sub,{courseIds:[backend.courseId,backend.otherCourseId,third]})}});
    requests.push({sub,path,status:response.status,method:r.method()});
    if(response.ok&&response.headers.get('content-type')?.includes('application/octet-stream'))return route.fulfill({status:200,body:Buffer.from(await response.arrayBuffer())});
    return route.fulfill({status:response.status,json:await response.json()});
@@ -80,6 +85,12 @@ test('formal course library aggregates exact authorized editions and never merge
  }
  const p=await device('T001');
  assert.ok(await first(p).isChecked());assert.equal(await second(p).isChecked(),false);
+ const groups=p.getByLabel('选择课程');assert.equal(await groups.locator('option').count(),2);
+ assert.equal(await row(p,'外组隔离资料.pdf').count(),0);
+ await groups.selectOption(JSON.stringify(['AI101-2026-2','2026-2']));
+ await row(p,'外组隔离资料.pdf').waitFor();assert.equal(await first(p).count(),0);assert.equal(await second(p).count(),0);
+ await groups.selectOption(JSON.stringify(['AI101-2026-1','2026-1']));
+ await row(p,'第一章.pdf').waitFor();assert.ok(await first(p).isChecked());assert.equal(await row(p,'外组隔离资料.pdf').count(),0);
  await upload(p,'同名独立资料.docx',doc('甲班原文'),1);
  await second(p).check();await first(p).uncheck();
  await p.getByText('第一章.pdf',{exact:true}).first().waitFor();
@@ -123,13 +134,22 @@ test('formal course library aggregates exact authorized editions and never merge
  await right.getByText('乙班书',{exact:true}).waitFor({timeout:30000});
  assert.equal(await left.getByText('乙班书',{exact:true}).count(),0);
  // A real roster change retires the now unauthorized class and its rows.
- const changed=teachingSnapshot(2);
+ const fresh=(await backend.request('T001','/courses/'+backend.otherCourseId+'/editions?kind=material')).data.items.find(r=>r.id===original.id);
+ assert.equal(fresh.version,original.version+1);
+ const currentPath='/courses/'+backend.otherCourseId+'/editions/'+fresh.id+'/'+fresh.version+'/'+fresh.file.fileId;
+ assert.equal((await backend.request('T001',currentPath,{binary:true})).status,200);
+ await openOriginal(p,right,'乙班原文');
+ const changed={...initial,revision:3};
  changed.classes[1].teacherIds=['T002'];changed.courses[1].teacherIds=['T002'];
  await replaceRoster(backend.pool,changed);
  await p.evaluate(()=>window.dispatchEvent(new Event('school-refresh')));
  await second(p).waitFor({state:'hidden',timeout:30000});
- await right.waitFor({state:'hidden'});assert.equal(await duplicate.count(),1);
- assert.equal((await backend.request('T001',path,{binary:true})).status,404);
+ await right.waitFor({state:'hidden'});
+ // The remaining authorized class re-reads its new roster revision before showing rows.
+ await left.getByText('已发布',{exact:true}).waitFor({timeout:30000});
+ assert.equal(await duplicate.count(),1);
+ await p.getByRole('dialog',{name:'课程资料预览'}).waitFor({state:'hidden'});
+ assert.equal((await backend.request('T001',currentPath,{binary:true})).status,404);
  assert.ok(requests.some(r=>r.sub==='T001'&&r.path.includes('/'+original.id+'/')&&r.status===200));
  assert.deepEqual(errors,[]);assert.deepEqual(unexpected,[]);
 });
