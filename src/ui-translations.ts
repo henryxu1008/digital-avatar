@@ -12,6 +12,7 @@ export const extraTranslations=`
 将选中的|Add the current Q&A selection to the draft:
 条问答加入待保存草稿。请选择学生实际可以使用的范围。|in total. Choose a scope your students can access.
 题目已更新或不再开放，请关闭后重新进入。|Questions have changed or are no longer available. Close and reopen the picker.
+先生成一份教学文档并取得当前原件版本的正式回执，再设计学生预习指令。|First generate a teaching document and obtain its official receipt for the current source version before designing student prep instructions.
 选择自测题目|Choose self-test questions
 已默认选中本课程全部开放题目，可取消不想作答的题目后开始。|All available questions are selected by default. Deselect any you do not want before starting.
 请至少选择一道有效自测题。|Choose at least one available self-test question.
