@@ -1678,6 +1678,8 @@ JPG、PNG、WebP，最大 5 MB，自动居中裁剪。|JPG, PNG or WebP, up to 5
 全部服务|All services
 全部来源|All sources
 全部来源类型|All source types
+全部成果类型|All artifact types
+成果类型|Artifact type
 全部使用范围|All scope of use
 全部授课课程|All courses taught
 全部学生通过验收后，平台发放教师奖励|After all students pass the acceptance test, the platform will issue teacher rewards
