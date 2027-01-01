@@ -50,8 +50,8 @@ export function normalizeTeachingOutput(raw,sourceCount,mode,requestQuestion='',
   const fallback=['备课','学情分析'].includes(mode)?lessonText(data):'';
   return fallback?JSON.stringify({answer:fallback,sources:[]}):null;
  }
- const intent=prepIntent(mode,requestQuestion,prepStage),lessonRequested=['lesson','material-revision'].includes(intent)||intent==='coverage'&&prepStage!=='review'&&!isExplicitPrepReview(requestQuestion)&&data.coverageComplete===false,reviewRequested=prepStage==='supplement'||['coverage','repair','lesson'].includes(intent),promptRequested=intent==='prompts';
- if((prepStage==='review'||mode==='备课'&&isExplicitPrepReview(requestQuestion))&&lessonText(data.lesson))return null;
+ const intent=prepIntent(mode,requestQuestion,prepStage),lessonRequested=['lesson','material-revision'].includes(intent)||intent==='coverage'&&prepStage!=='review'&&(!!prepStage||!isExplicitPrepReview(requestQuestion))&&data.coverageComplete===false,reviewRequested=prepStage==='supplement'||['coverage','repair','lesson'].includes(intent),promptRequested=intent==='prompts';
+ if((prepStage==='review'||!prepStage&&mode==='备课'&&isExplicitPrepReview(requestQuestion))&&lessonText(data.lesson))return null;
  let lesson=lessonRequested?(typeof data.lesson==='string'?data.lesson.trim():lessonText(data.lesson)):'';
  let answer=(typeof data.answer==='string'?data.answer.trim():mode==='备课'||mode==='学情分析'?lessonText(data.answer):'');
  if(mode==='学情分析'&&!answer){
@@ -109,8 +109,8 @@ export function teachingOutputIssue(raw,sourceCount,mode,requestQuestion='',prep
   if(d.answer.length>300000)return 'answer-too-long';
   if(d.lesson!==undefined&&(typeof d.lesson!=='string'||d.lesson.length>300000))return 'lesson-invalid';
   const intent=prepIntent(mode,requestQuestion,prepStage);
-  if((prepStage==='review'||mode==='备课'&&isExplicitPrepReview(requestQuestion))&&d.lesson!==undefined)return 'unexpected-lesson';
-  const automaticLesson=intent==='coverage'&&prepStage!=='review'&&!isExplicitPrepReview(requestQuestion)&&d.coverageComplete===false,lessonRequired=['lesson','material-revision'].includes(intent)||automaticLesson;
+  if((prepStage==='review'||!prepStage&&mode==='备课'&&isExplicitPrepReview(requestQuestion))&&d.lesson!==undefined)return 'unexpected-lesson';
+  const automaticLesson=intent==='coverage'&&prepStage!=='review'&&(!!prepStage||!isExplicitPrepReview(requestQuestion))&&d.coverageComplete===false,lessonRequired=['lesson','material-revision'].includes(intent)||automaticLesson;
   if(mode==='备课'&&lessonRequired&&(!d.lesson||!d.lesson.trim()))return 'lesson-missing';
   if(mode==='备课'&&lessonRequired&&d.lesson){const body=d.lesson.split(/\r?\n/).filter(line=>!/^\s{0,3}#{1,6}\s/.test(line)).join('').replace(/\s/g,'');if(body.length<80)return 'lesson-incomplete'}
   if(mode==='备课'&&lessonRequired&&d.lesson&&/(?:净收益|净收入|毛利|成本|收入|利润|金额|总额|差额)[^\n。！？]{0,16}(?:为|是|等于|约为|达到|增加到|减少到)\s*[¥￥]?\s*-?\d+(?:\.\d+)?\s*$/m.test(d.lesson))return 'lesson-dangling-amount';

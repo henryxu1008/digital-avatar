@@ -272,6 +272,7 @@ test('staged preparation reads only settled same-teacher/course/version receipts
  assert.equal((await task('guide','生成自学讲解',first.ref('review'))).record.status,409);
  assert.equal((await task('supplement','根据上一条核查补齐',first.ref('review'),{courseId:otherCourseId})).record.status,409,'same shared material does not authorize a different class task');
 
+ const conflict=await task('supplement','只做核查，不自动补齐。',first.ref('review'));assert.equal(conflict.record.status,200);await send(conflict.invoke,400);assert.equal(seen.length,1);
  const two=await task('supplement','根据上一条核查补齐',first.ref('review'));assert.equal(two.record.status,200,JSON.stringify(two.record.data));
  assert.equal((await request('T002',path(courseId),{key:randomUUID(),body:two.body})).status,409,'different teacher cannot use the original task receipt');
  // Raw text and arbitrary metadata never enter the model.
@@ -292,7 +293,13 @@ test('staged preparation reads only settled same-teacher/course/version receipts
  assert.equal((await task('supplement','过期前序不能授权新请求',first.ref('review'))).record.status,409);
  // Replace only the authorized edition reference on this class; even a
  // retained result from another device cannot recover or authorize a new call.
+ const ordinary=await task(undefined,'生成学生学习资料');
+ assert.equal(ordinary.record.status,200);await send(ordinary.invoke,200);
+ const follow=await task('guide','依据普通正式教学文档生成自学讲解',ordinary.ref('lesson'));
+ assert.equal(follow.record.status,200);await send(follow.invoke,200);
+ assert.equal(seen[4].currentLessonDraft,lesson);assert.equal(seen.length,5);
+ assert.equal(await redis(['LLEN','skill:usage:'+owner]),5);
  await pool.query(`INSERT INTO teaching.course_editions(course_id,id,version,kind,author,content,removed) VALUES($1,$2,2,'material',$3,$4,true)`,[courseId,edition,owner,JSON.stringify(content)]);
- await send(three.lookup,409);await send(three.invoke,409);
- assert.equal(seen.length,3);
+ await send(three.lookup,409);await send(three.invoke,409);await send(follow.lookup,409);
+ assert.equal(seen.length,5);
 });

@@ -210,7 +210,7 @@ export function parseTeachingResult(raw:string,hits:DocumentHit[],requestQuestio
  const qa=data.qa&&typeof data.qa==='object'?data.qa as Record<string,unknown>:undefined;
  const question=text(qa?.question,300),answer=text(qa?.answer,5000);
  const intent=teachingIntent('备课',requestQuestion),coverageOnly=prepStage==='review'||!prepStage&&intent==='coverage';
- const reviewOnly=prepStage==='review'||isExplicitPrepReview(requestQuestion);
+ const reviewOnly=prepStage==='review'||!prepStage&&isExplicitPrepReview(requestQuestion);
  const studentLessonRequested=prepStage==='guide'||/生成学生学习资料|生成学生自学讲解/.test(requestQuestion),lessonRequested=prepStage==='supplement'||studentLessonRequested||intent==='material-revision',reviewRequested=coverageOnly||prepStage==='supplement'||intent==='material-revision'||/AI补齐并复查/.test(requestQuestion)||studentLessonRequested;
  const lesson=!reviewOnly&&(lessonRequested&&!coverageOnly||coverageOnly&&data.coverageComplete===false)?cleanStudentLesson(data.lesson):'';
  const review=reviewRequested?formatTeachingResponse(hideInternalSourceIds(text(data.review,8000))):'';

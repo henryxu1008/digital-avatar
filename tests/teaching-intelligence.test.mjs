@@ -139,5 +139,6 @@ test('upstream three step preparation displays explicit review-only and complete
  const completed=JSON.stringify({answer:'已补齐',sources:[1],lesson});
  assert.equal(parseTeachingResult(completed,hits,supplementQuestion,'supplement').lesson,lesson);
  assert.equal(parseTeachingResult(completed,hits,supplementQuestion).lesson,lesson);
+ assert.equal(parseTeachingResult(completed,hits,reviewQuestion,'supplement').lesson,lesson);
  assert.equal(parseTeachingResult(completed,hits,'生成学生自学讲解','guide').lesson,lesson);
 });

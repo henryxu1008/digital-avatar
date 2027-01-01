@@ -36,7 +36,7 @@ function available(sources:TeacherTaskInput['sources'],current:Awaited<ReturnTyp
  return sources.every(s=>current.get(s.edition)?.version===s.revision&&current.get(s.edition)?.file===s.fileId);
 }
 const prepFailure=()=>fail(409,'前序备课回执或原件范围已变化，请重新核对；未发送新请求。');
-const equalSourceRefs=(a:TeacherTaskInput['sources'],b:TeacherTaskInput['sources'])=>a.length===b.length&&a.every(x=>b.some(y=>x.edition===y.edition&&x.revision===y.revision&&x.fileId===y.fileId));
+const equalSourceRefs=(a:TeacherTaskInput['sources'],b:TeacherTaskInput['sources'])=>a.length===b.length&&a.every((x,i)=>{const y=b[i];return x.edition===y.edition&&x.revision===y.revision&&x.fileId===y.fileId});
 function equalPrepRef(a:TeacherTaskPrepRef|undefined,b:TeacherTaskPrepRef|undefined){
  return !a&&!b||!!a&&!!b&&a.id===b.id&&a.modelId===b.modelId&&a.revision===b.revision&&a.digest===b.digest&&a.phase===b.phase;
 }
@@ -47,7 +47,7 @@ async function prepDependency(c:PoolClient,actor:Actor,courseId:number,mode:stri
  }
  if(mode!=='备课'||!previousId||previousId===currentId)prepFailure();
  const {rows:[prior]}=await c.query<Row>(`SELECT ${fields} FROM teaching.teacher_task_refs WHERE iss=$1 AND teacher_id=$2 AND course_id=$3 AND id=$4`,[actor.iss,actor.sub,courseId,previousId]);
- if(!prior||prior.expired||prior.mode!=='备课'||prior.prepStage!==(stage==='supplement'?'review':'supplement')||
+ if(!prior||prior.expired||prior.mode!=='备课'||(stage==='supplement'?prior.prepStage!=='review':prior.prepStage==='review')||
     prior.modelId!==modelId||prior.revision!==revision||!equalSourceRefs(prior.sources,sources))prepFailure();
  if(!(await c.query(`SELECT FROM teaching.teacher_task_settlements s JOIN teaching.teacher_task_dispatches d USING(iss,teacher_id,id) WHERE s.iss=$1 AND s.teacher_id=$2 AND s.id=$3`,[actor.iss,actor.sub,prior.id])).rowCount)prepFailure();
  return {id:prior.id,modelId:prior.modelId,revision:prior.revision,digest:prior.digest,phase:stage==='supplement'?'review':'lesson'};
