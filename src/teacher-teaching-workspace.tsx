@@ -543,6 +543,15 @@ export function TeacherTeachingWorkspace({commitGraph,leaveGuard,store,user,cour
   const values=prompts.map(item=>`${item.label}|||${item.prompt}`);rememberPromptDraft(values);setCustomTeachingPrompts(values);
   setFeedback('三条问题已填入草稿，可在右侧修改并点击同步到学生端。');
  }
+ function exactSelectedSources(snapshot:Store){
+  const active=snapshot.courses.find(c=>c.id===course.id&&c.classId===course.classId);
+  return !!active&&snapshot.school?.school===store.school?.school&&courseIds(snapshot,user).includes(course.id)&&sources.every(name=>{
+   const before=course.materialAssets?.[name],current=active.materialAssets?.[name];
+   return !!before&&!!current&&active.materials.includes(name)&&before.id===current.id&&
+    before.school?.resourceId===current.school?.resourceId&&before.school?.revision===current.school?.revision&&
+    before.school?.file?.fileId===current.school?.file?.fileId;
+  });
+ }
  function replaceQuestion(text:string){schoolPrepSelection.current=undefined;studyInsightContextRef.current=undefined;setQuestion(text);setStudyInsightDraft(undefined);setStudyInsightRefreshNeeded(false)}
  function verifyStudyInsight(q:string,turnMode:typeof modes[number],draft?:StudyInsightDraft,needsRefresh=false){
   if(!draft&&!needsRefresh&&!isGeneratedStudyInsight(q))return true;
@@ -599,7 +608,7 @@ export function TeacherTeachingWorkspace({commitGraph,leaveGuard,store,user,cour
     schoolPrep={prepStage:stage,prepRef:reference,scope:prepScope};
    }
   }
-  if(schoolPrep&&schoolPrep.scope!==currentPrepScope.current){setFeedback('课程原件已变化，请重新核对备课步骤。');return}
+  if((schoolPrep&&schoolPrep.scope!==currentPrepScope.current)||((schoolPrep||batchSend)&&!exactSelectedSources(store))){setFeedback('课程原件已变化，请重新核对本次任务。');return}
   const isReviewTurn=isStudyReviewPlan(turnMode,q),draftContext=prepDraft||(turnMode==='备课'&&!schoolPrep?prepDraftContextRef.current:undefined);
   const studyInsightContext=turnMode==='学情分析'&&!isReviewTurn&&!insightDraft?studyInsightContextRef.current:undefined,studyInsightData=studyInsightContext?.data;
   function verifyScope(){
@@ -875,6 +884,9 @@ export function TeacherTeachingWorkspace({commitGraph,leaveGuard,store,user,cour
     if(halted){failed.push(...types.slice(index+1));break}
     setQuizBatchProgress(old=>old?{...old,done,failedTypes:[...failed]}:old);
    }
+  }catch(e){
+   halted=true;failed.push(...types.filter(type=>(returnedByType[type]||0)<config.count));
+   if(mounted.current)setFeedback(e instanceof Error?e.message:'生成失败，请重试。');
   }finally{
    quizBatchRunningRef.current=false;
    if(mounted.current){
