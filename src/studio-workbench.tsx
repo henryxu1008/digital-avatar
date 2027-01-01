@@ -8,6 +8,7 @@ import type {StudentQuizType} from './student-quiz-ai';
 import {MIN_QUIZ_COUNT,MAX_QUIZ_COUNT} from './quiz-counts';
 import {completeAIStudioCards,recordAIStudioQuizBatch} from './studio-tasks';
 import {generateStudentStudio} from './student-studio-ai';
+import {generateIndependentStudio} from './student-studio-ai';
 import {useDialogKeyboard} from './use-dialog-keyboard';
 import {studentQuestions} from './course-quiz';
 import {useEffect,useRef,useState} from 'react';
@@ -16,11 +17,12 @@ import type {Course,Store,User} from './identity';
 import {loadCourseFile} from './course-files';
 import {CourseDocumentPreview} from './course-document-ui';
 import {scopedState} from './identity';
-import {artifactsFor} from './learning-artifacts';
+import {artifactsFor,removeArtifact} from './learning-artifacts';
+import {settleToken} from './token-accounting';
 import {notesFor,saveLearningNote} from './learning-notes';
 import {exportTeachingOutlineDocx,exportTeachingOutlinePpt,printTeachingOutlinePdf} from './teaching-outline-export';
 import type {LearningArtifact} from './learning-artifacts';
-import {studioKinds,studioTasksFor,studioRetryAllowed,createStudioTasks,startStudioTask,failStudioTask,completeStudioTask,deriveStudioOutput,updateStudioProgress,recordAIStudioCardBatch,aiStudioCardBatchError} from './studio-tasks';
+import {studioKinds,studioTasksFor,studioRetryAllowed,createStudioTasks,createPersonalStudioTask,startStudioTask,failStudioTask,completeStudioTask,deriveStudioOutput,updateStudioProgress,recordAIStudioCardBatch,aiStudioCardBatchError} from './studio-tasks';
 import type {StudioKind,StudioTask} from './studio-tasks';
 type Props={onNote?:(id:string)=>void;store:Store;user:User;setStore:Dispatch<SetStateAction<Store>>;notify:(s:string)=>void};
 const icons:Record<StudioKind,string>={'自测题':'✓','记忆闪卡':'▱','思维导图':'⌘','课件PPT':'▣','音频播客':'♫','知识信息图':'▥','知识卡片与学习笔记':'▤'};
@@ -100,7 +102,7 @@ export function StudioTaskRunner({store,user,setStore}:Props){
  const latest=useRef(store);latest.current=store;
  useEffect(()=>{const tasks=studioTasksFor(store,user).filter(t=>['待生成','生成中'].includes(t.status));for(const task of tasks){
   const attempt=task.id+':'+Math.max(1,task.attempts);if(startedStudioAttempts.has(attempt))continue;startedStudioAttempts.add(attempt);const started=startStudioTask(latest.current,user,task.id);latest.current=started;setStore(started);
- void(async()=>{try{const current=latest.current,c=current.courses.find(c=>c.id===task.courseId);if(!c)throw Error('课程不存在');const sources=await Promise.all(task.materials.map(async name=>{const asset=c.materialAssets?.[name];if(!asset||asset.id!==task.versions[name])throw Error('资料已变更：'+name);const d=await loadCourseFile(asset);return {name,assetId:asset.id,sections:d.sections}}));if(task.kind==='自测题'){
+ void(async()=>{try{if(task.personalContent){const generated=await generateIndependentStudio(latest.current,user,task.kind,task.personalContent,task.id+'-'+task.attempts+'-'+crypto.randomUUID(),task.kind==='自测题'?task.quizCount||5:task.cardCount||6,task.quizType||'单选题');const charged=settleToken(latest.current,user,generated.authorization,generated.result);if(charged===latest.current)throw Error('模型已返回，但积分结算未完成；请核对积分用量后重试。');const completed=completeStudioTask(charged,user,task.id,generated.output);if(completed===charged)throw Error('个人学习成果已生成，但未能保存；请重试。');latest.current=completed;setStore(completed);return}const current=latest.current,courseId=task.courseId;if(!courseId)throw Error('课程任务缺少课程信息');const c=current.courses.find(c=>c.id===courseId);if(!c)throw Error('课程不存在');const sources=await Promise.all(task.materials.map(async name=>{const asset=c.materialAssets?.[name];if(!asset||asset.id!==task.versions[name])throw Error('资料已变更：'+name);const d=await loadCourseFile(asset);return {name,assetId:asset.id,sections:d.sections}}));if(task.kind==='自测题'){
   const refs=quizSources(sources,task.goal);if(!refs.length)throw Error('所选资料没有可用文本。');
   const target=task.quizCount||5,partial=[...(studioTasksFor(latest.current,user).find(t=>t.id===task.id)?.partialQuiz||task.partialQuiz||[])];
   const questionKey=(value:string)=>value.trim().toLocaleLowerCase().replace(/[\s\p{P}\p{S}]/gu,'');
@@ -109,7 +111,7 @@ export function StudioTaskRunner({store,user,setStore}:Props){
    while(!accepted){
     const live=latest.current,avoid=[task.avoidQuestion||'',...partial.map(q=>q.question)].filter(Boolean).join('；').slice(-500);
     const sourceOffset=(partial.length*4)%refs.length,requestSources=refs.length<=4?refs:Array.from({length:4},(_,i)=>refs[(sourceOffset+i)%refs.length]);
-    const generated=await generateStudentQuiz(live,user,task.courseId,task.mode,1,requestSources,task.id+'-q'+(partial.length+1)+'-'+crypto.randomUUID(),true,task.goal,avoid,task.quizType||'单选题');
+    const generated=await generateStudentQuiz(live,user,courseId,task.mode,1,requestSources,task.id+'-q'+(partial.length+1)+'-'+crypto.randomUUID(),true,task.goal,avoid,task.quizType||'单选题');
     const question=generated.quiz[0],duplicate=partial.some(q=>questionKey(q.question)===questionKey(question.question));
     let next=recordAIStudioQuizBatch(live,user,task.id,duplicate?undefined:question,generated.model.id,generated.result);
     if(next===live&&duplicate)next=recordAIStudioQuizBatch(live,user,task.id,undefined,generated.model.id,generated.result);
@@ -133,7 +135,7 @@ export function StudioTaskRunner({store,user,setStore}:Props){
   const cardKey=(value:string)=>value.trim().toLocaleLowerCase().replace(/[\s\p{P}\p{S}]/gu,'');
   let duplicates=0;
   while(partial.length<target){
-   const live=latest.current,generated=await generateStudentStudio(live,user,task.courseId,task.mode,'记忆闪卡',sources,
+   const live=latest.current,generated=await generateStudentStudio(live,user,courseId,task.mode,'记忆闪卡',sources,
     task.id+'-card-'+(partial.length+1)+'-'+crypto.randomUUID(),1,partial.map(card=>card.heading));
    const card=generated.output.cards[0];if(!card)throw Error('模型未返回本张闪卡，请重试补齐。');
    const duplicate=partial.some(old=>cardKey(old.heading)===cardKey(card.heading));
@@ -148,21 +150,23 @@ export function StudioTaskRunner({store,user,setStore}:Props){
   const completed=completeStudioTask(latest.current,user,task.id,{kind:'记忆闪卡',cards:partial});
   if(completed===latest.current)throw Error('闪卡已生成但未能保存成果，请重试。');
   latest.current=completed;setStore(completed);
- }else{const generated=await generateStudentStudio(current,user,task.courseId,task.mode,task.kind,sources,task.id,task.cardCount||6);
+  }else{const generated=await generateStudentStudio(current,user,courseId,task.mode,task.kind,sources,task.id,task.cardCount||6);
  setStore(s=>{const next=completeAIStudioCards(s,user,task.id,generated.output,generated.model.id,generated.result);return next===s?failStudioTask(s,user,task.id,'资源未保存，请核对积分和课程授权。'):next});
  }}catch(e){setStore(s=>failStudioTask(s,user,task.id,e instanceof Error?e.message:'生成失败'))}})()
  }},[store,user.id,setStore]);return null;
 }
 export function StudioTaskList({store,user,setStore,notify,courseId,onNote}:Props&{courseId?:number}){
- const tasks=studioTasksFor(store,user).filter(t=>courseId===undefined||t.courseId===courseId),[detail,setDetail]=useState<string|null>(null);
- const item=artifactsFor(store,user).find(a=>a.id===detail);
- return <><div className="studio-task-list">{tasks.map(t=><div className="studio-task-row" key={t.id}><div><b>{t.batchId.startsWith('demo-artifact-v1-')?'【演示】':''}{t.kind}</b><small>{t.courseName} · {t.materials.length}份来源{t.kind==='自测题'?' · '+(t.quizType||'单选题')+' · '+(t.quizCount||5)+'题':t.kind==='记忆闪卡'?' · '+(t.cardCount||6)+'张':''} · {t.status}</small>{t.kind==='自测题'&&t.quizCount&&!!t.partialQuiz?.length&&t.status!=='已完成'&&<small>已保存 {t.partialQuiz.length}/{t.quizCount} 题，重试会继续补齐</small>}{t.kind==='记忆闪卡'&&!!t.partialCards?.length&&t.status!=='已完成'&&<small>已生成 {t.partialCards.length}/{t.cardCount||6} 张，重试会从已完成部分继续</small>}{t.error&&<small className="studio-task-error">{t.error}</small>}</div>{t.status==='已完成'&&t.artifactId&&artifactsFor(store,user).some(a=>a.id===t.artifactId)&&<button onClick={()=>setDetail(t.artifactId!)}>查看</button>}{studioRetryAllowed(t)&&<button onClick={()=>setStore(s=>startStudioTask(s,user,t.id))}>重试</button>}<StudioTaskDeleteButton task={t} store={store} user={user} setStore={setStore} notify={notify} onDeleted={()=>{if(detail===t.artifactId)setDetail(null)}}/></div>)}{!tasks.length&&<p className="muted studio-task-empty">暂无生成记录</p>}</div>{item?.studio&&<div className="overlay" onClick={()=>setDetail(null)}><div className={'modal experiment-modal'+(item.studio.kind==='自测题'?' studio-quiz-dialog':'')+(item.studio.kind==='记忆闪卡'?' studio-flashcard-dialog':'')} role="dialog" aria-label="学习产物详情" onClick={e=>e.stopPropagation()}><div className="modal-head"><h2>{item.title}</h2><button aria-label="关闭产物" onClick={()=>setDetail(null)}>×</button></div><StudioArtifactView onNote={onNote} item={item} store={store} user={user} setStore={setStore} notify={notify}/><div className="modal-actions"><ArtifactDownload item={item} store={store} user={user} notify={notify}/></div></div></div>}</>
+ const tasks=studioTasksFor(store,user).filter(t=>courseId===undefined||t.personalContent||t.courseId===courseId),[detail,setDetail]=useState<string|null>(null);
+ const personalItems=artifactsFor(store,user).filter(a=>!a.courseId&&a.studio&&!a.taskId),item=artifactsFor(store,user).find(a=>a.id===detail);
+ const deletePersonalItem=(id:string,title:string)=>{if(!window.confirm(`确定删除个人成果“${title}”吗？此操作无法恢复。`))return;const next=removeArtifact(store,user,id);if(next===store){notify('个人成果已无法访问，请刷新后重试。');return}setStore(s=>removeArtifact(s,user,id));if(detail===id)setDetail(null);notify('个人成果已删除。')};
+ return <><div className="studio-task-list">{tasks.map(t=><div className="studio-task-row" key={t.id}><div><b>{t.batchId.startsWith('demo-artifact-v1-')?'【演示】':''}{t.kind}</b><small>{t.personalContent?'个人使用 · 不关联课程':t.courseName+' · '+t.materials.length+'份来源'}{t.kind==='自测题'?' · '+(t.quizType||'单选题')+' · '+(t.quizCount||5)+'题':t.kind==='记忆闪卡'?' · '+(t.cardCount||6)+'张':''} · {t.status}</small>{t.kind==='自测题'&&t.quizCount&&!!t.partialQuiz?.length&&t.status!=='已完成'&&<small>已保存 {t.partialQuiz.length}/{t.quizCount} 题，重试会继续补齐</small>}{t.kind==='记忆闪卡'&&!!t.partialCards?.length&&t.status!=='已完成'&&<small>已生成 {t.partialCards.length}/{t.cardCount||6} 张，重试会从已完成部分继续</small>}{t.error&&<small className="studio-task-error">{t.error}</small>}</div>{t.status==='已完成'&&t.artifactId&&artifactsFor(store,user).some(a=>a.id===t.artifactId)&&<button onClick={()=>setDetail(t.artifactId!)}>查看</button>}{studioRetryAllowed(t)&&<button onClick={()=>setStore(s=>startStudioTask(s,user,t.id))}>重试</button>}<StudioTaskDeleteButton task={t} store={store} user={user} setStore={setStore} notify={notify} onDeleted={()=>{if(detail===t.artifactId)setDetail(null)}}/></div>)}{!tasks.length&&!personalItems.length&&<p className="muted studio-task-empty">暂无生成记录</p>}</div>{!!personalItems.length&&<section className="studio-personal-artifacts"><h4>个人使用成果</h4>{personalItems.map(a=><div className="studio-task-row" key={a.id}><div><b>{a.title}</b><small>个人内容 · {new Date(a.createdAt).toLocaleString('zh-CN')}</small></div><div className="studio-personal-artifact-actions"><button type="button" onClick={()=>setDetail(a.id)}>查看</button><button type="button" className="studio-personal-delete" onClick={()=>deletePersonalItem(a.id,a.title)}>删除</button></div></div>)}</section>}{item?.studio&&<div className="overlay" onClick={()=>setDetail(null)}><div className={'modal experiment-modal'+(item.studio.kind==='自测题'?' studio-quiz-dialog':'')+(item.studio.kind==='记忆闪卡'?' studio-flashcard-dialog':'')} role="dialog" aria-label="学习产物详情" onClick={e=>e.stopPropagation()}><div className="modal-head"><h2>{item.title}</h2><button aria-label="关闭产物" onClick={()=>setDetail(null)}>×</button></div><StudioArtifactView onNote={onNote} item={item} store={store} user={user} setStore={setStore} notify={notify}/><div className="modal-actions"><ArtifactDownload item={item} store={store} user={user} notify={notify}/></div></div></div>}</>
 }
 export function StudioWorkbench({store,user,setStore,notify,course,sources,mode,onCourseQuiz,initialQuiz=false,onNote,focusGoal,focusQuestion,onFocusDone}:Props&{course:Course;sources:string[];mode:string;onCourseQuiz:()=>void;initialQuiz?:boolean;focusGoal?:string;focusQuestion?:string;onFocusDone?:()=>void}){
  const availableKinds=studioKinds.filter(k=>k!=='音频播客');
  const [draft,setDraft]=useState<StudioKind|null>(initialQuiz?'自测题':null);
  const [quizCountInput,setQuizCountInput]=useState('5'),[quizType,setQuizType]=useState<StudentQuizType>('单选题');
  const [flashcardCountInput,setFlashcardCountInput]=useState('6');
+ const [usageScope,setUsageScope]=useState<'course'|'personal'>('course'),[personalInput,setPersonalInput]=useState(''),[generating,setGenerating]=useState(false);
  const flashcardCount=Number(flashcardCountInput),validFlashcardCount=flashcardCountInput.trim()!==''&&Number.isSafeInteger(flashcardCount)&&flashcardCount>=1&&flashcardCount<=20;
  const quizCount=Number(quizCountInput),validCount=quizCountInput.trim()!==''&&validQuizCount(quizCount);
  const closeDraft=()=>{setDraft(null);if(focusGoal)onFocusDone?.()};
@@ -170,8 +174,17 @@ export function StudioWorkbench({store,user,setStore,notify,course,sources,mode,
  const selected=[...new Set(sources.filter(m=>course.materials.includes(m)))];
  const ready=selected.length>0&&selected.every(m=>!!course.materialAssets?.[m]);
  const published=studentQuestions(store,user,course.id).some(q=>!!q.material&&selected.includes(q.material));
- const generate=()=>{
-  if(!draft||!ready||(draft==='自测题'&&!validCount)||(draft==='记忆闪卡'&&!validFlashcardCount))return;
+ const openDraft=(kind:StudioKind)=>{setUsageScope('course');setPersonalInput(focusGoal||'');setDraft(kind)};
+ const generate=async()=>{
+  if(!draft||generating||(draft==='自测题'&&!validCount)||(draft==='记忆闪卡'&&!validFlashcardCount))return;
+  if(usageScope==='personal'){
+   if(personalInput.trim().length<4){notify('请输入至少 4 个字符的个人主题或学习内容');return}
+   const input={kind:draft,content:personalInput,mode,batchId:crypto.randomUUID(),...(draft==='自测题'?{quizCount,quizType}:draft==='记忆闪卡'?{cardCount:flashcardCount}:{})};
+   const next=createPersonalStudioTask(store,user,input);if(next===store){notify('生成任务未创建，请检查输入内容或账号状态');return}
+   setStore(next);setDraft(null);notify('已提交后台生成，可继续操作；完成后到「我的资源 → 学习产物 → 任务」查看进度和结果');
+   return;
+  }
+  if(!ready)return;
   const input={courseId:course.id,kinds:[draft],materials:selected,mode,goal:(draft==='自测题'?focusGoal||'':'').slice(0,300),...(draft==='自测题'&&focusQuestion?{avoidQuestion:focusQuestion}:{}),difficulty:'基础' as const,batchId:crypto.randomUUID(),...(draft==='自测题'?{quizCount,quizType}:draft==='记忆闪卡'?{cardCount:flashcardCount}:{})};
   const next=createStudioTasks(store,user,input);
   if(next===store){notify('任务未创建，请检查授权与来源');return}
@@ -179,19 +192,18 @@ export function StudioWorkbench({store,user,setStore,notify,course,sources,mode,
  };
  return <><div className="wb-panel-heading"><h2>Studio 创作</h2></div>
  <div className="wb-studio-scroll">
- <p className="study-studio-intro">结合所选课程原文和平台模型生成学习资源，按实际用量扣除积分。</p>
- <div className="wb-studio-actions">{availableKinds.map(k=><button type="button" className="studio" key={k} onClick={()=>setDraft(k)} disabled={!ready&&!(k==='自测题'&&published)}><span className="studio-icon" aria-hidden="true">{icons[k]}</span><span>{k}</span><span aria-hidden="true">›</span></button>)}</div>
- {!ready&&<p className="muted" role="status">请选择已上传原文的课程资料后生成。</p>}
- <div className="wb-generation-heading"><h3>生成记录</h3></div>
+ <p className="study-studio-intro">可关联当前课程资料生成，也可用个人主题或内容独立创作；按模型实际用量扣除积分。</p>
+ <div className="wb-studio-actions">{availableKinds.map(k=><button type="button" className="studio" key={k} onClick={()=>openDraft(k)}><span className="studio-icon" aria-hidden="true">{icons[k]}</span><span>{k}</span><span aria-hidden="true">›</span></button>)}</div>
+ {!ready&&<p className="muted" role="status">关联课程生成前，请选择已上传原文的课程资料；也可以使用个人内容独立创作。</p>}
+ <div className="wb-generation-heading"><h3>课程成果</h3></div>
  <StudioTaskList onNote={onNote} store={store} user={user} setStore={setStore} notify={notify} courseId={course.id}/>
  </div>
  {draft&&<div className="overlay" onClick={closeDraft}><div ref={dialog} className="modal study-generation-dialog" role="dialog" aria-modal="true" aria-label="生成学习资源" onClick={e=>e.stopPropagation()}>
- <div className="modal-head"><h2>生成{draft}</h2><button aria-label="关闭生成" onClick={closeDraft}>×</button></div>
- <p className="muted">{course.name} · {mode}</p>
- <div className="field">学习来源 · {selected.length} 份</div>
- <div className="studio-selected-sources">{selected.length?selected.map(m=><div key={m}>{m}</div>):<p>尚未选择资料</p>}</div>
+ <div className="modal-head"><div><small className="muted">STUDIO 创作</small><h2>生成{draft}</h2></div><button aria-label="关闭生成" onClick={closeDraft}>×</button></div>
+ <div className="studio-usage-scope" role="group" aria-label="成果使用方式"><button type="button" aria-pressed={usageScope==='course'} className={usageScope==='course'?'selected':''} onClick={()=>setUsageScope('course')}>关联课程</button><button type="button" aria-pressed={usageScope==='personal'} className={usageScope==='personal'?'selected':''} onClick={()=>setUsageScope('personal')}>个人使用</button></div>
+ {usageScope==='course'?<><p className="muted">{course.name} · {mode}</p><div className="field">学习来源 · {selected.length} 份</div><div className="studio-selected-sources">{selected.length?selected.map(m=><div key={m}>{m}</div>):<p>尚未选择资料</p>}</div></>:<><label className="field" htmlFor="studio-personal-input">个人主题或学习内容<textarea id="studio-personal-input" rows={6} maxLength={12000} placeholder="输入想学习的主题，或粘贴自己的学习材料。独立创作不会引用当前课程资料。" value={personalInput} onChange={event=>setPersonalInput(event.target.value)}/></label><small className="studio-personal-help">至少 4 个字符，最多 12000 个字符；成果保存到个人空间，不绑定课程。</small></>}
  {draft==='自测题'?<><label className="field" htmlFor="custom-quiz-type">题型<select id="custom-quiz-type" value={quizType} onChange={event=>setQuizType(event.target.value as StudentQuizType)}><option value="单选题">单选题</option><option value="多选题">多选题</option><option value="判断题">判断题</option></select></label><div className="quiz-count-field"><label htmlFor="custom-quiz-count">题量</label><div className="quiz-count-stepper"><button type="button" aria-label="减少题量" disabled={validCount&&quizCount<=MIN_QUIZ_COUNT} onClick={()=>setQuizCountInput(String(Math.max(MIN_QUIZ_COUNT,(validCount?quizCount:5)-1)))}>−</button><input id="custom-quiz-count" type="number" min={MIN_QUIZ_COUNT} max={MAX_QUIZ_COUNT} step={1} value={quizCountInput} aria-describedby="quiz-count-help" aria-invalid={!validCount} onChange={e=>setQuizCountInput(e.target.value)}/><button type="button" aria-label="增加题量" disabled={validCount&&quizCount>=MAX_QUIZ_COUNT} onClick={()=>setQuizCountInput(String(Math.min(MAX_QUIZ_COUNT,(validCount?quizCount:5)+1)))}>+</button><span>题</span></div><small id="quiz-count-help" role={!validCount?'alert':undefined}>请输入 {MIN_QUIZ_COUNT}–{MAX_QUIZ_COUNT} 的整数。</small></div>{focusGoal&&<p className="muted">针对知识点：{focusGoal}</p>}<p className="muted">结合所选原文和平台模型生成{quizType}，附正确答案、解析和出处。模型调用按实际用量扣除积分。</p></>:draft==='记忆闪卡'?<><div className="quiz-count-field"><label htmlFor="custom-flashcard-count">闪卡数量</label><div className="quiz-count-stepper"><button type="button" aria-label="减少闪卡数量" disabled={validFlashcardCount&&flashcardCount<=1} onClick={()=>setFlashcardCountInput(String(Math.max(1,(validFlashcardCount?flashcardCount:6)-1)))}>−</button><input id="custom-flashcard-count" type="number" min={1} max={20} step={1} value={flashcardCountInput} aria-describedby="custom-flashcard-count-help" aria-invalid={!validFlashcardCount} onChange={e=>setFlashcardCountInput(e.target.value)}/><button type="button" aria-label="增加闪卡数量" disabled={validFlashcardCount&&flashcardCount>=20} onClick={()=>setFlashcardCountInput(String(Math.min(20,(validFlashcardCount?flashcardCount:6)+1)))}>+</button><span>张</span></div><small id="custom-flashcard-count-help" role={!validFlashcardCount?'alert':undefined}>{validFlashcardCount?'支持 1–20 张，按张生成并实时保存。':'请输入 1–20 的整数。'}</small></div><p className="muted">每次生成一张并保存，全部完成后汇总成可翻面的闪卡。中途失败可重试补齐；积分按每张模型实际用量结算。</p></>:<p className="muted">结合所选原文和平台模型生成，附资料出处。按实际用量扣除积分，生成后可查看和下载。</p>}
- {!ready&&<p role="status">所选资料缺少原文，请返回学习来源调整选择。</p>}
- <div className="modal-actions">{draft==='自测题'&&published&&!focusGoal&&mode!=='考前冲刺'&&<button onClick={()=>{setDraft(null);onCourseQuiz()}}>练习教师发布的自测题</button>}<button onClick={closeDraft}>取消</button><button className="primary" disabled={!ready||(draft==='自测题'&&!validCount)||(draft==='记忆闪卡'&&!validFlashcardCount)} onClick={generate}>生成</button></div>
+ {usageScope==='course'&&!ready&&<p role="status">所选资料缺少原文，请返回学习来源调整选择。</p>}
+ <div className="modal-actions">{usageScope==='course'&&draft==='自测题'&&published&&!focusGoal&&mode!=='考前冲刺'&&<button onClick={()=>{setDraft(null);onCourseQuiz()}}>练习教师发布的自测题</button>}<button onClick={closeDraft}>取消</button><button className="primary" disabled={generating||(usageScope==='course'&&!ready)||(usageScope==='personal'&&personalInput.trim().length<4)||(draft==='自测题'&&!validCount)||(draft==='记忆闪卡'&&!validFlashcardCount)} onClick={()=>void generate()}>{generating?'生成中…':'生成'}</button></div>
  </div></div>}</>
 }

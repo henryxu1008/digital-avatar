@@ -12,13 +12,14 @@ const paths={
 export function StudentWorkbenchIcon({name}:{name:keyof typeof paths}){
  return <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={paths[name]}/></svg>;
 }
-export function StudentWorkbenchHeading({store,course,courses,onCourse}:{store:Store;course:Course;courses:Course[];onCourse:(c:Course)=>void}){
+export function StudentWorkbenchHeading({store,course,courses,onCourse,mode='课程学习',onMode}:{store:Store;course:Course;courses:Course[];onCourse:(c:Course)=>void;mode?:'课程学习'|'自由对话';onMode?:(mode:'课程学习'|'自由对话')=>void}){
  return <header className="study-workbench-heading">
-  <div className="study-workbench-title"><span className="study-heading-icon"><StudentWorkbenchIcon name="book"/></span>
-   <div><span className="study-heading-kicker">课程学习</span><h1>AI学习工作台</h1><p>结合课程原文开展预习、答疑与复习。</p></div>
+   <div className="study-workbench-title"><span className="study-heading-icon"><StudentWorkbenchIcon name="book"/></span>
+    <div><span className="study-heading-kicker">{mode}</span><h1>AI学习工作台</h1><p>{mode==='自由对话'?'不绑定课程资料，与平台模型自由交流。':'结合课程原文开展预习、答疑与复习。'}</p></div>
   </div>
-  <label className="study-course-select"><span>当前课程</span><select aria-label="工作台当前课程" value={course.id} onChange={e=>{const next=courses.find(c=>c.id===Number(e.target.value));if(next)onCourse(next)}}>
+  {onMode&&<div className="study-workbench-mode" role="group" aria-label="工作模式"><button type="button" aria-pressed={mode==='课程学习'} onClick={()=>onMode('课程学习')}>课程学习</button><button type="button" aria-pressed={mode==='自由对话'} onClick={()=>onMode('自由对话')}>自由对话</button></div>}
+  {mode==='课程学习'&&<label className="study-course-select"><span>当前课程</span><select aria-label="工作台当前课程" value={course.id} onChange={e=>{const next=courses.find(c=>c.id===Number(e.target.value));if(next)onCourse(next)}}>
    {courses.map(c=><option key={c.id} value={c.id}>{courseDisplayLabel(store,c)}</option>)}
-  </select></label>
+  </select></label>}
  </header>;
 }

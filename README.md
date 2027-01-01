@@ -11,6 +11,8 @@ npm install
 npm run dev
 ```
 
+`npm run dev` 会启动仅绑定本机回环地址的演示网关，供浏览器模拟账号进行 AI 联调，并复用 `local-data` 中的本地配置。只启动前端时使用 `npm run dev:frontend`；该模式不签发本地演示会话，AI 网关会返回未登录提示。
+
 构建检查：`npm run build`。
 
 自动积分规则、预算、定时调度及部署限制见[自动积分发放](docs/credit-automation.md)。

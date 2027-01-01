@@ -46,11 +46,6 @@
 .teach-class-options label>span {display:grid;gap:2px;font-size:14px}
 .teach-class-options label small,.teach-class-options-help {color:var(--teach-muted);font-size:11px}
 .teach-class-options-help {display:block;padding:8px 10px 5px;border-top:1px solid var(--teach-line)}
-.teach-review-work-picker {display:flex;align-items:flex-end;gap:10px;margin:14px 0 12px;padding:12px;border:1px solid #e4def5;border-radius:10px;background:#fff}
-.teach-review-work-picker label {display:grid;flex:1;gap:5px;color:var(--teach-muted);font-size:13px}
-.teach-review-work-picker select {min-width:0;min-height:38px;padding:0 10px;border:1px solid #dcd7eb;border-radius:8px;background:#fff;color:var(--teach-ink)}
-.teach-review-work-picker>button {min-height:38px;padding:0 12px;border:1px solid #dcd7eb;border-radius:8px;background:#fff;color:#51448b;font-weight:600;white-space:nowrap;cursor:pointer}
-.teach-review-work-picker>button:disabled {opacity:.5;cursor:not-allowed}
 .teach-grid {
   display:grid;grid-template-columns:minmax(230px,1fr) minmax(360px,2.12fr) minmax(230px,1fr);
   gap:20px;align-items:stretch;
@@ -418,7 +413,6 @@
   .teach-chat {min-height:460px}
   .teach-course-context select {width:min(280px,72vw)}
   .teach-class-picker {width:min(220px,72vw)}
-  .teach-review-work-picker {align-items:stretch;flex-direction:column}
 }
 
 .teach-answer-actions small{color:var(--teach-muted)}
@@ -604,6 +598,11 @@
 .teach-workspace .teach-free-chat .teach-panel-heading{margin-bottom:12px;padding-bottom:12px;border-bottom:1px solid var(--teach-line)}
 .teach-workspace .teach-tools-toggle{font-size:13px;padding:6px 10px}
 .teach-workspace .teach-tools-toggle[aria-expanded=true]{background:#eee8ff;color:#5134b2}
+.teach-workspace .teach-focus-toggle{font-size:13px;padding:6px 10px}
+.teach-workspace .teach-focus-toggle[aria-pressed=true]{border-color:#8d7be4;background:#eeeaff;color:#503bb0}
+.teach-workspace.is-focus-teaching .teach-sources{display:none}
+.teach-workspace.is-focus-teaching .teach-chat{grid-column:1/-1}
+.teach-workspace.is-focus-teaching .teach-grid{grid-template-columns:minmax(0,1fr)}
 .teach-workspace .teach-chat{min-height:0}
 .teach-workspace .teach-messages{flex:1;min-height:0;max-height:none;overflow:auto;overscroll-behavior:contain}
 .teach-workspace .teach-tabs,.teach-workspace .teach-compose-actions,.teach-workspace .teach-chat form{flex:none}

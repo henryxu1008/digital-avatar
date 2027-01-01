@@ -390,14 +390,15 @@ async function courseAIAction(b,actor,env,db,fetcher,onModel){
  if(typeof b.id!=='string'||!/^[-\w]{16,80}$/.test(b.id)||typeof b.input!=='string'||!b.input.trim()||b.input.length>100000)
   throw fail(400,'请求内容无效。');
  let input;try{input=JSON.parse(b.input)}catch{}
- if(!input||typeof input.question!=='string'||!input.question.trim()||input.question.length>2000||
+ const maxQuestionLength=teaching&&input?.mode==='批阅'?12000:2000;
+ if(!input||typeof input.question!=='string'||!input.question.trim()||input.question.length>maxQuestionLength||
   !Array.isArray(input.sources)||input.sources.length>(chat?41:24)||
   (input.avoidQuestion!==undefined&&(typeof input.avoidQuestion!=='string'||input.avoidQuestion.length>500))||
   (input.courseTitle!==undefined&&(typeof input.courseTitle!=='string'||input.courseTitle.length>120))||
   (input.recentConversation!==undefined&&(!Array.isArray(input.recentConversation)||input.recentConversation.length>3||input.recentConversation.some(row=>!row||typeof row!=='object'||typeof row.mode!=='string'||row.mode.length>40||typeof row.question!=='string'||row.question.length>300||typeof row.answer!=='string'||row.answer.length>1000)))||
   (input.followUpIntent!==undefined&&(input.followUpIntent!=='answer_previous_question'||!Array.isArray(input.recentConversation)||!input.recentConversation.length||input.recentConversation.at(-1)?.mode!==input.mode))||
   input.sources.some(s=>!s||typeof s.id!=='string'||!(graph?/^S(?:[1-9]|1[0-9]|2[0-4])$/:teaching?/^D(?:[1-9]|1[0-6])$/:chat?/^(?:Q(?:[1-9]|1[0-2])|D(?:[1-9]|1[0-6])|K[1-8]|O[1-5])$/:/^[QD](?:[1-9]|1[0-2])$/).test(s.id))||
-  new Set(input.sources.map(s=>s.id)).size!==input.sources.length)throw fail(400,'课程答疑输入格式无效。');
+  new Set(input.sources.map(s=>s.id)).size!==input.sources.length)throw fail(400,teaching?'课程教学输入格式无效。':'课程答疑输入格式无效。');
  if(input.teachingStyle!==undefined&&(!input.teachingStyle||typeof input.teachingStyle!=='object'||
   ['identity','values','style','boundaries'].some(k=>typeof input.teachingStyle[k]!=='string'||input.teachingStyle[k].length>1000)))
   throw fail(400,'课程分身设定无效。');
@@ -850,6 +851,7 @@ async function generalAIChat(b,actor,env,db,fetcher,onModel){
  const market=b.action==='market-ai-chat';
  if(review?!canReviewServices(actor):market?!['学生端','教师端','访客端'].includes(actor.role):!['学生端','教师端'].includes(actor.role))throw fail(403,'无权执行此对话。');
  const avatarTest=b.action==='avatar-test-chat'||review||market;
+ if(b.context!==undefined&&(typeof b.context!=='string'||!b.context.trim()||b.context.length>(review||market?24000:12000)))throw fail(400,'分身上下文无效或过长。');
  if(avatarTest&&(typeof b.context!=='string'||!b.context.trim()||b.context.length>(review||market?24000:12000)))throw fail(400,'分身上下文无效或过长。');
  if(!Number.isSafeInteger(b.modelId)||b.modelId<1||!Number.isSafeInteger(b.revision)||
   typeof b.id!=='string'||!/^[-\w]{16,80}$/.test(b.id)||!Array.isArray(b.messages)||!b.messages.length||b.messages.length>25||
@@ -887,11 +889,11 @@ async function generalAIChat(b,actor,env,db,fetcher,onModel){
     hasRetrievedSources:context.includes('以下 JSON 为本轮检索结果')||context.includes('【本轮检索资料】')}));
   }
  }
- const digest=hash(JSON.stringify([...(review||market?[b.action]:[]),...(market?[b.serviceId,b.serviceVersion]:[]),b.modelId,b.revision,b.messages,...(avatarTest?[b.context]:[])])).toString('hex');
+ const digest=hash(JSON.stringify([...(review||market?[b.action]:[]),...(market?[b.serviceId,b.serviceVersion]:[]),b.modelId,b.revision,b.messages,...(b.context!==undefined?[b.context]:[])])).toString('hex');
  if(previous){const receipt=JSON.parse(previous);if(receipt.digest!==digest)throw fail(409,'请求编号已被使用。');return receipt}
  if(await db(['SET',lockKey,'1','NX','EX',180])!=='OK')throw fail(409,'请求正在处理中。');
  const wallet='wallet:units:'+actor.sub,holdKey='skill:hold:'+actor.sub;
- const system='请根据用户的问题提供准确、有帮助的回答。'+(avatarTest?'\n分身配置与参考资料如下。仅在相关时应用对应技能。\n'+b.context:'');
+ const system='请根据用户的问题提供准确、有帮助的回答。'+(b.context!==undefined?'\n分身配置与参考资料如下。仅在相关时应用对应技能。\n'+b.context:'');
  let reserved=false;
  try{
   const unitsFor=(i,o)=>Math.max(1,Math.round((i*Number(serviceRates.inputRate)+o*Number(serviceRates.outputRate))*10));

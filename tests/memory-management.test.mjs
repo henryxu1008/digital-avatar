@@ -29,13 +29,12 @@ test('explicit service memory stays owner-scoped, traces sources and respects se
  s=setAvatarMemoryEnabled(s,a,avatar,false);assert.deepEqual(recallOwnServiceMemory(s,a.id,a.id,avatar,'session-a'),[]);
 });
 
-test('course memories require consent and do not cross learners or courses',()=>{
- let s=legacySeedStore();const a=activeUser(s,'S001'),b=activeUser(s,'T001');
+test('retired course learning memories do not persist or recall',()=>{
+ const s=legacySeedStore(),a=activeUser(s,'S001'),b=activeUser(s,'T001');
+ assert.deepEqual(recallCourseMemory(s,a,1),[]);assert.deepEqual(recallCourseMemory(s,b,1),[]);
+ assert.equal(setCourseMemoryEnabled(s,a,1,true),s);
+ assert.equal(syncCourseLearningMemories(s,a,1,[{point:'公共产品',ref:'review-1'}]),s);
  assert.deepEqual(recallCourseMemory(s,a,1),[]);
- s=setCourseMemoryEnabled(s,a,1,true);s=syncCourseLearningMemories(s,a,1,[{point:'公共产品',ref:'review-1'}]);
- assert.equal(recallCourseMemory(s,a,1)[0].content,'需复习：公共产品');
- assert.deepEqual(recallCourseMemory(s,b,1),[]);
- s=syncCourseLearningMemories(s,a,1,[]);assert.deepEqual(recallCourseMemory(s,a,1),[]);
 });
 import {saveMemory,editMemoryContent} from '../src/avatar-memory.ts';
 test('manual memories reject credentials and preserve valid edits',()=>{

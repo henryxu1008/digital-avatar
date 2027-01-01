@@ -4,7 +4,8 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "vite",
+    "dev": "node local-data/voice-demo.mjs",
+    "dev:frontend": "vite",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
     "start": "node --experimental-strip-types server/production.mjs",

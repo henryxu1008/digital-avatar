@@ -11,6 +11,7 @@
  background:linear-gradient(110deg,#f2efff 0%,#faf9ff 48%,#fff 100%);
 }
 .study-workbench-title,.study-course-select {display:flex;align-items:center;gap:12px;min-width:0}
+.study-workbench-mode{display:inline-flex;align-items:center;gap:4px;padding:4px;border:1px solid #e0dcef;border-radius:11px;background:#fff;flex:none}.study-workbench-mode button{min-height:34px;padding:0 12px;border:0;border-radius:8px;background:transparent;color:#625e78;font-size:13px;font-weight:600;cursor:pointer}.study-workbench-mode button[aria-pressed="true"]{background:#5d4bd1;color:#fff;box-shadow:0 2px 7px rgba(60,48,150,.17)}.study-workbench-mode button:focus-visible{outline:2px solid #8674d5;outline-offset:2px}
 .study-heading-icon,.study-panel-icon,.study-chat-icon,.study-chat-empty>span {
  display:grid;place-items:center;flex:none;color:var(--study-accent);background:var(--study-soft);
 }
@@ -21,6 +22,7 @@
 .study-workbench-heading p {margin:4px 0 0;font-size:14px;color:var(--study-muted);line-height:1.5}
 .study-course-select {gap:8px;font-size:14px;color:var(--study-muted)}
 .study-course-select select {min-height:42px;max-width:min(340px,100%);background:white;border-color:#d8d8e9;border-radius:10px}
+.student-workbench.is-free-mode>.study-scene-bar,.student-workbench.is-free-mode>.wb-mobile-tabs,.student-workbench.is-free-mode>.workbench{display:none!important}
 .study-scene-bar {display:flex;align-items:center;gap:14px;flex-wrap:wrap}
 .study-scene-bar>span {font-size:14px;font-weight:600;color:var(--study-muted)}
 .student-workbench .wb-learning-scenes {display:flex;gap:6px;flex-wrap:wrap;margin:0}
@@ -53,13 +55,11 @@
 .student-workbench .wb-assistant-heading {justify-content:flex-start}
 .student-workbench .wb-assistant-heading>div {min-width:0;flex:1}
 .student-workbench .wb-assistant-heading .muted {font-size:13px;color:var(--study-muted)}
-.student-workbench .course-memory-switch {position:relative;margin-left:0;display:flex;align-items:center;gap:6px;padding:7px 10px;border:1px solid var(--study-line);border-radius:9px;background:#fff;font-size:12px;color:var(--study-muted);white-space:nowrap;cursor:pointer;transition:border-color .16s,background .16s,color .16s}
-.student-workbench .course-memory-switch:hover {border-color:#c7bfff;background:#faf9ff;color:var(--study-ink)}
-.student-workbench .course-memory-switch:focus-within {outline:2px solid #a99aff;outline-offset:2px}
-.student-workbench .course-memory-switch input {margin:0;cursor:pointer}
-.student-workbench .course-memory-tooltip {position:absolute;z-index:30;right:0;top:calc(100% + 8px);display:grid;gap:5px;width:min(290px,calc(100vw - 32px));padding:12px 14px;border:1px solid #e4defd;border-radius:12px;background:#fff;color:var(--study-muted);box-shadow:0 12px 32px rgba(42,35,87,.16);font-size:12px;line-height:1.65;white-space:normal;overflow-wrap:anywhere;opacity:0;visibility:hidden;transform:translateY(-4px);transition:opacity .16s,transform .16s,visibility .16s;pointer-events:none}
-.student-workbench .course-memory-tooltip strong {color:var(--study-ink);font-size:13px;font-weight:650}
-.student-workbench .course-memory-switch:hover .course-memory-tooltip,.student-workbench .course-memory-switch:focus-within .course-memory-tooltip {opacity:1;visibility:visible;transform:translateY(0)}
+.student-workbench .wb-assistant-heading .study-ai-connection {display:inline-flex;align-items:center;gap:7px;flex:0 0 auto;margin-left:auto;padding:5px 8px;border:1px solid #f0dfc4;border-radius:9px;background:#fffaf2;color:#805b24;font-size:12px;white-space:nowrap}
+.student-workbench .wb-assistant-heading .study-ai-connection span {max-width:118px;overflow:hidden;text-overflow:ellipsis;cursor:help}
+.student-workbench .wb-assistant-heading .study-ai-connection button {min-height:27px;padding:3px 7px;border:0;border-radius:6px;background:#f6edda;color:#704d1d;font-size:12px}
+.student-workbench .wb-assistant-heading .study-ai-connection button:hover:not(:disabled) {background:#efe0bf}
+.student-workbench .wb-assistant-heading .study-ai-connection button:disabled {opacity:.6;cursor:wait}
 .student-workbench .wb-source-scroll .source-book h4 {font-size:15px;color:#445475;margin:8px 0}
 .student-workbench .wb-source-scroll .document-source-row {padding:9px 0;gap:8px;border-color:var(--study-line)}
 .student-workbench .wb-source-name b {font-size:14px;color:var(--study-ink)}
@@ -135,6 +135,7 @@
  .student-workbench {gap:10px}
  .study-workbench-heading {padding:14px;gap:12px}
  .study-workbench-heading h1 {font-size:23px}
+ .study-workbench-mode{width:100%;box-sizing:border-box}.study-workbench-mode button{flex:1}
  .study-heading-icon {width:40px;height:40px}
  .study-course-select {width:100%;flex-wrap:wrap}
  .study-course-select select {max-width:100%;flex:1;min-width:0}

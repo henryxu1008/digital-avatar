@@ -26,7 +26,6 @@ import type {TrainingProduct,TrainingOrder} from './training-commerce.ts';
 import type {StudentSkill} from './student-skills.ts';
 import type {Role} from './navigation';
 import type {AvatarMemory,MemorySettings} from './avatar-memory.ts';
-import {recallCourseMemory} from './avatar-memory.ts';
 import type {PersonalKnowledge} from './personal-knowledge.ts';
 import type {LearningArtifact} from './learning-artifacts.ts';
 import type {LearningNote} from './learning-notes.ts';
@@ -461,9 +460,6 @@ export function visibleCourseChats(s:Store,user:User,courseId:number,options?:{i
   options?.includeStudyInsight===true&&verifiedStudyInsightReadback(s,actor,courseId,m)));
 }
 export function visibleCourseSummaryTasks(s:Store,user:User):CourseSummaryTask[]{const actor=activeUser(s,user.id);if(!actor||!['学生端','教师端'].includes(actor.role))return [];return (s.personal[actor.id]?.courseSummaryTasks||[]).filter(t=>{const turns=visibleCourseChats(s,actor,t.courseId);return t.turnIds.length>0&&t.turnIds.every(id=>turns.some(m=>m.time===id))})}
-export function courseSummaryAutoSaveEnabled(s:Store,user:User,courseId:number){const actor=activeUser(s,user.id);return !!actor&&['学生端','教师端'].includes(actor.role)&&courseIds(s,actor).includes(courseId)&&!(s.personal[actor.id]?.disabledCourseSummaryIds||[]).includes(courseId)}
-export function setCourseSummaryAutoSaveEnabled(s:Store,user:User,courseId:number,enabled:boolean):Store{const actor=activeUser(s,user.id);if(!actor||!['学生端','教师端'].includes(actor.role)||!courseIds(s,actor).includes(courseId))return s;const own=s.personal[actor.id]||emptyPersonal(),disabled=new Set(own.disabledCourseSummaryIds||[]);if(enabled)disabled.delete(courseId);else disabled.add(courseId);return {...s,personal:{...s.personal,[actor.id]:{...own,disabledCourseSummaryIds:[...disabled]}}}}
-export function createCourseSummaryTask(courseId:number,turns:CourseChat[],time:number):CourseSummaryTask{const context=turns.slice(-5);return{id:'course-summary-'+time,courseId,turnIds:context.map(m=>m.time),sources:[...new Set(context.flatMap(m=>m.sources))],createdAt:new Date(time).toISOString(),status:'已完成',method:'本地原文摘录',content:context.map((m,i)=>(i+1)+'. '+m.q+'\n'+m.a.split('【本人课程学习记忆】')[0].slice(0,300)).join('\n\n')}}
 /** Exact match to teacher-published QA. This is a local rules lookup, not a model or vector retrieval. */
 export function resolvePublishedCourseQA(s:Store,user:User,courseId:number,question:string){
  const actor=activeUser(s,user.id);if(!actor||!['学生端','教师端'].includes(actor.role)||!courseIds(s,actor).includes(courseId))return undefined;
@@ -480,10 +476,8 @@ export function recordCourseChat(s:Store,user:User,input:{courseId:number;q:stri
  if(contentBlocked(s,q,'对话输入')||!course||!q||q.length>2000||!sources.length||sources.some(m=>!course.materials.includes(m))||!['课前预习','课堂答疑','课后复习','作业辅导','考前冲刺'].includes(input.mode))return s;
  const time=Math.max(Date.now(),...own.ledger.map(l=>l.id+1),...(own.courseChats||[]).map(c=>c.time+1));
  const d=input.documentHit,doc=d&&sources.includes(d.material)&&course.materialAssets?.[d.material]?.id===d.assetId&&d.excerpt.trim()&&d.excerpt.length<=800?d:undefined,hit=input.preferDocument&&doc?undefined:resolvePublishedCourseQA(s,actor,course.id,q);const entry:CourseChat={courseId:course.id,q,mode:input.mode,sources,sourceVersions:Object.fromEntries(sources.flatMap(name=>course.materialAssets?.[name]?[[name,course.materialAssets[name].id]]:[])),time,qaRef:hit?.qaRef,documentRef:hit?undefined:doc,a:hit?'【课程问答库 · 教师发布】'+hit.answer:doc?'【课程资料原文 · 本地匹配】'+doc.excerpt:'【场景学习指引 · '+input.mode+'】'+(course.sceneGuidance?.[input.mode as LearningMode]?.trim()||defaultSceneGuidance[input.mode as LearningMode])+' 未找到直接相关的课程原文，请补充具体知识点。'};
- const learningMemory=recallCourseMemory(s,actor,course.id);if(learningMemory.length)entry.a+='\n【本人课程学习记忆】'+learningMemory.map(m=>m.content).join('；');
  if(contentBlocked(s,entry.a,'对话输出'))return s;
-  const summary=courseSummaryAutoSaveEnabled(s,actor,course.id)?createCourseSummaryTask(course.id,[...visibleCourseChats(s,actor,course.id),entry],time):undefined;
-  return {...s,personal:{...s.personal,[actor.id]:{...own,courseChats:[...(own.courseChats||[]),entry],...(summary?{courseSummaryTasks:[summary,...(own.courseSummaryTasks||[])]}:{})}}};
+  return {...s,personal:{...s.personal,[actor.id]:{...own,courseChats:[...(own.courseChats||[]),entry]}}};
 }
 
 /** Publish only a prepared file in an authorized course, replacing metadata atomically. */

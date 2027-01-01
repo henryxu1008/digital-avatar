@@ -135,6 +135,10 @@ export function normalizeTeachingOutput(raw,sourceCount,mode,requestQuestion='',
    if(start>=0&&end>start){try{data=JSON.parse(source.slice(start,end+1))}catch{}}
    if(!data)return JSON.stringify({answer:source,sources:[]});
   }
+  // AI grading is reviewed by the teacher before anything is saved or
+  // published. Keep a useful plain-text model answer instead of spending a
+  // second long model call trying to wrap it in JSON.
+  if(!data&&mode==='批阅')return JSON.stringify({answer:source,sources:[]});
   if(!data)return null;
  }
  if(Array.isArray(data)&&teachingIntent(mode,requestQuestion)==='prompts')data={studentPrompts:data};
@@ -169,6 +173,7 @@ export function normalizeTeachingOutput(raw,sourceCount,mode,requestQuestion='',
   if(alternate)lesson=alternate;
  }
  let answer=(typeof data.answer==='string'?data.answer.trim():mode==='备课'||mode==='学情分析'?lessonText(data.answer):'');
+ if(!answer&&mode==='批阅')answer=lessonText(data.review??data.feedback??data.content??data.result??data.output);
  if(intent==='coverage')answer=sanitizeCoverageReview(answer);
  if(mode==='学情分析'&&!answer){
   const alternate=data.analysis??data.result??data.report??data.summary??data.content;
