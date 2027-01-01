@@ -11,6 +11,7 @@ import {commitTeachingTurn,isTeachingTurnCommitted} from './teaching-intelligenc
 import {saveSchoolQuizDrafts} from './school-teacher-quiz-drafts';
 import {SchoolTeacherReceipts} from './school-teacher-receipts';
 import {readTeacherReceipt,readTeacherTasks} from './school-teacher-tasks';
+import {courseAIConfig} from './course-ai-gateway';
 import type {TeacherTask} from '../shared/teacher-tasks';
 import {teacherQAPrompt} from '../shared/teacher-qa-draft.ts';
 import {creditsChanged} from './account-credits-client';
@@ -268,11 +269,12 @@ export function TeacherTeachingWorkspace({commitGraph,leaveGuard,store,user,cour
   return source?.file&&source.courseId===course.id?{edition:source.resourceId,revision:source.revision,fileId:source.file.fileId}:undefined});
  const sourceSignature=(items:{edition:string;revision:number;fileId:string}[])=>JSON.stringify(items.map(x=>[x.edition,x.revision,x.fileId]));
  const prepSourceSignature=selectedPrepSources.length&&selectedPrepSources.every(Boolean)?sourceSignature(selectedPrepSources.filter((x):x is NonNullable<typeof x>=>!!x)):'';
- const prepScope=JSON.stringify([store.school?.school,user.id,course.id,prepSourceSignature]);
+ const prepModelId=store.school?resolveModelRoute(store,user,teachingScenes['备课'],course.id,true).modelId:undefined;
+ const prepScope=JSON.stringify([store.school?.school,user.id,course.id,prepModelId,prepSourceSignature]);
  const currentPrepScope=useRef(prepScope);currentPrepScope.current=prepScope;
  const prepReady=schoolPrepReady?.scope===prepScope?schoolPrepReady:undefined;
  useEffect(()=>{
-  const me=store.school;if(!me||mode!=='备课'||!prepSourceSignature)return;
+  const me=store.school;if(!me||mode!=='备课'||!prepSourceSignature||prepModelId===undefined)return;
   let controller:AbortController|undefined;
   const refresh=async()=>{
    controller?.abort();const request=controller=new AbortController();
@@ -288,12 +290,14 @@ export function TeacherTeachingWorkspace({commitGraph,leaveGuard,store,user,cour
      if(!ref||ref.fileId!==hit.assetId)return;ordered.set(ref.edition,ref)}
     if(!ordered.size)return;
     const effectiveSources=sourceSignature([...ordered.values()]);
+    const config=await courseAIConfig(prepModelId,request.signal);
+    if(!config?.enabled)return;
     const tasks=await readTeacherTasks(me,course.id,request.signal);
     const ready:{scope:string;review?:PrepReference;lesson?:PrepReference}={scope:prepScope};
     for(const row of tasks.items as PrepTaskRow[]){
      if(request.signal.aborted)return;
-     const phase=row.prepStage==='review'?'review':row.prepStage==='supplement'?'lesson':undefined;
-     if(!phase||ready[phase]||row.mode!=='备课'||row.expired||sourceSignature(row.sources)!==effectiveSources)continue;
+     const phase=row.prepStage==='review'?'review':(row.prepStage===undefined||row.prepStage==='supplement'||row.prepStage==='guide')?'lesson':undefined;
+     if(!phase||ready[phase]||row.mode!=='备课'||row.expired||row.modelId!==prepModelId||row.revision!==config.revision||sourceSignature(row.sources)!==effectiveSources)continue;
      try{
       const receipt=await readTeacherReceipt(me,course.id,row,request.signal);
       if(receipt.state!=='complete')continue;
@@ -309,7 +313,7 @@ export function TeacherTeachingWorkspace({commitGraph,leaveGuard,store,user,cour
   void refresh();
   window.addEventListener('school-teacher-tasks',refresh);
   return()=>{controller?.abort();window.removeEventListener('school-teacher-tasks',refresh)};
- },[store.school?.school,user.id,course.id,mode,prepSourceSignature,prepScope]);
+ },[store.school?.school,user.id,course.id,mode,prepSourceSignature,prepScope,prepModelId]);
  const selectedNames=useMemo(()=>new Set(sources),[sources]);
  const studyInsightContextRef=useRef<{data:Record<string,unknown>;target:NonNullable<import('./identity').CourseChat['studyInsightTarget']>}|undefined>(undefined);
  const abortRef=useRef<AbortController|null>(null),keepTurnRunning=useRef(false),latestStore=useRef(store);latestStore.current=store;
@@ -584,7 +588,17 @@ export function TeacherTeachingWorkspace({commitGraph,leaveGuard,store,user,cour
   if(!mounted.current||quizBatchRunningRef.current&&!batchSend)return;
   const turnMode=inputMode||mode,q=(inputQuestion??question).trim(),insightDraft=inputQuestion===undefined?studyInsightDraft:undefined;
   const insightNeedsRefresh=inputQuestion===undefined&&studyInsightRefreshNeeded;
-  const schoolPrep=store.school&&turnMode==='备课'&&inputQuestion===undefined?schoolPrepSelection.current:undefined;
+  let schoolPrep=store.school&&turnMode==='备课'&&inputQuestion===undefined?schoolPrepSelection.current:undefined;
+  if(store.school&&turnMode==='备课'&&!schoolPrep){
+   // A reload retains the visible draft, not a hidden reference. Rebuild
+   // only a canonical stage from current, verified school receipts.
+   const index=modeGuides['备课'].prompts.indexOf(q);
+   if(index!==-1){
+    const stage:PrepStage=index===0?'review':index===1?'supplement':'guide',reference=index===1?prepReady?.review:index===2?prepReady?.lesson:undefined;
+    if(index>0&&!reference){setFeedback('请先核对前序已完成的正式备课回执，再选择此步骤。');return}
+    schoolPrep={prepStage:stage,prepRef:reference,scope:prepScope};
+   }
+  }
   if(schoolPrep&&schoolPrep.scope!==currentPrepScope.current){setFeedback('课程原件已变化，请重新核对备课步骤。');return}
   const isReviewTurn=isStudyReviewPlan(turnMode,q),draftContext=prepDraft||(turnMode==='备课'&&!schoolPrep?prepDraftContextRef.current:undefined);
   const studyInsightContext=turnMode==='学情分析'&&!isReviewTurn&&!insightDraft?studyInsightContextRef.current:undefined,studyInsightData=studyInsightContext?.data;
@@ -1173,7 +1187,7 @@ export function TeacherTeachingWorkspace({commitGraph,leaveGuard,store,user,cour
     {(insightOutdated||studyInsightRefreshNeeded)&&<div className="teach-study-insight-refresh"><p role="status">自动汇总需要重新生成并核对，旧汇总不会发送。也可以清空输入后手工提问。</p><button type="button" disabled={busy||!studyInsight.hasData} onClick={()=>openSummary()}>重新生成匿名摘要</button></div>}
     {mode==='批阅'&&reviewQueueOpen&&<section className="teach-review-queue" aria-label="作业批阅队列"><header><div><b>本课程批阅队列</b><small>逐份独立评分，支持暂停和继续；已生成的建议会保留，教师可先审核。</small></div><button type="button" onClick={()=>setReviewQueueOpen(false)} aria-label="收起批阅队列">收起</button></header><div className="teach-review-batch-actions"><button type="button" className="primary" disabled={busy||reviewBatch.status==='running'||!reviewQueueTodo.length} onClick={()=>void runReviewBatch()}>{reviewBatch.status==='paused'?'继续处理剩余提交':`批量生成建议（${reviewQueueTodo.length}）`}</button>{reviewBatch.status==='running'&&<button type="button" onClick={pauseReviewBatch}>当前这份完成后暂停</button>}<span>{reviewBatch.status==='running'?`本批次 ${reviewBatch.completed}/${reviewBatch.total}，正在处理 ${store.users.find(item=>item.id===reviewQueueRows.find(work=>work.id===reviewBatch.currentWorkId)?.studentId)?.name||'下一位学生'}`:reviewBatch.status==='paused'?`已完成 ${reviewBatch.completed}/${reviewBatch.total}，可继续`:reviewBatch.status==='done'?`本批次完成 ${reviewBatch.completed}/${reviewBatch.total}`:'只处理尚未生成建议的提交'}</span></div>{reviewBatch.total>0&&<progress className="teach-review-batch-progress" max={reviewBatch.total} value={reviewBatch.completed}/>}<div className="teach-review-queue-summary"><span>队列提交 <b>{reviewQueueRows.length}</b></span><span>待生成建议 <b>{reviewQueueTodo.length}</b></span><span>建议已生成 <b>{reviewQueueSuggested}</b></span><span>待发布 <b>{reviewQueueReady}</b></span></div><div className="teach-review-queue-list">{reviewQueueRows.map(work=>{const suggestion=reviewMessageByWork.get(work.id),processing=reviewBatch.status==='running'&&reviewBatch.currentWorkId===work.id||busy&&reviewWorkId===work.id,className=store.classes.find(item=>item.id===courses.find(c=>c.id===work.courseId)?.classId)?.name||'班级',studentName=store.users.find(item=>item.id===work.studentId)?.name||work.studentId;return <article key={work.id}><div><b>{studentName}</b><small>{className} · {work.title}</small></div><span className={'teach-review-queue-status'+(work.status==='待发布'?' is-ready':'')}>{work.status==='待发布'?'待发布':processing?'批阅中':suggestion?'建议已生成':'待批阅'}</span>{suggestion&&work.status==='待批阅'?<button type="button" onClick={()=>document.getElementById('teacher-chat-'+suggestion.time)?.scrollIntoView({behavior:'smooth',block:'center'})}>查看建议</button>:work.status==='待批阅'?<button type="button" disabled={busy||reviewBatch.status==='running'} onClick={()=>loadWorkForAIReview(work,true)}>开始 AI 批阅</button>:<small className="teach-review-queue-wait">到「作业与测验」发布</small>}</article>})}{!reviewQueueRows.length&&<p>当前课程没有待处理的学生提交。</p>}</div></section>}
     {mode==='批阅'&&<div className="teach-review-work-picker"><label>待批阅作业<select aria-label="选择待批阅作业" value={reviewWork?.id||''} onChange={e=>setReviewWorkId(Number(e.target.value)||undefined)}><option value="" disabled>请选择待批阅作业</option>{pendingWorkRows.map(work=><option key={work.id} value={work.id}>{store.classes.find(c=>c.id===courses.find(x=>x.id===work.courseId)?.classId)?.name||'班级'} · {work.title} · {store.users.find(u=>u.id===work.studentId)?.name||work.studentId}</option>)}</select></label><button type="button" disabled={!reviewWork||busy} onClick={()=>loadWorkForAIReview(reviewWork)}>{store.school?'到原答卷批阅':'载入到对话框'}</button><button type="button" onClick={()=>setReviewQueueOpen(open=>!open)} aria-expanded={reviewQueueOpen}>批阅队列（{reviewQueueRows.length}）</button></div>}
-    {mode==='备课'&&<section className={'teach-question-prompt-picker'+(prepPromptPickerOpen?'':' is-collapsed')} aria-label="AI 备课示例"><div className="teach-question-prompt-heading"><div><span>AI 备课</span><b>按需使用备课指令</b><small>教材用于核对课程知识；例子、讲解方式和课堂活动可灵活设计。也可以直接输入自己的教学需求。</small></div><button type="button" className="teach-question-prompt-toggle" aria-expanded={prepPromptPickerOpen} aria-controls="teach-prep-prompt-options" onClick={()=>setPrepPromptPickerOpen(value=>!value)}><span>{prepPromptPickerOpen?'收起':'展开'}</span><svg aria-hidden="true" viewBox="0 0 16 16"><path d="m3.5 5.75 4.5 4.5 4.5-4.5"/></svg></button></div><div className="teach-question-prompt-options" id="teach-prep-prompt-options" hidden={!prepPromptPickerOpen}>{modeGuides['备课'].prompts.map((prompt,index)=>{const needsReview=index===1&&(store.school?!prepReady?.review:!latestPrepCheckMessage),needsLesson=index===2&&(store.school?!prepReady?.lesson:!latestPublishedPrepNote&&!latestPrepDraftMessage);return <button type="button" className={'teach-question-prompt-option'+(question===prompt?' is-selected':'')} key={prompt} disabled={busy||needsReview||needsLesson} aria-pressed={question===prompt} title={needsReview?'先完成第一条资料核查，再使用这条补齐指令。':needsLesson?'先生成一份教学文档，再设计学生预习指令。':undefined} onClick={()=>{if(store.school){
+    {mode==='备课'&&<section className={'teach-question-prompt-picker'+(prepPromptPickerOpen?'':' is-collapsed')} aria-label="AI 备课示例"><div className="teach-question-prompt-heading"><div><span>AI 备课</span><b>按需使用备课指令</b><small>教材用于核对课程知识；例子、讲解方式和课堂活动可灵活设计。也可以直接输入自己的教学需求。</small></div><button type="button" className="teach-question-prompt-toggle" aria-expanded={prepPromptPickerOpen} aria-controls="teach-prep-prompt-options" onClick={()=>setPrepPromptPickerOpen(value=>!value)}><span>{prepPromptPickerOpen?'收起':'展开'}</span><svg aria-hidden="true" viewBox="0 0 16 16"><path d="m3.5 5.75 4.5 4.5 4.5-4.5"/></svg></button></div><div className="teach-question-prompt-options" id="teach-prep-prompt-options" hidden={!prepPromptPickerOpen}>{modeGuides['备课'].prompts.map((prompt,index)=>{const needsReview=index===1&&(store.school?!prepReady?.review:!latestPrepCheckMessage),needsLesson=index===2&&(store.school?!prepReady?.lesson:!latestPublishedPrepNote&&!latestPrepDraftMessage);return <button type="button" className={'teach-question-prompt-option'+(question===prompt?' is-selected':'')} key={prompt} disabled={busy||needsReview||needsLesson} aria-pressed={question===prompt} title={needsReview?'先完成第一条资料核查，再使用这条补齐指令。':needsLesson?(store.school?'先生成一份教学文档并取得当前原件版本的正式回执，再设计学生预习指令。':'先生成一份教学文档，再设计学生预习指令。'):undefined} onClick={()=>{if(store.school){
        prepDraftContextRef.current=undefined;continuationContextRef.current=undefined;setContinuationTime(null);
        const stage:PrepStage=index===0?'review':index===1?'supplement':'guide',reference=index===1?prepReady?.review:index===2?prepReady?.lesson:undefined;
        if(index>0&&!reference)return;
