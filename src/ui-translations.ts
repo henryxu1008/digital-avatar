@@ -1680,6 +1680,28 @@ JPG、PNG、WebP，最大 5 MB，自动居中裁剪。|JPG, PNG or WebP, up to 5
 全部来源类型|All source types
 全部成果类型|All artifact types
 成果类型|Artifact type
+回到会话|Return to conversation
+学生端样式预览|Student view preview
+份资料|files selected
+会保留学生端 Studio 的成果样式与资料出处|preserves the student-facing Studio layout and source references
+例如：面向初学者，控制在 6 张以内，突出概念之间的区别。|For example: for beginners, keep it within six cards, and highlight the differences between concepts.
+保存 Studio 成果|Save Studio artifact
+先勾选课程资料|Select course materials first
+关闭资源创建|Close resource creation
+只使用当前选中的课程资料；不会自动发布给学生或写入其他资源库。|Uses only the selected course materials. It will not be published to students or saved to another library automatically.
+基于当前课程已选资料生成，完成后直接放入本次会话。|Generated from the selected materials in this course and added to this conversation when ready.
+学生端快捷问题与参考答案|Student quick questions and suggested answers
+成果直接显示在会话|The artifact appears directly in the conversation
+整理并保存成果|Organize and save artifact
+新建 Studio 学习资源|Create a Studio learning resource
+新建学习资源|Create learning resource
+正在整理成果|Organizing artifact
+正在生成…|Generating…
+生成并放入会话|Generate and add to conversation
+知识卡片|Knowledge cards
+补充要求|Additional instructions
+选填 · 最多 500 字|Optional · up to 500 characters
+闪卡、思维导图、PPT、信息图、知识卡片|Flashcards, mind maps, slides, infographics, and knowledge cards
 全部使用范围|All scope of use
 全部授课课程|All courses taught
 全部学生通过验收后，平台发放教师奖励|After all students pass the acceptance test, the platform will issue teacher rewards

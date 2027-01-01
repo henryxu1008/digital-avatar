@@ -51,7 +51,7 @@ export function saveArtifact(s:Store,u:User,kind:LearningArtifact['kind'],source
  const item:LearningArtifact={...source,id:existing?.id||crypto.randomUUID(),createdAt:existing?.createdAt||sourceTime||new Date().toISOString()};
  return {...s,personal:{...s.personal,[actor.id]:{...p,learningArtifacts:existing?(p.learningArtifacts||[]).map(a=>a.id===existing.id?item:a):[item,...(p.learningArtifacts||[])]}}};
 }
-export function saveTeachingArtifact(s:Store,u:User,input:{sourceId:string;artifactType:NonNullable<LearningArtifact['artifactType']>;title:string;content:string;courseId:number;materials:string[];sourceVersions?:Record<string,string>}):Store{
+export function saveTeachingArtifact(s:Store,u:User,input:{sourceId:string;artifactType:NonNullable<LearningArtifact['artifactType']>;title:string;content:string;courseId:number;materials:string[];sourceVersions?:Record<string,string>;studio?:StudioOutput}):Store{
  const actor=activeUser(s,u.id);if(!actor||actor.role!=='教师端'||!isPersonalUser(actor)||!courseIds(s,actor).includes(input.courseId))return s;
  const course=s.courses.find(c=>c.id===input.courseId);if(!course)return s;
  const title=input.title.trim(),content=input.content.trim(),materials=[...new Set(input.materials)].filter(name=>course.materials.includes(name));
@@ -60,8 +60,8 @@ export function saveTeachingArtifact(s:Store,u:User,input:{sourceId:string;artif
  if(Object.keys(sourceVersions).length!==materials.length)return s;
  const p=s.personal[actor.id];if(!p)return s;
  const existing=(p.learningArtifacts||[]).find(a=>a.kind==='教学产物'&&a.sourceId===input.sourceId&&a.courseId===course.id&&a.artifactType===input.artifactType);
- const item:LearningArtifact={id:existing?.id||crypto.randomUUID(),kind:'教学产物',artifactType:input.artifactType,sourceId:input.sourceId,title,content,courseId:course.id,courseName:course.name,materials,sourceVersions,createdAt:existing?.createdAt||new Date().toISOString()};
- if(existing&&existing.title===title&&existing.content===content&&JSON.stringify(existing.materials)===JSON.stringify(materials)&&JSON.stringify(existing.sourceVersions||{})===JSON.stringify(sourceVersions))return s;
+ const item:LearningArtifact={id:existing?.id||crypto.randomUUID(),kind:'教学产物',artifactType:input.artifactType,sourceId:input.sourceId,title,content,courseId:course.id,courseName:course.name,materials,sourceVersions,...(input.studio?{studio:input.studio}:{}),createdAt:existing?.createdAt||new Date().toISOString()};
+ if(existing&&existing.title===title&&existing.content===content&&JSON.stringify(existing.studio||null)===JSON.stringify(input.studio||null)&&JSON.stringify(existing.materials)===JSON.stringify(materials)&&JSON.stringify(existing.sourceVersions||{})===JSON.stringify(sourceVersions))return s;
  return {...s,personal:{...s.personal,[actor.id]:{...p,learningArtifacts:existing?(p.learningArtifacts||[]).map(a=>a.id===existing.id?item:a):[item,...(p.learningArtifacts||[])]}}};
 }
 export function teachingArtifactSourceChanged(s:Store,a:LearningArtifact){

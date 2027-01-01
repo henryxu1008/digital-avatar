@@ -15,7 +15,7 @@ import type {StudentQuizType} from './student-quiz-ai';
 import type {StudioKind,StudioOutput} from './studio-tasks';
 
 export async function generateCourseCards(store:Store,user:User,courseId:number,mode:string,kind:StudioKind|'教案提纲',
- files:{name:string;assetId:string;sections:{label:string;text:string}[]}[],requestId:string,cardCount=6,avoidHeadings:string[]=[]){
+ files:{name:string;assetId:string;sections:{label:string;text:string}[]}[],requestId:string,cardCount=6,avoidHeadings:string[]=[],extraInstructions=''){
  if(!studioTextKinds.includes(kind))throw Error('不支持的学习资源类型。');
  const course=store.courses.find(c=>c.id===courseId),personal=store.personal[user.id];
  if(!course||!personal||!courseIds(store,user).includes(courseId)||files.some(f=>course.materialAssets?.[f.name]?.id!==f.assetId))throw Error('课程资料授权已变更。');
@@ -33,7 +33,7 @@ export async function generateCourseCards(store:Store,user:User,courseId:number,
  const count=kind==='记忆闪卡'?cardCount:undefined;
  const input=JSON.stringify({question:'生成'+kind,kind,...(count?{cardCount:count}:{}),sources});
  const outputLimit=studioOutputTokens(kind,count||6);
- const system=studioSystem(kind,count,avoidHeadings);
+ const system=studioSystem(kind,count,avoidHeadings)+(extraInstructions.trim()?`\n\n教师补充要求（需遵守，限 500 字）：\n${extraInstructions.trim().slice(0,500)}`:'');
  const estimate=((new TextEncoder().encode(input+system).length+256)*Number(rates.inputRate)+outputLimit*Number(rates.outputRate))/1000;
  if(Math.min(personal.points,spendablePoints(personal.ledger,courseId))<estimate)throw Error('积分不足以预留本次生成费用。');
  const result=local?await requestModelConnection(connection,model.name,'',[{role:'system',content:system},{role:'user',content:input}],undefined,true,undefined,outputLimit):
@@ -46,9 +46,9 @@ export async function generateCourseCards(store:Store,user:User,courseId:number,
  return {model,result,cards:cards.map(c=>{const s=sources.find(x=>x.id===c.source)!;return {heading:c.heading,text:c.text,source:s.material,label:s.section,evidence:c.evidence,parent:c.parent}})};
 }
 export async function generateStudentStudio(store:Store,user:User,courseId:number,mode:string,kind:StudioKind,
- files:{name:string;assetId:string;sections:{label:string;text:string}[]}[],requestId:string,cardCount=6,avoidHeadings:string[]=[]):Promise<{output:StudioOutput;model:Model;result:GrsaiResult}>{
+ files:{name:string;assetId:string;sections:{label:string;text:string}[]}[],requestId:string,cardCount=6,avoidHeadings:string[]=[],extraInstructions=''):Promise<{output:StudioOutput;model:Model;result:GrsaiResult}>{
  if(kind==='自测题'||kind==='音频播客')throw Error('不支持的学习资源类型。');
- const {model,result,cards}=await generateCourseCards(store,user,courseId,mode,kind,files,requestId,cardCount,avoidHeadings);
+ const {model,result,cards}=await generateCourseCards(store,user,courseId,mode,kind,files,requestId,cardCount,avoidHeadings,extraInstructions);
  return {model,result,output:{kind,cards}};
 }
 

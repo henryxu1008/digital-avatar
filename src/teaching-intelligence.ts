@@ -10,6 +10,7 @@ import {formatTeachingResponse} from './teaching-response-format.ts';
 import {sanitizeCoverageReview,teachingIntent} from '../shared/teaching-format.mjs';
 import {quizTypes} from './course-quiz.ts';
 import type {QuizType} from './course-quiz.ts';
+import type {StudioOutput} from './studio-tasks.ts';
 
 export type TeachingMode='备课'|'出题'|'答疑'|'批阅'|'学情分析';
 export type TeachingPrompt={label:string;prompt:string;answer?:string};
@@ -215,4 +216,26 @@ export function commitTeachingTurn(s:Store,u:User,input:{id:string;courseId:numb
  return {...s,teachingUsage:[usage,...(s.teachingUsage||[])],personal:{...s.personal,[actor.id]:{...p,points:roundPoints(p.points-points),
   ledger:[{id:time,amount:-points,reason:'AI教学助手 · '+input.mode,courseId:course.id,walletParts:parts},...p.ledger],
   courseChats:[...(p.courseChats||[]),chat]}}};
+}
+export function commitTeachingStudioTurn(s:Store,u:User,input:{id:string;courseId:number;mode:TeachingMode;question:string;hits:DocumentHit[];modelId:number;modelFingerprint:string;result:GrsaiResult;studioOutput:StudioOutput}):Store{
+ const actor=activeUser(s,u.id),course=s.courses.find(c=>c.id===input.courseId),output=input.studioOutput;
+ if(actor?.role!=='教师端'||!course||!courseIds(s,actor).includes(course.id)||!input.id||!input.question.trim()||input.question.length>2000||!input.hits.length||
+  input.hits.some(h=>!course.materials.includes(h.material)||course.materialAssets?.[h.material]?.id!==h.assetId)||
+  !output||!['记忆闪卡','思维导图','课件PPT','知识信息图','知识卡片与学习笔记'].includes(output.kind)||!Array.isArray(output.cards)||!output.cards.length||output.cards.length>100||
+  output.cards.some(card=>!card.heading?.trim()||!card.text?.trim()||!input.hits.some(hit=>hit.material===card.source&&hit.label===card.label))||
+  contentBlocked(s,input.question,'对话输入')||contentBlocked(s,input.result.text,'对话输出'))return s;
+ const route=resolveModelRoute(s,actor,teachingScenes[input.mode],course.id,true),model=s.models.find(m=>m.id===input.modelId);
+ if(route.modelId!==input.modelId||!model||JSON.stringify(model)!==input.modelFingerprint)return s;
+ const rates=modelPointRates(s,model.id),{inputTokens,outputTokens}=input.result;
+ if(!rates||!Number.isSafeInteger(inputTokens)||inputTokens<0||!Number.isSafeInteger(outputTokens)||outputTokens<0||(s.teachingUsage||[]).some(x=>x.id===input.id))return s;
+ const points=cost(inputTokens,outputTokens,rates),p=s.personal[actor.id]||emptyPersonal(),parts=debitParts(p.ledger,points);
+ if(!Number.isFinite(points)||points<0||!parts||p.points<points)return s;
+ const time=Math.max(Date.now(),...p.ledger.map(l=>l.id+1),...(p.courseChats||[]).map(c=>c.time+1)),sources=[...new Set(input.hits.map(hit=>hit.material))];
+ const answer=`已生成 ${output.kind==='知识卡片与学习笔记'?'知识卡片':output.kind}，共 ${output.cards.length} 项。`;
+ const chat:CourseChat={courseId:course.id,q:input.question,a:answer,mode:teachingScenes[input.mode],time,sources,
+  sourceVersions:Object.fromEntries(input.hits.map(hit=>[hit.material,hit.assetId])),studioOutput:output,
+  modelUsage:{model:input.result.model,points,inputTokens,outputTokens}};
+ const usage:TeachingUsage={id:input.id,userId:actor.id,courseId:course.id,modelId:model.id,model:input.result.model,inputTokens,outputTokens,points,time:new Date(time).toISOString()};
+ return {...s,teachingUsage:[usage,...(s.teachingUsage||[])],personal:{...s.personal,[actor.id]:{...p,points:roundPoints(p.points-points),
+  ledger:[{id:time,amount:-points,reason:'AI教学助手 · Studio创作',courseId:course.id,walletParts:parts},...p.ledger],courseChats:[...(p.courseChats||[]),chat]}}};
 }
