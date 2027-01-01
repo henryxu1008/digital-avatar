@@ -30,12 +30,27 @@ test('upstream official catalog, personal practice, and final review use the sch
   await button(other,'等待终验').waitFor();
   const admin=await open('实训统计','A001');
   await admin.getByRole('tab',{name:/待终验/}).click();
-  await button(admin,'自主实验终验').click();
-  await admin.getByText('设备二完成',{exact:true}).waitFor();
-  await admin.getByLabel('终验意见',{exact:true}).fill('验收通过');
-  await button(admin,'通过并结算').click();
-  await admin.getByText('暂无待终验的自主实验',{exact:true}).waitFor();
-  assert.equal((await api.request('S001',selfPath)).data.runs[0].status,'已完成');
+  // Upstream presents course and independent final reviews as separate cards.
+  // Select the exact independent request, not the other card's identical action.
+  const queue=admin.locator('.practice-self-review');
+  await queue.getByRole('heading',{name:'自主实验终验',exact:true}).waitFor();
+  const row=queue.locator('.practice-review-row').filter({hasText:'跨端自主项目'});
+  await row.getByText('学生甲 · 学生端',{exact:true}).waitFor();
+  await button(row,'开始终验').click();
+  const review=admin.getByRole('dialog',{name:'自主实验终验',exact:true});
+  await review.getByText('设备二完成',{exact:true}).waitFor();
+  await review.getByText('标准',{exact:true}).waitFor();
+  await review.getByLabel('终验意见',{exact:true}).fill('验收通过');
+  await button(review,'通过并结算').click();
+  await review.waitFor({state:'hidden'});
+  await queue.getByText('当前没有自主实验待终验申请',{exact:true}).waitFor();
+  const completed=(await api.request('S001',selfPath)).data.runs[0];
+  assert.equal(completed.status,'已完成');
+  assert.equal(completed.result,'设备二完成');
+  assert.equal(completed.reviews.length,1);
+  assert.equal(completed.reviews[0].reviewerId,'A001');
+  assert.equal(completed.reviews[0].feedback,'验收通过');
+  assert.equal(completed.reviews[0].passed,true);
   assert.equal((await api.pool.query('SELECT count(*)::integer AS n FROM teaching.experiment_rewards')).rows[0].n,1);
   assert.equal(drops.size,0);
   assert.equal(posts.length,9);
