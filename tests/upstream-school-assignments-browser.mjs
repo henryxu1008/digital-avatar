@@ -181,8 +181,21 @@ test('original assignment pages deliver a bank question to the other class and r
   await reload(first);
   await first.getByText(/已答 1 题 · 当前错题 0 题/).waitFor();
   await first.getByRole('button',{name:/答题历史.*2/}).click();
-  await first.locator('.quiz-history li').nth(1).waitFor();
-  assert.equal(await first.locator('.quiz-history li').count(),2);
+  // A campus authority/practice refresh creates a new history read. The
+  // old rows are intentionally hidden until that query completes; checking
+  // nth(1) and count in separate calls can straddle this loading state.
+  await first.waitForFunction(()=>{
+   const history=document.querySelector('.quiz-history');
+   const rows=history?.querySelectorAll('ol > li');
+   return history?.querySelector('button[aria-expanded="true"]')&&
+    !history.querySelector('[role="status"],[role="alert"]')&&rows?.length===2&&
+    [...rows].every(row=>row.getClientRects().length>0);
+  });
+  const attemptHistory=await backend.request('S003','/courses/'+backend.otherCourseId+'/quiz-history');
+  assert.equal(attemptHistory.status,200);
+  assert.equal(attemptHistory.data.total,2);
+  assert.deepEqual(attemptHistory.data.items.map(({questionId,version,revision,selected,correct})=>({questionId,version,revision,selected,correct})),
+   [{questionId:'p1',version:1,revision:2,selected:0,correct:0},{questionId:'p1',version:1,revision:1,selected:1,correct:0}]);
   assert.equal(writes.length,6);
   assert.equal((await backend.request('S001','/courses/'+backend.courseId+'/quiz-history')).data.total,0);
   const bank=await classroom('T001','AI出题');
