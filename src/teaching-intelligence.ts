@@ -192,7 +192,7 @@ export function teachingQuote(messages:GrsaiMessage[],rates:{inputRate:string;ou
 }
 export function commitTeachingTurn(s:Store,u:User,input:{id:string;courseId:number;mode:TeachingMode;question:string;hits:DocumentHit[];modelId:number;modelFingerprint:string;result:GrsaiResult;qaRequest?:CourseChat['qaRequest'];homeworkWorkId?:number;studyInsightTarget?:CourseChat['studyInsightTarget']}):Store{
  const actor=activeUser(s,u.id),course=s.courses.find(c=>c.id===input.courseId);
- if(actor?.role!=='教师端'||!course||!courseIds(s,actor).includes(course.id)||!input.id||!input.question.trim()||input.question.length>2000||
+ if(actor?.role!=='教师端'||!course||!courseIds(s,actor).includes(course.id)||!input.id||!input.question.trim()||input.question.length>(input.mode==='批阅'?12000:2000)||
   !input.hits.length&&input.mode!=='学情分析'||input.hits.some(h=>!course.materials.includes(h.material)||course.materialAssets?.[h.material]?.id!==h.assetId)||
   contentBlocked(s,input.question,'对话输入')||contentBlocked(s,input.result.text,'对话输出'))return s;
  const route=resolveModelRoute(s,actor,teachingScenes[input.mode],course.id,true),model=s.models.find(m=>m.id===input.modelId);

@@ -893,7 +893,7 @@
 .conversation-target-dialog .conversation-picker-list .conversation-option {
   align-items:flex-start;gap:12px;padding:16px;min-height:112px;
   background:#fff;border:1px solid #e1ddec;border-radius:14px;
-  box-sizing:border-box;
+  box-sizing:border-box;text-align:left;color:var(--ui-ink);font:inherit;width:100%;
 }
 .conversation-target-dialog .conversation-option:hover {border-color:#aa9bd9;background:#faf8ff}
 .conversation-target-dialog .conversation-option.selected {background:#f3efff;border-color:#9c88da}

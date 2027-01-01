@@ -3,7 +3,7 @@ import {ComposerTools} from './composer-tools';
 import {runtimeValues} from './runtime-settings';
 import {Fragment,useEffect,useRef,useState} from 'react';
 import type {Dispatch,SetStateAction} from 'react';
-import type {Store,User} from './identity';
+import type {Avatar,Store,User} from './identity';
 import type {DiscoverAgent} from './agent-directory';
 import {roomsFor,setRoomRole,closeOwnedDiscussion,leaveStudentDiscussion} from './discussion-rooms';
 import type {RoomView} from './discussion-rooms';
@@ -23,8 +23,9 @@ import {GeneralConversationPane} from './general-conversation-pane';
 import {useReplyReadAloud} from './reply-read-aloud';
 import {VoiceNotice} from './voice-notice';
 import {ConversationVoiceControls} from './conversation-voice-controls';
-import {generalChats,generalKey,updateGeneralChat} from './general-conversation';
+import {generalChats,generalKey,startPersonalAvatarChat,updateGeneralChat} from './general-conversation';
 import {ProfilePhoto} from './profile-photo-field';
+import {avatarBlocked} from './avatar-moderation';
 import './conversation-home.css';
 
 type Shared={store:Store;user:User;setStore:Dispatch<SetStateAction<Store>>;platform:DiscoverAgent[];leaveGuard?:{current:(()=>boolean)|null}};
@@ -84,6 +85,23 @@ function TargetPicker({targets,categories,onClose,onConfirm,onBrowse,resourcesOn
  </div></div>;
 }
 
+function PersonalAvatarPicker({avatars,onClose,onConfirm,initialId}:{avatars:Avatar[];onClose:()=>void;onConfirm:(avatar:Avatar)=>void;initialId?:number}){
+ const [query,setQuery]=useState(''),[selected,setSelected]=useState<number|null>(initialId??null);
+ const dialog=useDialogKeyboard(true,onClose);
+ const visible=avatars.filter(a=>(a.name+' '+a.intro).toLowerCase().includes(query.trim().toLowerCase()));
+ return <div className="conversation-dialog-backdrop" onMouseDown={e=>{if(e.target===e.currentTarget)onClose()}}>
+  <div className="conversation-dialog conversation-target-dialog personal-avatar-picker" role="dialog" aria-modal="true" aria-labelledby="personal-avatar-picker-title" ref={dialog}>
+   <div className="conversation-dialog-head"><div><h2 id="personal-avatar-picker-title">选择个人分身</h2><p>选择已创建的分身直接开始对话，无需发布或通过资源审核。</p></div><button type="button" onClick={onClose} aria-label="关闭个人分身选择">×</button></div>
+   <input aria-label="搜索个人分身" placeholder="搜索分身名称或介绍" value={query} onChange={e=>setQuery(e.target.value)}/>
+   <div className="conversation-picker-list" aria-label="已创建的个人分身">{visible.map(avatar=><label className={'conversation-option '+(selected===avatar.id?'selected':'')} key={avatar.id}>
+    <span className={'conversation-option-icon '+(avatar.image?'has-avatar':'')}>{avatar.image?<img src={avatar.image} alt=""/>:<TargetIcon kind="学习辅导"/>}</span>
+    <span className="conversation-option-copy"><b>{avatar.name}</b><small>个人分身 · 仅本人使用</small>{avatar.intro&&<span className="conversation-option-description">{avatar.intro}</span>}</span><input type="checkbox" checked={selected===avatar.id} aria-label={'选择 '+avatar.name} onChange={()=>setSelected(old=>old===avatar.id?null:avatar.id)}/>
+   </label>)}{!visible.length&&<div className="conversation-picker-empty" role="status"><b>{query?'没有匹配的个人分身':'还没有可用的个人分身'}</b><p>{query?'试试其他名称或关键词。':'先在分身管理中创建个人分身，再回来选择。'}</p></div>}</div>
+   <div className="conversation-dialog-actions"><span>已创建 {avatars.length} 个可用分身 · 已选 {selected===null?0:1} 个</span><button type="button" onClick={onClose}>取消</button><button type="button" className="primary" disabled={selected===null||!avatars.some(a=>a.id===selected)} onClick={()=>{const avatar=avatars.find(a=>a.id===selected);if(avatar)onConfirm(avatar)}}>进入会话</button></div>
+  </div>
+ </div>;
+}
+
 function TeachingGroupPicker({store,user,rooms,onClose,onOpen,onManage,onCreate}:{store:Store;user:User;rooms:ReturnType<typeof roomsFor>;onClose:()=>void;onOpen:(id:string)=>void;onManage?:()=>void;onCreate?:()=>void}){
  const [query,setQuery]=useState(''),[source,setSource]=useState<'all'|'student'|'teacher'>('all');
  const dialog=useDialogKeyboard(true,onClose);
@@ -140,8 +158,9 @@ function GroupMembersDialog({room,store,user,platform,setStore,onClose,onEdit,on
  </div></div>;
 }
 
-export function ConversationHome({store,user,setStore,platform,initialRoomId,onBrowse,onManageGroups,standalone=false,leaveGuard}:Shared&{initialRoomId?:string;onBrowse?:()=>void;onManageGroups?:()=>void;standalone?:boolean}){
+export function ConversationHome({store,user,setStore,platform,initialRoomId,initialAvatarId,onInitialAvatarHandled,onBrowse,onManageGroups,standalone=false,leaveGuard}:Shared&{initialRoomId?:string;initialAvatarId?:number;onInitialAvatarHandled?:()=>void;onBrowse?:()=>void;onManageGroups?:()=>void;standalone?:boolean}){
  const targets=conversationTargets(store,user,platform),rooms=roomsFor(store,user,platform).filter(r=>r.valid);
+ const personalAvatars=(store.personal[user.id]?.avatars||[]).filter(a=>!avatarBlocked(store,user.id,a.id));
  const favorites=favoriteConversationKeys(store,user),sessions=marketSessions(store,{userId:user.id});
  const drafts=conversationDrafts(user.id);
  const freshWorkspace=useRef(standalone);
@@ -162,7 +181,7 @@ export function ConversationHome({store,user,setStore,platform,initialRoomId,onB
  const [selection,setSelection]=useState(()=>{const latest=sessions.find(c=>!c.archivedAt),general=generalChats(store,user).find(c=>!c.archivedAt);return initialRoomId&&rooms.some(r=>r.id===initialRoomId)?'room:'+initialRoomId:standalone||drafts.fresh?'':general&&(!latest||general.updatedAt>latest.updatedAt)?generalKey(general.id):latest?threadKey(latest.id):''});
  useEffect(()=>{if(transferredDraft&&selection===transferredDraft.key)setTransferredDraft(null)},[transferredDraft,selection]);
  const [selected,setSelected]=useState<string[]>(()=>selection?[selection]:[]);
- const [picker,setPicker]=useState<'choose'|'groups'|'create-group'|'edit-group'|'rename'|null>(null),[notice,setNotice]=useState(''),[showHelp,setShowHelp]=useState(false),[showMembers,setShowMembers]=useState(false),[favoritesOnly,setFavoritesOnly]=useState(false),[showArchived,setShowArchived]=useState(false);
+ const [picker,setPicker]=useState<'choose'|'personal-avatars'|'groups'|'create-group'|'edit-group'|'rename'|null>(null),[notice,setNotice]=useState(''),[showHelp,setShowHelp]=useState(false),[showMembers,setShowMembers]=useState(false),[favoritesOnly,setFavoritesOnly]=useState(false),[showArchived,setShowArchived]=useState(false);
  const [mobileListOpen,setMobileListOpen]=useState(false),[marketVoiceHost,setMarketVoiceHost]=useState<HTMLDivElement|null>(null);
  const section=useRef<HTMLElement>(null),log=useRef<HTMLDivElement>(null);
  const session=selection.startsWith('thread:')?sessions.find(c=>threadKey(c.id)===selection):undefined;
@@ -227,6 +246,22 @@ export function ConversationHome({store,user,setStore,platform,initialRoomId,onB
   else setNotice('所选对象已不可用，请重新选择。');
   setPicker(null);
  }
+ function confirmPersonalAvatar(avatar:Avatar){
+  if(!canLeaveRequest()||!leaveNewDraft())return;
+  const result=startPersonalAvatarChat(store,user,avatar.id);
+  if(!result){setNotice('个人分身不可用，请刷新后重试。');setPicker(null);return}
+  setStore(result.store);freshWorkspace.current=false;
+  const key=generalKey(result.id);
+  setGeneralDrafts(old=>old[key]?old:{...old,[key]:{text:'',file:null,listening:false}});
+  setSelection(key);setSelected(old=>[key,...old.filter(k=>k!==key)]);
+  setFavoritesOnly(false);setQuery('');setNotice('');setShowHelp(false);setMobileListOpen(false);setPicker(null);
+ }
+ useEffect(()=>{
+  if(initialAvatarId===undefined)return;
+  const avatar=personalAvatars.find(item=>item.id===initialAvatarId);
+  if(avatar)confirmPersonalAvatar(avatar);else setNotice('个人分身不可用，请重新选择。');
+  onInitialAvatarHandled?.();
+ },[initialAvatarId]);
 
  const recent=[...new Set([...selected,...sessions.map(c=>threadKey(c.id)),...generalChats(store,user).filter(c=>c.messages.length>0).map(c=>generalKey(c.id)),...rooms.filter(r=>r.messages.length||r.productKeys!==undefined).map(r=>'room:'+r.id),...favorites])].filter(k=>{
   const c=sessions.find(s=>threadKey(s.id)===k),g=generalChats(store,user).find(c=>generalKey(c.id)===k);
@@ -256,6 +291,7 @@ export function ConversationHome({store,user,setStore,platform,initialRoomId,onB
  <button type="button" className="chat-favorite-nav" aria-label="查看收藏会话" aria-pressed={favoritesOnly} onClick={openFavorites}><Star size={17} aria-hidden="true"/>收藏会话</button>
  <button type="button" className="chat-groups" onClick={()=>setPicker(user.role==='教师端'?'create-group':'groups')}><UsersRound size={17} aria-hidden="true"/>小组讨论</button>
  <button type="button" className="chat-choose" onClick={()=>{if(newListening){setNotice('请先停止语音输入。');return}setPicker('choose')}}><MessagesSquare size={17} aria-hidden="true"/>选择智能服务<ChevronRight className="chat-nav-chevron" size={14} aria-hidden="true"/></button>
+ <button type="button" className="chat-choose chat-personal-avatar" onClick={()=>{if(newListening){setNotice('请先停止语音输入。');return}setPicker('personal-avatars')}}><MessagesSquare size={17} aria-hidden="true"/>选择个人分身<ChevronRight className="chat-nav-chevron" size={14} aria-hidden="true"/></button>
  </nav>
  <div className="chat-session-search"><Search size={15} aria-hidden="true"/><input type="search" aria-label={favoritesOnly?'搜索收藏':'搜索会话'} placeholder={favoritesOnly?'搜索收藏':'搜索会话'} value={query} onChange={e=>setQuery(e.target.value)}/>{query&&<button type="button" aria-label="清除会话搜索" onClick={()=>setQuery('')}>×</button>}</div>
  {!favoritesOnly&&(sessions.some(c=>c.archivedAt)||generalChats(store,user).some(c=>c.archivedAt))&&<label className="chat-archive-filter"><input type="checkbox" checked={showArchived} onChange={e=>{setShowArchived(e.target.checked);if(!e.target.checked&&(session?.archivedAt||general?.archivedAt))setSelection('')}}/> 显示已归档</label>}
@@ -270,8 +306,8 @@ export function ConversationHome({store,user,setStore,platform,initialRoomId,onB
  {!rows.length&&<div className="chat-list-empty" role="status"><MessageSquareText size={21} aria-hidden="true"/><b>{query?'没有匹配的会话':favoritesOnly?'暂无收藏会话':'暂无最近会话'}</b><span>{query?'试试其他关键词':favoritesOnly?'在会话旁点击星标即可收藏':'发送消息后会显示在这里'}</span></div>}
  </div></div>
  <div className="chat-workspace-pane">
- <div className="chat-pane-head"><span className={'conversation-option-icon '+(target?.image?'has-avatar':'')}>{target?.image?<img src={target.image} alt=""/>:<TargetIcon kind={room?'群聊':target?.category||'学习辅导'}/>}</span>
- <div><h3>{general||!target&&!room?translate('智能对话'):target?.name||'聊天窗口'}</h3>{!general&&target&&<p>{room?'授权群聊':target.available?(target.detail||target.kind):'历史记录 · 仅供查看'}</p>}</div>
+ <div className="chat-pane-head"><span className={'conversation-option-icon '+((target?.image||general?.avatarId!==undefined)?'has-avatar':'')}>{general?.avatarId!==undefined&&store.personal[user.id]?.avatars.find(a=>a.id===general.avatarId)?.image?<img src={store.personal[user.id]?.avatars.find(a=>a.id===general.avatarId)?.image} alt=""/>:target?.image?<img src={target.image} alt=""/>:<TargetIcon kind={room?'群聊':target?.category||'学习辅导'}/>}</span>
+ <div><h3>{general?.avatarId!==undefined?store.personal[user.id]?.avatars.find(a=>a.id===general.avatarId)?.name||general.title:general||!target&&!room?translate('智能对话'):target?.name||'聊天窗口'}</h3>{general&&<p>{general.avatarId===undefined?'智能对话':'个人分身对话 · 按实际 Token 计费'}</p>}{!general&&target&&<p>{room?'授权群聊':target.available?(target.detail||target.kind):'历史记录 · 仅供查看'}</p>}</div>
  {(general||!target&&!room)&&<ConversationVoiceControls reader={reader}/>}
  {target&&entryKey.startsWith('service:')&&<div ref={setMarketVoiceHost} className="chat-pane-voice-slot"/>}
  {target&&selection&&<button type="button" className="chat-favorite-current" aria-label={favorites.includes(selection)?'取消收藏当前会话':'收藏当前会话'} aria-pressed={favorites.includes(selection)} onClick={()=>setStore(s=>toggleFavoriteConversation(s,user,platform,selection))}>{favorites.includes(selection)?'★ 已收藏':'☆ 收藏'}</button>}
@@ -284,11 +320,11 @@ export function ConversationHome({store,user,setStore,platform,initialRoomId,onB
  {notice&&<p role="alert">{notice}</p>}
    {room?<><div ref={log} className="home-chat-history home-room-history" role="log" aria-label="群聊记录">{room.messages.length?room.messages.map(m=>{const sender=store.users.find(u=>u.id===m.senderId),senderName=room.people.find(p=>p.id===m.senderId)?.name||sender?.name||'成员',replyImage=m.serviceReply&&(marketEntries(store,platform).find(e=>e.key===m.serviceReply?.serviceKey||e.name===m.serviceReply?.name)?.image||room.agentViews.find(a=>a.name===m.serviceReply?.name)?.image||platform.find(a=>a.name===m.serviceReply?.name)?.image);return <Fragment key={m.id}><div className={'home-room-message '+(m.senderId===user.id?'own':'')}><div className="home-room-sender"><ProfilePhoto className="home-room-avatar" photo={sender?.profilePhoto} name={senderName}/><span className="home-room-sender-name">{senderName}</span></div><div className="home-room-message-content"><div className="home-room-message-meta"><time dateTime={m.time}>{new Date(m.time).toLocaleTimeString(document.documentElement.lang,{hour:'2-digit',minute:'2-digit',hour12:false})}</time></div><div className="home-room-bubble">{m.q}{m.attachment&&<AttachmentView attachment={m.attachment}/>}</div></div></div>{m.serviceReply&&<RoomServiceReply message={m} fallbackImage={replyImage}/>}</Fragment>}):<p className="home-chat-empty">群聊暂无消息，发送第一条消息开始交流。</p>}</div>
  <RoomComposer key={room.id} store={store} user={user} platform={platform} setStore={setStore} roomId={room.id} drafts={drafts.rooms} onBusyChange={setModelBusy}/></>:
- general?<GeneralConversationPane reader={paneReader} key={general.id} store={store} user={user} setStore={setStore} id={general.id} onBusyChange={setModelBusy} onCreated={()=>{}} draft={generalDraft.text} setDraft={text=>updateGeneralDraft({text})} file={generalDraft.file} setFile={file=>updateGeneralDraft({file})} listening={generalDraft.listening} setListening={listening=>updateGeneralDraft({listening})}/>:
+ general?<GeneralConversationPane reader={paneReader} key={general.id} store={store} user={user} setStore={setStore} id={general.id} personaAvatar={general.avatarId===undefined?undefined:store.personal[user.id]?.avatars.find(a=>a.id===general.avatarId)} onBusyChange={setModelBusy} onCreated={()=>{}} draft={generalDraft.text} setDraft={text=>updateGeneralDraft({text})} file={generalDraft.file} setFile={file=>updateGeneralDraft({file})} listening={generalDraft.listening} setListening={listening=>updateGeneralDraft({listening})}/>:
  target?<div className="conversation-home-market"><MarketConversation key={selection} initialText={transferredDraft?.key===selection?transferredDraft.text:undefined} drafts={drafts.products} store={store} setStore={setStore} platform={platform} principal={{userId:user.id}} entryKey={entryKey} sessionId={session?.id} onBusyChange={setModelBusy} hideFeedback embeddedWorkspace managedPlatform={target.kind==='资源商品'||entryKey.startsWith('service:')} voiceControlsHost={marketVoiceHost}/></div>:
  <GeneralConversationPane reader={paneReader} key={'fresh:'+focusNew} focusOnMount store={store} user={user} setStore={setStore} onBusyChange={setModelBusy} onCreated={(id,remaining)=>{freshWorkspace.current=false;const key=generalKey(id);newlyCreatedVoiceScope.current=key;setGeneralDrafts(old=>({...old,[key]:{...remaining,listening:false}}));setNewDraft('');setNewFile(null);setSelection(key);setSelected(old=>[key,...old.filter(k=>k!==key)]);setNotice('')}} draft={newDraft} setDraft={setNewDraft} file={newFile} setFile={setNewFile} listening={newListening} setListening={setNewListening}/>}
  </div></div>
- {picker==='rename'&&(session||general)?<RenameConversation key={(session||general)!.id} session={(session||general)!} onClose={()=>setPicker(null)} onSave={title=>{if(session)setStore(s=>updateMarketConversation(s,{userId:user.id},session.id,{title}));else if(general)setStore(s=>updateGeneralChat(s,user,general.id,{title}));setPicker(null)}}/>:(picker==='create-group'||picker==='edit-group'&&room)?<TeacherDiscussionCreate key={picker==='edit-group'?room?.id:'new'} room={picker==='edit-group'?room:undefined} store={store} user={user} platform={platform} setStore={setStore} onClose={()=>setPicker(null)} onExisting={()=>setPicker('groups')} onBeforeCreate={()=>canLeaveRequest()&&leaveNewDraft()} onCreated={id=>{activate('room:'+id,false,true);setPicker(null)}}/>:picker==='groups'?<TeachingGroupPicker store={store} user={user} rooms={rooms} onClose={()=>setPicker(null)} onOpen={id=>{if(activate('room:'+id))setPicker(null)}} onManage={user.role==='教师端'&&onManageGroups?()=>{setPicker(null);onManageGroups()}:undefined} onCreate={()=>setPicker('create-group')}/>: picker==='choose'&&<TargetPicker targets={targets} categories={enabledServiceCategories(store)} resourcesOnly={user.role==='教师端'} onClose={()=>setPicker(null)} onConfirm={confirm} onBrowse={onBrowse?()=>{if(newListening){setNotice('请先停止语音输入。');return}setPicker(null);onBrowse()}:undefined}/>}
+ {picker==='rename'&&(session||general)?<RenameConversation key={(session||general)!.id} session={(session||general)!} onClose={()=>setPicker(null)} onSave={title=>{if(session)setStore(s=>updateMarketConversation(s,{userId:user.id},session.id,{title}));else if(general)setStore(s=>updateGeneralChat(s,user,general.id,{title}));setPicker(null)}}/>:(picker==='create-group'||picker==='edit-group'&&room)?<TeacherDiscussionCreate key={picker==='edit-group'?room?.id:'new'} room={picker==='edit-group'?room:undefined} store={store} user={user} platform={platform} setStore={setStore} onClose={()=>setPicker(null)} onExisting={()=>setPicker('groups')} onBeforeCreate={()=>canLeaveRequest()&&leaveNewDraft()} onCreated={id=>{activate('room:'+id,false,true);setPicker(null)}}/>:picker==='groups'?<TeachingGroupPicker store={store} user={user} rooms={rooms} onClose={()=>setPicker(null)} onOpen={id=>{if(activate('room:'+id))setPicker(null)}} onManage={user.role==='教师端'&&onManageGroups?()=>{setPicker(null);onManageGroups()}:undefined} onCreate={()=>setPicker('create-group')}/>:picker==='personal-avatars'?<PersonalAvatarPicker avatars={personalAvatars} initialId={general?.avatarId} onClose={()=>setPicker(null)} onConfirm={confirmPersonalAvatar}/>:picker==='choose'&&<TargetPicker targets={targets} categories={enabledServiceCategories(store)} resourcesOnly={user.role==='教师端'} onClose={()=>setPicker(null)} onConfirm={confirm} onBrowse={onBrowse?()=>{if(newListening){setNotice('请先停止语音输入。');return}setPicker(null);onBrowse()}:undefined}/>}
  {showMembers&&room&&<GroupMembersDialog key={room.id} busy={modelBusy} onExited={()=>{setShowMembers(false);setSelection('');setNotice('小组会话已关闭或退出。')}} room={room} store={store} user={user} platform={platform} setStore={setStore} onEdit={room.canManage&&room.productKeys!==undefined?()=>{setShowMembers(false);setPicker('edit-group')}:undefined} onClose={()=>setShowMembers(false)}/>}
  </section>;
 }

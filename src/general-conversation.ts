@@ -12,9 +12,9 @@ import type {GrsaiResult} from './grsai-client.ts';
 import {contentBlocked} from './content-safety.ts';
 import {conversationReviewModels,requestsIndependentReview} from './conversation-review.ts';
 
-export type GeneralChat={id:string;title:string;updatedAt:string;archivedAt?:string;messages:{id:string;role:'user'|'assistant';text:string;attachment?:ChatAttachment;usageId?:string;reviewUsageId?:string;reviewNote?:string;documentText?:string}[]};
+export type GeneralChat={id:string;title:string;updatedAt:string;archivedAt?:string;avatarId?:number;messages:{id:string;role:'user'|'assistant';text:string;attachment?:ChatAttachment;usageId?:string;reviewUsageId?:string;reviewNote?:string;documentText?:string}[]};
 export const generalKey=(id:string)=>'general:'+id;
-export function generalContext(chat:GeneralChat|undefined,text:string,documentText?:string,documentName?:string){
+export function generalContext(chat:GeneralChat|undefined,text:string,documentText?:string,documentName?:string):{role:'system'|'user'|'assistant';content:string}[]{
  const withDocument=(body:string,doc?:string,name?:string)=>doc?body+'\n\n附件「'+(name||'文档')+'」正文（供参考）\n'+doc:body;
  const previous=(chat?.messages||[]).slice(-24).map(m=>({role:m.role,content:withDocument(m.text,m.documentText,m.attachment?.name)}));
  // Keep complete turns within the context budget.
@@ -24,6 +24,14 @@ export function generalContext(chat:GeneralChat|undefined,text:string,documentTe
 export function generalChats(s:Store,u:User):GeneralChat[]{
  const actor=activeUser(s,u.id);
  return actor&&['学生端','教师端'].includes(actor.role)?s.personal[actor.id]?.generalChats||[]:[];
+}
+export function startPersonalAvatarChat(s:Store,u:User,avatarId:number){
+ const actor=activeUser(s,u.id),avatar=s.personal[u.id]?.avatars.find(a=>a.id===avatarId);
+ if(!actor||!avatar)return undefined;
+ const existing=generalChats(s,u).find(chat=>chat.avatarId===avatarId&&!chat.archivedAt);
+ if(existing)return {id:existing.id,store:s};
+ const chat:GeneralChat={id:crypto.randomUUID(),title:avatar.name,avatarId,updatedAt:new Date().toISOString(),messages:[]};
+ return {id:chat.id,store:{...s,personal:{...s.personal,[u.id]:{...s.personal[u.id],generalChats:[chat,...generalChats(s,u)]}}}};
 }
 export function generalRoute(s:Store,u:User,text:string,hasImage:boolean,preferredId?:number){
  const actor=activeUser(s,u.id),r=routingFor(s);
@@ -37,7 +45,7 @@ export function generalRoute(s:Store,u:User,text:string,hasImage:boolean,preferr
  if(!connection)return;
  return {model,connection,local:isLocalConnection(connection)};
 }
-export function completeGeneralTurn(s:Store,u:User,id:string|undefined,modelId:number,text:string,result:GrsaiResult,attachment?:ChatAttachment,preferredId?:number,authorization?:TokenAuthorization,documentText?:string,review?:{authorization:TokenAuthorization;result:GrsaiResult},reviewNote?:string){
+export function completeGeneralTurn(s:Store,u:User,id:string|undefined,modelId:number,text:string,result:GrsaiResult,attachment?:ChatAttachment,preferredId?:number,authorization?:TokenAuthorization,documentText?:string,review?:{authorization:TokenAuthorization;result:GrsaiResult},reviewNote?:string,avatarId?:number){
  const route=generalRoute(s,u,text,!!attachment&&/\.(png|jpe?g|webp|gif|bmp)$/i.test(attachment.name),preferredId);
  if(!route||route.model.id!==modelId||contentBlocked(s,text,'对话输入'))return;
  const chats=generalChats(s,u),old=id?chats.find(c=>c.id===id):undefined;
@@ -54,7 +62,7 @@ export function completeGeneralTurn(s:Store,u:User,id:string|undefined,modelId:n
   if(settled!==next){next=settled;answer=review.result;reviewUsageId=review.authorization.id}
   else reviewNote='独立复核结果未完成积分结算，已保留首次回答。';
  }
- const time=new Date().toISOString(),chat:GeneralChat={id:old?.id||crypto.randomUUID(),title:old?.title||text.slice(0,36),updatedAt:time,
+ const time=new Date().toISOString(),chat:GeneralChat={id:old?.id||crypto.randomUUID(),title:old?.title||text.slice(0,36),avatarId:old?.avatarId??avatarId,updatedAt:time,
   messages:[...(old?.messages||[]),{id:crypto.randomUUID(),role:'user',text,attachment,documentText},{id:crypto.randomUUID(),role:'assistant',text:answer.text,usageId:auth.id,reviewUsageId,reviewNote}]};
  return {id:chat.id,store:{...next,personal:{...next.personal,[u.id]:{...next.personal[u.id],generalChats:[chat,...chats.filter(c=>c.id!==chat.id)]}}}};
 }

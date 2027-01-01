@@ -1,14 +1,17 @@
 import type {Store,User,Model} from './identity';
 import type {GrsaiResult} from './grsai-client';
 import {courseIds} from './identity';
-import {courseAIGateway} from './course-ai-gateway';
-import {loadStudentAIConfig,selectedStudentModel} from './student-ai-client';
+import {courseAIGateway,courseAIAvailable} from './course-ai-gateway';
+import {loadStudentAIConfig,selectedStudentModel,studentModelReady} from './student-ai-client';
 import {modelConnection,isLocalConnection,requestModelConnection} from './model-connection';
 import {resolveModelRoute} from './model-routing';
 import {modelPointRates} from './model-point-pricing';
 import {spendablePoints} from './wallet-allocation';
+import {generalRoute} from './general-conversation';
+import {authorizeToken} from './token-accounting';
 import {parseStudioCards,studioSystem,studioTextKinds,studioOutputTokens,studioCardsIssue} from '../shared/studio-format.mjs';
-import {quizSources} from './student-quiz-ai';
+import {quizSources,parseAIQuiz} from './student-quiz-ai';
+import type {StudentQuizType} from './student-quiz-ai';
 import type {StudioKind,StudioOutput} from './studio-tasks';
 
 export async function generateCourseCards(store:Store,user:User,courseId:number,mode:string,kind:StudioKind|'教案提纲',
@@ -47,4 +50,33 @@ export async function generateStudentStudio(store:Store,user:User,courseId:numbe
  if(kind==='自测题'||kind==='音频播客')throw Error('不支持的学习资源类型。');
  const {model,result,cards}=await generateCourseCards(store,user,courseId,mode,kind,files,requestId,cardCount,avoidHeadings);
  return {model,result,output:{kind,cards}};
+}
+
+/** Generate a personal Studio resource from student-provided text without a course scope. */
+export async function generateIndependentStudio(store:Store,user:User,kind:StudioKind,content:string,requestId:string,count=6,quizType:StudentQuizType='单选题'){
+ const text=content.trim();if(text.length<4||text.length>12000)throw Error('请输入 4–12000 个字符的主题或学习内容。');
+ if(!studioTextKinds.includes(kind)&&kind!=='自测题')throw Error('当前资源类型暂不支持个人生成。');
+ const route=generalRoute(store,user,'生成个人学习资源：'+kind+'。'+text.slice(0,300),false);
+ if(!route)throw Error('暂无可用于个人创作的通用模型，请联系管理员检查模型路由。');
+ const authorization=authorizeToken(store,user,route.model.id,'个人学习资源创作','个人');
+ if(!authorization)throw Error('当前模型或可用积分无法授权本次创作。');
+ const files=[{name:'个人输入',assetId:'personal',sections:[{label:'个人提供内容',text}]}],sources=quizSources(files);
+ if(!sources.length)throw Error('未能读取个人输入内容。');
+ const targetCount=kind==='自测题'?Math.min(20,Math.max(1,count)):count;
+ const system=kind==='自测题'
+  ?'你是学习资源设计助手。根据学生提供的个人主题或学习内容生成恰好 '+targetCount+' 道'+quizType+'，适合自主学习。没有课程资料时可运用通用知识，但不要声称内容来自教材或课程。每题提供简明正确答案、解释和明确的资料依据；source 必须使用给定编号，evidence 必须摘录学生输入中的原文。'+(quizType==='多选题'?'每题提供四个选项和至少两个正确索引，只输出 correctAnswers 数组。':'每题提供四个选项，correct 为从 0 开始的索引。')+'只输出 JSON：{"questions":[{"question":"题干","options":["A","B","C","D"],'+(quizType==='多选题'?'"correctAnswers":[0,2]':'"correct":0')+',"explanation":"解释","source":"D1","evidence":"原文摘录"}]}。'
+  :studioSystem(kind,targetCount);
+ const input=JSON.stringify({question:'生成个人使用的'+kind,kind,...(kind==='自测题'?{count:targetCount,type:quizType}:kind==='记忆闪卡'?{cardCount:targetCount}:{}),sources});
+ const messages=[{role:'user' as const,content:system+'\n\n请依据以下 JSON 输入生成结果：\n'+input}];
+ const result=route.local&&import.meta.env?.DEV
+  ?await requestModelConnection(route.connection,route.model.name,'',messages,new AbortController().signal,true)
+  :await (async()=>{const available=await courseAIAvailable(new AbortController().signal),shared=available.configs.find(c=>studentModelReady(route.model,c));if(!shared)throw Error('平台尚未发布当前通用模型，请联系管理员检查模型配置。');return courseAIGateway<GrsaiResult>('general-ai-chat',{modelId:route.model.id,revision:shared.revision,id:requestId,messages})})();
+ if(kind==='自测题'){
+  const parsed=parseAIQuiz(result.text,targetCount,sources,undefined,quizType);
+  if(!parsed)throw Error('个人自测题未通过格式或原文依据校验，请调整输入后重试。');
+  const quiz=parsed.map(q=>({type:q.type,question:q.question,answer:q.type==='多选题'?q.correctAnswers.map(i=>q.options[i]).join('、'):q.options[q.correct],correctAnswers:q.correctAnswers.map(i=>q.options[i]),options:q.options,source:q.source,label:sources.find(s=>s.id===q.source)?.section||'个人提供内容',explanation:q.explanation,evidence:q.evidence}));
+  return {authorization,model:route.model,result,output:{kind,focus:text.slice(0,120),cards:sources.map(s=>({heading:s.section,text:s.text,source:s.material,label:s.section})),quiz} satisfies StudioOutput};
+ }
+ const cards=parseStudioCards(result.text,sources,kind,targetCount);if(!cards){const issue=studioCardsIssue(result.text,sources,kind,targetCount);throw Error((issue==='format'?'个人学习资源未通过结构校验':'个人学习资源的内容或原文引用未通过校验')+'，请调整输入后重试。');}
+ return {authorization,model:route.model,result,output:{kind,focus:text.slice(0,120),cards:cards.map(c=>({heading:c.heading,text:c.text,source:sources.find(s=>s.id===c.source)!.material,label:sources.find(s=>s.id===c.source)!.section,evidence:c.evidence,...(c.parent!==undefined?{parent:c.parent}:{})}))} satisfies StudioOutput};
 }

@@ -512,6 +512,7 @@ JPG、PNG、WebP，最大 5 MB，自动居中裁剪。|JPG, PNG or WebP, up to 5
 手工填写题目|Enter Questions Manually
 关联教材|Linked Textbook
 未作答|Not Answered
+已作答 / 未作答|Answered / Not Answered
 我的作答|My Answer
 参考答案|Reference Answer
 教师评语|Teacher Feedback
