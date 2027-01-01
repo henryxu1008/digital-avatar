@@ -79,8 +79,8 @@ export async function submitPractice(me:Me,courseId:number,body:QuizInput){
 export function examKey(item:{id:string;courseId:number;version:number;schoolPractice?:QuizQuestion['schoolPractice']}){
  return item.schoolPractice?practiceId(item.courseId,item.id,item.version,item.schoolPractice.revision):item.id;
 }
-export function checkExamSelection(snapshot:Awaited<ReturnType<typeof readSchoolPractice>>,kind:'bank'|'wrong',ids:string[]){
- const available=new Set(kind==='bank'?snapshot.questions.map(examKey):
+export function checkExamSelection(snapshot:Awaited<ReturnType<typeof readSchoolPractice>>,kind:'bank'|'wrong'|'quiz',ids:string[]){
+ const available=new Set(kind!=='wrong'?snapshot.questions.map(examKey):
   snapshot.attempts.filter(a=>!(a.isCorrect??a.selected===a.correct)).map(a=>a.id));
  if(ids.some(id=>!available.has(id)))throw stale();
 }

@@ -58,6 +58,9 @@ try{
  await page.goto(origin);
  await page.evaluate(({s,key})=>{localStorage.setItem(key,JSON.stringify(s));sessionStorage.setItem('digital-avatar-session-v2','T001')},{s,key:STORE_KEY});
  await page.goto(origin+'/#/'+encodeURIComponent('教师端')+'/'+encodeURIComponent('学情分析'));await page.reload();
+ await page.getByRole('button',{name:'班级学习情况',exact:true}).click();
+ const classRow=page.getByRole('row').filter({hasText:s.classes.find(c=>c.id===s.courses.find(c=>c.id===1).classId).name});
+ await classRow.getByRole('button',{name:'班级明细',exact:true}).click();
  await page.getByRole('button',{name:/打开 AI 学情分析/}).click();
  const wb=page.locator('.teach-workspace'),input=wb.getByLabel('教学问题');
  const button=name=>wb.getByRole('button',{name,exact:true});

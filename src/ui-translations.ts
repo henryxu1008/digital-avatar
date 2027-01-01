@@ -11,6 +11,9 @@ export const extraTranslations=`
 返回学习数据概览|Back to the learning analytics overview
 将选中的|Add the current Q&A selection to the draft:
 条问答加入待保存草稿。请选择学生实际可以使用的范围。|in total. Choose a scope your students can access.
+选择自测题目|Choose self-test questions
+已默认选中本课程全部开放题目，可取消不想作答的题目后开始。|All available questions are selected by default. Deselect any you do not want before starting.
+请至少选择一道有效自测题。|Choose at least one available self-test question.
 使用当前校园身份访问沙盒。|Use your current campus identity to access the sandbox.
 执行服务暂不可用，当前只显示已保存的学校回执。|The execution service is unavailable. Only saved school receipts are shown.
 使用当前校园身份读取执行产物。|Use your current campus identity to access execution artifacts.
