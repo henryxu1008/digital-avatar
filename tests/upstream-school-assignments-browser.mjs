@@ -181,8 +181,21 @@ test('original assignment pages deliver a bank question to the other class and r
   await reload(first);
   await first.getByText(/已答 1 题 · 当前错题 0 题/).waitFor();
   await first.getByRole('button',{name:/答题历史.*2/}).click();
-  await first.locator('.quiz-history li').nth(1).waitFor();
-  assert.equal(await first.locator('.quiz-history li').count(),2);
+  // A campus authority/practice refresh creates a new history read. The
+  // old rows are intentionally hidden until that query completes; checking
+  // nth(1) and count in separate calls can straddle this loading state.
+  await first.waitForFunction(()=>{
+   const history=document.querySelector('.quiz-history');
+   const rows=history?.querySelectorAll('ol > li');
+   return history?.querySelector('button[aria-expanded="true"]')&&
+    !history.querySelector('[role="status"],[role="alert"]')&&rows?.length===2&&
+    [...rows].every(row=>{const {width,height}=row.getBoundingClientRect();return width>0&&height>0&&getComputedStyle(row).visibility==='visible'});
+  });
+  const attemptHistory=await backend.request('S003','/courses/'+backend.otherCourseId+'/quiz-history');
+  assert.equal(attemptHistory.status,200);
+  assert.equal(attemptHistory.data.total,2);
+  assert.deepEqual(attemptHistory.data.items.map(({questionId,version,revision,selected,correct})=>({questionId,version,revision,selected,correct})),
+   [{questionId:'p1',version:1,revision:2,selected:0,correct:0},{questionId:'p1',version:1,revision:1,selected:1,correct:0}]);
   assert.equal(writes.length,6);
   assert.equal((await backend.request('S001','/courses/'+backend.courseId+'/quiz-history')).data.total,0);
   const bank=await classroom('T001','AI出题');
@@ -487,10 +500,25 @@ async function teacherDraftRecovery(t,backend,office,qa,open,classroom){
   const generatedReply=await generated;
   assert.equal(generatedReply.status(),200,await generatedReply.text());
   await button(recovery,'审核题目').last().click();
+  // Publishing a draft changes the bank revision. Material assets from the
+  // old projection are retired until the newly authorized catalog arrives.
+  // Select a source for the next task only after that real refresh.
+  const materialCatalog=courseApi+'/editions?kind=material&catalog=1';
+  const oldCatalog=await backend.request('T001',materialCatalog);
+  assert.equal(oldCatalog.status,200);
   const before=recovery.waitForResponse(r=>r.url().includes('/editions')&&r.request().method()==='POST');
+  const refreshedCatalog=recovery.waitForResponse(async r=>{
+   const url=new URL(r.url());
+   return r.ok()&&r.request().method()==='GET'&&url.pathname.endsWith(courseApi+'/editions')&&
+    url.searchParams.get('kind')==='material'&&url.searchParams.get('catalog')==='1'&&
+    (await r.json()).bankVersion>oldCatalog.data.bankVersion;
+  });
   await button(recovery.getByRole('region',{name:'题目审校'}),'加入课程题库').click();
   const written=await before;assert.equal(written.status(),200,await written.text());
   const {id:quizId}=await written.json();
+  const currentCatalog=await backend.request('T001',materialCatalog);
+  assert.equal(currentCatalog.status,200);
+  assert.equal((await (await refreshedCatalog).json()).bankVersion,currentCatalog.data.bankVersion);
   const draft=(await backend.request('T001',courseApi+'/editions?kind=quiz&catalog=1')).data.items.find(i=>i.id===quizId);
   assert.equal(draft.content.question.enabled,false);
   assert.equal(draft.content.question.question,'讲义说的是哪项概念？');
@@ -543,8 +571,27 @@ async function teacherDraftRecovery(t,backend,office,qa,open,classroom){
   await button(builder,'清空').click();await button(types,'单选题').click();await button(types,'判断题').click();
   const perType=builder.getByLabel('每种题型');await perType.selectOption('10');
   const progress=guideDevice.getByRole('status',{name:'题目生成进度'});
+  // Force a real campus refresh while the next chunk is reading the model
+  // status. Assignments get a fresh Store object; the authorized course,
+  // source versions and model publication are unchanged.
+  let unchangedRefresh=0;
+  await guideDevice.route('**/api/skill-gateway',async route=>{
+   if(!unchangedRefresh&&route.request().postDataJSON()?.action==='course-ai-status'){
+    unchangedRefresh++;
+    // Observe successful real reads, not only the finally/authority event
+    // (that event also fires on a failed read).
+    const freshMe=guideDevice.waitForResponse(r=>r.ok()&&new URL(r.url()).pathname.endsWith('/api/teaching/v1/me'));
+    const freshWorks=guideDevice.waitForResponse(r=>r.ok()&&new URL(r.url()).pathname.endsWith('/courses/'+backend.otherCourseId+'/works'));
+    await Promise.all([freshMe,freshWorks,guideDevice.evaluate(()=>new Promise(resolve=>{
+     window.addEventListener('school-authority-checked',()=>requestAnimationFrame(()=>requestAnimationFrame(resolve)),{once:true});
+     window.dispatchEvent(new Event('online'));
+    }))]);
+   }
+   await route.fallback();
+  });
   await button(guideDevice,'生成题目').click();
   await progress.getByText('完成 2 / 2 种题型',{exact:true}).waitFor({timeout:90000});
+  assert.equal(unchangedRefresh,1);
   const batch=wireTurns.slice(5),ranges=batch.map(x=>x.input.question.match(/本批(单选题|判断题)第 (\d+) 至 (\d+) 道/));
   assert.equal(batch.length,8);assert.equal(new Set(batch.map(x=>x.id)).size,8);
   assert.equal(ranges.reduce((n,m)=>n+Number(m[3])-Number(m[2])+1,0),20);

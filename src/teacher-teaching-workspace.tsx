@@ -672,7 +672,18 @@ export function TeacherTeachingWorkspace({commitGraph,leaveGuard,store,user,cour
    const result=await requestTeachingAI(store,user,selectedModel,request,messages,controller.signal,retry,()=>{
     verifyScope();
     if(insightDraft&&(!mounted.current||!studyInsightDraftCurrent(latestStore.current,user,course,insightDraft)))throw new StudyInsightDraftStaleError();
-    if(!mounted.current||operation.current!==token||latestStore.current!==store)throw Error('课程或数据已变化，本次未发送。请重新核对。');
+    const current=latestStore.current;
+    // Campus refreshes may replace the outer Store just to refresh assignments.
+    // For a stage or typed batch keep the original school authority, exact
+    // selected material versions, route, model and price; ignore only a
+    // semantically unrelated Store copy. The gateway still rechecks access.
+    const boundSchoolTask=!!store.school&&(!!schoolPrep||batchSend);
+    const unchangedSchoolTask=boundSchoolTask&&current.school===store.school&&
+     (schoolPrep?schoolPrep.scope===currentPrepScope.current:quizBatchScopeRef.current===quizBatchScope)&&
+     exactSelectedSources(current)&&JSON.stringify(resolveModelRoute(current,user,teachingScenes[turnMode],course.id,true))===JSON.stringify(turnRoute)&&
+     JSON.stringify(current.models.find(model=>model.id===selectedModel.id))===JSON.stringify(selectedModel)&&
+     JSON.stringify(modelPointRates(current,selectedModel.id))===JSON.stringify(rates)&&!contentBlocked(current,q,'对话输入');
+    if(!mounted.current||operation.current!==token||(boundSchoolTask?!unchangedSchoolTask:current!==store))throw Error('课程或数据已变化，本次未发送。请重新核对。');
    });
    if(operation.current!==token)return;
    if(store.school&&formalTeaching){
