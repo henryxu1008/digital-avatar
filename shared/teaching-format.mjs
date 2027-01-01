@@ -20,11 +20,13 @@ function lessonText(value){
 }
 export const classroomPromptPrefix='为学生端生成三条课堂答疑快捷问题：';
 export const classroomPromptInstructions='只能使用本轮已选课程资料，返回 JSON：answer 简述结果，sources 列出实际使用的资料编号，studentPrompts 仅三项，每项 label（按钮名称）、prompt（学生问题）、answer（一句供教师核对的参考答案），不编造资料无法支持的答案。';
+export const isExplicitPrepReview=question=>/只做核查[，,；;、\s]*不自动补齐/.test(question||'');
 export function teachingIntent(mode,question=''){
  if(mode==='答疑'&&question.trimStart().startsWith(classroomPromptPrefix))return 'classroom-prompts';
  if(mode!=='备课')return 'other';
  if(/设计学生(?:课前)?预习(?:问题|指令)|设计学生课堂答疑问题|三条点选问题/.test(question))return 'prompts';
  if(/AI补齐并复查/.test(question))return 'repair';
+ if(/根据上一条核查报告[，,\s]*补齐/.test(question))return 'material-revision';
  if(/生成学生学习资料|生成学生自学讲解/.test(question))return 'lesson';
  if(/(?:检查|核查|评估|分析).{0,16}(?:资料|覆盖|完整)|(?:资料|已选内容).{0,16}(?:覆盖情况|完整性|完整度)|覆盖情况|资料完整性/.test(question))return 'coverage';
  if(/(?:根据|按照|结合).{0,16}(?:建议|意见|核查结果|分析).{0,18}(?:完善|补充|修改|调整|优化|修订)|(?:完善|补充|修改|调整|优化|修订).{0,12}(?:这个|这份|上述|当前).{0,5}(?:资料|内容|教案|讲义)/.test(question))return 'material-revision';
@@ -48,8 +50,8 @@ export function normalizeTeachingOutput(raw,sourceCount,mode,requestQuestion='',
   const fallback=['备课','学情分析'].includes(mode)?lessonText(data):'';
   return fallback?JSON.stringify({answer:fallback,sources:[]}):null;
  }
- const intent=prepIntent(mode,requestQuestion,prepStage),lessonRequested=['lesson','material-revision'].includes(intent)||intent==='coverage'&&prepStage!=='review'&&data.coverageComplete===false,reviewRequested=prepStage==='supplement'||['coverage','repair','lesson'].includes(intent),promptRequested=intent==='prompts';
- if(prepStage==='review'&&lessonText(data.lesson))return null;
+ const intent=prepIntent(mode,requestQuestion,prepStage),lessonRequested=['lesson','material-revision'].includes(intent)||intent==='coverage'&&prepStage!=='review'&&!isExplicitPrepReview(requestQuestion)&&data.coverageComplete===false,reviewRequested=prepStage==='supplement'||['coverage','repair','lesson'].includes(intent),promptRequested=intent==='prompts';
+ if((prepStage==='review'||mode==='备课'&&isExplicitPrepReview(requestQuestion))&&lessonText(data.lesson))return null;
  let lesson=lessonRequested?(typeof data.lesson==='string'?data.lesson.trim():lessonText(data.lesson)):'';
  let answer=(typeof data.answer==='string'?data.answer.trim():mode==='备课'||mode==='学情分析'?lessonText(data.answer):'');
  if(mode==='学情分析'&&!answer){
@@ -107,8 +109,8 @@ export function teachingOutputIssue(raw,sourceCount,mode,requestQuestion='',prep
   if(d.answer.length>300000)return 'answer-too-long';
   if(d.lesson!==undefined&&(typeof d.lesson!=='string'||d.lesson.length>300000))return 'lesson-invalid';
   const intent=prepIntent(mode,requestQuestion,prepStage);
-  if(prepStage==='review'&&d.lesson!==undefined)return 'unexpected-lesson';
-  const automaticLesson=intent==='coverage'&&prepStage!=='review'&&d.coverageComplete===false,lessonRequired=['lesson','material-revision'].includes(intent)||automaticLesson;
+  if((prepStage==='review'||mode==='备课'&&isExplicitPrepReview(requestQuestion))&&d.lesson!==undefined)return 'unexpected-lesson';
+  const automaticLesson=intent==='coverage'&&prepStage!=='review'&&!isExplicitPrepReview(requestQuestion)&&d.coverageComplete===false,lessonRequired=['lesson','material-revision'].includes(intent)||automaticLesson;
   if(mode==='备课'&&lessonRequired&&(!d.lesson||!d.lesson.trim()))return 'lesson-missing';
   if(mode==='备课'&&lessonRequired&&d.lesson){const body=d.lesson.split(/\r?\n/).filter(line=>!/^\s{0,3}#{1,6}\s/.test(line)).join('').replace(/\s/g,'');if(body.length<80)return 'lesson-incomplete'}
   if(mode==='备课'&&lessonRequired&&d.lesson&&/(?:净收益|净收入|毛利|成本|收入|利润|金额|总额|差额)[^\n。！？]{0,16}(?:为|是|等于|约为|达到|增加到|减少到)\s*[¥￥]?\s*-?\d+(?:\.\d+)?\s*$/m.test(d.lesson))return 'lesson-dangling-amount';

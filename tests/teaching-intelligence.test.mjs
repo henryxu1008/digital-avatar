@@ -126,3 +126,18 @@ test('only an explicit classroom shortcut Q&A request admits three bounded teach
  assert.equal(issue(prompts.slice(0,2)),'student-prompts-invalid');assert.equal(issue([{...prompts[0],answer:''},...prompts.slice(1)]),'student-prompt-answer-invalid');
  assert.equal(issue([{...prompts[0],answer:'长'.repeat(2001)},...prompts.slice(1)]),'student-prompt-answer-invalid');assert.equal(issue(prompts,'答疑',q,[]),'source-index-invalid');
 });
+
+test('upstream three step preparation displays explicit review-only and complete supplement receipts',()=>{
+ const hit={material:'讲义',assetId:'original',label:'第一章',excerpt:'课程原文'},hits=[hit];
+ const reviewQuestion='检查已选资料对教学目标、重点难点、案例、练习和预习任务的覆盖情况，指出已覆盖与待补充内容；只做核查，不自动补齐。';
+ const supplementQuestion='根据上一条核查报告，补齐缺失的案例、练习和预习任务；课程事实以已选资料为准，并返回完善后的完整资料正文。';
+ const review='范围已核对，预习活动需补充。',lesson='完善后的学生学习资料。'.repeat(10);
+ const reviewOutput=JSON.stringify({answer:'已核查',sources:[1],review,coverageComplete:false});
+ const result=parseTeachingResult(reviewOutput,hits,reviewQuestion,'review');
+ assert.equal(result.review,review);assert.equal(result.coverageComplete,false);assert.equal(result.lesson,undefined);
+ assert.match(teachingMessages('备课',reviewQuestion,hits,[])[0].content,/不自动补齐/);
+ const completed=JSON.stringify({answer:'已补齐',sources:[1],lesson});
+ assert.equal(parseTeachingResult(completed,hits,supplementQuestion,'supplement').lesson,lesson);
+ assert.equal(parseTeachingResult(completed,hits,supplementQuestion).lesson,lesson);
+ assert.equal(parseTeachingResult(completed,hits,'生成学生自学讲解','guide').lesson,lesson);
+});
