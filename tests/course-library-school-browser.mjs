@@ -25,7 +25,7 @@ test('formal course library aggregates exact authorized editions and never merge
  const initial=teachingSnapshot(2);
  const nextClass={id:'C03',name:'另组同名课程班',teacherIds:['T001'],studentIds:[]};
  initial.classes.push(nextClass);
- initial.courses.push({...initial.courses[0],externalId:'AI101-C03-next',classId:'C03',term:'2026-2',groupId:'AI101-2026-2',teacherIds:['T001'],materials:['外组隔离资料.pdf'],resources:[{id:'r2',version:1,title:'外组隔离资料.pdf',enabled:true,content:'另一个学期的课堂资料'}],faqs:[],questions:[]});
+ initial.courses.push({...initial.courses[0],externalId:'AI101-C03-next',classId:'C03',term:'2026-2',groupId:'AI101-2026-1',teacherIds:['T001'],materials:['外组隔离资料.pdf'],resources:[{id:'r2',version:1,title:'外组隔离资料.pdf',enabled:true,content:'另一个学期的课堂资料'}],faqs:[],questions:[]});
  const ids=await replaceRoster(backend.pool,initial),third=ids.get('AI101-C03-next');assert.ok(third);
  const dist=await mkdtemp(join(tmpdir(),'avatar-course-library-'));
  let site,browser;
@@ -87,7 +87,7 @@ test('formal course library aggregates exact authorized editions and never merge
  assert.ok(await first(p).isChecked());assert.equal(await second(p).isChecked(),false);
  const groups=p.getByLabel('选择课程');assert.equal(await groups.locator('option').count(),2);
  assert.equal(await row(p,'外组隔离资料.pdf').count(),0);
- await groups.selectOption(JSON.stringify(['AI101-2026-2','2026-2']));
+ await groups.selectOption(JSON.stringify(['AI101-2026-1','2026-2']));
  await row(p,'外组隔离资料.pdf').waitFor();assert.equal(await first(p).count(),0);assert.equal(await second(p).count(),0);
  await groups.selectOption(JSON.stringify(['AI101-2026-1','2026-1']));
  await row(p,'第一章.pdf').waitFor();assert.ok(await first(p).isChecked());assert.equal(await row(p,'外组隔离资料.pdf').count(),0);
@@ -111,6 +111,20 @@ test('formal course library aggregates exact authorized editions and never merge
  await first(p).uncheck();await second(p).uncheck();
  await p.getByText('请选择查看资料的班级',{exact:true}).waitFor();assert.ok(await button(p,'＋ 上传资料').isDisabled());
  await first(p).check();await second(p).check();
+ // Edit the shared edition by its actual sharing cohort, not the view filter.
+ await button(shared,'编辑信息').click();
+ const sharing=p.getByRole('dialog',{name:'课程资料配置'});
+ assert.equal(await sharing.getByRole('checkbox',{checked:true}).count(),2);
+ await sharing.getByRole('checkbox',{name:/人工智能二班/}).uncheck();
+ await button(sharing,'保存修改').click();await sharing.waitFor({state:'hidden'});
+ await shared.getByText('来源班级：人工智能一班（course:'+backend.courseId+'）',{exact:true}).waitFor({timeout:30000});
+ assert.equal(await shared.getByText(/来源班级：.*人工智能二班/).count(),0);
+ await first(p).uncheck();await shared.waitFor({state:'hidden'});await right.waitFor();assert.equal(await shared.count(),0);
+ await first(p).check();await button(shared,'删除').click();
+ await shared.waitFor({state:'hidden'});await left.waitFor();await right.waitFor();
+ assert.equal(await duplicate.count(),2);
+ assert.equal((await backend.request('T001','/courses/'+backend.courseId+'/editions?kind=material')).data.items.some(r=>r.content.name==='共享课件.pptx'),false);
+ assert.equal((await backend.request('T001','/courses/'+backend.otherCourseId+'/editions?kind=material')).data.items.some(r=>r.content.name==='共享课件.pptx'),false);
  // A read from the second class must keep its exact original path. The
  // teacher authorized only for the first class cannot read that path.
  const peer=await device('T002');assert.equal(await second(peer).count(),0);
