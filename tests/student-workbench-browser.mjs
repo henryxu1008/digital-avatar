@@ -1,6 +1,7 @@
 import {legacySeedStore as seedStore} from './legacy-demo-store.ts';
 import {openDemoPage,startDemoServer} from './demo-vite.mjs';
 import {chromium} from 'playwright';
+import {editPersistedStore,readPersistedStore} from './persisted-store.mjs';
 import assert from 'node:assert/strict';
 import {STORE_KEY} from '../src/identity.ts';
 
@@ -8,7 +9,7 @@ const server=await startDemoServer('student-workbench'),{origin}=server;
 let browser;
 try {
  browser=await chromium.launch({executablePath:process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE||undefined});
- const p=await browser.newPage({viewport:{width:1440,height:900}}),errors=[];
+ const context=await browser.newContext({viewport:{width:1440,height:900}}),p=await context.newPage(),errors=[];
  p.setDefaultTimeout(7000);p.on('pageerror',e=>errors.push(e.message));
  const btn=name=>p.getByRole('button',{name,exact:true});
  await openDemoPage(p,origin,btn('学生端'),{key:STORE_KEY,store:seedStore()});
@@ -58,6 +59,22 @@ try {
  const inlineQuiz=root.locator('.wb-inline-quiz-turn');await inlineQuiz.waitFor();assert.equal(await inlineQuiz.locator('.quiz-sequence-meta').innerText(),'单选题 · 大语言模型\n第 1 / 1 题','inline self-test contains only the selected question');assert.match(await inlineQuiz.locator('.quiz-question-body h3').innerText(),/大语言模型的常见能力/);
  await inlineQuiz.getByRole('button',{name:'结束自测',exact:true}).click();
  assert.equal(await root.locator('.wb-inline-quiz-turn').count(),0);
+ // Another authorized editor can withdraw the open bank while a learner is
+ // selecting. The visible counter and actions must follow the current bank.
+ await startOpenQuiz.click();await quizPicker.waitFor();
+ const other=await p.context().newPage();
+ await other.route(origin+'/second-tab',route=>route.fulfill({contentType:'text/html',body:'<title>Bank update</title>'}));
+ await other.goto(origin+'/second-tab');
+ const attemptsBefore=(await readPersistedStore(other)).quizAttempts?.length??0;
+ await editPersistedStore(other,s=>{s.quizQuestions=s.quizQuestions.map(q=>q.courseId===1?{...q,enabled:false}:q)});
+ await quizPicker.getByText('题目已更新或不再开放，请关闭后重新进入。',{exact:true}).waitFor();
+ assert.equal(await quizPicker.locator('input:checked').count(),0);
+ await quizPicker.getByText('已选 0 / 0 题',{exact:true}).waitFor();
+ assert.equal(await quizPicker.getByRole('button',{name:'开始自测（0题）'}).isDisabled(),true);
+ assert.equal(await quizPicker.getByRole('button',{name:'全选',exact:true}).isDisabled(),true);
+ assert.equal((await readPersistedStore(other)).quizAttempts?.length??0,attemptsBefore);
+ await quizPicker.getByRole('button',{name:'取消',exact:true}).click();
+ await other.close();
  await root.getByRole('button',{name:'课后复习',exact:true}).click();
  await root.locator('textarea').fill('请总结本章重点');
  await root.getByRole('button',{name:'发送',exact:true}).click();
