@@ -1,4 +1,16 @@
 export const extraTranslations=`
+本条保存后继续核对其余|After saving this Q&A entry, you will have
+条问答。|left to review.
+取消尚未送达的试调|Cancel the test request that has not been received
+学校试调由服务端执行和记录|The server runs and records school test requests
+开始另一项测试|Start another test
+核对此次服务端回执|Check the server receipt for this test
+手机号和密码由学校统一身份认证管理。|Your school’s identity service manages your phone number and password.
+统计来源：当前授权班级与课程的服务端记录。|These statistics use server records for the class and course you are authorized to view.
+班级明细|Class details
+返回学习数据概览|Back to the learning analytics overview
+将选中的|Add the current Q&A selection to the draft:
+条问答加入待保存草稿。请选择学生实际可以使用的范围。|in total. Choose a scope your students can access.
 使用当前校园身份访问沙盒。|Use your current campus identity to access the sandbox.
 执行服务暂不可用，当前只显示已保存的学校回执。|The execution service is unavailable. Only saved school receipts are shown.
 使用当前校园身份读取执行产物。|Use your current campus identity to access execution artifacts.
