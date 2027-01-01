@@ -49,7 +49,7 @@ test('DBA grants bind one school, initialize each role atomically and detect pri
  const installed=(await pool.query('SELECT version,filename,digest FROM teaching.migrations ORDER BY version')).rows;
  assert.deepEqual(installed.slice(0,oldVersions.length),oldVersions);
  assert.deepEqual(installed.slice(oldVersions.length).map(row=>row.version),[70,71,72,73,76,77]);
- assert.equal(installed.at(-1).filename,'077_studio_card_decks.sql');
+ assert.equal(installed.at(-1).filename,'078_teacher_task_prep_dependency.sql');
  assert.equal(await studioCardDecksReady(pool),true);
  const {roles}=grantFixture(site);
  const credentials={};

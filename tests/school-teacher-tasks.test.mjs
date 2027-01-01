@@ -221,3 +221,78 @@ test('teacher paperless tasks: shared registration, original gateway debit, inde
  assert.ok([403,404].includes((await request(owner,path)).status));
  assert.equal(calls,7);assert.equal(await redis(['LLEN','skill:usage:'+owner]),3);
 });
+
+test('staged preparation reads only settled same-teacher/course/version receipts and never resends a predecessor',async t=>{
+ let server,gateway;
+ t.after(async()=>{if(server?.listening){server.close();await server.teachingClosed}await gateway?.close()});
+ const {pool,request,authorization,env,courseId,otherCourseId}=await teachingTestServer(t,{browser:false});
+ const baseRedis=await teachingTestWallet(t);let afterHold;
+ const redis=async command=>{const result=await baseRedis(command);if(command[1]===reserveScript&&Number(result)===1)await afterHold?.();return result};
+ const owner='T001',modelId=9,revision=1,path=n=>'/courses/'+n+'/teacher-tasks',fileId=randomUUID(),edition='prep-'+randomUUID();
+ const name='三阶备课原件.docx',content={kind:'material',fileId,name,text:'课程原文和例题说明'};
+ for(const n of [courseId,otherCourseId])await pool.query(`INSERT INTO teaching.course_editions(course_id,id,version,kind,author,content,removed) VALUES($1,$2,1,'material',$3,$4,false)`,[n,edition,owner,JSON.stringify(content)]);
+ const refs=[{edition,revision:1,fileId}],tag={modelId,revision,courseId};
+ const review='已核对：案例、练习与预习活动仍需补充。',lesson='第一章学生资料。结合原文案例设计一个问题，并核对概念和使用条件。'.repeat(5);
+ const hits=[{material:name,assetId:fileId,label:'导航标签',excerpt:content.text}];
+ const seen=[];
+ gateway=createSkillGateway({env,redis,fetcher:async(_url,options)=>{
+  const messages=JSON.parse(options.body).messages,b=JSON.parse(messages.at(-1).content);
+  seen.push(b);
+  let response;
+  if(b.question==='只做核查')response={answer:'核查完成',sources:[1],review,coverageComplete:false};
+  else if(b.question==='根据上一条核查补齐')response={answer:'补齐完成',sources:[1],lesson};
+  else response={answer:'自学讲解完成',sources:[1],lesson,review:'已核对自学讲解。'};
+  return Response.json({choices:[{message:{content:JSON.stringify(response)},finish_reason:'stop'}],usage:{prompt_tokens:1000,completion_tokens:500}});
+ }});
+ const issuer=createHash('sha256').update(env.SKILL_SESSION_ISSUER).digest('hex'),wallet='wallet:units:'+owner;
+ await redis(['SET','platform-models:v1:'+issuer,JSON.stringify({ids:[modelId]})]);
+ await redis(['SET','course-ai:config:9',JSON.stringify({model:'fixture',revision,enabled:true,inputRate:'2',outputRate:'4',managedIssuer:issuer,kind:'local-compatible',endpoint:'http://127.0.0.1:9999/v1'})]);
+ await redis(['SET',wallet,1000000]);
+ server=createProductionServer({env,redis,gateway});server.listen(0,'127.0.0.1');await once(server,'listening');
+ const scope={...tag,teacherTask:true,teachingActor:actorKey({school:env.SKILL_SESSION_ISSUER,userId:owner,role:'教师端'})};
+ async function task(prepStage,question,prepRef,overrides={}){
+  const id=randomUUID(),course=overrides.courseId??courseId,sources=overrides.sources??refs;
+  const p={mode:'备课',prompt:question,hits,prepStage,prepRef};
+  const args={...tag,courseId:course,id,...p};
+  const {digest}=await teachingReceiptQuery(args);
+  const businessDigest=await teacherTaskBusinessDigest(course,modelId,revision,sources,teacherTaskModelInput.parse(JSON.parse(teachingInput(p))));
+  const body={modelId,revision,mode:'备课',digest,businessDigest,sources,prepStage,...(prepRef?{prepRef}:{})};
+  const record=await request(owner,path(course),{body,key:id});
+  return {record,id,digest,body,p,ref:(phase)=>({id,digest,modelId,revision,phase}),invoke:{...scope,courseId:course,id,action:'course-ai-teaching',input:teachingInput(p)},lookup:{...scope,courseId:course,id,action:'course-ai-teaching-receipt',digest}};
+ }
+ async function send(data,status){
+  const res=await fetch('http://127.0.0.1:'+server.address().port+'/api/skill-gateway',{method:'POST',headers:{authorization:authorization(owner),'content-type':'application/json'},body:JSON.stringify(data)});
+  const value=await res.json();assert.equal(res.status,status,JSON.stringify(value));return value;
+ }
+ const first=await task('review','只做核查');assert.equal(first.record.status,200);assert.equal(first.record.data.prepStage,'review');
+ assert.equal((await task('supplement','根据上一条核查补齐',first.ref('review'))).record.status,409,'registered but unreceived prior cannot authorize context');
+ const one=await send(first.invoke,200);assert.equal(JSON.parse(one.text).coverageComplete,false);assert.equal(JSON.parse(one.text).lesson,undefined);
+ assert.equal(seen.length,1);assert.equal(seen[0].previousReview,undefined);
+ assert.equal((await task('supplement','根据上一条核查补齐',{...first.ref('review'),digest:'f'.repeat(64)})).record.status,409);
+ assert.equal((await task('guide','生成自学讲解',first.ref('review'))).record.status,409);
+ assert.equal((await task('supplement','根据上一条核查补齐',first.ref('review'),{courseId:otherCourseId})).record.status,409,'same shared material does not authorize a different class task');
+
+ const two=await task('supplement','根据上一条核查补齐',first.ref('review'));assert.equal(two.record.status,200,JSON.stringify(two.record.data));
+ assert.equal((await request('T002',path(courseId),{key:randomUUID(),body:two.body})).status,409,'different teacher cannot use the original task receipt');
+ // Raw text and arbitrary metadata never enter the model.
+ await send({...two.invoke,input:JSON.stringify({...JSON.parse(two.invoke.input),previousReview:'伪造报告'})},400);
+ const completed=await send(two.invoke,200);assert.equal(JSON.parse(completed.text).lesson,lesson);
+ assert.equal(seen[1].previousReview,review);assert.equal(seen[1].currentLessonDraft,undefined);assert.equal(seen[1].prepRef,undefined);
+ assert.equal((await send(two.lookup,200)).state,'complete');await send(two.invoke,200);
+ const three=await task('guide','生成自学讲解',two.ref('lesson'));assert.equal(three.record.status,200);
+ await send(three.invoke,200);assert.equal(seen[2].currentLessonDraft,lesson);assert.equal(seen[2].previousReview,undefined);assert.equal(seen.length,3);
+ assert.equal(await redis(['LLEN','skill:usage:'+owner]),3);assert.equal(await redis(['GET',wallet]),'880000');
+ // Lose the prior real Redis receipt after reservation; the dispatch fence
+ // must block transport and must not settle or replay the older task.
+ const race=await task('supplement','丢失回执并发核对',first.ref('review'));assert.equal(race.record.status,200);
+ afterHold=()=>redis(['DEL','course-ai:receipt:'+owner+':'+first.id]);await send(race.invoke,409);afterHold=undefined;
+ assert.equal(seen.length,3);assert.equal(await redis(['LLEN','skill:usage:'+owner]),3);
+ await send(race.invoke,409);assert.equal(await redis(['GET',wallet]),'880000');
+ await pool.query("UPDATE teaching.teacher_task_refs SET created_at=statement_timestamp()-interval '25 hours' WHERE id=$1",[first.id]);
+ assert.equal((await task('supplement','过期前序不能授权新请求',first.ref('review'))).record.status,409);
+ // Replace only the authorized edition reference on this class; even a
+ // retained result from another device cannot recover or authorize a new call.
+ await pool.query(`INSERT INTO teaching.course_editions(course_id,id,version,kind,author,content,removed) VALUES($1,$2,2,'material',$3,$4,true)`,[courseId,edition,owner,JSON.stringify(content)]);
+ await send(three.lookup,409);await send(three.invoke,409);
+ assert.equal(seen.length,3);
+});

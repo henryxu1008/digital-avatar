@@ -31,7 +31,8 @@ export function teachingIntent(mode,question=''){
  if(/(?:生成|设计|编写|制定|写一份|完整).{0,12}(?:教案|教学方案|授课方案|课程方案)|(?:教案|教学方案|授课方案).{0,12}(?:生成|设计|编写|制定)/.test(question))return 'teacher-plan';
  return 'direct';
 }
-export function normalizeTeachingOutput(raw,sourceCount,mode,requestQuestion=''){
+const prepIntent=(mode,question,stage)=>stage==='review'?'coverage':stage==='supplement'?'material-revision':stage==='guide'?'lesson':teachingIntent(mode,question);
+export function normalizeTeachingOutput(raw,sourceCount,mode,requestQuestion='',prepStage){
  const source=typeof raw==='string'?raw.trim().replace(/^\x60{3}(?:json)?\s*/i,'').replace(/\s*\x60{3}$/,''):'';
  if(!source||source.length>300000)return null;
  let data;
@@ -47,7 +48,8 @@ export function normalizeTeachingOutput(raw,sourceCount,mode,requestQuestion='')
   const fallback=['备课','学情分析'].includes(mode)?lessonText(data):'';
   return fallback?JSON.stringify({answer:fallback,sources:[]}):null;
  }
- const intent=teachingIntent(mode,requestQuestion),lessonRequested=['lesson','material-revision'].includes(intent)||intent==='coverage'&&data.coverageComplete===false,reviewRequested=['coverage','repair','lesson'].includes(intent),promptRequested=intent==='prompts';
+ const intent=prepIntent(mode,requestQuestion,prepStage),lessonRequested=['lesson','material-revision'].includes(intent)||intent==='coverage'&&prepStage!=='review'&&data.coverageComplete===false,reviewRequested=prepStage==='supplement'||['coverage','repair','lesson'].includes(intent),promptRequested=intent==='prompts';
+ if(prepStage==='review'&&lessonText(data.lesson))return null;
  let lesson=lessonRequested?(typeof data.lesson==='string'?data.lesson.trim():lessonText(data.lesson)):'';
  let answer=(typeof data.answer==='string'?data.answer.trim():mode==='备课'||mode==='学情分析'?lessonText(data.answer):'');
  if(mode==='学情分析'&&!answer){
@@ -95,7 +97,7 @@ export function teachingQuizDraft(raw,sourceCount){
    answer:q.answer??'',tolerance:q.tolerance??0};
  }catch{return}
 }
-export function teachingOutputIssue(raw,sourceCount,mode,requestQuestion=''){
+export function teachingOutputIssue(raw,sourceCount,mode,requestQuestion='',prepStage){
  try{
   const d=JSON.parse(raw.trim().replace(/^\x60{3}(?:json)?\s*/i,'').replace(/\s*\x60{3}$/,''));
   if(!d||typeof d!=='object'||Array.isArray(d))return 'not-object';
@@ -104,8 +106,9 @@ export function teachingOutputIssue(raw,sourceCount,mode,requestQuestion=''){
   if(!d.sources.every(n=>Number.isInteger(n)&&n>=1&&n<=sourceCount))return 'source-index-invalid';
   if(d.answer.length>300000)return 'answer-too-long';
   if(d.lesson!==undefined&&(typeof d.lesson!=='string'||d.lesson.length>300000))return 'lesson-invalid';
-  const intent=teachingIntent(mode,requestQuestion);
-  const automaticLesson=intent==='coverage'&&d.coverageComplete===false,lessonRequired=['lesson','material-revision'].includes(intent)||automaticLesson;
+  const intent=prepIntent(mode,requestQuestion,prepStage);
+  if(prepStage==='review'&&d.lesson!==undefined)return 'unexpected-lesson';
+  const automaticLesson=intent==='coverage'&&prepStage!=='review'&&d.coverageComplete===false,lessonRequired=['lesson','material-revision'].includes(intent)||automaticLesson;
   if(mode==='备课'&&lessonRequired&&(!d.lesson||!d.lesson.trim()))return 'lesson-missing';
   if(mode==='备课'&&lessonRequired&&d.lesson){const body=d.lesson.split(/\r?\n/).filter(line=>!/^\s{0,3}#{1,6}\s/.test(line)).join('').replace(/\s/g,'');if(body.length<80)return 'lesson-incomplete'}
   if(mode==='备课'&&lessonRequired&&d.lesson&&/(?:净收益|净收入|毛利|成本|收入|利润|金额|总额|差额)[^\n。！？]{0,16}(?:为|是|等于|约为|达到|增加到|减少到)\s*[¥￥]?\s*-?\d+(?:\.\d+)?\s*$/m.test(d.lesson))return 'lesson-dangling-amount';
@@ -121,8 +124,8 @@ export function teachingOutputIssue(raw,sourceCount,mode,requestQuestion=''){
   return '';
  }catch{return 'not-json'}
 }
-export function validTeachingOutput(raw,sourceCount,mode,requestQuestion=''){
- return teachingOutputIssue(raw,sourceCount,mode,requestQuestion)==='';
+export function validTeachingOutput(raw,sourceCount,mode,requestQuestion='',prepStage){
+ return teachingOutputIssue(raw,sourceCount,mode,requestQuestion,prepStage)==='';
 }
 
 // Build the same bounded correction request for the managed and local models.

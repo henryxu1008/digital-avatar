@@ -1,9 +1,10 @@
+import type {TeacherTaskPrepRef,TeacherTaskPrepStage} from '../shared/teacher-tasks.ts';
 import type {TeachingTurnInput,TeachingCoverageScope,TeachingContinuationContext,PrepDraftContext} from './teaching-intelligence.ts';
 
 // The question shown in a QA draft is the student's original question. The
 // gateway input also includes the teacher's instruction, so retain both.
 type TeachingContext={
- prepDraft?:PrepDraftContext;coverageScope?:TeachingCoverageScope;studyInsightData?:Record<string,unknown>;
+ prepDraft?:PrepDraftContext;prepRef?:TeacherTaskPrepRef;prepStage?:TeacherTaskPrepStage;coverageScope?:TeachingCoverageScope;studyInsightData?:Record<string,unknown>;
  recentContext?:(TeachingContinuationContext&{continueRequested?:boolean})[];
 };
 export type TeachingRequest = Omit<TeachingTurnInput,'result'> & TeachingContext & {userId:string;prompt:string};
@@ -14,9 +15,9 @@ export const teachingRequestKey=(userId:string,courseId:number)=>
  'digital-avatar:teaching-request:v1:'+encodeURIComponent(userId)+':'+courseId;
 
 export function teachingInput(request:Pick<TeachingRequest,'prompt'|'mode'|'hits'>&TeachingContext){
- const {mode,hits,coverageScope,studyInsightData,prepDraft,recentContext}=request;
+ const {mode,hits,coverageScope,studyInsightData,prepDraft,recentContext,prepStage,prepRef}=request;
  const materials=coverageScope?[...new Set(hits.map(hit=>hit.material))]:undefined;
- return JSON.stringify({question:request.prompt,mode,
+ return JSON.stringify({question:request.prompt,mode,...(prepStage?{prepStage}:{}),...(prepRef?{prepRef}:{}),
   ...(coverageScope?{coverageScope}:{}),...(mode==='学情分析'&&studyInsightData?{studyInsightData}:{}),
   sources:hits.map((h,i)=>({id:'D'+(i+1),material:materials?'资料'+(materials.indexOf(h.material)+1):h.material,section:h.label,text:h.excerpt})),
   ...(recentContext?.length?{recentContext:recentContext.slice(-3)}:{}),

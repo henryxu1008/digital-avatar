@@ -474,7 +474,7 @@ async function teacherDraftRecovery(t,backend,office,qa,open,classroom){
   await recovery.getByRole('button',{name:/^AI 出题/}).click();
   await recovery.getByRole('textbox',{name:'教学问题'}).fill('根据课程讲义出一道单选题。');
   const generated=recovery.waitForResponse(r=>isOriginal(r.request()));
-  await button(recovery,'发送').click();
+  await button(recovery,'生成题目').click();
   const generatedReply=await generated;
   assert.equal(generatedReply.status(),200,await generatedReply.text());
   await button(recovery,'审核题目').last().click();
