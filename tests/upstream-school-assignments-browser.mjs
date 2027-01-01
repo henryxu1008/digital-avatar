@@ -556,8 +556,23 @@ async function teacherDraftRecovery(t,backend,office,qa,open,classroom){
   await button(builder,'清空').click();await button(types,'单选题').click();await button(types,'判断题').click();
   const perType=builder.getByLabel('每种题型');await perType.selectOption('10');
   const progress=guideDevice.getByRole('status',{name:'题目生成进度'});
+  // Force a real campus refresh while the next chunk is reading the model
+  // status. Assignments get a fresh Store object; the authorized course,
+  // source versions and model publication are unchanged.
+  let unchangedRefresh=0;
+  await guideDevice.route('**/api/skill-gateway',async route=>{
+   if(!unchangedRefresh&&route.request().postDataJSON()?.action==='course-ai-status'){
+    unchangedRefresh++;
+    await guideDevice.evaluate(()=>new Promise(resolve=>{
+     window.addEventListener('school-authority-checked',()=>requestAnimationFrame(()=>requestAnimationFrame(resolve)),{once:true});
+     window.dispatchEvent(new Event('online'));
+    }));
+   }
+   await route.fallback();
+  });
   await button(guideDevice,'生成题目').click();
   await progress.getByText('完成 2 / 2 种题型',{exact:true}).waitFor({timeout:90000});
+  assert.equal(unchangedRefresh,1);
   const batch=wireTurns.slice(5),ranges=batch.map(x=>x.input.question.match(/本批(单选题|判断题)第 (\d+) 至 (\d+) 道/));
   assert.equal(batch.length,8);assert.equal(new Set(batch.map(x=>x.id)).size,8);
   assert.equal(ranges.reduce((n,m)=>n+Number(m[3])-Number(m[2])+1,0),20);
