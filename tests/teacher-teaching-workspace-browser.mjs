@@ -2,15 +2,46 @@ import {startDemoServer,openDemoPage} from './demo-vite.mjs';
 import {chromium} from 'playwright';
 import assert from 'node:assert/strict';
 import {seedStore,STORE_KEY,SESSION_KEY} from '../src/identity.ts';
+import {readPersistedStore} from './persisted-store.mjs';
 
 const {origin,close}=await startDemoServer('teacher-teaching-workspace');
 let browser;
 try{
  browser=await chromium.launch(process.env.DIGITAL_AVATAR_BROWSER_CHANNEL?{channel:process.env.DIGITAL_AVATAR_BROWSER_CHANNEL}:{});const page=await browser.newPage(),errors=[];page.on('pageerror',e=>errors.push(e.message));
  const route=(role,name)=>origin+'/#/'+encodeURIComponent(role)+'/'+encodeURIComponent(name);
+ const store=seedStore(),model=store.models[0],generations=[];
+ Object.assign(model,{enabled:true,name:'test-quiz',connection:{kind:'cloud-compatible',endpoint:'https://example.com/v1'},pointRates:{inputRate:'1',outputRate:'2'}});
+ store.modelRouting={scenes:{},localEndpoints:{},sensitiveCourseIds:[],allowedUserIds:[],restrictUsers:false,courseModels:{1:model.id}};
+ let releaseFirst;const holdFirst=new Promise(resolve=>{releaseFirst=resolve});
+ page.on('dialog',d=>d.accept());
+ // Deterministic provider boundary fixture only; the actual workspace,
+ // retrieval, model adapter, result parsing and local teaching ledger run.
+ // No route outside this isolated origin is allowed.
+ await page.route('**/*',async route=>{
+  const request=route.request(),url=new URL(request.url());
+  if(url.origin!==origin)return route.abort();
+  if(url.pathname==='/api/skill-gateway'&&request.method()==='POST'){
+   const b=request.postDataJSON();
+   if(b.action==='course-ai-status')return route.fulfill({json:{config:{modelId:model.id,model:model.name,revision:1,enabled:true,inputRate:'1',outputRate:'2'}}});
+   if(b.action!=='course-ai-teaching')throw Error('Unexpected fixture gateway action '+b.action);
+   const payload=JSON.parse(b.input),question=payload.question;
+   const [,type,start,end]=question.match(/本批(单选题|判断题)第 (\d+) 至 (\d+) 道/)||[];
+   assert.ok(type&&start&&end,'typed batch is sent through the normal teaching gateway');
+   assert.equal(payload.mode,'出题');assert.ok(payload.sources.length);
+   const number=Number(end)-Number(start)+1;
+   assert.ok(number<=3&&number>=1);
+   generations.push({id:b.id,type,start:Number(start),end:Number(end),question});
+   if(generations.length===1)await holdFirst
+   if(generations.length===5)return route.abort();
+   const quizzes=Array.from({length:number},(_,i)=>({type,point:'资料要点',question:type+'验收题'+(Number(start)+i),options:type==='判断题'?['正确','错误']:['甲','乙','丙','丁'],correct:0,explanation:'资料支持本题答案。',source:1}));
+   return route.fulfill({json:{model:model.name,inputTokens:100,outputTokens:50,points:0.2,text:JSON.stringify({answer:'本次生成 '+type+' '+start+'–'+end,sources:[1],quizzes})}});
+  }
+  if(url.pathname.startsWith('/api/')||request.method()!=='GET')return route.abort();
+  return route.continue();
+ });
  await page.addInitScript(key=>sessionStorage.setItem(key,'T001'),SESSION_KEY);
  const wb=page.locator('.teach-workspace');
- await openDemoPage(page,route('教师端','AI学习工作台'),wb.getByRole('heading',{name:'教学工作台'}),{key:STORE_KEY,store:seedStore()});
+ await openDemoPage(page,route('教师端','AI学习工作台'),wb.getByRole('heading',{name:'教学工作台'}),{key:STORE_KEY,store});
  const course=wb.getByLabel('教学工作台课程');
  const openTools=async()=>{if(await wb.locator('.teach-tools-toggle').getAttribute('aria-expanded')!=='true')await wb.locator('.teach-tools-toggle').click()};
  await page.setViewportSize({width:1920,height:1080});
@@ -43,6 +74,11 @@ try{
  assert.equal(await insightTool.isEnabled(),true);
  await tools.getByRole('button',{name:/^AI 备课/}).click();
  const examples=wb.getByRole('region',{name:'AI 备课示例'});await examples.waitFor();
+ const review=examples.getByRole('button',{name:/检查已选资料/}),supplement=examples.getByRole('button',{name:/根据上一条核查报告/});
+ assert.equal(await review.isEnabled(),true);
+ assert.match(await review.textContent(),/只做核查，不自动补齐/);
+ assert.equal(await supplement.isDisabled(),true);
+ assert.match(await supplement.getAttribute('title'),/先完成第一条资料核查/);
  const selfStudyGuide=examples.getByRole('button',{name:/生成学生自学讲解/});
  assert.equal(await selfStudyGuide.isDisabled(),true);
  assert.match(await selfStudyGuide.getAttribute('title'),/先生成一份教学文档/);
@@ -52,7 +88,49 @@ try{
  await wb.getByLabel('教学问题').fill('');
  await openTools();await tools.getByRole('button',{name:/^AI 出题/}).click();
  const quizPrompts=wb.locator('.teach-question-prompt-picker[aria-label="题型与出题范围"]');await quizPrompts.waitFor();
+ const typeButtons=quizPrompts.getByRole('group',{name:'选择题型'});
+ const count=quizPrompts.getByLabel('每种题型');
+ const generate=wb.getByRole('button',{name:'生成题目',exact:true});
+ await count.selectOption('20');
+ await typeButtons.getByRole('button',{name:'判断题',exact:true}).click();
+ assert.equal(await count.inputValue(),'10');
+ assert.match(await quizPrompts.locator('.teach-quiz-builder-total').textContent(),/20/);
+ await quizPrompts.getByRole('button',{name:'全选',exact:true}).click();
+ assert.equal(await count.inputValue(),'1');
+ assert.ok(await typeButtons.locator('[aria-pressed=true]').count()>2);
+ await quizPrompts.getByRole('button',{name:'清空',exact:true}).click();
+ assert.equal(await generate.isDisabled(),true);
+ await typeButtons.getByRole('button',{name:'单选题',exact:true}).click();
+ await typeButtons.getByRole('button',{name:'判断题',exact:true}).click();
+ await count.selectOption('4');
+ await quizPrompts.getByLabel('难度').selectOption('挑战');
+ await quizPrompts.getByLabel('出题范围').selectOption('教材重点');
  await quizPrompts.getByLabel('收起题型设置').click();
+ assert.equal(await quizPrompts.getByLabel('展开题型设置').getAttribute('aria-expanded'),'false');
+ await quizPrompts.getByLabel('展开题型设置').click();
+ assert.equal(await count.inputValue(),'4');
+ await Promise.all([page.waitForRequest(r=>r.url().endsWith('/api/skill-gateway')&&r.postDataJSON()?.action==='course-ai-teaching',{timeout:45000}),generate.click()]);
+ assert.equal(await course.isDisabled(),true);
+ assert.equal(await typeButtons.getByRole('button',{name:'判断题',exact:true}).isDisabled(),true);
+ assert.equal(await wb.getByLabel('教学问题').isDisabled(),true);
+ assert.equal(await wb.getByRole('button',{name:/^(分题型生成中…|生成中…)$/}).isDisabled(),true);
+ releaseFirst();
+ const progress=wb.getByRole('status',{name:'题目生成进度'});
+ try{await progress.getByText('完成 2 / 2 种题型',{exact:true}).waitFor({timeout:30000})}catch(e){console.error(JSON.stringify(generations.map(({type,start,end})=>[type,start,end])),await wb.locator('.teach-feedback').allTextContents(),await progress.allTextContents());throw e}
+ assert.deepEqual(generations.map(({type,start,end})=>[type,start,end]),[['单选题',1,3],['单选题',4,4],['判断题',1,3],['判断题',4,4]]);
+ assert.equal(new Set(generations.map(x=>x.id)).size,4);
+ assert.equal(new Set(generations.map(x=>x.question)).size,4);
+ assert.ok(generations.every(x=>x.question.includes('难度：挑战')&&x.question.includes('优先考查已选教材')));
+ const saved=await readPersistedStore(page);
+ assert.equal(saved.teachingUsage.length,4);
+ assert.equal(saved.personal.T001.courseChats.filter(m=>m.mode==='考前冲刺').flatMap(m=>m.teachingResult?.quizzes||[]).length,8);
+ // A lost/unknown reply stops the remaining paid-intent batch rather than
+ // silently issuing the next type or replaying the missing request.
+ await openTools();await tools.getByRole('button',{name:/^AI 出题/}).click();
+ await typeButtons.getByRole('button',{name:'判断题',exact:true}).click();await generate.click();
+ await progress.getByText('本批生成已结束',{exact:true}).waitFor();
+ assert.equal(generations.length,5);assert.match(await progress.textContent(),/未完整返回.*单选题.*判断题/);
+ assert.equal((await readPersistedStore(page)).teachingUsage.length,4);
  assert.deepEqual(errors,[]);
  console.log('Teacher teaching workspace layout and AI teaching tools passed');
 }finally{if(browser)await browser.close();await close()}
