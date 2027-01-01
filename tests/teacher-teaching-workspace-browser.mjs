@@ -1,6 +1,7 @@
 import {startDemoServer,openDemoPage} from './demo-vite.mjs';
 import {chromium} from 'playwright';
 import assert from 'node:assert/strict';
+import {createHash} from 'node:crypto';
 import {seedStore,STORE_KEY,SESSION_KEY} from '../src/identity.ts';
 import {readPersistedStore} from './persisted-store.mjs';
 
@@ -9,7 +10,7 @@ let browser;
 try{
  browser=await chromium.launch(process.env.DIGITAL_AVATAR_BROWSER_CHANNEL?{channel:process.env.DIGITAL_AVATAR_BROWSER_CHANNEL}:{});const page=await browser.newPage(),errors=[];page.on('pageerror',e=>errors.push(e.message));
  const route=(role,name)=>origin+'/#/'+encodeURIComponent(role)+'/'+encodeURIComponent(name);
- const store=seedStore(),model=store.models[0],generations=[];
+ const store=seedStore(),model=store.models[0],generations=[],receipts=new Map(),lookups=[];
  Object.assign(model,{enabled:true,name:'test-quiz',connection:{kind:'cloud-compatible',endpoint:'https://example.com/v1'},pointRates:{inputRate:'1',outputRate:'2'}});
  store.modelRouting={scenes:{},localEndpoints:{},sensitiveCourseIds:[],allowedUserIds:[],restrictUsers:false,courseModels:{1:model.id}};
  let releaseFirst;const holdFirst=new Promise(resolve=>{releaseFirst=resolve});
@@ -23,6 +24,11 @@ try{
   if(url.pathname==='/api/skill-gateway'&&request.method()==='POST'){
    const b=request.postDataJSON();
    if(b.action==='course-ai-status')return route.fulfill({json:{config:{modelId:model.id,model:model.name,revision:1,enabled:true,inputRate:'1',outputRate:'2'}}});
+   if(b.action==='course-ai-teaching-receipt'){
+    lookups.push(b.id);const result=receipts.get(b.id);
+    if(result)assert.equal(b.digest,result.digest);
+    return route.fulfill({json:result?{state:'complete',result}:{state:'unknown'}});
+   }
    if(b.action!=='course-ai-teaching')throw Error('Unexpected fixture gateway action '+b.action);
    const payload=JSON.parse(b.input),question=payload.question;
    const [,type,start,end]=question.match(/本批(单选题|判断题)第 (\d+) 至 (\d+) 道/)||[];
@@ -32,9 +38,12 @@ try{
    assert.ok(number<=3&&number>=1);
    generations.push({id:b.id,type,start:Number(start),end:Number(end),question});
    if(generations.length===1)await holdFirst
-   if(generations.length===5)return route.abort();
    const quizzes=Array.from({length:number},(_,i)=>({type,point:'资料要点',question:type+'验收题'+(Number(start)+i),options:type==='判断题'?['正确','错误']:['甲','乙','丙','丁'],correct:0,explanation:'资料支持本题答案。',source:1}));
-   return route.fulfill({json:{model:model.name,inputTokens:100,outputTokens:50,points:0.2,text:JSON.stringify({answer:'本次生成 '+type+' '+start+'–'+end,sources:[1],quizzes})}});
+   const result={model:model.name,inputTokens:100,outputTokens:50,points:0.2,text:JSON.stringify({answer:'本次生成 '+type+' '+start+'–'+end,sources:[1],quizzes}),
+    digest:createHash('sha256').update(JSON.stringify([b.action,b.modelId,b.revision,b.courseId,b.input])).digest('hex')};
+   receipts.set(b.id,result);
+   if(generations.length===5)return route.abort();
+   return route.fulfill({json:result});
   }
   if(url.pathname.startsWith('/api/')||request.method()!=='GET')return route.abort();
   return route.continue();
@@ -131,6 +140,14 @@ try{
  await progress.getByText('本批生成已结束',{exact:true}).waitFor();
  assert.equal(generations.length,5);assert.match(await progress.textContent(),/未完整返回.*单选题.*判断题/);
  assert.equal((await readPersistedStore(page)).teachingUsage.length,4);
+ // The missing response has a settled fixture receipt. Explicit retry
+ // must recover its exact original request before sending only the other type.
+ await progress.getByRole('button',{name:'重试未完成题型',exact:true}).click();
+ await progress.getByText('完成 2 / 2 种题型',{exact:true}).waitFor();
+ assert.equal(generations.length,6);assert.equal(generations[4].type,'单选题');assert.equal(generations[5].type,'判断题');
+ assert.deepEqual(lookups,[generations[4].id]);assert.equal(new Set(generations.map(x=>x.id)).size,6);
+ const recovered=await readPersistedStore(page);
+ assert.equal(recovered.teachingUsage.length,6);assert.equal(recovered.personal.T001.courseChats.filter(m=>m.mode==='考前冲刺').flatMap(m=>m.teachingResult?.quizzes||[]).length,10);
  assert.deepEqual(errors,[]);
  console.log('Teacher teaching workspace layout and AI teaching tools passed');
 }finally{if(browser)await browser.close();await close()}
