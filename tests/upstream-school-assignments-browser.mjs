@@ -189,7 +189,7 @@ test('original assignment pages deliver a bank question to the other class and r
    const rows=history?.querySelectorAll('ol > li');
    return history?.querySelector('button[aria-expanded="true"]')&&
     !history.querySelector('[role="status"],[role="alert"]')&&rows?.length===2&&
-    [...rows].every(row=>row.getClientRects().length>0);
+    [...rows].every(row=>{const {width,height}=row.getBoundingClientRect();return width>0&&height>0&&getComputedStyle(row).visibility==='visible'});
   });
   const attemptHistory=await backend.request('S003','/courses/'+backend.otherCourseId+'/quiz-history');
   assert.equal(attemptHistory.status,200);
@@ -500,10 +500,25 @@ async function teacherDraftRecovery(t,backend,office,qa,open,classroom){
   const generatedReply=await generated;
   assert.equal(generatedReply.status(),200,await generatedReply.text());
   await button(recovery,'审核题目').last().click();
+  // Publishing a draft changes the bank revision. Material assets from the
+  // old projection are retired until the newly authorized catalog arrives.
+  // Select a source for the next task only after that real refresh.
+  const materialCatalog=courseApi+'/editions?kind=material&catalog=1';
+  const oldCatalog=await backend.request('T001',materialCatalog);
+  assert.equal(oldCatalog.status,200);
   const before=recovery.waitForResponse(r=>r.url().includes('/editions')&&r.request().method()==='POST');
+  const refreshedCatalog=recovery.waitForResponse(async r=>{
+   const url=new URL(r.url());
+   return r.ok()&&r.request().method()==='GET'&&url.pathname.endsWith(courseApi+'/editions')&&
+    url.searchParams.get('kind')==='material'&&url.searchParams.get('catalog')==='1'&&
+    (await r.json()).bankVersion>oldCatalog.data.bankVersion;
+  });
   await button(recovery.getByRole('region',{name:'题目审校'}),'加入课程题库').click();
   const written=await before;assert.equal(written.status(),200,await written.text());
   const {id:quizId}=await written.json();
+  const currentCatalog=await backend.request('T001',materialCatalog);
+  assert.equal(currentCatalog.status,200);
+  assert.equal((await (await refreshedCatalog).json()).bankVersion,currentCatalog.data.bankVersion);
   const draft=(await backend.request('T001',courseApi+'/editions?kind=quiz&catalog=1')).data.items.find(i=>i.id===quizId);
   assert.equal(draft.content.question.enabled,false);
   assert.equal(draft.content.question.question,'讲义说的是哪项概念？');
@@ -563,10 +578,14 @@ async function teacherDraftRecovery(t,backend,office,qa,open,classroom){
   await guideDevice.route('**/api/skill-gateway',async route=>{
    if(!unchangedRefresh&&route.request().postDataJSON()?.action==='course-ai-status'){
     unchangedRefresh++;
-    await guideDevice.evaluate(()=>new Promise(resolve=>{
+    // Observe successful real reads, not only the finally/authority event
+    // (that event also fires on a failed read).
+    const freshMe=guideDevice.waitForResponse(r=>r.ok()&&new URL(r.url()).pathname.endsWith('/api/teaching/v1/me'));
+    const freshWorks=guideDevice.waitForResponse(r=>r.ok()&&new URL(r.url()).pathname.endsWith('/courses/'+backend.otherCourseId+'/works'));
+    await Promise.all([freshMe,freshWorks,guideDevice.evaluate(()=>new Promise(resolve=>{
      window.addEventListener('school-authority-checked',()=>requestAnimationFrame(()=>requestAnimationFrame(resolve)),{once:true});
      window.dispatchEvent(new Event('online'));
-    }));
+    }))]);
    }
    await route.fallback();
   });
