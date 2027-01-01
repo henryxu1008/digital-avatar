@@ -35,8 +35,8 @@ function withFiles(me:Me,c:Course,rows:EditionRow[]){
 
 export function useSchoolMaterials(me:Me|undefined,page:string,courseId:number,set:Dispatch<SetStateAction<Store>>,notify:(s:string)=>void){
  useEffect(()=>{
-  if(!me||!['教材与资料','AI学习工作台','我的课程','学习笔记','教学干预','学情分析','课程管理'].includes(page))return;
-  const focus=me.courses.find(c=>c.id===courseId),controller=new AbortController();
+  if(!me||!['AI学习工作台','我的课程','学习笔记','教学干预','学情分析','课程管理'].includes(page))return;
+  const controller=new AbortController();
   const {signal}=controller;
   void (async()=>{
    try{
@@ -44,7 +44,6 @@ export function useSchoolMaterials(me:Me|undefined,page:string,courseId:number,s
     for(const section of me.courses){
      if(!section.hasCourseFiles)continue;
      if(page==='AI学习工作台'&&section.id!==courseId)continue;
-     if(page==='教材与资料'&&(section.groupId!==focus?.groupId||section.term!==focus?.term))continue;
      rows.set(section.id,await listEditions(me,section.id,'material',signal));
     }
     if(!signal.aborted&&rows.size)set(previous=>previous.school!==me?previous:{...previous,

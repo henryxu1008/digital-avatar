@@ -3800,4 +3800,20 @@ CSV 名单预览|CSV roster preview
 ＋ 从题库添加题目|＋ Add from question bank
 条，共|entries, total
 题库分页|Question bank pagination
+PowerPoint 原始版式预览不可用，当前显示真实文件提取文本。|Native PowerPoint layout preview is unavailable. Showing text extracted from the original file.
+当前幻灯片暂无可读取文本。|This slide contains no readable text.
+资料列表按所选班级汇总；上传时可再次调整关联范围。|Materials are combined for the selected classes. You can adjust sharing when uploading.
+请选择查看资料的班级|Select the classes whose materials you want to view
+所选班级暂无资料|No materials in the selected classes
+正在读取授权班级的资料…|Loading materials for authorized classes…
+来源班级：|Source classes:
+服务器原文|Original on server
+只读资料|Read-only material
+资料由服务器存储并按班级授权访问；当前文件解析支持 25MB 以内的文件。|Materials are stored on the server and accessed according to class permissions. File parsing currently supports files up to 25 MB.
+本地预览版：文件保存在当前浏览器，单文件最大 25MB。|Local preview: files are stored in this browser, up to 25 MB each.
+课程或资料版本已更新，请重新核对。|The course or material version changed. Please check again.
+班级授权已变化，请重新核对。|Class permissions changed. Please check again.
+当前资料版本已变化，请关闭后重新编辑。|The material version changed. Close and reopen the editor.
+班级授权已变化，请重新选择。|Class permissions changed. Please select again.
+所选班级已有同名资料，请更换名称或编辑现有资料|A selected class already has materials with this name. Choose a different name or edit the existing item.
 `;
