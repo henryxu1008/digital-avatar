@@ -82,6 +82,7 @@ const modeGuides:Record<typeof modes[number],{title:string;prompts:string[]}>={
  学情分析:{title:'学情分析',prompts:[]}
 };
 const classroomPromptGenerationInstruction=classroomPromptGenerationPrefix+'结合已选课程资料，生成三条学生能看懂的课堂答疑问题：了解本章、攻克难点、检查掌握。每条附一句教师参考答案。';
+const prepContextLimits={maxChars:7500,maxHits:12,excerptChars:800,maxPerSection:4};
 type PrepStage='review'|'supplement'|'guide';
 type PrepReference={id:string;modelId:number;revision:number;digest:string;phase:'review'|'lesson'};
 type SchoolPrepSelection={prepStage:PrepStage;prepRef?:PrepReference;scope:string};
@@ -264,7 +265,7 @@ export function TeacherTeachingWorkspace({commitGraph,leaveGuard,store,user,cour
  const [schoolPrepReady,setSchoolPrepReady]=useState<{scope:string;review?:PrepReference;lesson?:PrepReference}>();
  const selectedPrepSources=sources.map(name=>{const source=course.materialAssets?.[name]?.school;
   return source?.file&&source.courseId===course.id?{edition:source.resourceId,revision:source.revision,fileId:source.file.fileId}:undefined});
- const sourceSignature=(items:{edition:string;revision:number;fileId:string}[])=>JSON.stringify(items.map(x=>[x.edition,x.revision,x.fileId]).sort((a,b)=>String(a[0]).localeCompare(String(b[0]))));
+ const sourceSignature=(items:{edition:string;revision:number;fileId:string}[])=>JSON.stringify(items.map(x=>[x.edition,x.revision,x.fileId]));
  const prepSourceSignature=selectedPrepSources.length&&selectedPrepSources.every(Boolean)?sourceSignature(selectedPrepSources.filter((x):x is NonNullable<typeof x>=>!!x)):'';
  const prepScope=JSON.stringify([store.school?.school,user.id,course.id,prepSourceSignature]);
  const currentPrepScope=useRef(prepScope);currentPrepScope.current=prepScope;
@@ -276,17 +277,29 @@ export function TeacherTeachingWorkspace({commitGraph,leaveGuard,store,user,cour
    controller?.abort();const request=controller=new AbortController();
    setSchoolPrepReady(undefined);
    try{
+    // All three stages use the same deterministic coverage sample and
+    // preserve its source order (including when a large selection is sampled).
+    const loaded=await searchCourseFiles(store,user,course.id,sources,modeGuides['备课'].prompts[0],{
+     context:prepContextLimits,coverage:true,check:()=>request.signal.throwIfAborted()
+    });
+    const ordered=new Map<string,NonNullable<typeof selectedPrepSources[number]>>();
+    for(const hit of loaded.hits){const ref=selectedPrepSources[sources.indexOf(hit.material)];
+     if(!ref||ref.fileId!==hit.assetId)return;ordered.set(ref.edition,ref)}
+    if(!ordered.size)return;
+    const effectiveSources=sourceSignature([...ordered.values()]);
     const tasks=await readTeacherTasks(me,course.id,request.signal);
     const ready:{scope:string;review?:PrepReference;lesson?:PrepReference}={scope:prepScope};
     for(const row of tasks.items as PrepTaskRow[]){
      if(request.signal.aborted)return;
      const phase=row.prepStage==='review'?'review':row.prepStage==='supplement'?'lesson':undefined;
-     if(!phase||ready[phase]||row.mode!=='备课'||row.expired||sourceSignature(row.sources)!==prepSourceSignature)continue;
-     const receipt=await readTeacherReceipt(me,course.id,row,request.signal);
-     if(receipt.state!=='complete')continue;
-     const data=JSON.parse(receipt.result.text);
-     if(typeof data?.[phase]!=='string'||!data[phase].trim())continue;
-     ready[phase]={id:row.id,modelId:row.modelId,revision:row.revision,digest:row.digest,phase};
+     if(!phase||ready[phase]||row.mode!=='备课'||row.expired||sourceSignature(row.sources)!==effectiveSources)continue;
+     try{
+      const receipt=await readTeacherReceipt(me,course.id,row,request.signal);
+      if(receipt.state!=='complete')continue;
+      const data=JSON.parse(receipt.result.text);
+      if(typeof data?.[phase]!=='string'||!data[phase].trim())continue;
+      ready[phase]={id:row.id,modelId:row.modelId,revision:row.revision,digest:row.digest,phase};
+     }catch{if(request.signal.aborted)return;continue}
      if(ready.review&&ready.lesson)break;
     }
     if(!request.signal.aborted)setSchoolPrepReady(ready);
@@ -607,9 +620,9 @@ export function TeacherTeachingWorkspace({commitGraph,leaveGuard,store,user,cour
   const token=++operation.current,controller=new AbortController();abortRef.current=controller;
   activeOperation.current=true;keepTurnRunning.current=true;setBusy(true);setFeedback('');
   try{
-   const contextLimits=turnMode==='出题'?{maxChars:6000,maxHits:10,excerptChars:700,maxPerSection:3}:turnMode==='批阅'?{maxChars:5000,maxHits:8,excerptChars:700,maxPerSection:2}:turnMode==='答疑'?{maxChars:5500,maxHits:8,excerptChars:700,maxPerSection:2}:{maxChars:7500,maxHits:12,excerptChars:800,maxPerSection:4};
+   const contextLimits=turnMode==='出题'?{maxChars:6000,maxHits:10,excerptChars:700,maxPerSection:3}:turnMode==='批阅'?{maxChars:5000,maxHits:8,excerptChars:700,maxPerSection:2}:turnMode==='答疑'?{maxChars:5500,maxHits:8,excerptChars:700,maxPerSection:2}:prepContextLimits;
    const isCoverageCheck=turnMode==='备课'&&isTeachingCoverageQuestion(q),isStudentGuide=turnMode==='备课'&&isStudentLearningGuide(q),isContinuation=!!continuationContextRef.current;
-   const loaded=turnMode==='学情分析'&&!isReviewTurn?{hits:[],unavailable:[],coverageScope:undefined}:await loadSelected(token,q,contextLimits,isCoverageCheck||isStudentGuide||turnMode==='备课'&&isContinuation,store);
+   const loaded=turnMode==='学情分析'&&!isReviewTurn?{hits:[],unavailable:[],coverageScope:undefined}:await loadSelected(token,q,contextLimits,!!schoolPrep||isCoverageCheck||isStudentGuide||turnMode==='备课'&&isContinuation,store);
    if(operation.current!==token)return;
    const {hits,coverageScope}=loaded;
    if(!hits.length&&(turnMode!=='学情分析'||isReviewTurn)){setFeedback('所选资料没有可读取的原文，请检查文件。');return}
