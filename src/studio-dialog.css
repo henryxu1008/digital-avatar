@@ -1,0 +1,52 @@
+.study-generation-dialog{box-sizing:border-box;display:flex;flex-direction:column;gap:0;width:min(720px,calc(100vw - 32px));max-width:720px;max-height:min(820px,calc(100dvh - 40px));padding:0;overflow:auto;border:1px solid #e3def7;border-radius:18px;background:#fff;color:#292742;box-shadow:0 24px 80px rgba(32,25,72,.24)}
+.study-generation-dialog>.modal-head{position:sticky;top:0;z-index:2;display:flex;align-items:flex-start;justify-content:space-between;gap:18px;margin:0;padding:22px 24px 18px;border-bottom:1px solid #eeeaf7;background:linear-gradient(112deg,#fff 0%,#fbfaff 58%,#f4f1ff 100%)}
+.study-generation-dialog>.modal-head>div{min-width:0}
+.study-generation-dialog .studio-dialog-eyebrow{display:block;margin:0 0 5px;color:#6553c1;font-size:11px;font-weight:750;letter-spacing:.09em;text-transform:uppercase}
+.study-generation-dialog>.modal-head h2{margin:0;color:#292742;font-size:21px;line-height:1.25;font-weight:700}
+.study-generation-dialog>.modal-head p{margin:6px 0 0;color:#74738a;font-size:12px;line-height:1.5}
+.study-generation-dialog>.modal-head>button{flex:none;display:grid;place-items:center;width:36px;height:36px;padding:0;border:1px solid #e5e1f1;border-radius:10px;background:#fff;color:#605b79;font-size:20px;line-height:1;cursor:pointer}
+.study-generation-dialog>.modal-head>button:hover{border-color:#bdb1f0;background:#f8f6ff;color:#5342bf}
+.studio-dialog-context{margin:16px 24px 17px;padding:14px 15px;border:1px solid #e8e4f4;border-radius:12px;background:linear-gradient(130deg,#faf9ff,#f7f5ff 68%,#fbfaff)}
+.studio-dialog-context-top{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.studio-dialog-context-top>div{display:grid;gap:3px;min-width:0}
+.studio-dialog-context-top small,.studio-dialog-source-head{color:#77758d;font-size:11px}
+.studio-dialog-context-top b{overflow-wrap:anywhere;color:#302c4b;font-size:14px}
+.studio-dialog-context-top>span{flex:none;padding:5px 9px;border:1px solid #e6e1f6;border-radius:999px;background:#fff;color:#61539d;font-size:11px;font-weight:600}
+.studio-dialog-source-head{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:12px 0 7px;padding-top:11px;border-top:1px solid #e9e5f2}
+.studio-dialog-source-head b{color:#61539d;font-size:11px}
+.studio-dialog-source-list{display:flex;flex-wrap:wrap;gap:6px}
+.studio-dialog-source-list>span{max-width:100%;padding:6px 9px;border:1px solid #e5e1f1;border-radius:7px;background:#fff;color:#55536c;font-size:11px;line-height:1.4;overflow-wrap:anywhere}
+.studio-dialog-source-list>.is-empty{color:#868398;background:#faf9fc}
+.study-generation-dialog>.studio-dialog-context.is-personal .field{display:grid;gap:6px;margin:13px 0 7px;color:#3e3b57;font-size:12px;font-weight:650}
+.study-generation-dialog>.studio-dialog-context.is-personal textarea{min-height:96px;padding:10px 11px;border:1px solid #ddd9eb;border-radius:9px;background:#fff;color:#2e2b48;font:inherit;font-size:13px;font-weight:400;line-height:1.55;resize:vertical}
+.study-generation-dialog .studio-personal-help{display:block;margin:0;color:#858197;font-size:11px}
+.studio-dialog-form-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-items:start;gap:14px;margin:0 24px 12px}
+.study-generation-dialog .studio-dialog-form-grid>.field{display:grid;gap:6px;min-width:0;margin:0;color:#3e3b57;font-size:12px;font-weight:650}
+.study-generation-dialog .studio-dialog-form-grid>.field select{box-sizing:border-box;width:100%;min-height:40px}
+.study-generation-dialog .studio-dialog-form-grid>.quiz-count-field{display:grid;align-content:start;gap:6px;min-width:0;width:100%;margin:0;padding:0;border:0;background:transparent;color:#3e3b57;font-size:12px;font-weight:650}
+.study-generation-dialog .studio-dialog-form-grid>.quiz-count-field>label{display:block;margin:0;padding:0;border:0;background:transparent;color:#3e3b57;font-size:12px;font-weight:650;line-height:1.4}
+.study-generation-dialog .quiz-count-field>small{min-height:16px;color:#858197;font-size:11px;font-weight:400}
+.study-generation-dialog .quiz-count-stepper{display:flex;align-items:center;gap:7px;width:100%;min-width:0}
+.study-generation-dialog .quiz-count-stepper button{display:grid;place-items:center;width:36px;height:40px;padding:0;border:1px solid #e2def0;border-radius:9px;background:#fff;color:#5a4ac4;font-size:18px}
+.study-generation-dialog .studio-dialog-form-grid .quiz-count-stepper input{box-sizing:border-box;flex:1;width:68px;min-width:36px;height:40px;padding:8px 5px;border:1px solid #e2def0;border-radius:9px;background:#fff;text-align:center;font:inherit;font-size:15px;color:#302c49}
+.study-generation-dialog .quiz-count-stepper span{color:#66637a;font-size:13px;font-weight:500}
+.studio-dialog-focus{margin:0 24px 10px;padding:9px 11px;border:1px solid #e9e5f5;border-radius:9px;background:#faf9ff;color:#726e86;font-size:11px}
+.studio-dialog-focus b{margin-left:4px;color:#5243ae;font-size:12px}
+.studio-dialog-hint{margin:2px 24px 18px;color:#77758a;font-size:11px;line-height:1.55}
+.study-generation-dialog>.quiz-count-field{display:grid;gap:6px;margin:0 24px 13px;color:#3e3b57;font-size:12px;font-weight:650}
+.study-generation-dialog>.quiz-count-field>small{color:#858197;font-size:11px;font-weight:400}
+.study-generation-dialog .teach-studio-instructions{display:grid;gap:7px;margin:0 24px 17px;color:#3e3b57;font-size:12px;font-weight:650}
+.study-generation-dialog .teach-studio-instructions small{color:#858197;font-size:11px;font-weight:400}
+.study-generation-dialog .teach-studio-instructions textarea{box-sizing:border-box;width:100%;min-height:74px;padding:10px 11px;border:1px solid #ddd9eb;border-radius:9px;background:#fff;color:#2e2b48;font:inherit;font-size:13px;font-weight:400;line-height:1.55;resize:vertical}
+.study-generation-dialog>.modal-actions{position:sticky;bottom:0;display:flex;align-items:center;justify-content:space-between;gap:12px;margin:auto 0 0;padding:13px 24px;border-top:1px solid #eeeaf6;background:rgba(255,255,255,.97)}
+.study-generation-dialog>.modal-actions>small{max-width:390px;color:#858197;font-size:11px;line-height:1.45}
+.study-generation-dialog>.modal-actions>div{display:flex;align-items:center;justify-content:flex-end;gap:8px;flex-wrap:wrap}
+.study-generation-dialog>.modal-actions button{min-height:38px;padding:0 13px;border:1px solid #e0dced;border-radius:9px;background:#fff;color:#514d69;font:inherit;font-size:12px;font-weight:600;white-space:nowrap;cursor:pointer}
+.study-generation-dialog>.modal-actions button:hover{border-color:#bdb2ef;background:#faf8ff}
+.study-generation-dialog>.modal-actions button.primary{border-color:#624de0;background:#624de0;color:#fff;box-shadow:0 4px 10px rgba(94,74,214,.18)}
+.study-generation-dialog>.modal-actions button.primary:hover{background:#5140c7}
+.study-generation-dialog>.modal-actions button:disabled{opacity:.55;cursor:not-allowed;box-shadow:none}
+.teach-studio-dialog>.studio-dialog-context{margin-top:16px}
+.teach-studio-dialog .teach-studio-card-count{margin:0 24px 13px}
+@media(max-width:600px){.study-generation-dialog{width:calc(100vw - 20px);max-height:calc(100dvh - 20px);border-radius:14px}.study-generation-dialog>.modal-head{padding:17px 16px 14px}.study-generation-dialog>.modal-head h2{font-size:19px}.studio-dialog-context{margin:13px 16px 14px;padding:12px}.studio-dialog-form-grid{grid-template-columns:1fr;gap:12px;margin:0 16px 11px}.study-generation-dialog>.quiz-count-field,.study-generation-dialog .teach-studio-instructions,.studio-dialog-focus,.studio-dialog-hint{margin-left:16px;margin-right:16px}.study-generation-dialog>.modal-actions{align-items:stretch;flex-direction:column;padding:12px 16px}.study-generation-dialog>.modal-actions>div{justify-content:flex-end}.study-generation-dialog>.modal-actions>div button.primary{flex:1}.study-generation-dialog>.modal-actions>small{max-width:none}}
+@media(max-width:390px){.studio-dialog-form-grid{grid-template-columns:1fr}.study-generation-dialog>.modal-actions>div{display:grid;grid-template-columns:auto auto 1fr;width:100%}.study-generation-dialog>.modal-actions>div button.primary{width:100%}}

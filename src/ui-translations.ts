@@ -2510,7 +2510,7 @@ AI 服务未连接|AI service is not connected
 当前目标分身|Current target avatar
 新对话|New chat
 目标分身|Target avatar
-直接与平台模型交流。每条回复可保存到分身知识库供服务检索，或保存到个人记忆仅供自己使用。|Chat directly with a platform model. Save replies to the avatar knowledge base for service retrieval, or to personal memories for your own use.
+直接与平台模型交流；要让分身检索回复内容，可保存到已关联的知识库。|Chat directly with a platform model. Save replies to a linked knowledge base for avatar retrieval.
 编辑保存后，修改会同步到本次对话，并新增为分身知识库条目。平台模型和积分规则沿用普通对话。|Saving edits updates this conversation and adds a new avatar knowledge base entry. Platform models and credit rules are the same as regular chat.
 自由对话|Free chat
 记忆未保存，请检查内容是否重复或无效。|Memory not saved. Check whether the content is a duplicate or invalid.
@@ -2543,7 +2543,7 @@ STUDIO 创作|Studio Creation
 暂停|Pause
 暂无待批阅作业|No assignments awaiting review
 查看待批阅作业，生成建议后由教师审核并发布。|View assignments awaiting review. Generate suggestions for the teacher to review and publish.
-直接与平台模型交流。每条回复可保存到分身知识库供服务检索，或保存到个人记忆仅供自己使用。|Chat directly with a platform model. Save replies to the avatar knowledge base for service retrieval, or to personal memories for your own use.
+直接与平台模型交流；要让分身检索回复内容，可保存到已关联的知识库。|Chat directly with a platform model. Save replies to a linked knowledge base for avatar retrieval.
 内容可能包含敏感信息，请先在原回复中移除密码、验证码等内容。|The reply may contain sensitive information. Remove passwords, verification codes and similar content before saving.
 等待批阅|Awaiting review
 继续批阅|Continue reviewing

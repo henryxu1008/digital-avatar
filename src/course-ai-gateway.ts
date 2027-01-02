@@ -20,8 +20,9 @@ async function requestCourseAIGateway<T>(action:string,params:object,signal?:Abo
  if(url.protocol!=='https:'&&!['localhost','127.0.0.1','[::1]'].includes(url.hostname))throw Error('课程 AI 网关需要 HTTPS');
  const slowGeneration=resumableAction(action);
  const deadline=Date.now()+(slowGeneration?600000:120000);
+ let formatRepairRetryUsed=false;
  for(let attempt=0;;attempt++){
-  const timeout=AbortSignal.timeout(slowGeneration?170000:110000);
+  const timeout=AbortSignal.timeout(slowGeneration?300000:110000);
   let res:Response;
   try{
    res=await fetch(url,{method:'POST',credentials:'include',redirect:'error',cache:'no-store',
@@ -36,7 +37,9 @@ async function requestCourseAIGateway<T>(action:string,params:object,signal?:Abo
    const delay=Math.min(1000*2**Math.min(attempt,3)+Math.random()*500,deadline-Date.now());
    if(delay>0){await waitForAccount(delay,signal);continue}
   }
-  if(slowGeneration&&(res.status>=500&&typeof data?.error==='string'&&data.error.includes('已自动保存续写进度')||res.status===409&&typeof data?.error==='string'&&/请求正在处理中/.test(data.error)||res.status===504)&&Date.now()<deadline){
+  const retrySavedFormat=res.status===502&&!formatRepairRetryUsed&&typeof data?.error==='string'&&data.error.includes('原回复已保存');
+  if(slowGeneration&&(res.status>=500&&typeof data?.error==='string'&&data.error.includes('已自动保存续写进度')||res.status===409&&typeof data?.error==='string'&&/请求正在处理中/.test(data.error)||res.status===504||retrySavedFormat)&&Date.now()<deadline){
+   if(retrySavedFormat)formatRepairRetryUsed=true;
    await waitForAccount(Math.min(600+Math.random()*500,deadline-Date.now()),signal);continue;
   }
   if(res.status===401){

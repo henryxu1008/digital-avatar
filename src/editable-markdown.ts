@@ -34,6 +34,7 @@ export function editableHtmlToMarkdown(root:HTMLElement){
  const walk=(node:Node,depth=0):string=>{
   if(node.nodeType===Node.TEXT_NODE)return node.textContent||'';
   if(!(node instanceof HTMLElement))return Array.from(node.childNodes).map(child=>walk(child,depth)).join('');
+  if(node.classList.contains('response-citation')&&node.dataset.citationCode)return `[${node.dataset.citationCode}]`;
   const tag=node.tagName.toLowerCase(),text=Array.from(node.childNodes).map(child=>walk(child,depth+(tag==='ul'||tag==='ol'?1:0))).join('');
   if(/^h[1-4]$/.test(tag)){const renderedLevel=node.className.match(/(?:^|\s)response-heading-([1-4])(?:\s|$)/)?.[1];return `${'#'.repeat(Number(renderedLevel||tag[1]))} ${text.trim()}\n\n`}
   if(tag==='strong'||tag==='b')return `**${text}**`;

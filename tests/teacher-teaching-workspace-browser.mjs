@@ -55,6 +55,27 @@ try{
  await openTools();await tools.getByRole('button',{name:/^AI 出题/}).click();
  const quizPrompts=wb.locator('.teach-question-prompt-picker[aria-label="题型与出题范围"]');await quizPrompts.waitFor();
  await quizPrompts.getByLabel('收起题型设置').click();
+ await wb.getByRole('button',{name:'自由模式',exact:true}).click();
+ const freeChat=wb.locator('.teach-free-chat');
+ await freeChat.getByRole('button',{name:'Studio 创作',exact:true}).click();
+ const freeStudio=freeChat.getByRole('region',{name:'自由模式 Studio 创作'});await freeStudio.waitFor();
+ assert.equal(await freeChat.locator('.chat-new-workspace').count(),1,'teacher free chat remains available while Studio is open');
+ assert.equal(await freeStudio.getByRole('heading',{name:'个人成果'}).count(),1,'teacher free Studio creates personal results independent of the course');
+ assert.ok(await freeStudio.locator('.studio-kind-copy small').count()>=5,'Studio choices show concise descriptions');
+ await freeStudio.getByRole('button',{name:/^自测题/}).click();
+ await freeStudio.getByLabel('个人主题或学习内容').fill('大学生如何规划一周的学习时间');
+ assert.equal(await freeStudio.getByRole('button',{name:'生成',exact:true}).isEnabled(),true,'teacher free Studio can generate without course materials');
+ await freeStudio.getByRole('button',{name:'关闭生成'}).click();
+ await freeChat.getByRole('button',{name:'收起创作',exact:true}).click();
+ await wb.getByRole('button',{name:'教学模式',exact:true}).click();await openTools();
+ await tools.getByRole('button',{name:/^记忆闪卡/}).click();
+ const studioDialog=wb.getByRole('dialog',{name:'生成学习资源'});await studioDialog.waitFor();
+ assert.match(await studioDialog.innerText(),/成果归属.*当前课程资料/);
+ assert.match(await studioDialog.innerText(),/第一章 人工智能概述\.pdf/,'teacher Studio modal lists selected course materials like student Studio');
+ assert.equal(await studioDialog.locator('#teacher-studio-card-count').inputValue(),'6');
+ await studioDialog.getByRole('button',{name:'增加闪卡数量'}).click();
+ assert.equal(await studioDialog.locator('#teacher-studio-card-count').inputValue(),'7');
+ await studioDialog.getByRole('button',{name:'关闭生成'}).click();
  assert.deepEqual(errors,[]);
  console.log('Teacher teaching workspace layout and AI teaching tools passed');
 }finally{if(browser)await browser.close();server.kill()}
