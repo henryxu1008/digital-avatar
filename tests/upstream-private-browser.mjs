@@ -251,18 +251,29 @@ test('original pages use private notes, resumable files, skill packages and exac
   await button(kb,'＋ 添加资料').click();
   await kb.setViewportSize({width:390,height:844});
   const scan=pdfFile('');
-  await add.getByLabel('上传知识库文件').setInputFiles({name:'own-scan.pdf',mimeType:'application/pdf',buffer:scan});
-  await add.getByRole('button',{name:/检查文字层.*own-scan/}).click();
+  const alternate=Buffer.from(scan);alternate[alternate.indexOf(Buffer.from('/MediaBox [0 0 300 300]'))+17]='1'.charCodeAt(0);
+  const sameFile=bytes=>({name:'own-scan.pdf',mimeType:'application/pdf',buffer:bytes});
+
+  await add.getByLabel('上传知识库文件').setInputFiles([sameFile(scan),sameFile(alternate)]);
+  await add.locator('.knowledge-file-row').nth(1).waitFor();
+  await add.getByLabel('上传知识库文件').setInputFiles(sameFile(scan));
+  await kb.getByText('已跳过 1 份原件相同的文件',{exact:true}).waitFor();
+  assert.equal(await add.locator('.knowledge-file-row').count(),2);
+  await add.getByRole('button',{name:/检查文字层.*own-scan/}).first().click();
   await add.getByText(/未读到文字的页码：1。/).waitFor();
   await button(add,'确认添加').click();
   const pending=kb.getByRole('row').filter({hasText:'own-scan.pdf'});
-  await pending.getByText('待 OCR',{exact:true}).waitFor();
-  const inventory=await list('/resources'),originScan=inventory.find(r=>r.title==='own-scan.pdf');
+  await pending.nth(1).getByText('待 OCR',{exact:true}).waitFor();
+  assert.equal(await pending.count(),2);
+  const inventory=await list('/resources'),scans=inventory.filter(r=>r.title==='own-scan.pdf'),originScan=scans[0];
+  assert.equal(scans.length,2);
+  assert.notEqual(scans[0].file.sha256,scans[1].file.sha256);
   assert.ok(originScan);assert.equal(originScan.status,'ocr');assert.equal(originScan.indexed,false);
   assert.equal(originScan.fragmentCount,0);
-  assert.deepEqual((await api.request('S001','/resources/'+originScan.resourceId+'/content?revision='+originScan.revision,{binary:true})).data,scan);
+  const originals=await Promise.all(scans.map(async r=>(await api.request('S001','/resources/'+r.resourceId+'/content?revision='+r.revision,{binary:true})).data));
+  assert.ok(originals.some(x=>x.equals(scan)));assert.ok(originals.some(x=>x.equals(alternate)));
   assert.equal((await list('/resources','S002')).some(r=>r.resourceId===originScan.resourceId),false);
-  await button(pending,'查看').click();
+  await button(pending.first(),'查看').click();
   await kb.getByText('原件已保存，尚无 OCR 正文或可检索分段。').waitFor();
   assert.deepEqual(errors,[]);
  }catch(error){

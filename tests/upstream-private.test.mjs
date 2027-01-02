@@ -1,3 +1,6 @@
+import {executeResource} from '../server/teaching/resource-write.ts';
+import {executeLibrary} from '../server/teaching/library-graph.ts';
+import {pdfFile} from './valid-pdf-fixture.mjs';
 import assert from 'node:assert/strict';
 import {createHash,randomUUID} from 'node:crypto';
 import test from 'node:test';
@@ -23,12 +26,12 @@ test('upstream personal originals and notebooks preserve version, scope, receipt
   assert.equal(result.status,status,path+' '+JSON.stringify(result.data).slice(0,180));
   return result.data;
  }
- async function upload(purpose,bytes=Buffer.from(text.text),name='original.txt'){
+ async function upload(purpose,bytes=Buffer.from(text.text),name='original.txt',owner=actor){
   const sha256=createHash('sha256').update(bytes).digest('hex');
   const data={name,size:bytes.length,sha256,purpose};
-  const {fileId}=await beginResourceFile(pool,actor,randomUUID(),data);
-  await putResourcePart(pool,actor,fileId,0,sha256,bytes);
-  await completeResourceFile(pool,actor,fileId);
+  const {fileId}=await beginResourceFile(pool,owner,randomUUID(),data);
+  await putResourcePart(pool,owner,fileId,0,sha256,bytes);
+  await completeResourceFile(pool,owner,fileId);
   return {...data,fileId};
  }
  const file=await upload('workspace'),key=randomUUID();
@@ -60,6 +63,40 @@ test('upstream personal originals and notebooks preserve version, scope, receipt
  const lookup=await find();
  assert.equal(lookup.items.length,1);
  assert.equal(lookup.items[0].resourceId,first.resourceId);
+ await t.test('same-library upload deduplication uses authorized verified original bytes, not filename or text',async()=>{
+  const firstPdf=pdfFile(''),different=Buffer.from(firstPdf);
+  different[different.indexOf(Buffer.from('/MediaBox [0 0 300 300]'))+17]='1'.charCodeAt(0);
+  const fileA=await upload('knowledge',firstPdf,'scan.pdf'),fileB=await upload('knowledge',different,'scan.pdf'),reselection=await upload('knowledge',firstPdf,'scan.pdf');
+  const saveBody=(file,libraryId)=>({...entry,title:'scan.pdf',text:'',fileId:file.fileId,library:{libraryId,revision:1}});
+  const body=saveBody(fileA,second.libraryId),again=saveBody(reselection,second.libraryId);
+  const requestId=randomUUID();
+  const [a,b]=await Promise.all([api.request(sub,'/resources',{body,key:requestId}),api.request(sub,'/resources',{body:again})]);
+  assert.deepEqual([a.status,b.status].sort(),[200,409]);
+  const winner=a.status===200?body:again,expected=a.status===200?a:b;
+  if(a.status===200)assert.deepEqual(await request('/resources',body,{key:requestId}),a.data);
+  await request('/resources',winner,{},409);
+  const other=await request('/resources',saveBody(fileB,second.libraryId));
+  const sameAnotherLibrary=await request('/resources',saveBody(fileA,lib.libraryId));
+  for(const [saved,file] of [[expected.data,fileA],[other,fileB],[sameAnotherLibrary,fileA]]){
+   const item=await request('/resources/'+saved.resourceId);
+   assert.equal(item.status,'ocr');assert.equal(item.indexed,false);assert.equal(item.file.sha256,file.sha256);
+  }
+  const learner={...actor,sub:peer};
+  const peerFile=await upload('knowledge',firstPdf,'scan.pdf',learner);
+  assert.equal((await api.request(peer,'/resources',{body:saveBody(peerFile,second.libraryId)})).status,404);
+  const own=(await api.request(peer,'/library-graphs',{body:{...library,name:'同内容不同学生'}})).data;
+  assert.equal((await api.request(peer,'/resources',{body:saveBody(peerFile,own.libraryId)})).status,200);
+  assert.equal((await api.request(peer,'/resources/'+expected.data.resourceId)).status,404);
+  const foreign={...actor,iss:'https://second-school.test',courseIds:[]};
+  await replaceRoster(pool,{...teachingSnapshot(),iss:foreign.iss});
+  const foreignFile=await upload('knowledge',firstPdf,'scan.pdf',foreign);
+  const foreignLib=await executeLibrary(pool,foreign,randomUUID(),{kind:'create',body:{...library,name:'同学号不同学校'}});
+  const foreignSaved=await executeResource(pool,foreign,randomUUID(),{kind:'resource',body:saveBody(foreignFile,foreignLib.libraryId)});
+  assert.ok(foreignSaved.resourceId);
+  await assert.rejects(executeResource(pool,foreign,randomUUID(),{kind:'resource',body:saveBody(foreignFile,second.libraryId)}),e=>e.status===404);
+
+ });
+
  const libURL='/library-graphs/'+lib.libraryId;
  const graph={...library,privateAction:'graph',expectedRevision:1,entities:[{id:'spectra',name:'光谱',description:'光谱实验'}]};
  await request(libURL,graph);

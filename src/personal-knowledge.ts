@@ -21,7 +21,7 @@ export function segmentCount(entry:KnowledgeEntry){
  return reference(entry)?.sections??knowledgeSegments(entry).length;
 }
 export type KnowledgeSourceType='手工文本'|'学习笔记'|'学习产物'|'上传文件'|'课程资料';
-export type KnowledgeEntry={id:string;title:string;content:string;sourceType:KnowledgeSourceType;sourceId?:string;courseId?:number;courseName?:string;sourceMaterials:string[];sourceVersions?:Record<string,string>;sourceChatTime?:number;targetAvatarId?:number;sourceVersion?:string;enabled:boolean;createdAt:string;updatedAt:string;createdBy?:string;updatedBy?:string;asset?:MaterialAsset;fileType?:string;size?:number;sections?:{label:string;text:string}[];hitCount?:number;indexLimited?:boolean};
+export type KnowledgeEntry={id:string;title:string;content:string;sourceType:KnowledgeSourceType;sourceId?:string;courseId?:number;courseName?:string;sourceMaterials:string[];sourceVersions?:Record<string,string>;sourceChatTime?:number;targetAvatarId?:number;sourceVersion?:string;enabled:boolean;createdAt:string;updatedAt:string;createdBy?:string;updatedBy?:string;asset?:MaterialAsset;fileType?:string;size?:number;originalSha256?:string;sections?:{label:string;text:string}[];hitCount?:number;indexLimited?:boolean};
 export type PersonalKnowledge={id:string;avatarId?:number;name:string;intro:string;entries:KnowledgeEntry[];createdAt:string;updatedAt:string;indexRebuiltAt?:string;knowledgeModel?:import('./knowledge-model.ts').KnowledgeModel};
 export function knowledgeFor(s:Store,u:User):PersonalKnowledge[]{const actor=activeUser(s,u.id);return isPersonalUser(actor)?s.personal[actor.id]?.knowledgeBases||[]:[]}
 function own(s:Store,u:User){const actor=activeUser(s,u.id);return isPersonalUser(actor)?(s.personal[actor.id]||emptyPersonal()):undefined}
@@ -105,13 +105,30 @@ function changeEntries(s:Store,u:User,id:string,fn:(k:PersonalKnowledge)=>Knowle
  const entries=fn(k);if(!entries)return s;return write(s,u,all.map(x=>x.id===id?{...x,entries,updatedAt:new Date().toISOString()}:x));
 }
 export function splitKnowledgeSections(sections:Pick<DocumentSection,'label'|'text'>[]){return sections.flatMap(s=>{const text=s.text.trim();return Array.from({length:Math.ceil(text.length/800)},(_,i)=>({label:s.label+' · 段 '+(i+1),text:text.slice(i*800,(i+1)*800)}))})}
+// Formal deduplication compares only the current actor's own raw uploads in
+// the current library, using the server's verified original digest. The
+// committing transaction rechecks it independently of the browser.
+export function duplicateKnowledgeUpload(s:Store,u:User,id:string,sha256:string){
+ if(!/^[a-f0-9]{64}$/.test(sha256))return false;
+ const base=knowledgeFor(s,u).find(k=>k.id===id);
+ if(!base)return false;
+ if(s.school){
+  const library=s.schoolAssets?.libraries.find(l=>l.libraryId===id&&l.enabled&&l.canEdit&&l.scope==='personal');
+  if(s.school.userId!==u.id||!library)return false;
+  return !!s.schoolAssets?.resources.some(r=>r.kind==='knowledge'&&r.canEdit&&!r.archived&&r.library?.libraryId===id&&r.library.revision===library.revision&&
+   r.privateMeta?.kind==='knowledge'&&r.privateMeta.source==='上传文件'&&!r.privateMeta.courseId&&
+   !r.privateMeta.sourceId&&!r.privateMeta.material&&r.file?.purpose==='knowledge'&&r.file.sha256===sha256&&base.entries.some(e=>e.id===r.resourceId));
+ }
+ return base.entries.some(e=>e.sourceType==='上传文件'&&e.originalSha256===sha256&&!knowledgeSourceIssue(s,u,e));
+}
 function add(s:Store,u:User,id:string,source:Omit<KnowledgeEntry,'id'|'enabled'|'createdAt'|'updatedAt'|'createdBy'|'updatedBy'|'hitCount'>):Store{
  const title=source.title.trim(),content=source.content.trim();
  // An uploaded school PDF may have no text layer. Keep its original only;
  // the server parser decides whether it can be indexed. Never invent a body.
- const originalOnly=s.school?.userId===u.id&&source.sourceType==='上传文件'&&source.asset?.kind==='pdf'&&source.courseId===undefined&&source.sections?.length===0;
+ const originalOnly=s.school?.userId===u.id&&source.sourceType==='上传文件'&&source.asset?.kind==='pdf'&&source.courseId===undefined&&source.sections?.length===0&&!!source.originalSha256&&/^[a-f0-9]{64}$/.test(source.originalSha256);
  if(!title||title.length>200||(!content&&!originalOnly)||content.length>100000||!sourceAllowed(s,u,source))return s;
- const next=changeEntries(s,u,id,k=>{if(k.entries.some(e=>e.sourceType===source.sourceType&&(source.sourceType==='上传文件'||e.sourceId===source.sourceId)&&e.title===title&&matchesEntryText(e,content)&&e.targetAvatarId===source.targetAvatarId))return null;const now=new Date().toISOString();return [{...source,id:crypto.randomUUID(),title,content,enabled:true,createdAt:now,updatedAt:now,createdBy:u.id,updatedBy:u.id,hitCount:0,sections:source.sections||splitKnowledgeSections([{label:'正文',text:content}])},...k.entries]});
+ const next=changeEntries(s,u,id,k=>{const byOriginal=source.sourceType==='上传文件'&&(!!s.school||!!source.originalSha256);
+  if(byOriginal?!!source.originalSha256&&duplicateKnowledgeUpload(s,u,id,source.originalSha256):k.entries.some(e=>e.sourceType===source.sourceType&&(source.sourceType==='上传文件'||e.sourceId===source.sourceId)&&e.title===title&&matchesEntryText(e,content)&&e.targetAvatarId===source.targetAvatarId))return null;const now=new Date().toISOString();return [{...source,id:crypto.randomUUID(),title,content,enabled:true,createdAt:now,updatedAt:now,createdBy:u.id,updatedBy:u.id,hitCount:0,sections:source.sections||splitKnowledgeSections([{label:'正文',text:content}])},...k.entries]});
  return next===s?s:audit(next,u,'知识库添加资料 '+title);
 }
 export function addKnowledgeEntry(s:Store,u:User,id:string,input:{sourceType:KnowledgeSourceType;sourceId?:string;title?:string;content?:string}):Store{
@@ -126,11 +143,11 @@ export function addNoteToAvatarKnowledge(s:Store,u:User,baseId:string,noteId:str
  const source=knowledgeSources(s,u).find(x=>x.sourceType==='学习笔记'&&x.sourceId===noteId);if(!source)return s;
  return add(s,u,baseId,{...source,targetAvatarId:avatarId});
 }
-export function addKnowledgeDocument(s:Store,u:User,id:string,input:{title:string;sections:Pick<DocumentSection,'label'|'text'>[];asset?:MaterialAsset;size:number;fileType:string;courseId?:number;material?:string;indexLimited?:boolean}):Store{
+export function addKnowledgeDocument(s:Store,u:User,id:string,input:{title:string;sections:Pick<DocumentSection,'label'|'text'>[];asset?:MaterialAsset;size:number;fileType:string;originalSha256?:string;courseId?:number;material?:string;indexLimited?:boolean}):Store{
  const source=input.courseId===undefined?undefined:knowledgeCourseSources(s,u).find(x=>x.courseId===input.courseId&&x.name===input.material&&x.asset.id===input.asset?.id);
  if(input.courseId!==undefined&&!source||!Number.isFinite(input.size)||input.size<1||input.size>25*1024*1024)return s;
  const sections=splitKnowledgeSections(input.sections),content=sections.map(s=>s.text).join('\n');
- return add(s,u,id,{title:input.title,content,sourceType:source?'课程资料':'上传文件',sourceId:input.asset?.id,courseId:source?.courseId,courseName:source?.courseName,sourceMaterials:source?[source.name]:[],sourceVersions:source?{[source.name]:source.asset.id}:undefined,sourceVersion:input.asset?.publishedAt,asset:input.asset,size:input.size,fileType:input.fileType,sections,indexLimited:input.indexLimited});
+ return add(s,u,id,{title:input.title,content,sourceType:source?'课程资料':'上传文件',sourceId:input.asset?.id,courseId:source?.courseId,courseName:source?.courseName,sourceMaterials:source?[source.name]:[],sourceVersions:source?{[source.name]:source.asset.id}:undefined,sourceVersion:input.asset?.publishedAt,asset:input.asset,size:input.size,fileType:input.fileType,originalSha256:source?undefined:input.originalSha256,sections,indexLimited:input.indexLimited});
 }
 export function setKnowledgeEntryEnabled(s:Store,u:User,id:string,eid:string,enabled:boolean):Store{
  if(enabled&&!knowledgeEntryAllowed(s,u,id,eid))return s;const next=changeEntries(s,u,id,k=>k.entries.some(e=>e.id===eid&&e.enabled!==enabled)?k.entries.map(e=>e.id===eid?{...e,enabled,updatedAt:new Date(Math.max(Date.now(),(Date.parse(e.updatedAt)||0)+1)).toISOString(),updatedBy:u.id}:e):null);return next===s?s:audit(next,u,(enabled?'启用':'停用')+'知识库资料 '+eid)

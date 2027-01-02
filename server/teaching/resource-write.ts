@@ -71,6 +71,31 @@ async function inputFile(client:PoolClient,actor:Actor,input:ResourceInput,prior
  return file;
 }
 
+async function uniquePrivateUpload(client:PoolClient,actor:Actor,input:ResourceInput,file:FileInfo|undefined){
+ const meta=input.privateMeta,lib=input.library;
+ if(!lib||!file||input.kind!=='knowledge'||meta?.kind!=='knowledge'||meta.source!=='上传文件'||
+  meta.courseId||meta.sourceId||meta.material||knowledgeAdmin(actor))return;
+ // Call only after validating the current library and completed owner file.
+ // Different file UUIDs or concurrent requests for the same verified bytes
+ // represent the same upload in this one private library, not across libraries.
+ await client.query('SELECT pg_advisory_xact_lock(hashtextextended($1,0))',
+  [JSON.stringify(['knowledge-upload',...identity(actor),lib.libraryId,file.sha256])]);
+ const duplicate=await client.query(`SELECT 1 FROM teaching.asset_heads h JOIN teaching.asset_versions v
+    ON (h.iss,h.id,h.revision)=(v.iss,v.resource_id,v.revision)
+   JOIN teaching.libraries l ON (l.iss,l.id)=(v.iss,v.library_id)
+   JOIN teaching.library_versions lv ON (lv.iss,lv.library_id,lv.revision)=(l.iss,l.id,l.revision)
+   JOIN teaching.resource_files f ON (f.iss,f.id)=(v.iss,v.file_id)
+   WHERE h.iss=$1 AND h.owner_id=$2 AND h.owner_role=$3 AND h.kind='knowledge'
+    AND l.id=$4 AND l.scope='personal' AND l.owner_id=$2 AND l.owner_role=$3 AND lv.enabled
+    AND v.library_revision BETWEEN lv.original_since AND l.revision
+    AND NOT v.archived AND h.id IS DISTINCT FROM $6::uuid
+    AND v.private_meta->>'kind'='knowledge' AND v.private_meta->>'source'='上传文件'
+    AND NOT(v.private_meta ?| ARRAY['courseId','sourceId','material','teacherStudio','officialEntry'])
+    AND f.owner_id=$2 AND f.owner_role=$3 AND f.status='ready' AND f.purpose='knowledge' AND f.sha256=$5 LIMIT 1`,
+  [...identity(actor),lib.libraryId,file.sha256,input.resourceId??null]);
+ if(duplicate.rowCount)fail(409,'当前知识库已有此原件，无需重复添加。');
+}
+
 async function validateSource(client:PoolClient,actor:Actor,input:ResourceInput,policy?:PublicationPolicy){
  const meta=input.privateMeta;
  if(input.noteReply){
@@ -318,6 +343,7 @@ export async function executeResource(pool:Pool,actor:Actor,requestId:string,com
   rules(actor,input);
   await validateSource(client,actor,input,policy);
   const file=await inputFile(client,actor,input,prior);
+  await uniquePrivateUpload(client,actor,input,file);
   if(input.published){
    if(parsed!.status!=='ready')fail(409,'原件尚未解析，不能发布。');
    const check=await policy?.(client);

@@ -1,8 +1,10 @@
 import test from 'node:test';
+import {pdfFile} from './valid-pdf-fixture.mjs';
+import {knowledgeFileHash,knowledgeFileKey,mergeKnowledgeFiles} from '../src/knowledge-file-dedupe.ts';
 import assert from 'node:assert/strict';
 import {legacySeedStore} from './legacy-demo-store.ts';
 import {activeUser} from '../src/identity.ts';
-import {saveKnowledge,addKnowledgeDocument,knowledgeFor} from '../src/personal-knowledge.ts';
+import {saveKnowledge,addKnowledgeDocument,addKnowledgeEntry,knowledgeFor,duplicateKnowledgeUpload} from '../src/personal-knowledge.ts';
 import {captureOfficialInteractionMemory,officialInteractionMemoriesFor} from '../src/official-interaction-memory.ts';
 import {generateAvatarKnowledgeGraph} from '../src/avatar-knowledge-graph.ts';
 import {visibleLibraryResult,rankedLibraryEntries} from '../src/school-knowledge-results.ts';
@@ -12,17 +14,38 @@ test('an authenticated owner can add their own original scan, without creating t
  let store=legacySeedStore();const user=activeUser(store,'S001');
  store=saveKnowledge(store,user,{name:'扫描资料',intro:''});const library=knowledgeFor(store,user)[0].id;
  const school={...store,school:{userId:user.id,school:'test'}};
- const pdf={title:'scan.pdf',sections:[{label:'第 1 页',text:'  '}],size:32,fileType:'pdf',
+ const pdf={originalSha256:'a'.repeat(64),title:'scan.pdf',sections:[{label:'第 1 页',text:'  '}],size:32,fileType:'pdf',
   asset:{kind:'pdf',originalName:'scan.pdf',size:32,id:'local-origin',publishedAt:'2026-01-01T00:00:00Z'}};
  const added=addKnowledgeDocument(school,user,library,pdf);
  assert.notEqual(added,school);const entry=knowledgeFor(added,user)[0].entries[0];
  assert.equal(entry.sourceType,'上传文件');assert.equal(entry.content,'');assert.deepEqual(entry.sections,[]);assert.equal(entry.courseId,undefined);
- assert.equal(addKnowledgeDocument(added,user,library,pdf),added);
+ const authoritative={...added,schoolAssets:{libraries:[{libraryId:library,revision:1,enabled:true,scope:'personal',canEdit:true}],resources:[{kind:'knowledge',resourceId:entry.id,canEdit:true,library:{libraryId:library,revision:1},file:{purpose:'knowledge',sha256:pdf.originalSha256},privateMeta:{kind:'knowledge',source:'上传文件'}}]}};
+ assert.equal(addKnowledgeDocument(authoritative,user,library,pdf),authoritative);
+ assert.notEqual(addKnowledgeDocument(authoritative,user,library,{...pdf,originalSha256:'b'.repeat(64)}),authoritative);
+ assert.equal(duplicateKnowledgeUpload({...authoritative,school:{userId:'S002'}},user,library,pdf.originalSha256),false);
+ const unrelated=saveKnowledge(authoritative,user,{name:'其他库',intro:''});
+ const otherId=knowledgeFor(unrelated,user).find(k=>k.id!==library).id;
+ assert.notEqual(addKnowledgeDocument(unrelated,user,otherId,pdf),unrelated);
+ const unverified={...authoritative,schoolAssets:{...authoritative.schoolAssets,resources:[{...authoritative.schoolAssets.resources[0],canEdit:false}]}};
+ assert.equal(duplicateKnowledgeUpload(unverified,user,library,pdf.originalSha256),false);
  assert.equal(addKnowledgeDocument(store,user,library,pdf),store);
  const wrong={...school,school:{userId:'different',school:'test'}};
  assert.equal(addKnowledgeDocument(wrong,user,library,pdf),wrong);
  assert.equal(addKnowledgeDocument(school,user,library,{...pdf,courseId:77777,material:pdf.title}),school);
  assert.equal(addKnowledgeDocument(school,user,library,{...pdf,asset:{...pdf.asset,kind:'docx'}}),school);
+});
+test('selection distinguishes same names, lengths, timestamps and types, and reselects identical bytes only once',async()=>{
+ const first=pdfFile(''),second=Buffer.from(first);
+ second[second.indexOf(Buffer.from('/MediaBox [0 0 300 300]'))+17]='1'.charCodeAt(0);
+ const file=bytes=>new File([bytes],'scan.pdf',{type:'application/pdf',lastModified:10});
+ const a=file(first),b=file(second),again=file(first);
+ assert.equal(a.size,b.size);assert.equal(a.name,b.name);assert.equal(a.lastModified,b.lastModified);
+ assert.notEqual(await knowledgeFileHash(a),await knowledgeFileHash(b));assert.equal(await knowledgeFileHash(a),await knowledgeFileHash(again));
+ assert.notEqual(knowledgeFileKey(a),knowledgeFileKey(b));
+ assert.deepEqual(await mergeKnowledgeFiles([a],[b,again],()=>''),{files:[a,b],duplicates:1});
+ const store=legacySeedStore(),user=activeUser(store,'S001'),lib=saveKnowledge(store,user,{name:'plain',intro:''}),id=knowledgeFor(lib,user)[0].id;
+ const input={sourceType:'手工文本',title:'same',content:'same'};
+ const added=addKnowledgeEntry(lib,user,id,input);assert.equal(addKnowledgeEntry(added,user,id,input),added);
 });
 test('retrieval keeps the actual ranked quotes and ignores withdrawn or changed records',()=>{
  const candidates=[['a',4,'reference'],['b',2,'other words'],['c',1,'old'],['d',1,'elsewhere'],['e',1,'gone'],['f',1,'pending'],['b',2,'second citation']];
