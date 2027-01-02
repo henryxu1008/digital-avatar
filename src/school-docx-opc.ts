@@ -13,14 +13,20 @@ function root(b:Uint8Array|undefined,name:string,ns:string){
 function unique(m:Map<string,string>,key:string,val:string){
  if(!key||!val||m.has(key))throw Error('ambiguous content type');m.set(key,val);
 }
-const xmlType=(s:string)=>s==='application/xml'||s==='text/xml'||/^application\/vnd\.(?:openxmlformats-|ms-)[a-z0-9.+-]+\+xml$/.test(s);
+const xmlType=(s:string)=>s==='application/xml'||s==='text/xml'||/^application\/vnd\.(?:openxmlformats-|ms-)[a-z0-9.+-]+\+xml$/i.test(s);
 export function verifyDocxParts(files:Record<string,Uint8Array>,measure:(bytes:Uint8Array,mime:string)=>void){
  const types=root(files['[Content_Types].xml'],'Types',typeNS),ext=new Map<string,string>(),parts=new Map<string,string>();
  for(let i=0;i<types.childNodes.length;i++){const n=types.childNodes[i] as Element;if(n.nodeType!==1)continue;
-  const mime=n.getAttribute('ContentType')||'';
+  const mime=(n.getAttribute('ContentType')||'').trim().toLowerCase();
   if(n.namespaceURI!==typeNS)throw Error('unknown declaration');
-  if(n.localName==='Default')unique(ext,n.getAttribute('Extension')||'',mime);
-  else if(n.localName==='Override')unique(parts,n.getAttribute('PartName')||'',mime);
+  if(n.localName==='Default'){
+   const suffix=n.getAttribute('Extension')||'';if(!/^[a-z0-9]+$/i.test(suffix))throw Error('invalid part extension');
+   unique(ext,suffix.toLowerCase(),mime);
+  }else if(n.localName==='Override'){
+   const path=n.getAttribute('PartName')||'';
+   if(!path.startsWith('/')||!Object.hasOwn(files,path.slice(1)))throw Error('unknown part override');
+   unique(parts,path,mime);
+  }
   else throw Error('unknown declaration');
  }
  // docx-preview resolves a part against both Default and Override. Only
@@ -29,7 +35,7 @@ export function verifyDocxParts(files:Record<string,Uint8Array>,measure:(bytes:U
  const images=new Set<string>();
  for(const [path,data] of Object.entries(files)){
   if(path==='[Content_Types].xml'||path.endsWith('/'))continue;
-  const suffix=path.split('.').at(-1)??'',specific=parts.get('/'+path),general=ext.get(suffix),mime=specific??general??'';
+  const suffix=path.split('.').at(-1)??'',specific=parts.get('/'+path),general=ext.get(suffix.toLowerCase()),mime=specific??general??'';
   if(specific&&general&&specific!==general&&!(xmlType(specific)&&xmlType(general)))throw Error('ambiguous part type');
   if(mime==='image/png'||mime==='image/jpeg'){
    if(!/\.(?:png|jpe?g)$/i.test(path))throw Error('image extension');measure(data,mime);images.add(path);

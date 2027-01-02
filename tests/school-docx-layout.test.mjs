@@ -15,6 +15,10 @@ test('Word-compatible layout admits a real Word package with inline raster media
  assert.throws(()=>checkDocxLayoutPackage(zipSync(paths)));paths['drawings/capture.png']=ordinary;
  paths['[Content_Types].xml']=strToU8(strFromU8(paths['[Content_Types].xml']).replace('image/png','image/jpeg'));
  assert.throws(()=>checkDocxLayoutPackage(zipSync(paths)));
+ for(const path of ['word/fontTable.xml','/word/no-such-part.xml']){
+  const fixture=unzipSync(wordLesson());fixture['[Content_Types].xml']=strToU8(strFromU8(fixture['[Content_Types].xml']).replace('/word/fontTable.xml',path));
+  assert.throws(()=>checkDocxLayoutPackage(zipSync(fixture)));
+ }
 });
 test('optional layout refuses incomplete, unsupported or oversized material without touching the original',()=>{
  const original=unzipSync(wordLesson());

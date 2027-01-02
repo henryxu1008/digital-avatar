@@ -2,8 +2,14 @@ import {zipSync,strToU8} from 'fflate';
 const red=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAgAAAAECAYAAACzzX7wAAAAG0lEQVR4AWP8z8DwnwEPYGIgAJgYCAAmBgIAAASgAgY+zGOXAAAAAElFTkSuQmCC','base64');
 const rels='http://schemas.openxmlformats.org/package/2006/relationships',ord='http://schemas.openxmlformats.org/officeDocument/2006/relationships';
 export function wordLesson(){
+ const properties={
+ 'word/fontTable.xml':['fontTable','<w:fonts><w:font w:name="Arial"/></w:fonts>'],
+ 'word/webSettings.xml':['webSettings','<w:webSettings><w:optimizeForBrowser/></w:webSettings>'],
+ 'word/settings.xml':['settings','<w:settings><w:defaultTabStop w:val="720"/></w:settings>'],
+ 'word/styles.xml':['styles','<w:styles><w:style w:type="paragraph" w:styleId="Normal"><w:name w:val="Normal"/></w:style></w:styles>'],
+ };
  const W='http://schemas.openxmlformats.org/wordprocessingml/2006/main',A='http://schemas.openxmlformats.org/drawingml/2006/main';
- const types='<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Default Extension="png" ContentType="image/png"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/></Types>';
+ const types='<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Default Extension="png" ContentType="image/png"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/>'+Object.entries(properties).map(([path,[k]])=>'<Override PartName="/'+path+'" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.'+k+'+xml"/>').join('')+'</Types>';
  const doc='<w:document xmlns:w="'+W+'" xmlns:a="'+A+'" xmlns:r="'+ord+'" xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing" xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture"><w:body>'+
  '<w:p><w:r><w:rPr><w:b/><w:color w:val="008000"/></w:rPr><w:t>版式样张</w:t></w:r></w:p>'+
  '<w:tbl><w:tblPr><w:tblW w:w="2200" w:type="dxa"/></w:tblPr><w:tblGrid><w:gridCol w:w="2200"/></w:tblGrid><w:tr><w:tc><w:p><w:r><w:t>原表格</w:t></w:r></w:p></w:tc></w:tr></w:tbl>'+
@@ -11,7 +17,8 @@ export function wordLesson(){
  '<w:p><w:r><w:br w:type="page"/></w:r></w:p><w:p><w:r><w:t>第二页正文</w:t></w:r></w:p>'+
  '<w:sectPr><w:pgSz w:w="11907" w:h="16839"/><w:pgMar w:top="720" w:bottom="720" w:left="720" w:right="720"/></w:sectPr></w:body></w:document>';
  return Buffer.from(zipSync({'[Content_Types].xml':strToU8(types),'_rels/.rels':strToU8('<Relationships xmlns="'+rels+'"><Relationship Id="rDoc" Type="'+ord+'/officeDocument" Target="word/document.xml"/></Relationships>'),
- 'word/document.xml':strToU8(doc),'word/_rels/document.xml.rels':strToU8('<Relationships xmlns="'+rels+'"><Relationship Id="rImg" Type="'+ord+'/image" Target="media/red.png"/></Relationships>'),'word/media/red.png':red}));
+ ...Object.fromEntries(Object.entries(properties).map(([path,[,xml]])=>[path,strToU8(xml.replace(/^<([^ >]+)/,(_,tag)=>'<'+tag+' xmlns:w="'+W+'"'))])),
+ 'word/document.xml':strToU8(doc),'word/_rels/document.xml.rels':strToU8('<Relationships xmlns="'+rels+'"><Relationship Id="rImg" Type="'+ord+'/image" Target="media/red.png"/>'+Object.entries(properties).map(([path,[k]])=>'<Relationship Id="r'+k+'" Type="'+ord+'/'+k+'" Target="'+path.split('/').pop()+'"/>').join('')+'</Relationships>'),'word/media/red.png':red}));
 }
 export function coloredPdf(){
  const stream='1 0 0 rg 0 0 200 100 re f\n';
