@@ -46,7 +46,7 @@ test('first private turn and group refresh use the original authorized receipts 
  const text='群消息仅提交一次',groupInput=page.getByLabel('群聊消息，输入 @ 可提及成员和智能体');
  const waiting=await holdFirst();await groupInput.fill(text);await groupInput.press('Enter');
  const plain=await waiting.accepted;assert.equal(plain.conversationId,group.conversationId);assert.equal(plain.taskId,undefined);
- assert.ok((await readTab()).some(([,v])=>JSON.parse(v).id===plain.requestId));
+ const groupPointers=await readTab();assert.ok(groupPointers.some(([,v])=>JSON.parse(v).id===plain.requestId));
  await page.reload({waitUntil:'domcontentloaded'});await waiting.release();await openGroup();
  await page.getByRole('log',{name:'群聊记录'}).getByText(text,{exact:true}).waitFor();
  await page.waitForFunction(key=>!Object.entries(sessionStorage).some(([k,v])=>k.startsWith('digital-avatar:receipt-v1:')&&JSON.parse(v).id===key),plain.requestId);
@@ -54,4 +54,11 @@ test('first private turn and group refresh use the original authorized receipts 
  assert.equal((await f.ok('/conversations/'+group.conversationId)).messages.filter(m=>m.text===text).length,1);
  assert.equal((await f.api.pool.query('SELECT count(*)::int n FROM teaching.conversation_tasks')).rows[0].n,1);
  assert.equal((await f.api.request('S002','/conversations/receipts/'+plain.requestId)).status,404);
+ // A stale tab hint survives a group being dissolved; it may no longer
+ // present the record even to its original sender.
+ await f.ok('/conversations/'+group.conversationId+'/participants',{expectedRevision:plain.revision,participants:[],exit:'close'});
+ assert.equal((await f.api.request('S001','/conversations/receipts/'+plain.requestId)).status,404);
+ await page.evaluate(rows=>{for(const [k,v] of rows)sessionStorage.setItem(k,v);dispatchEvent(new Event('online'))},groupPointers);
+ await page.getByRole('log',{name:'群聊记录'}).getByText(text,{exact:true}).waitFor({state:'hidden'});
+ assert.deepEqual(writes,[original.requestId,plain.requestId]);
 });

@@ -19,3 +19,9 @@ export function rememberPointer(scope:string|undefined,id:string){
 export function forgetPointer(scope:string|undefined,id:string){
  try{if(scope&&id&&readPointer(scope)===id)sessionStorage.removeItem(scope)}catch{}
 }
+
+// An explicit stop stops this tab from automatically reattaching. Closing
+// or reloading the page is not a stop; neither path cancels the server job.
+export function dismissPointer(scope:string|undefined){
+ const id=readPointer(scope);if(id)forgetPointer(scope,id);
+}

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
-import {readPointer,recoveryScope,rememberPointer,forgetPointer} from '../src/recovery-pointer.ts';
+import {readPointer,recoveryScope,rememberPointer,forgetPointer,dismissPointer} from '../src/recovery-pointer.ts';
 
 test('a tab remembers only an opaque request ID within the exact actor, role, issuer, room and service',()=>{
  const cache=new Map();Object.defineProperty(globalThis,'sessionStorage',{configurable:true,value:{
@@ -19,5 +19,6 @@ test('a tab remembers only an opaque request ID within the exact actor, role, is
  cache.set(key,'{}');assert.equal(readPointer(key),undefined);
  cache.set(key,'invalid');assert.equal(readPointer(key),undefined);
  rememberPointer(key,id);forgetPointer(key,id);assert.equal(readPointer(key),undefined);
+ rememberPointer(key,id);dismissPointer(key);assert.equal(readPointer(key),undefined);
  delete globalThis.sessionStorage;assert.doesNotThrow(()=>rememberPointer(key,id));assert.equal(readPointer(key),undefined);
 });

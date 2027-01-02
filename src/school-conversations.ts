@@ -51,7 +51,7 @@ export async function schoolCommand(me:Me,scope:string,data:unknown,run:(intent:
    if(confirmed){
     await clear(true);
     if(attempt.digest!==digest)throw Error('原消息已受理，请核对后再发送新消息。');
-    onReserved?.(attempt.key);return confirmed;
+    signal?.throwIfAborted();onReserved?.(attempt.key);return confirmed;
    }
    if(attempt.digest!==digest){
     // A negative receipt lookup does not cancel a request still in flight.

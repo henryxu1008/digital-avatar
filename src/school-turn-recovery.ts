@@ -4,7 +4,7 @@ import type {Conversation,Room} from '../shared/conversation-api.ts';
 import {actorKey,TeachingError} from './remote-teaching/client.ts';
 import {readSchoolConversationReceipt,readSchoolRoom,schoolHistory} from './school-conversations.ts';
 import {waitForAccount} from './course-ai-gateway.ts';
-import {readPointer,recoveryScope,rememberPointer,forgetPointer} from './recovery-pointer.ts';
+import {readPointer,recoveryScope,rememberPointer,forgetPointer,dismissPointer} from './recovery-pointer.ts';
 
 type Surface='general'|'group';
 export function matchesRecoveryRoom(room:Room,me:Me,surface:Surface,id?:string,avatar?:string){
@@ -50,5 +50,5 @@ export function useSchoolTurnRecovery(me:Me|undefined,surface:Surface,id:string|
   setChecking(false);void recover();window.addEventListener('online',recover);
   return()=>{controller.abort();window.removeEventListener('online',recover)};
  },[me,scope,surface,id,avatar]);
- return {checking,reserve:(key:string)=>rememberPointer(scope,key),complete:(key:string)=>forgetPointer(scope,key)};
+ return {checking,dismiss:()=>dismissPointer(scope),reserve:(key:string)=>rememberPointer(scope,key),complete:(key:string)=>forgetPointer(scope,key)};
 }
