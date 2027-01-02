@@ -17,7 +17,7 @@ try{
  await config.getByLabel('知识库名称').fill('教师教学资料测试');
  await config.getByRole('button',{name:'创建知识库'}).click();
  await page.getByRole('button',{name:/添加资料/}).click();
- const dialog=page.getByRole('dialog',{name:'添加资料'});
+ const dialog=page.getByRole('dialog',{name:'添加教学资料'});
  await dialog.getByRole('heading',{name:'添加教学资料'}).waitFor();
  assert.equal(await dialog.getByRole('button',{name:/课程资料/}).getAttribute('aria-pressed'),'true');
  if(process.env.KNOWLEDGE_SCREENSHOT)await page.screenshot({path:process.env.KNOWLEDGE_SCREENSHOT});
