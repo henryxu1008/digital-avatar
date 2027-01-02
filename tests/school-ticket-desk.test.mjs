@@ -1,0 +1,63 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {randomUUID} from 'node:crypto';
+import {buyer,other,watcher,operator,editor,services,setup,iss} from './market-operations-fixture.mjs';
+import {marketOperations} from '../server/teaching/market-operations.ts';
+
+test('original admin and learner ticket flows share the same row, assignment journal, version and receipt',async t=>{
+ const {web,peer,pool}=await setup(t);
+ const send=(actor,body,db=web)=>marketOperations(db,actor,body,services);
+ const board=(actor=operator,db=web)=>send(actor,{action:'ops-ticket-board'},db);
+ const count=async()=>(await send(operator,{action:'ops-ticket-count'},peer)).count;
+ const code=n=>e=>e.status===n;
+ for(const a of [buyer,watcher])for(const action of ['ops-ticket-board','ops-ticket-count','ops-ticket-handlers'])
+  await assert.rejects(send(a,{action}),code(403));
+ const open={action:'ops-open',kind:'ticket',body:'右侧投影没有画面',form:{type:'预约报修',subject:'投影故障'},requestId:randomUUID()};
+ const desk={handlerId:operator.sub,priority:'紧急'};
+ await assert.rejects(send(buyer,{...open,desk}),code(403));
+ const ticket=await send(buyer,open);
+ assert.equal((await board(operator,peer)).items[0].id,ticket.targetId);
+ assert.equal(await count(),1);
+ assert.deepEqual((await send(operator,{action:'ops-ticket-handlers'})).handlers.map(x=>x.id),[operator.sub]);
+ const change=(revision,decision,note='已处理',extra={})=>({action:'ops-update',id:ticket.targetId,
+  expectedRevision:revision,decision,note,requestId:randomUUID(),...extra});
+ await assert.rejects(send(operator,change(1,'follow','不可指派',{desk:{...desk,handlerId:watcher.sub}})),code(422));
+ await pool.query('UPDATE teaching.accounts SET directory_current=true WHERE iss=$1 AND id=$2',[iss,editor.sub]);
+ await pool.query(`INSERT INTO teaching.school_identities (iss,account_id,subject_digest,active,permissions)
+  VALUES($1,$2,decode(repeat('12',32),'hex'),true,ARRAY['products:operate'])`,[iss,editor.sub]);
+ const otherDesk={...desk,handlerId:editor.sub};
+ assert.deepEqual(new Set((await send(operator,{action:'ops-ticket-handlers'})).handlers.map(x=>x.id)),new Set([operator.sub,editor.sub]));
+ const claims=await Promise.allSettled([send(operator,change(1,'follow','已受理',{desk:otherDesk})),send(operator,change(1,'follow','已受理',{desk:otherDesk}),peer)]);
+ assert.equal(claims.filter(r=>r.status==='fulfilled').length,1);
+ assert.equal(claims.find(r=>r.status==='rejected').reason.status,409);
+ const row=(await board(operator,peer)).items[0];
+ assert.equal(row.handlerId,editor.sub);assert.equal(row.form.priority,'紧急');assert.equal(row.revision,2);
+ const ownerList=(await send(buyer,{action:'ops-list'},peer)).items[0];
+ assert.equal(ownerList.form.priority,undefined);assert.equal(ownerList.handlerId,undefined);
+ const history=(a,db)=>send(a,{action:'ops-history',id:ticket.targetId},db);
+ assert.ok((await history(buyer,peer)).events.every(e=>e.actorId==null&&e.dispatch==null));
+ assert.equal((await history(operator,peer)).events[0].actorId,operator.sub);
+ assert.deepEqual((await history(operator,peer)).events[0].dispatch,otherDesk);
+ await assert.rejects(history(other,peer),code(404));
+ await send(buyer,change(2,'reply','周五可以修'));
+ const resolve=change(3,'follow','维修已完成',{desk:otherDesk,resolved:true});
+ assert.deepEqual(await send(operator,resolve),await send(operator,resolve,peer));
+ assert.equal(await count(),0);
+ await send(buyer,change(4,'close','确认修好'),peer);
+ await assert.rejects(send(buyer,change(5,'reopen','冒用',{desk:otherDesk})),code(403));
+ await send(operator,change(5,'reopen','需要复核',{desk}),peer);
+ assert.equal(await count(),1);
+ await pool.query('UPDATE teaching.school_identities SET active=false WHERE iss=$1 AND account_id=$2',[iss,editor.sub]);
+ await assert.rejects(send(operator,change(6,'follow','已调岗',{desk:otherDesk})),code(422));
+ const localTicket={...open,desk:{...desk,trace:'incident-7'},requestId:randomUUID()};
+ const created=await send(operator,localTicket);
+ assert.deepEqual(await send(operator,localTicket,peer),created);
+ assert.equal((await board(operator,peer)).items.find(r=>r.id===created.targetId).form.trace,'incident-7');
+ assert.equal((await send(operator,{action:'ops-receipt',lookup:localTicket.requestId})).receipt.targetId,created.targetId);
+ await assert.rejects(send(watcher,{...localTicket,requestId:randomUUID()}),code(403));
+ assert.equal(await count(),2);
+ const {events}=await send(watcher,{action:'ops-ticket-events'},peer);
+ assert.equal(events.length,7);assert.ok(events.every(e=>e.targetId&&e.revision>0&&e.createdAt));
+ assert.ok(events.every(e=>!('note' in e)&&!('actorId' in e)&&!('dispatch' in e)));
+ await assert.rejects(send(operator,{action:'ops-ticket-events'}),code(403));
+});

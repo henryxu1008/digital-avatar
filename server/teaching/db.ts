@@ -180,7 +180,7 @@ export async function teachingDatabaseReady(pool:Pool,issuer:string,studioEnable
    AND NOT EXISTS(SELECT FROM unnest('{delivered_at,attempts,due_at}'::text[]) col WHERE NOT has_column_privilege('teaching.market_deliveries',col,'UPDATE'))
    AND NOT EXISTS(SELECT FROM unnest('{permissions,revision,updated_at}'::text[]) col WHERE NOT has_column_privilege('teaching.market_visitors',col,'UPDATE'))
    AND NOT EXISTS(SELECT FROM unnest('{expires_at}'::text[]) col WHERE NOT has_column_privilege('teaching.market_visitor_sessions',col,'UPDATE'))
-   AND NOT EXISTS(SELECT FROM unnest('{status,revision,updated_at,assignee,task_id,lab}'::text[]) col WHERE NOT has_column_privilege('teaching.market_cases',col,'UPDATE'))
+   AND NOT EXISTS(SELECT FROM unnest('{status,revision,updated_at,assignee,task_id,lab,form}'::text[]) col WHERE NOT has_column_privilege('teaching.market_cases',col,'UPDATE'))
    AND has_table_privilege('teaching.wallet_audits','SELECT')
    AND has_table_privilege('teaching.wallet_shadow_entries','SELECT')
    AND has_table_privilege('teaching.wallet_automation','UPDATE')
@@ -214,6 +214,7 @@ export async function teachingDatabaseReady(pool:Pool,issuer:string,studioEnable
   // Resolve columns and check SELECT access even when a restore has a valid
   // migration ledger but missing or inaccessible application tables.
   await client.query(`
+   SELECT e.ticket_dispatch FROM teaching.market_events e LIMIT 0;
    SELECT a.id,c.id,m.account_id,t.teacher_id,k.course_id FROM teaching.accounts a,teaching.classes c,
     teaching.class_members m,teaching.course_teachers t,teaching.courses k LIMIT 0;
    SELECT a.id,w.revision,r.result,e.request_id,q.work_revision FROM teaching.assignments a,teaching.works w,

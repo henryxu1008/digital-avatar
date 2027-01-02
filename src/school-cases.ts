@@ -98,7 +98,7 @@ export function useSchoolCases(base:Store,user:User,kind:'ticket'|'appeal',selec
      productName:r.form?.decision?.name,reviewNote:r.form?.decision?.reason??undefined,
      status:r.status==='closed'?'已答复':r.status==='following'?'处理中':'待处理',reply:r.lastNote||undefined,handledAt:r.updatedAt});
     else tickets.push({id,kind:type,ownerId,requestId:id,subject,description:body,courseId,createdAt,
-     status:r.status==='closed'?'已关闭':resolved?'已解决':r.status==='following'?'处理中':'待受理',
+     status:r.status==='closed'||r.status==='withdrawn'?'已关闭':resolved?'已解决':r.status==='following'?'处理中':'待受理',
      updates:selected!==id?[]:(await audit(user,r,signal)).map(e=>({
       actorId:e.mine===r.mine?ownerId:'',message:e.note,time:e.createdAt,
       status:e.state==='closed'?'已关闭':e.state==='resolved'?'已解决':'处理中'}))});
