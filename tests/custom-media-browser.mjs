@@ -20,7 +20,7 @@ try{
  await p.waitForFunction(()=>document.activeElement?.getAttribute('data-media-field')==='custom-promptField');
  assert.equal(await d.locator('.media-mapping-details').evaluate(e=>e.open),true);
  await d.getByLabel('内容字段').fill('input');await d.getByLabel('文件数据路径').fill('result.file');
- await d.getByRole('tab',{name:'计费设置'}).click();await d.getByLabel('图片生成（积分 / 张）').fill('2');
+ await d.getByRole('tab',{name:'计费设置'}).click();await d.getByLabel('平台积分费率（积分 / 张）').fill('2');
  await d.getByRole('tab',{name:'模型能力'}).click();
  await d.getByText('高级请求参数（选填）').click();await d.getByLabel('扩展参数 JSON').fill('{"input":"override"}');
  await d.getByRole('button',{name:'保存模型'}).click();
