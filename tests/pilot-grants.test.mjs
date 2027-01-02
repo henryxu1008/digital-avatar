@@ -48,8 +48,8 @@ test('DBA grants bind one school, initialize each role atomically and detect pri
  await migrate(pool);
  const installed=(await pool.query('SELECT version,filename,digest FROM teaching.migrations ORDER BY version')).rows;
  assert.deepEqual(installed.slice(0,oldVersions.length),oldVersions);
- assert.deepEqual(installed.slice(oldVersions.length).map(row=>row.version),[70,71,72,73,76,77,78]);
- assert.equal(installed.at(-1).filename,'078_teacher_task_prep_dependency.sql');
+ assert.deepEqual(installed.slice(oldVersions.length).map(row=>row.version),[70,71,72,73,76,77,78,79]);
+ assert.equal(installed.at(-1).filename,'079_interaction_memory.sql');
  assert.equal(await studioCardDecksReady(pool),true);
  const {roles}=grantFixture(site);
  const credentials={};
@@ -106,6 +106,9 @@ test('DBA grants bind one school, initialize each role atomically and detect pri
  await assert.rejects(as('directory',db=>db.query('SELECT * FROM teaching.avatar_revisions')),{code:'42501'});
  // Verify forbidden write edges at the actual SQL boundary, not only API role claims.
  for(const [key,query] of [
+  ['web','UPDATE teaching.interaction_records SET task_id=task_id'],
+  ['web','UPDATE teaching.interaction_consent SET owner_id=owner_id'],
+  ['directory','SELECT edited FROM teaching.interaction_records'],
   ['web','DELETE FROM teaching.class_members'],
   ['web','DELETE FROM teaching.roster_candidates'],
   ['web',"INSERT INTO teaching.roster_observations SELECT 'example',gen_random_uuid(),true,1"],

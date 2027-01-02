@@ -66,6 +66,11 @@ function memoryService(db,issuer,audience,pool){
   const uid=actor.sub,admin=actor.role==='管理端',op=b.op;
   const has=p=>Array.isArray(actor.permissions)&&actor.permissions.includes(p);
   if(b.owner!==uid||actor.role!==b.role||!has(admin?'memory:manage':'memory:use'))fail(403,'会话身份不匹配或缺少记忆权限');
+  if(typeof op==='string'&&op.startsWith('interaction-')){
+   if(!pool||actor.iss!==issuer||!requireRevision)fail(403,'互动记忆需要正式学校身份和共享数据库');
+   const {interactionMemory}=await import('./teaching/interaction-memory.ts');
+   return tx(c=>interactionMemory(c,realm,actor,b));
+  }
   await store.expire(Date.now());
   await store.prune(Date.now()-90*day);
   const policy=await get('policy',defaultPolicy),prefs=await get('user:'+uid,defaultPrefs),route=await get('route',null);
@@ -73,13 +78,19 @@ function memoryService(db,issuer,audience,pool){
   // A stale tab must never turn a revoked consent back on while editing
   // another preference. Read the version again under the write lock.
   function setting(key,fallback,value){
-   return tx(async()=>{
+   return tx(async c=>{
     const {version=0,...current}=await get(key,fallback);
     const same=Object.entries(value).every(([k,v])=>JSON.stringify(current[k])===JSON.stringify(v));
     if(same)return {ok:true};
     if((requireRevision||b.version!==undefined)&&b.version!==version)fail(409,'记忆设置已变更，请刷新后重试');
     await set(key,{...value,version:version+1});
-    if(key==='policy')await audit('更新记忆策略');
+    if(key==='policy'){
+     if(pool&&actor.iss===issuer){
+      const {limitInteractionRetention}=await import('./teaching/interaction-memory.ts');
+      await limitInteractionRetention(c,realm,value.days);
+     }
+     await audit('更新记忆策略');
+    }
     return {ok:true};
    });
   }
@@ -142,7 +153,15 @@ function memoryService(db,issuer,audience,pool){
    return setting('user:'+uid,defaultPrefs,{read,auto,disabled});
   }
   if(!admin&&op==='clear'){
-   return tx(async()=>{await store.clear(uid);await audit('清空本人记忆');return {ok:true}});
+   return tx(async c=>{
+    if(pool&&actor.iss===issuer&&(await import('./teaching/school-sessions.ts')).taskSession(actor)){
+     const {lockSchool}=await import('./teaching/db.ts');
+     await lockSchool(c,actor);
+     const {clearInteractions}=await import('./teaching/interaction-memory.ts');
+     await clearInteractions(c,realm,actor);
+    }
+    await store.clear(uid);await audit('清空本人记忆');return {ok:true};
+   });
   }
   if(!admin&&['delete','toggle'].includes(op)){
    return tx(async()=>{

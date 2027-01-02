@@ -7,6 +7,7 @@ import {fail,TeachingError,PersonalStudioOutputRejected,type Actor} from './cont
 import {inTransaction} from './db.ts';
 import {recoveryTask,transientBeforeDispatch} from './recovery-log.ts';
 import {digest} from './digest.ts';
+import {captureInteraction} from './interaction-memory.ts';
 import {verifyTaskSession} from './school-sessions.ts';
 import {accessRoom,advance,authorizeMessageFiles,permissionError,type Proof} from './conversations.ts';
 import {authorizeAgent,runAgent} from './agent-runtime.ts';
@@ -24,6 +25,7 @@ export type ConversationGateway={
  ack:(a:Actor,id:string)=>Promise<void>;
 };
 export type ConversationConfig={
+ interactionRealm?:string;
  market?:(c:PoolClient,id:string)=>Promise<Grant>;issuer:string;gateway:ConversationGateway;
  enabled:boolean;allowed:()=>Promise<boolean>;accepting?:()=>boolean;
  // Zero is a producer. The dispatch switch separately controls whether
@@ -232,6 +234,8 @@ async function processJob(pool:Pool,config:ConversationConfig,policy:Publication
     VALUES ($1,$2,$3,'assistant',$4,$5,$6)`,[j.iss,j.room_id,seq,j.author_id,answer,j.id]);
    await c.query(`UPDATE teaching.conversation_tasks SET status='completed',points=$2,lease=NULL,lease_until=NULL,
     delivery_pending=true,references_used=$3 WHERE id=$1`,[j.id,points,references]);
+   if(config.interactionRealm&&j.iss===config.issuer&&!j.course_id&&!j.plan.market&&!j.plan.personalStudio&&j.plan.selection.avatar)
+    await captureInteraction(c,config.interactionRealm,owner(j),j.id);
    await append(c,j.id,'completed','回复已保存');
   });
   await acknowledge(pool,gateway,j).catch(()=>{});
