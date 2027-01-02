@@ -39,8 +39,9 @@ test('formal student course reply edited privately: exact source, runtime ACL, s
   await f.call('S001','/resources',400,{kind:'note',title:'冒用原始课程来源',text:'假记录',indexed:false,published:false,
    links:[],expectedRevision:0,privateMeta:{kind:'note',courseId,courseDiscussion:original.source}});
   const library=await f.call('S001','/library-graphs',200,{scope:'personal',name:'私人测试知识库',intro:'',enabled:true,visibility:'internal',entries:[],entities:[],relations:[],expectedRevision:0});
-  await f.call('S001','/resources',403,{kind:'knowledge',title:'转存受限笔记',text:read.text,indexed:false,published:false,
+  const rejected=await f.call('S001','/resources',403,{kind:'knowledge',title:'转存受限笔记',text:read.text,indexed:false,published:false,
    links:[],expectedRevision:0,fileId:randomUUID(),library:{libraryId:library.libraryId,revision:library.revision},privateMeta:{kind:'knowledge',source:'学习笔记',sourceId:read.resourceId,enabled:false}});
+  assert.equal(rejected.error,'课程答疑笔记来源受限，不能直接添加到知识库。');
   const archive=await f.call('S001','/resources/'+first.resourceId+'/archive',200,{expectedRevision:second.revision});
   await f.call('S001',path,409,body,key);
   assert.equal((await f.call('S001',path)).note.archived,true);

@@ -19,6 +19,9 @@ export function learningNoteScene(note:Pick<LearningNote,'studentScene'|'student
 export function canonicalNoteProfile(p:Store['personal'][string]){
  if(!Object.hasOwn(p,'publishedStudentMaterials'))return p;
  const {publishedStudentMaterials:legacy,...profile}=p;
+ // Optional undefined occurs in in-memory profiles created by older note edits.
+ // It is equivalent to absence, while null and malformed imports remain invalid.
+ if(legacy===undefined)return profile;
  if(!Array.isArray(legacy))throw Error('导入的讲义格式无效。');
  const notes=[...(profile.learningNotes??[])],ids=new Set(notes.map(n=>n.id));
  for(const n of legacy){
@@ -123,8 +126,13 @@ export function migrateLegacyNotes(s:Store,u:User):Store{
  return {...s,personal:{...s.personal,[actor.id]:{...p,notes:[],learningNotes:[...(p.learningNotes||[]),...legacy]}}};
 }
 export function removeLearningNote(s:Store,u:User,id:string):Store{
- const actor=activeUser(s,u.id);if(!isPersonalUser(actor)||!notesFor(s,actor).some(n=>n.id===id))return s;
- const p=s.personal[actor.id];return {...s,personal:{...s.personal,[actor.id]:{...p,learningNotes:p.learningNotes?.filter(n=>n.id!==id),publishedStudentMaterials:p.publishedStudentMaterials?.filter(n=>n.id!==id)}}};
+ const actor=activeUser(s,u.id);if(!isPersonalUser(actor))return s;
+ const source=s.personal[actor.id];if(!source)return s;
+ // Import any surviving legacy handouts once before deleting a canonical
+ // note. Do not recreate the retired optional property or resurrect it.
+ const p=canonicalNoteProfile(source);
+ if(!p.learningNotes?.some(n=>n.id===id))return s;
+ return {...s,personal:{...s.personal,[actor.id]:{...p,learningNotes:p.learningNotes.filter(n=>n.id!==id)}}};
 }
 
 /** Save an actual authorized answer; selected files are not presented as citations. */

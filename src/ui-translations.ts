@@ -4574,4 +4574,6 @@ Studio 已提交|Studio task submitted
 当前知识库已有此原件，无需重复添加。|This knowledge base already contains the original file. There is no need to add it again.
 管理模型接入、服务配置与模型目录。|Manage model integrations, service configuration, and the model catalog.
 配置模型分配、备用切换、调用限制与服务并发。|Configure model assignments, failover, call limits, and service concurrency.
+课程答疑笔记来源受限，不能直接添加到知识库。|This course-answer note has a restricted source and cannot be added directly to the knowledge base.
+当前普通入口仅支持个人 Studio 笔记；来源受限的教师整理稿须通过正式入口保存。|This general entry only supports personal Studio notes; restricted teacher drafts must use the official save entry.
 `;

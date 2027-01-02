@@ -123,13 +123,14 @@ async function validateSource(client:PoolClient,actor:Actor,input:ResourceInput,
   }
  }
  if(meta?.kind==='knowledge'&&meta.sourceId){
-  const derived=await client.query(`SELECT 1 FROM teaching.asset_heads h JOIN teaching.asset_versions v
+  const derived=await client.query<{courseDiscussion:boolean}>(`SELECT (v.private_meta ? 'courseDiscussion') AS "courseDiscussion" FROM teaching.asset_heads h JOIN teaching.asset_versions v
    ON (h.iss,h.id,h.revision)=(v.iss,v.resource_id,v.revision)
    WHERE h.iss=$1 AND h.owner_id=$2 AND h.owner_role=$3 AND h.id=$4
     AND (v.private_meta ? 'studio' OR v.private_meta ? 'teacherStudio' OR v.private_meta ? 'courseDiscussion')
-     UNION ALL SELECT 1 FROM teaching.studio_batches b WHERE b.iss=$1 AND b.owner_id=$2 AND b.owner_role=$3
+     UNION ALL SELECT false FROM teaching.studio_batches b WHERE b.iss=$1 AND b.owner_id=$2 AND b.owner_role=$3
      AND b.task_id=$4::text AND b.data#>'{plan}' ? 'teacherConversation'`,[...identity(actor),meta.sourceId]);
-  if(derived.rowCount)fail(403,'不能直接将来源受限的笔记或教师整理稿添加到知识库。');
+  if(derived.rows.some(row=>row.courseDiscussion))fail(403,'课程答疑笔记来源受限，不能直接添加到知识库。');
+  if(derived.rowCount)fail(403,'当前普通入口仅支持个人 Studio 笔记；来源受限的教师整理稿须通过正式入口保存。');
  }
  if(input.library){
   const {rows:[lib]}=await client.query<{revision:number;public:boolean}>(`
