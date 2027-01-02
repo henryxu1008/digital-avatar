@@ -2,7 +2,7 @@ import {createContext,useCallback,useContext,useEffect,useLayoutEffect,useRef,us
 import {preferencesPath,preferenceView} from '../shared/school-preferences';
 import type {Me} from '../shared/teaching-api';
 import {request,TeachingError} from './remote-teaching/client';
-import {applyDefaultLanguage,type Language} from './i18n';
+import {applyDefaultLanguage,translate,type Language} from './i18n';
 
 type Controls={busy:boolean;error:string;choose:(language:Language)=>void;refresh:()=>void};
 const context=createContext<Controls|null>(null);
@@ -36,6 +36,6 @@ export function SchoolLanguage({me,children}:{me:Me;children:ReactNode}){
   finally{locked.current=false}
  }
  // Older school servers support only a session-local language; never persist it into another user's browser profile.
- const controls=me.personalLanguage?{busy:v.busy,error:v.error,choose,refresh:read}:{busy:false,error:'',choose:(language:Language)=>applyDefaultLanguage(language,true),refresh:()=>{}};
+ const controls=me.personalLanguage?{busy:v.busy,error:translate(v.error),choose,refresh:read}:{busy:false,error:'',choose:(language:Language)=>applyDefaultLanguage(language,true),refresh:()=>{}};
  return <context.Provider value={controls}>{children}</context.Provider>;
 }

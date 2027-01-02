@@ -1,3 +1,4 @@
+import {translate} from './i18n';
 import {useEffect,useState} from 'react';
 import {z} from 'zod';
 import type {Me} from '../shared/teaching-api';
@@ -13,7 +14,7 @@ const audit=z.object({finance:z.boolean(),summary:z.object({sampledAt:z.iso.date
  taskState:z.string().nullable(),points:z.number().nonnegative().nullable().optional()})).max(100)});
 type View=z.infer<typeof audit>;
 const states:Record<string,string>={pending:'待处理',queued:'已接收',running:'执行中',completed:'已完成',failed:'失败',revoked:'已撤回',unknown:'待核对',cancelled:'已取消'};
-const label=(v:string|null)=>v?(states[v]??v):'尚无任务回执';
+const label=(v:string|null)=>translate(v?(states[v]??v):'尚无任务回执');
 
 export function SchoolOpenEvidence({me,page,go}:{me:Me;page:string;go:(p:string)=>void}){
  const id=actorKey(me),[epoch,refresh]=useState(0),[query,filter]=useState('');
@@ -38,8 +39,8 @@ export function SchoolOpenEvidence({me,page,go}:{me:Me;page:string;go:(p:string)
  const rows=data.events.filter(r=>[r.ref,r.name,r.product,r.trace,r.task,label(r.taskState),label(r.deliveryState)].some(x=>x?.toLowerCase().includes(query.toLowerCase())));
  return <>{overview&&<><div className="ometrics">{([
   ['启用授权',summary.active,Boxes],['今日已接收 · UTC',summary.today,Activity],['全部授权',summary.grants,KeyRound],['累计已接收',summary.total,ShieldCheck]
- ] as const).map(([name,value,Icon],i)=><section key={name}><div className="obar">{name}<span className={'oicon i'+i}><Icon/></span></div><strong>{value}</strong></section>)}</div>
- <div className="oactions">{[pages[1],pages[2],pages[5]].map(p=><button key={p} onClick={()=>go(p)}>{p}</button>)}</div></>}
+ ] as const).map(([name,value,Icon],i)=><section key={name}><div className="obar">{translate(name)}<span className={'oicon i'+i}><Icon/></span></div><strong>{value}</strong></section>)}</div>
+ <div className="oactions">{[pages[1],pages[2],pages[5]].map(p=><button key={p} onClick={()=>go(p)}>{translate(p)}</button>)}</div></>}
  <section><div className="obar"><h2>本校开放调用回执</h2>{refreshBtn}</div>
  <p>来自共享数据库，仅含本校已受理的商品 API 与入站 Webhook 调用。同一请求重放不重复计数；不包含独立网关、鉴权失败或校方同步记录。</p>
  <small>读取时间：{new Date(summary.sampledAt).toLocaleString()} · 最近 100 条</small>

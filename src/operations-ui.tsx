@@ -1,3 +1,4 @@
+import {translate} from './i18n';
 import {useEffect,useState,type ReactNode} from 'react';
 export const date=(value:number|string)=>new Date(value).toLocaleString('zh-CN',{hour12:false});
 export const duration=(ms?:number)=>ms===undefined?'—':ms.toLocaleString()+' ms';
@@ -13,9 +14,9 @@ export function Drawer({title,close,children}:{title:string;close:()=>void;child
   <div className="obar ohead"><h2>{title}</h2><button aria-label="关闭" onClick={close}>×</button></div>{children}
  </div></div>;
 }
-export function Grid({headers,rows,empty='暂无匹配记录'}:{headers:string;rows:ReactNode[][];empty?:string}){
+export function Grid({headers,rows,empty='暂无匹配记录',localizedHeaders=false}:{headers:string;localizedHeaders?:boolean;rows:ReactNode[][];empty?:string}){
  const [page,set]=useState(1),pages=Math.max(1,Math.ceil(rows.length/15)),current=Math.min(page,pages);
- return <><div className="owrap"><table><thead><tr>{headers.split(' ').map(h=><th key={h}>{h}</th>)}</tr></thead>
+ return <><div className="owrap"><table><thead><tr>{headers.split(' ').map(h=><th key={h}>{localizedHeaders?translate(h):h}</th>)}</tr></thead>
  <tbody>{rows.slice((current-1)*15,current*15).map((r,i)=><tr key={i}>{r.map((v,j)=><td key={j}>{v}</td>)}</tr>)}</tbody></table>
  {!rows.length&&<p className="oempty">{empty}</p>}</div>
  {pages>1&&<div className="oactions opager"><small>共 {rows.length} 条 · {current}/{pages}</small><button disabled={current===1} onClick={()=>set(current-1)}>上一页</button><button disabled={current===pages} onClick={()=>set(current+1)}>下一页</button></div>}</>;

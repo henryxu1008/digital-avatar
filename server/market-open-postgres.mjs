@@ -40,7 +40,7 @@ export function postgresOpen(env){
    const {rows:[record]}=await c.query(`WITH stamp AS (SELECT statement_timestamp() AS at),
     day AS (SELECT extract(epoch FROM date_trunc('day',at,'UTC'))*1000 AS start FROM stamp), totals AS (
     SELECT (SELECT at FROM stamp) AS "sampledAt",
-     (SELECT count(*)::int FROM teaching.market_open_grants WHERE issuer=$1 AND revoked_at IS NULL AND expires_at>${clock}) AS active,
+     (SELECT count(*)::int FROM teaching.market_open_grants WHERE issuer=$1 AND revoked_at IS NULL AND expires_at>(SELECT extract(epoch FROM at)*1000 FROM stamp)) AS active,
      (SELECT count(*)::int FROM teaching.market_open_grants WHERE issuer=$1) AS grants,
      (SELECT count(*)::int FROM teaching.market_open_events,day WHERE issuer=$1 AND created_at>=day.start AND created_at<day.start+86400000) AS today,
      (SELECT count(*)::int FROM teaching.market_open_events WHERE issuer=$1) AS total), recent AS MATERIALIZED (

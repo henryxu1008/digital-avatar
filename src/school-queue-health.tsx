@@ -1,3 +1,4 @@
+import {translate} from './i18n';
 import {useEffect,useState} from 'react';
 import {z} from 'zod';
 import type {Store,User} from './identity';
@@ -14,9 +15,9 @@ const readLog=(id:string,s:AbortSignal)=>marketRequest({actorId:id,action:'ops-t
 const labels:Record<string,string>={ticket:'提交工单',follow:'处理',close:'关闭',withdraw:'撤回',reply:'补充说明',reopen:'重新打开'};
 export function SchoolTicketLog({store}:{store:Store}){
  const [epoch,bump]=useState(0),v=useDeskRead(store,true,readLog,epoch);
- return <section>{bar('学校工单审计',<button onClick={()=>bump(n=>n+1)}>刷新审计</button>)}
+ return <section>{bar(translate('学校工单审计'),<button onClick={()=>bump(n=>n+1)}>刷新审计</button>)}
  <p>最近 100 次已提交的处理记录，来自本校共享数据库。仅列工单编号、版本和状态，不包含师生姓名或正文。</p>
- {v?.data?<Grid headers="时间 工单编号 版本 操作 状态" rows={v.data.map(e=>[date(e.createdAt),e.targetId,e.revision,labels[e.action]??e.action,deskStatus(e.state)])}/>:
+ {v?.data?<Grid headers="时间 工单编号 版本 操作 状态" localizedHeaders rows={v.data.map(e=>[date(e.createdAt),e.targetId,e.revision,translate(labels[e.action]??e.action),translate(deskStatus(e.state))])}/>:
  <p role="status">{v?.error||'正在读取学校审计…'}</p>}</section>;
 }
 export function SchoolQueueHealth({store,user,revision=0}:{store:Store;user:User;revision?:number}){
@@ -33,9 +34,9 @@ export function SchoolQueueHealth({store,user,revision=0}:{store:Store;user:User
   return ()=>{c.abort();clearInterval(timer)};
  },[key,user.id,epoch,revision]);
  const v=result?.key===key?result:undefined,s=v?.sample;
- return <section>{bar('学校服务队列',<button onClick={()=>bump(n=>n+1)}>刷新队列</button>)}
+ return <section>{bar(translate('学校服务队列'),<button onClick={()=>bump(n=>n+1)}>刷新队列</button>)}
  <p>当前学校各实例共享的数据库计数，不是全站 API 请求数。后台每分钟采样一次。</p>
  {s?<><small>{Date.now()-Date.parse(s.sampledAt)>180000?'历史样本，当前状态未知':'最近采样'} · {date(s.sampledAt)}</small>
- {info([['等待超过 5 分钟的调用',s.blocked],['结果待核对',s.uncertain],['超期或多次重试仍未送达的服务发布',s.delivery],['超过 24 小时未完结且无更新的运营记录',s.overdue]])}</>:
+ {info([[translate('等待超过 5 分钟的调用'),s.blocked],[translate('结果待核对'),s.uncertain],[translate('超期或多次重试仍未送达的服务发布'),s.delivery],[translate('超过 24 小时未完结且无更新的运营记录'),s.overdue]])}</>:
  <p role="status">{!v?'正在读取学校队列…':v.error?'学校队列不可用：'+v.error:'尚无后台采样，不能判断队列状态。'}</p>}</section>;
 }

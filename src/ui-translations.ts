@@ -1,4 +1,69 @@
 export const extraTranslations=`
+公告状态已更新|Announcement status updated
+刷新公告|Refresh announcements
+发布本校文字公告。受众按当前学校身份核对，停用后不再推送。|Publish school text announcements. Current school roles determine access; deactivated announcements are withdrawn.
+本校尚未接入版本公告发布和已读回执；本机演示公告不会向师生发布。|School announcements and read receipts are not connected. Local demo announcements are not published to teachers or students.
+校园公告当前只发布文字；不上传本机附件。|School announcements support text only. Local attachments are not uploaded.
+正式公告暂不可用，不显示演示记录。|School announcements are unavailable. Demo records are not shown.
+没有可显示的本校文字公告。|No school text announcements to display.
+，刷新语言偏好|, refresh language preference
+已读回执未确认，请刷新|Read receipt not confirmed. Refresh to check.
+本页全部标为已读|Mark this page as read
+刷新工单|Refresh tickets
+本校服务申请与运维工单，提交和处理结果可跨设备查看。|School service requests and operations tickets, including replies and updates, are available across devices.
+正在读取处理记录…|Loading ticket history…
+正在读取学校工单…|Loading school tickets…
+申请人已撤回，不能继续处理。|The requester has withdrawn this ticket. No further action is available.
+仅当前 Web 进程，不含其他实例。自|This web process only; other instances are excluded. Since
+· 最近 100 条|· Latest 100 entries
+回执：|Receipt:
+尚无本校开放调用回执。|No open API receipts for this school yet.
+已确认扣分|Confirmed points charged
+应用授权 / 服务版本|Application grant / service version
+授权名称、任务或追踪 ID|Grant name, task ID or trace ID
+接收时间|Received at
+搜索开放调用回执|Search open API receipts
+暂无已核对扣分|No reconciled charge
+本校开放调用回执|School open API receipts
+来自共享数据库，仅含本校已受理的商品 API 与入站 Webhook 调用。同一请求重放不重复计数；不包含独立网关、鉴权失败或校方同步记录。|From the shared database: this school's accepted product API and inbound webhook requests. Replays count once. Independent gateway, authentication failure and school directory sync records are excluded.
+正在读取本校开放调用记录…|Loading school open API records…
+没有匹配记录。|No matching records.
+状态 / 回执|Status / receipt
+读取时间：|Snapshot time:
+追踪 ID|Trace ID
+刷新审计|Refresh audit log
+刷新队列|Refresh queue
+历史样本，当前状态未知|Historical sample; current status unknown
+学校队列不可用：|School queue unavailable:
+尚无后台采样，不能判断队列状态。|No background sample yet; queue status is unknown.
+当前学校各实例共享的数据库计数，不是全站 API 请求数。后台每分钟采样一次。|Database counts shared by this school's instances, not site-wide API traffic. Sampled once a minute.
+最近 100 次已提交的处理记录，来自本校共享数据库。仅列工单编号、版本和状态，不包含师生姓名或正文。|Latest 100 committed ticket events from the school's shared database. Lists ticket IDs, versions and status; excludes names and message bodies.
+最近采样|Latest sample
+正在读取学校审计…|Loading school audit log…
+正在读取学校队列…|Loading school queue…
+等待超过 5 分钟的调用|Calls waiting over 5 minutes
+超期或多次重试仍未送达的服务发布|Undelivered publications overdue or retried repeatedly
+超过 24 小时未完结且无更新的运营记录|Open operations records with no update for over 24 hours
+偏好已在其他设备变更，请刷新|Preference changed on another device. Refresh to continue.
+保存结果未确认，请刷新核对|Save not confirmed. Refresh to check.
+无法读取校园语言偏好|Could not load your school language preference
+学校工单审计|School ticket audit log
+学校服务队列|School service queue
+今日已接收 · UTC|Received today · UTC
+累计已接收|Total accepted
+全部授权|All grants
+启用授权|Active grants
+尚无任务回执|No task receipt yet
+已将显示的通知标为已读|Displayed notifications marked as read
+已读回执未确认，请刷新后再试|Read receipt not confirmed. Refresh and try again.
+正在读取本校公告…|Loading school announcements…
+无法读取学校调用记录|Could not load school API receipts
+提交工单|Submit ticket
+工单编号|Ticket ID
+学校公告暂不可用|School announcements unavailable
+校园公告当前仅支持文字。|School announcements currently support text only.
+未确认公告状态，请刷新|Announcement status not confirmed. Refresh to check.
+尚无任务|No task yet
 下载PPT|Download PPT
 正在导出…|Exporting…
 原始教师创作：|Original teacher creation:
