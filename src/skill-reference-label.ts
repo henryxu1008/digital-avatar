@@ -1,5 +1,5 @@
 const referenceNames:Record<string,string>={
- 'error-types':'错因分类','examples':'示例','feedback-format':'反馈格式',
+ 'error-types':'错因分类','examples':'参考内容','feedback-format':'反馈格式',
  'overview':'概览','guidelines':'使用指南','instructions':'操作说明','faq':'常见问题'
 };
 

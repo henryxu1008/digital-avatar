@@ -36,7 +36,7 @@ const eligible=`
  AND r.course_id IS NULL AND r.discussion_id IS NULL AND t.course_id IS NULL
  AND NOT EXISTS (SELECT FROM teaching.conversation_members other WHERE other.iss=r.iss AND other.room_id=r.id AND other.account_id<>u.id)
  AND NOT EXISTS (SELECT FROM teaching.conversation_tasks studio WHERE studio.iss=r.iss AND studio.room_id=r.id AND studio.plan ? 'personalStudio')
- AND NOT (t.plan ? 'market') AND t.status='completed' AND t.points IS NOT NULL AND t.dispatched_at IS NOT NULL AND t.request_digest IS NOT NULL
+ AND NOT (t.plan ? 'market') AND NOT (t.plan ? 'avatarTest') AND t.status='completed' AND t.points IS NOT NULL AND t.dispatched_at IS NOT NULL AND t.request_digest IS NOT NULL
  AND t.plan#>>'{selection,avatar,mountRevision}'=COALESCE(mounts.revision,0)::text
  AND ((((t.plan->'selection')-'avatar'-'resources'-'memory')='{}'::jsonb AND COALESCE(t.plan#>'{selection,resources}','[]')='[]'
   AND COALESCE(t.plan#>'{selection,memory}','false')='false' AND t.references_used->'citations'='[]' AND NOT(t.references_used ? 'voice')

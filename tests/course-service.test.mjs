@@ -32,7 +32,7 @@ test('course assistant follows the published teacher product and current authori
  s=saveCourseQA(s,teacher,1,{question:'什么是人工智能？',answer:'研究智能系统的领域。',tags:[],enabled:true});
  const balance=s.personal[student.id].points;
  assert.match(serviceTurnEstimate(s,entry,student.id,' 什么是人工智能? ').answer,/研究智能系统/);
- assert.match(serviceTurnEstimate(s,entry,student.id,'其他问题').answer,/本地演示/);
+ assert.match(serviceTurnEstimate(s,entry,student.id,'其他问题').answer,/正式模型服务尚未接入/);
  assert.equal(s.personal[student.id].points,balance);
  const chatted=appendMarketMessage(s,{userId:student.id},[],entry.key,'什么是人工智能?');
  assert.ok(chatted.personal[student.id].points<balance);

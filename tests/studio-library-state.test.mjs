@@ -13,6 +13,7 @@ import {createOutlineSampler} from '../src/studio-outline-sources.ts';
 import {courseMarkdown} from '../src/studio-course-markdown.ts';
 import {checkStudioRecord,studioHash,restoreStudioRecord,applyStudioStudy} from '../src/studio-library.ts';
 import {documentOutput,studioBatchOutput,studioPlanInput,studioRequest,studioDigestInput,studioItem} from '../shared/studio-batch.mjs';
+import {operationKey,studioDeckActionKey} from '../src/school-paid-action.ts';
 
 async function setup(){
  const s=legacySeedStore(),user=activeUser(s,'S001'),course=s.courses[0],id=crypto.randomUUID();
@@ -42,7 +43,7 @@ test('campus task preparation rejects unsupported outputs and never recreates th
   assert.equal(createStudioTasks(s,user,{...input,kinds,goal:''}),s);
  const fileId=crypto.randomUUID();
  course.materialAssets[name]={id:fileId,school:{courseId:course.id,resourceId:'teacher-'+crypto.randomUUID(),revision:1,file:{fileId}}};
- for(const kind of ['知识信息图','知识卡片与学习笔记']){
+ for(const kind of ['知识信息图','知识卡片与学习笔记','记忆闪卡']){
   const request={...input,kinds:[kind],goal:''};
   const refs=[{material:name,edition:course.materialAssets[name].school.resourceId,revision:1,fileId}];
   const pending=createStudioTasks(s,user,request,refs);
@@ -61,10 +62,11 @@ test('campus task preparation rejects unsupported outputs and never recreates th
   assert.equal(createStudioTasks(pending,user,request,refs),pending);
  }
  const valid={...input,kinds:['记忆闪卡']};
+ assert.equal(createStudioTasks(s,user,valid),s,'new campus flashcards require exact original pins');
  assert.equal(createStudioTasks(s,user,{...valid,schoolIntent:undefined}),s);
  const switched={...s,school:{...s.school,userId:'S002'}};
  assert.equal(createStudioTasks(switched,user,valid),switched);
- for(const kind of ['自测题','记忆闪卡','思维导图','课件PPT']){
+ for(const kind of ['自测题','思维导图','课件PPT']){
   const request={...input,kinds:[kind]};
   const pending=createStudioTasks(s,user,request);
   const prepared=studioTasksFor(pending,user).find(task=>task.id===id);
@@ -90,6 +92,25 @@ test('restoring an artifact is idempotent, preserves study progress and never ch
  assert.equal(again.personal.S001.points,s.personal.S001.points);
  assert.equal(again.tokenUsage,s.tokenUsage);
  assert.equal(studioTasksFor(again,user).length,1);
+});
+
+test('ordinary campus flashcard source pins extend task identity without changing per-card requests or receipts',async()=>{
+ const {s,user,course,id,record}=await setup();
+ const name=record.plan.sources[0].material,ref={material:name,edition:'teacher-'+crypto.randomUUID(),revision:1,fileId:crypto.randomUUID()};
+ const me=s.school={school:'fixture-school',userId:user.id,role:user.role};
+ course.materialAssets[name]={id:ref.fileId,school:{courseId:course.id,resourceId:ref.edition,revision:ref.revision,file:{fileId:ref.fileId}}};
+ const plan={...record.plan,sourceRefs:[ref]},context={batchId:id,mode:'课后复习',difficulty:'基础'};
+ const pinned={...record,plan,context,digest:await studioHash(studioPlanInput(plan))};
+ assert.notEqual(pinned.digest,record.digest);
+ assert.deepEqual(studioRequest(plan,[]),studioRequest(record.plan,[]));
+ assert.deepEqual(await checkStudioRecord(pinned,id,course.id),pinned);
+ const restored=restoreStudioRecord(s,user,pinned),task=studioTasksFor(restored,user)[0];
+ assert.deepEqual(task.sourceRefs,[ref]);assert.deepEqual(artifactsFor(restored,user)[0].sourceVersions,{[name]:ref.fileId});
+ assert.equal(studioDeckActionKey(me,plan,context),operationKey(me,'studio',{courseId:course.id,kinds:['记忆闪卡'],materials:[name],mode:'课后复习',goal:'',difficulty:'基础',cardCount:1,versions:[ref.fileId]}));
+ await assert.rejects(checkStudioRecord({...pinned,plan:{...plan,sourceRefs:[{...ref,revision:2}]}},id,course.id));
+ await assert.rejects(checkStudioRecord({...pinned,artifact:{...pinned.artifact,output:{...pinned.artifact.output,cards:[{...pinned.artifact.output.cards[0],text:'伪造答案'}]}}},id,course.id));
+ const changed={...restored,courses:restored.courses.map(c=>c.id!==course.id?c:{...c,materialAssets:{[name]:{...course.materialAssets[name],school:{...course.materialAssets[name].school,revision:2}}}})};
+ assert.equal(studioTasksFor(changed,user).length,0);assert.equal(artifactsFor(changed,user).length,0);
 });
 
 test('campus restore keeps the newest study receipt and rejects local-only, stale and revoked progress',async()=>{

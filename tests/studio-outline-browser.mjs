@@ -534,7 +534,9 @@ try{
   if(request.resourceType()==='script')console.error('Failed module',new URL(request.url()).pathname,request.failure()?.errorText);
  });
  const dialog=page.getByRole('dialog',{name:'学习产物详情'});
- const tasks=kind=>page.locator('.studio-task-row').filter({hasText:kind,hasNotText:'【演示】'});
+ // Preloaded and newly generated cards deliberately have the same display
+ // name upstream. Scope assertions to newly generated tasks, not label text.
+ const tasks=kind=>page.locator('.studio-task-row[data-studio-origin=generated]').filter({hasText:kind});
  async function generate(kind,options){
   const count=await tasks(kind).count();
   await button(page.locator('.wb-studio'),kind).click();
@@ -574,6 +576,11 @@ try{
  const book=await seedCourse(page,origin,store);
  await page.goto(origin+'/#/'+encodeURIComponent('学生端')+'/'+encodeURIComponent('AI学习工作台'));
  await button(page,'Studio 创作').click();
+ const preloaded=page.locator('.studio-task-row[data-studio-origin=preloaded]');
+ await preloaded.filter({hasText:'思维导图'}).waitFor();
+ assert.equal(await preloaded.filter({hasText:'课件PPT'}).count(),2);
+ assert.equal(await tasks('思维导图').count(),0);
+ assert.equal(await tasks('课件PPT').count(),0);
  await generate('思维导图');
  await show('思维导图');
  assert.equal(calls[0].outlineVersion,2);

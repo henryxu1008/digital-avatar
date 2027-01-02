@@ -15,7 +15,7 @@ import {modelPointRates,validModelPointRates} from './model-point-pricing.ts';
 import {validQuizCount} from './quiz-counts.ts';
 import type {QuizCount} from './quiz-counts.ts';
 import {roundPoints} from './identity.ts';
-import {courseUsageUnits,isCardDeckPlan,type StudioSourceRef,type StudioEvent} from '../shared/studio-batch.mjs';
+import {courseUsageUnits,isCardDeckPlan,hasStudioSourceRefs,type StudioSourceRef,type StudioEvent} from '../shared/studio-batch.mjs';
 import {matchesTokenReceipt} from '../shared/token-points.mjs';
 import type {GrsaiResult} from './grsai-client';
 import type {LearningArtifact} from './learning-artifacts.ts';
@@ -48,11 +48,11 @@ export function studioScope(s:Store,u:User){
   if(!c)return false;
   let names=materials.get(c.id);
   if(!names){names=new Set(c.materials);materials.set(c.id,names)}
-  if(t.run?.restored)return t.run.backend==='queue'&&actor?.role===t.run.restored.role&&t.run.restored.localSources.every(m=>names.has(m))&&(!isCardDeckPlan(t)||!!t.sourceRefs?.every(ref=>{
+  if(t.run?.restored)return t.run.backend==='queue'&&actor?.role===t.run.restored.role&&t.run.restored.localSources.every(m=>names.has(m))&&(!hasStudioSourceRefs(t)||!!t.sourceRefs?.every(ref=>{
    const asset=c.materialAssets?.[ref.material];return names.has(ref.material)&&(!asset||asset.id===ref.fileId&&asset.school?.resourceId===ref.edition&&asset.school?.revision===ref.revision);
   }));
   return t.materials.every(m=>names.has(m)&&c.materialAssets?.[m]?.id===t.versions[m])&&
-   (!s.school||!isCardDeckPlan(t)||t.sourceRefs?.length===t.materials.length&&t.sourceRefs.every(r=>{
+   (!s.school||!hasStudioSourceRefs(t)||t.sourceRefs?.length===t.materials.length&&t.sourceRefs.every(r=>{
     const asset=c.materialAssets?.[r.material];return !!asset&&asset.id===r.fileId&&
      asset.school?.resourceId===r.edition&&asset.school?.revision===r.revision;
    }));
@@ -78,7 +78,8 @@ export function createStudioTasks(s:Store,u:User,input:{courseId:number;kinds:St
  const kinds=[...new Set(input.kinds)],materials=[...new Set(input.materials)];if(!kinds.length||kinds.some(k=>!studioKinds.includes(k))||!materials.length||materials.some(m=>!c.materials.includes(m)||!c.materialAssets?.[m]))return s;
  if(s.school&&(s.school.userId!==u.id||!input.schoolIntent||kinds.length!==1||!schoolStudioKind(kinds[0])))return s;
  const deck=!!s.school&&isCardDeckPlan({kind:kinds[0]});
- if(deck&&(input.goal||selectedDeckRefs?.length!==materials.length||!selectedDeckRefs.every((ref,i)=>{
+ const pinned=deck||!!s.school&&kinds[0]==='记忆闪卡';
+ if(pinned&&(deck&&input.goal||materials.length>12||selectedDeckRefs?.length!==materials.length||!selectedDeckRefs.every((ref,i)=>{
   const asset=c.materialAssets![materials[i]],source=asset.school;
   return ref.material===materials[i]&&source?.courseId===c.id&&source.resourceId===ref.edition&&source.revision===ref.revision&&
    asset.id===ref.fileId&&source.file?.fileId===ref.fileId&&Number.isSafeInteger(ref.revision)&&ref.revision>0;
@@ -91,7 +92,7 @@ export function createStudioTasks(s:Store,u:User,input:{courseId:number;kinds:St
  const versions=Object.fromEntries(materials.map(m=>[m,c.materialAssets![m].id]));
  // The button captured these pins before awaiting the action claim. Never
  // derive replacement pins from a newer Store in a deferred React updater.
- const sourceRefs=deck?selectedDeckRefs!.map(ref=>({...ref})):undefined;
+ const sourceRefs=pinned?selectedDeckRefs!.map(ref=>({...ref})):undefined;
  // Only link actual authorized turns whose selected sources belong to this generation scope.
  const chatTurnIds=visibleCourseChats(s,a,c.id).filter(m=>m.sources.every(name=>materials.includes(name))).map(m=>m.time);
  const tasks:StudioTask[]=kinds.map(kind=>({id:s.school&&input.schoolIntent&&kinds.length===1?input.batchId:randomId(),batchId:input.batchId,...(s.school&&input.schoolIntent?{schoolIntent:input.schoolIntent}:{}),courseId:c.id,courseName:c.name,kind,mode:input.mode,materials,versions,...(sourceRefs?{sourceRefs}:{}),goal:input.goal.trim(),difficulty:input.difficulty,template:'课程资料与模型',
@@ -152,7 +153,7 @@ export function completeStudioTask(s:Store,u:User,id:string,output:StudioOutput)
 }
 export function studioArtifact(t:StudioTask,output:StudioOutput,artifactId:string,createdAt:string):LearningArtifact{
  const suffix=t.outlinePart?' · 分册 '+t.outlinePart:t.kind==='自测题'&&t.goal?' · '+t.goal:'';
- return {id:artifactId,kind:t.kind,sourceId:t.id,title:(t.batchId.startsWith('demo-artifact-v1-')?'【演示】大语言模型学习':t.courseName)+' · '+t.kind+suffix,content:isOutlineKind(output.kind)?outlineText(output):output.cards.map(c=>c.text+'\n来源：'+c.source+' · '+c.label).join('\n\n'),courseId:t.courseId,courseName:t.courseName,materials:t.materials,createdAt,studio:output,sourceVersions:t.run?.restored&&!isCardDeckPlan(t)?undefined:t.versions,taskId:t.id};
+ return {id:artifactId,kind:t.kind,sourceId:t.id,title:(t.batchId.startsWith('demo-artifact-v1-')?'大语言模型学习':t.courseName)+' · '+t.kind+suffix,content:isOutlineKind(output.kind)?outlineText(output):output.cards.map(c=>c.text+'\n来源：'+c.source+' · '+c.label).join('\n\n'),courseId:t.courseId,courseName:t.courseName,materials:t.materials,createdAt,studio:output,sourceVersions:t.run?.restored&&!hasStudioSourceRefs(t)?undefined:t.versions,taskId:t.id};
 }
 export function studioArtifactAuthorized(s:Store,u:User,a:LearningArtifact){return !a.taskId||studioScope(s,u).allowsArtifact(a)}
 

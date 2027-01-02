@@ -86,6 +86,10 @@ test('upstream campus artifacts persist flashcards and quiz attempts only after 
  try{
   const a=await device(f.post);
   await restore(a,'记忆闪卡');
+  let oldDownload=false;a.once('download',()=>oldDownload=true);
+  await button(a,'下载 PDF').click();
+  await a.getByText('旧闪卡缺少可核验的原件版本，请依据当前课程资料重新创作。',{exact:true}).waitFor();
+  assert.equal(oldDownload,false,'legacy results cannot guess an original version from current materials');
   await button(a,'标记已掌握').click();
   await a.waitForFunction(()=>document.body.innerText.includes('尚未确认学习进度')||document.body.innerText.includes('取消掌握'));
   await reconnect(a);

@@ -26,7 +26,8 @@ export type BatchRow={
 // withdrawn edition. The controlled import checks its exact published ID.
 export const publishedRecord=`(substr(b.task_id,15,1)='5' AND b.data#>>'{plan,document,coverage,course,version}'='2')`;
 // Card decks bind authoritative file editions, not only their displayed name.
-const withdrawnCardDeck=`((b.data#>>'{plan,kind}' IN ('知识信息图','知识卡片与学习笔记') OR b.data#>'{plan}' ? 'teacherConversation') AND (
+const withdrawnCardDeck=`((b.data#>>'{plan,kind}' IN ('知识信息图','知识卡片与学习笔记') OR b.data#>'{plan}' ? 'teacherConversation'
+ OR (b.data#>>'{plan,kind}'='记忆闪卡' AND b.data#>'{plan}' ? 'sourceRefs')) AND (
  NOT (b.data->'plan' ? 'sourceRefs') OR EXISTS (SELECT 1 FROM teaching.school_holds h
   WHERE h.iss=b.iss AND h.active AND h.target IN ('',b.owner_id))
  OR EXISTS(SELECT 1 FROM jsonb_array_elements(coalesce(b.data#>'{plan,sourceRefs}','[]'::jsonb)) ref

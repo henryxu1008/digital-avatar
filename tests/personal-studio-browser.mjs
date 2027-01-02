@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {existsSync} from 'node:fs';
+import {readFile} from 'node:fs/promises';
 import {chromium} from 'playwright';
 import {createServer} from 'vite';
 import {teachingTestServer} from './teaching-test-server.mjs';
@@ -37,7 +38,9 @@ test('student creates a personal topic through the school UI; a second mobile de
    return await route.fulfill({status:res.status,json});
    }catch(e){if(closing)return unavailable();errors.push('Proxy '+r.method()+' '+p+': '+e.message);throw e}
   });
-  await page.goto(origin+'/#/'+encodeURIComponent('学生端')+'/'+encodeURIComponent(course?'AI学习工作台':'学习产物'),{waitUntil:'domcontentloaded'});
+  const teacher=sub.startsWith('T');
+  await page.goto(origin+'/#/'+encodeURIComponent(teacher?'教师端':'学生端')+'/'+encodeURIComponent(course?'AI学习工作台':'学习产物'),{waitUntil:'domcontentloaded'});
+  if(teacher&&!course)await page.getByRole('button',{name:'个人成果',exact:true}).click({timeout:75000});
   if(!course)await page.getByRole('button',{name:'个人创作',exact:true}).waitFor({timeout:75000});return page;
  }
  try {
@@ -84,6 +87,26 @@ test('student creates a personal topic through the school UI; a second mobile de
  await wbPicker.selectOption('91:1');await wbGenerate.click();
  const secondRow=wb.locator('.studio-personal-artifacts .studio-task-row').filter({hasText:second});await secondRow.getByRole('button',{name:'查看'}).click();
  const flash=wb.getByRole('dialog',{name:'个人学习成果'});await flash.getByText('先想一想，再翻开答案').click();await flash.getByText('个人学习说明1',{exact:true}).waitFor();assert.equal(posts,2);assert.equal(posted[1].modelId,91);assert.equal(posted[1].revision,1);
+ const download=flash.getByRole('button',{name:'下载 PDF',exact:true});
+ const [pdf]=await Promise.all([wb.waitForEvent('download'),download.click()]);
+ assert.ok((await readFile(await pdf.path())).subarray(0,8).equals(Buffer.from('%PDF-1.4')));
+ assert.equal(pdf.suggestedFilename(),second.replace(/[\\/:*?"<>|]/g,'_')+'.pdf');
+ const task=(await server.request('S001','/personal-studio')).data.items.find(i=>i.title===second);
+ assert.ok(task);assert.equal((await server.request('S002','/personal-studio/'+task.id)).status,404);
+ // The old open browser cannot export after a second device removes it.
+ assert.equal((await server.request('S001','/personal-studio/'+task.id+'/remove',{body:{}})).status,200);
+ let staleFile=false;wb.once('download',()=>staleFile=true);await download.click();
+ await wb.getByText('个人成果不存在或无权访问。',{exact:true}).waitFor();
+ assert.equal(staleFile,false);assert.equal(posts,2);
+ const teacherTopic='教师个人复习专题：教学成果不必归属课程';
+ const teacherTask=await server.request('T001','/personal-studio',{body:{spec:{kind:'记忆闪卡',count:2,content:teacherTopic},modelId:91,revision:1},overrides:{courseIds:[]}});
+ assert.equal(teacherTask.status,200);
+ const teacher=await device('T001',true),teacherRow=teacher.locator('.studio-personal-artifacts .studio-task-row').filter({hasText:teacherTopic});
+ await teacherRow.getByRole('button',{name:'查看',exact:true}).click();
+ const teacherDetail=teacher.getByRole('dialog',{name:'个人学习成果'});
+ const [teacherPdf]=await Promise.all([teacher.waitForEvent('download'),teacherDetail.getByRole('button',{name:'下载 PDF',exact:true}).click()]);
+ assert.ok((await readFile(await teacherPdf.path())).subarray(0,8).equals(Buffer.from('%PDF-1.4')));
+ assert.equal((await server.request('S001','/personal-studio/'+teacherTask.data.taskId)).status,404);
  } catch(e){
   t.diagnostic('personal Studio: '+JSON.stringify({posts,lookups,catalog,network,errors}));
   for(const page of pages)if(!page.isClosed())t.diagnostic((await page.locator('body').innerText()).slice(-4000));

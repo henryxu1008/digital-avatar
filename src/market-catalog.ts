@@ -57,6 +57,19 @@ export async function readMarketMessages(view:import('./market-workspace-data.ts
  return page.messages;
 }
 
+export type MarketRequestStatus=Pick<import('./service-market-client.ts').MarketCall,'id'|'version'|'requestId'|'taskId'|'conversationId'|'revision'|'status'>&{total:number;after:number};
+export async function readMarketRequestStatus(view:import('./market-workspace-data.ts').Workspace,entryKey:string,requestId:string,signal:AbortSignal):Promise<MarketRequestStatus>{
+ const actor=view.state.actor,product=view.state.items.find(p=>'unified:'+p.id+':'+p.version===entryKey);
+ if(!actor||!product||product.state!=='live'||view.state.paused)throw Error();
+ const row=await marketRequest({action:'request-status',actorId:actor.sub,id:product.id,version:product.version,requestId},marketAPI(view.visitor),signal);
+ signal.throwIfAborted();
+ if(row.requestId!==requestId||row.id!==product.id||row.version!==product.version||
+  typeof row.taskId!=='string'||typeof row.conversationId!=='string'||
+  !Number.isSafeInteger(row.revision)||row.revision<1||!Number.isSafeInteger(row.total)||row.total<1||
+  !Number.isSafeInteger(row.after)||row.after<0||row.after>=row.total||
+  !['queued','running','uncertain','failed','completed'].includes(row.status))throw Error();
+ return row;
+}
 export async function searchMarketMessages(view:import('./market-workspace-data.ts').Workspace,owner:string,term:string,signal:AbortSignal){
  const actor=view.state.actor;
  if(!actor||owner!==(view.visitor?'visitor:'+actor.sub:actor.sub))throw Error();

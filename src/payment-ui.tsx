@@ -148,7 +148,7 @@ export function VisitorRecharge({visitorId,setStore,onBalance,onLedger,onBalance
  }
  return <><button type="button" className="payment-recharge-button" onClick={()=>void show()}>{t('充值积分')}</button>
  {open&&createPortal(<div className="overlay payment-overlay" onMouseDown={e=>{if(e.target===e.currentTarget)close()}}><div ref={dialog} className="modal payment-dialog" role="dialog" aria-modal="true" aria-label="充值积分">
-  <div className="payment-head"><div><h2>充值积分</h2><p>{remotePayments?'选择金额和支付方式，到账后可在账户流水查看。':'演示支付 · 不会产生真实扣款'}</p></div><button type="button" className="payment-close" aria-label="关闭充值" onClick={close} disabled={busy}><X size={18}/></button></div>
+  <div className="payment-head"><div><h2>充值积分</h2><p>{remotePayments?'选择金额和支付方式，到账后可在账户流水查看。':'支付服务未接入，不会产生扣款'}</p></div><button type="button" className="payment-close" aria-label="关闭充值" onClick={close} disabled={busy}><X size={18}/></button></div>
   {error&&<div role="alert" className="payment-error">{error}{!state&&<button disabled={busy} onClick={()=>void show()}>重新加载</button>}</div>}
   {busy&&<p role="status">正在处理…</p>}
   {!order&&state&&<>
@@ -220,7 +220,7 @@ function MerchantSetupGuide({channel,onClose}:{channel:Channel;onClose:()=>void}
   <div className="merchant-guide"><h3>服务端配置</h3><p>请由部署管理员在支付服务环境中设置以下参数。密钥仅保存在服务端。</p>
    <dl>{merchantFields[channel].map(([key,label])=><div key={key}><dt>{label}</dt><dd><code>{key}</code></dd></div>)}</dl>
    <p>如需在管理端编辑商户参数，请先部署支付服务，配置 HTTPS 的 PLATFORM_ORIGIN 和 32 字节 Base64 编码的 PAYMENT_CONFIG_KEY。支付回调也需可从公网访问。</p>
-   {!remotePayments&&<p className="payment-note">当前为演示模式，配置和启用渠道不会发起真实收款。</p>}
+   {!remotePayments&&<p className="payment-note">支付服务尚未接入，当前配置不会发起真实收款。</p>}
   </div><div className="payment-actions"><button className="primary" onClick={onClose}>完成</button></div>
  </div></div>,document.body);
 }
@@ -295,8 +295,8 @@ export function PaymentAdmin({store,user}:{store:Store;user:User}){
  async function restore(){if(!state?.config)return;if(dirty&&!window.confirm('放弃尚未保存的渠道和套餐修改？'))return;setMessage('');if(await load(true,state.page||1))setMessage('已重新加载保存的配置。')}
  if(!allowed)return <p role="alert">没有支付管理权限。</p>;
  const page=state?.page||1,total=state?.total??state?.orders.length??0,pages=Math.max(1,Math.ceil(total/(state?.pageSize||20)));
- return <section className="payment-admin"><header className="payment-admin-header"><div><div className="payment-eyebrow">财务管理</div><h1>支付与充值</h1><p>管理收款方式、积分兑换和充值订单。</p></div><div className="payment-environment"><ShieldCheck size={16}/>{remotePayments?'支付服务':'演示环境'}</div></header>
-  {!remotePayments&&<p className="payment-demo-note">演示配置保存在当前浏览器，不会发起真实收款。</p>}
+ return <section className="payment-admin"><header className="payment-admin-header"><div><div className="payment-eyebrow">财务管理</div><h1>支付与充值</h1><p>管理收款方式、积分兑换和充值订单。</p></div><div className="payment-environment"><ShieldCheck size={16}/>{remotePayments?'支付服务':'未接入'}</div></header>
+  {!remotePayments&&<p className="payment-demo-note">配置仅保存在当前浏览器，不会发起真实收款。</p>}
   <nav className="payment-admin-nav" aria-label="支付管理分区">{([['channels','收款方式',Wallet],['rules','充值设置',Settings2],['orders','充值订单',ReceiptText]] as const).map(([key,label,Icon])=><button type="button" key={key} aria-current={tab===key?'page':undefined} onClick={()=>{setTab(key);setError('');setMessage('')}}><Icon size={17}/>{label}</button>)}</nav>
   {error&&<div role="alert" className="payment-error">{error}{!state&&<button disabled={busy} onClick={()=>void load(true,1,emptyFilter)}>重新加载</button>}</div>}
   {message&&<p role="status">{message}</p>}
@@ -304,7 +304,7 @@ export function PaymentAdmin({store,user}:{store:Store;user:User}){
   {state&&<>
    {tab==='channels'&&<article className="payment-channel-panel"><div className="payment-section-heading"><div><h2>收款方式</h2><p>配置商户信息，并控制访客可用的支付方式。</p></div></div>
     <div className="payment-provider-grid">{(['alipay','wechat'] as Channel[]).map(c=><div className="payment-provider" key={c}>
-     <div className="payment-provider-top"><span className={'payment-provider-icon '+c}>{c==='alipay'?<CreditCard size={23}/>:<Wallet size={23}/>}</span><span className={'payment-provider-status '+(remotePayments&&state.configured?.[c]?'configured':'')}>{!remotePayments?'演示渠道':state.configured?.[c]?'已配置':'待配置'}</span></div>
+     <div className="payment-provider-top"><span className={'payment-provider-icon '+c}>{c==='alipay'?<CreditCard size={23}/>:<Wallet size={23}/>}</span><span className={'payment-provider-status '+(remotePayments&&state.configured?.[c]?'configured':'')}>{!remotePayments?'未接入':state.configured?.[c]?'已配置':'待配置'}</span></div>
      <h3>{labels[c]}</h3><p>{c==='alipay'?'支付宝商户收款':'微信商户收款'}</p>
      <div className="payment-provider-actions"><button type="button" disabled={busy} onClick={()=>setMerchant(c)}>配置收款方式</button><label><input type="checkbox" aria-label={labels[c]+'启用'} disabled={busy} checked={draft.channels[c]} onChange={e=>setDraft(d=>({...d,channels:{...d.channels,[c]:e.target.checked}}))}/> 启用</label></div>
     </div>)}</div>

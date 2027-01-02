@@ -2,7 +2,17 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {seedStore,activeUser} from '../src/identity.ts';
 import {emptyRouting} from '../src/model-routing.ts';
+import {schoolTestModel} from '../src/avatar-test-recovery.ts';
 import {avatarTestQuote,avatarTestReceipt,settleAvatarTest} from '../src/avatar-test-billing.ts';
+
+test('school self-test does not silently switch a pinned model to the last remaining slot',()=>{
+ const a={modelId:1,revision:1},b={modelId:2,revision:7};
+ assert.equal(schoolTestModel([a,b]),undefined);
+ assert.equal(schoolTestModel([b]),b);
+ assert.equal(schoolTestModel([b],1),undefined);
+ assert.equal(schoolTestModel([a,b],2),b);
+ assert.equal(schoolTestModel([],1),undefined);
+});
 
 test('avatar preview reuses the server charge after balance refresh and rejects a changed receipt',()=>{
  const s=seedStore(),user=activeUser(s,'S001'),wallet=s.personal[user.id];

@@ -915,7 +915,7 @@ test('demo learning-note fixtures are one-time, scoped, non-destructive and free
  let {s,a,b,c}=setup();const originalPoints=s.personal[a.id].points,originalLedger=s.personal[a.id].ledger;
  s=migrateDemoLearningNotes(s);const notes=notesFor(s,a);
  assert.equal(notes.length,6);assert.equal(notesFor(s,b).length,0);assert.equal(notesFor(s,c).length,0);
- assert.ok(notes.every(n=>n.title.startsWith('【演示】')));
+ assert.ok(notes.every(n=>n.title&&!n.title.startsWith('【演示】')));
  assert.ok(notes.some(n=>n.courseId===undefined));assert.ok(notes.some(n=>noteSections(n).length===2));
  const linked=notes.find(n=>n.chatSnapshot);assert.ok(linked);assert.equal(noteSourceAllowed(s,a,linked),true);
  assert.equal(s.personal[a.id].points,originalPoints);assert.deepEqual(s.personal[a.id].ledger,originalLedger);
@@ -927,7 +927,7 @@ test('demo learning-note fixtures are one-time, scoped, non-destructive and free
 });
 
 import {migrateDemoArtifacts} from '../src/demo-artifacts.ts';
-test('demo artifacts are labeled, authorized, one-time and do not charge points',()=>{let {s,a,b,c}=setup();const points=s.personal[a.id].points,ledger=s.personal[a.id].ledger;s=migrateDemoArtifacts(s);const rows=artifactsFor(s,a),tasks=studioTasksFor(s,a);assert.equal(rows.length,6);assert.ok(rows.every(r=>r.title.startsWith('【演示】')));assert.equal(tasks.length,8);assert.equal(tasks.filter(t=>t.status==='失败').length,2);assert.equal(artifactsFor(s,b).length,0);assert.equal(artifactsFor(s,c).length,0);assert.equal(s.personal[a.id].points,points);assert.deepEqual(s.personal[a.id].ledger,ledger);assert.equal(migrateDemoArtifacts(s),s);});
+test('demo artifacts are labeled, authorized, one-time and do not charge points',()=>{let {s,a,b,c}=setup();const points=s.personal[a.id].points,ledger=s.personal[a.id].ledger;s=migrateDemoArtifacts(s);const rows=artifactsFor(s,a),tasks=studioTasksFor(s,a);assert.equal(rows.length,6);assert.ok(rows.every(r=>r.title.startsWith('【参考内容】')));assert.equal(tasks.length,8);assert.equal(tasks.filter(t=>t.status==='失败').length,2);assert.equal(artifactsFor(s,b).length,0);assert.equal(artifactsFor(s,c).length,0);assert.equal(s.personal[a.id].points,points);assert.deepEqual(s.personal[a.id].ledger,ledger);assert.equal(migrateDemoArtifacts(s),s);});
 
 import {migrateDemoMemories} from '../src/demo-memories.ts';
 test('memory demonstration migration generates sourced records once without changing real data or preferences',()=>{
@@ -939,13 +939,13 @@ test('memory demonstration migration generates sourced records once without chan
  assert.equal(migrated.works,base.works);assert.equal(migrated.quizAttempts,base.quizAttempts);
  assert.equal(migrated.personal[a.id].ledger,base.personal[a.id].ledger);assert.equal(migrated.personal[a.id].points,base.personal[a.id].points);
  assert.deepEqual(migrated.personal[a.id].memorySettings,oldSettings);assert.equal(migrated.personal[c.id],base.personal[c.id]);
- assert.ok(ma.some(m=>m.id===prior.id&&m.content===prior.content));assert.equal(ma.filter(m=>m.title.startsWith('【演示】')).length,5);assert.equal(mb.length,0);
- assert.deepEqual(new Set(ma.filter(m=>m.title.startsWith('【演示】')).map(m=>m.scope)),new Set(['用户级','分身级','会话级']));
+ assert.ok(ma.some(m=>m.id===prior.id&&m.content===prior.content));assert.equal(ma.filter(m=>m.title.startsWith('【参考内容】')).length,5);assert.equal(mb.length,0);
+ assert.deepEqual(new Set(ma.filter(m=>m.title.startsWith('【参考内容】')).map(m=>m.scope)),new Set(['用户级','分身级','会话级']));
  for(const m of ma.filter(m=>m.source==='受控会话提取'))assert.ok(memoryConversationSources(migrated,a,m).length);
  assert.equal(ma.some(m=>m.courseId!==undefined),false);
- assert.ok(memoryGovernanceRows(migrated,admin,a.id).some(m=>m.title==='【演示】学习方式偏好'));assert.equal(memoryGovernanceRows(migrated,admin,b.id).some(m=>m.title==='【演示】学习方式偏好'),false);
+ assert.ok(memoryGovernanceRows(migrated,admin,a.id).some(m=>m.title==='【参考内容】学习方式偏好'));assert.equal(memoryGovernanceRows(migrated,admin,b.id).some(m=>m.title==='【参考内容】学习方式偏好'),false);
  assert.equal(migrateDemoMemories(migrated),migrated);
- const removed=removeMemory(migrated,a,ma.find(m=>m.title==='【演示】学习方式偏好').id);assert.equal(migrateDemoMemories(removed),removed);
+ const removed=removeMemory(migrated,a,ma.find(m=>m.title==='【参考内容】学习方式偏好').id);assert.equal(migrateDemoMemories(removed),removed);
  const fresh=migrateDemoMemories(migrateDemoAssignments(s));assert.equal(avatarMemoryEnabled(fresh,a,101),true);assert.equal(avatarMemoryEnabled(fresh,b,201),false);assert.ok(recallMemory(fresh,a,101,'实际案例').some(m=>m.scope==='用户级'));assert.equal(recallMemory(fresh,b,201,'任务流程').length,0);
 });
 

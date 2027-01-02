@@ -91,7 +91,7 @@ export function seedStore():Store{
  const users=[u('S001','学生甲','19900000001','学生端','O01'),u('T001','教师甲','19900000011','教师端','O01'),u('A001','授权管理员','19900000021','管理端','O00','完整管理')];
  for(const student of users.filter(x=>x.role==='学生端')){student.admissionYear=2024;student.major='人工智能方向（测试配置）'}
  const personal:Record<string,Personal>=Object.fromEntries(users.map(x=>[x.id,emptyPersonal(x.role==='学生端'?100:x.role==='教师端'?1000:0)]));
- for(const x of users.filter(x=>x.role==='教师端'))personal[x.id].ledger=personal[x.id].ledger.map(l=>({...l,reason:'管理端分配教师积分（演示）',walletKind:'赠送'}));
+ for(const x of users.filter(x=>x.role==='教师端'))personal[x.id].ledger=personal[x.id].ledger.map(l=>({...l,reason:'管理端分配教师积分',walletKind:'赠送'}));
  personal.S001.avatars=[{id:101,name:'甲的学习伙伴',intro:'人工智能课程学习助手',identity:'学习伙伴',style:'循序渐进',visibility:'仅自己'}];personal.S001.notes=['人工智能导论学习笔记：理解模型应用场景。'];
  for(const [id,classId] of [['S001','C01']])personal[id].ledger=personal[id].ledger.map(l=>({...l,classId}));
  const courses:Course[]=[{academicYear:'2026–2027',semester:'第一学期',teachingStatus:'进行中',courseIntro:'认识人工智能基本概念与发展历程，学习机器学习、大语言模型和智能体的基础知识，结合案例与实训掌握AI应用方法。',id:1,name:'人工智能导论',classId:'C01',teacher:'教师甲',assistantName:'人工智能导论助教',assistantTitle:'授课教师',assistantIntro:'围绕本课程教材开展知识答疑、概念讲解、章节复习与学习辅导。',materialOutline:{'第一章 人工智能概述.pdf':{book:'人工智能导论',chapter:'第一章 人工智能概述'},'第二章 大语言模型.pptx':{book:'人工智能导论',chapter:'第二章 大语言模型'},'第三章 智能体基础.docx':{book:'人工智能导论',chapter:'第三章 智能体基础'}},welcome:'你好，我是人工智能导论助教。',thinking:true,search:false,materials:['第一章 人工智能概述.pdf','第二章 大语言模型.pptx','第三章 智能体基础.docx']},{academicYear:'2026–2027',semester:'第一学期',teachingStatus:'进行中',courseIntro:'学习智能体设计、任务编排和工程实践。',id:2,name:'智能体工程实践',classId:'C02',teacher:'未分配教师',welcome:'欢迎进入智能体工程实训。',thinking:true,search:false,materials:['实验指导书.pdf']},{id:3,name:'大模型应用开发',classId:'C01',teacher:'教师甲',academicYear:'2026–2027',semester:'第一学期',teachingStatus:'未开始',courseIntro:'围绕大模型调用、提示词设计及应用开发开展学习。',welcome:'欢迎学习大模型应用开发。',thinking:true,search:false,materials:['第一章 大模型应用概述.pdf','第二章 提示词工程.pptx','课程实践指导书.docx']},{id:4,name:'智能体工程实践',classId:'C01',teacher:'教师甲',academicYear:'2026–2027',semester:'第一学期',teachingStatus:'进行中',courseIntro:'学习智能体设计、知识库检索与工具调用。',welcome:'欢迎开展智能体工程实践。',thinking:true,search:false,materials:['智能体设计基础.pdf','知识库与检索实践.docx','技能与工具调用.pptx']}];
@@ -151,6 +151,7 @@ export function loadStore(storage:Pick<Storage,'getItem'>=localStorage):Store{
 }
 // Public fixture credentials for local interaction tests only. Never use as production authentication.
 export function campusTestUser(s:Store,role:Role,account:string,password:string):User|undefined{
+ if(import.meta.env?.DEV===false)return;
  const id=account.trim().toUpperCase();
  const fixturePasswords:Record<string,string>={S001:'Student@2026',T001:'Teacher@2026',A001:'Admin@2026'};
  if(s.school||s.adminCredentials?.[id]||s.accountCredentials?.[id]||!Object.hasOwn(fixturePasswords,id)||fixturePasswords[id]!==password)return undefined;

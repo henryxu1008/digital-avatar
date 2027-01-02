@@ -123,6 +123,18 @@ export function learning(pool:Pool,actor:Actor,courseId:number,page:number,pageS
  });
 }
 
+export function settledCourseChat(pool:Pool,actor:Actor,courseId:number,requestId:string){
+ return snapshot(pool,async client=>{
+  if(actor.role!=='学生端')fail(404,'教学资源不存在。');
+  await authorizeCourse(client,actor,courseId,false);
+  const {rows}=await client.query<{id:string}>(`SELECT d.id FROM teaching.chat_receipts h
+    JOIN teaching.discussions d ON d.id=h.discussion_id AND d.gateway_request_id=h.request_id
+    WHERE h.iss=$1 AND h.student_id=$2 AND h.request_id=$3
+     AND d.student_id=h.student_id AND d.course_id=$4`,[actor.iss,actor.sub,requestId,courseId]);
+  return rows.length?{state:'complete' as const,discussionId:rows[0].id}:{state:'unknown' as const};
+ });
+}
+
 export function quizHistory(pool:Pool,actor:Actor,courseId:number,page:number,pageSize:number,modern=true):Promise<QuizHistory>{
  if(actor.role!=='学生端')fail(404,'教学资源不存在。');
  return snapshot(pool,async client=>{

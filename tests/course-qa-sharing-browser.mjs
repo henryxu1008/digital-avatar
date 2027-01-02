@@ -13,7 +13,7 @@ try{
  s.courses=s.courses.map(c=>[1,2].includes(c.id)?{...c,courseGroupId:'shared',teacherIds:undefined}:c);
  s.classes=s.classes.map(c=>c.id==='C02'?{...c,teacherIds:['T001','T002']}:c);
  s.personal.S001.courseChats=[{courseId:1,time:123,q:'学生原始疑问',a:'私人回答',sources:[s.courses.find(c=>c.id===1).materials[0]],mode:'课堂答疑'}];
- browser=await chromium.launch();
+ browser=await chromium.launch({channel:process.env.DIGITAL_AVATAR_BROWSER_CHANNEL});
  const page=await browser.newPage(),errors=[];
  page.on('pageerror',e=>errors.push(e.message));
  await page.addInitScript(key=>{if(!sessionStorage.getItem(key))sessionStorage.setItem(key,'T001')},SESSION_KEY);
@@ -24,14 +24,14 @@ try{
  await page.getByRole('button',{name:/新增问答/}).click();
  const dialog=page.getByRole('dialog',{name:'课程问答配置'});
  await dialog.getByLabel('问题',{exact:true}).fill('共享测试问题');
- await dialog.getByLabel('标准答案').fill('共享答案');
+ await dialog.getByRole('textbox',{name:'标准答案，可直接编辑'}).fill('共享答案');
  await dialog.getByRole('button',{name:'保存问答',exact:true}).click();
  await page.getByText('共享测试问题',{exact:true}).waitFor();
  await page.getByRole('button',{name:'班级专用'}).click();
  await page.getByLabel('问答所属班级').selectOption('2');
  await page.getByRole('button',{name:/新增问答/}).click();
  await dialog.getByLabel('问题',{exact:true}).fill('共享测试问题');
- await dialog.getByLabel('标准答案').fill('二班答案');
+ await dialog.getByRole('textbox',{name:'标准答案，可直接编辑'}).fill('二班答案');
  await dialog.getByRole('button',{name:'保存问答',exact:true}).click();
  await page.getByText('二班答案',{exact:true}).waitFor();
  await page.getByLabel('问答所属班级').selectOption('1');

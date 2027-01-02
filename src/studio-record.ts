@@ -1,6 +1,6 @@
 import equal from 'fast-deep-equal';
-import {verifyDocumentStep,documentPlanIssue,isDocumentPlan,isCardDeckPlan,cardDeckOutput,studioDigestInput,studioMaterials,studioPlanInput,
- studioRequest,type StudioRecord} from '../shared/studio-batch.mjs';
+import {verifyDocumentStep,documentPlanIssue,isDocumentPlan,isCardDeckPlan,hasStudioSourceRefs,cardDeckOutput,studioDigestInput,studioMaterials,studioPlanInput,
+ studioRequest,studioItem,studioBatchOutput,type StudioCard,type StudioRecord} from '../shared/studio-batch.mjs';
 import {matchesTokenReceipt} from '../shared/token-points.mjs';
 import {validModelPointRates} from './model-point-rates.ts';
 
@@ -53,6 +53,23 @@ async function checkCardDeckRecord({plan,context,steps,artifact}:StudioRecord){
  if(!output||artifact&&!equal(output,artifact.output))throw Error('云端学习产物不完整，请稍后重新找回。');
 }
 
+async function checkPinnedFlashcards({plan,steps,artifact}:StudioRecord){
+ if(plan.kind!=='记忆闪卡'||plan.deckMode!==undefined||!Array.isArray(plan.sourceRefs)||!plan.sourceRefs.length||
+  new Set(plan.sourceRefs.map(r=>r.material)).size!==plan.sourceRefs.length||studioMaterials(plan).length!==plan.sourceRefs.length||
+  !plan.sourceRefs.every(r=>studioMaterials(plan).includes(r.material)&&typeof r.edition==='string'&&!!r.edition&&
+   typeof r.fileId==='string'&&!!r.fileId&&Number.isSafeInteger(r.revision)&&r.revision>0))throw Error('云端闪卡原件版本与原任务不匹配。');
+ const titles:string[]=[],cards:StudioCard[]=[];
+ for(const step of steps){
+  const request=studioRequest(plan,titles),card=studioItem(JSON.parse(request.input),step.text);
+  if(!card||!('heading' in card)||step.digest!==await studioHash(studioDigestInput(request))||!validModelPointRates(step)||
+   typeof step.model!=='string'||!step.model.trim()||![step.inputTokens,step.outputTokens].every(n=>Number.isSafeInteger(n)&&n>=0)||
+   !step.inputTokens&&!step.outputTokens||!matchesTokenReceipt(step,step.inputTokens,step.outputTokens,step.points))
+   throw Error('生成回执与原任务不匹配，请核对积分用量。');
+  cards.push(step.review?{...card,review:step.review} as StudioCard:card);titles.push(card.heading);
+ }
+ if(artifact&&!equal(studioBatchOutput(plan,cards),artifact.output))throw Error('云端闪卡与原生成回执不匹配。');
+}
+
 // Verify the authenticated snapshot before changing any local records. Neither
 // the server's source plan nor the original receipts are kept in this device.
 export async function checkStudioRecord(record:StudioRecord,id:string,courseId:number){
@@ -69,6 +86,7 @@ export async function checkStudioRecord(record:StudioRecord,id:string,courseId:n
  }else if(artifact)throw Error('任务尚未完成，无法读取学习产物。');
  if(isDocumentPlan(plan))await checkDocumentRecord(record);
  else if(isCardDeckPlan(plan))await checkCardDeckRecord(record);
+ else if(hasStudioSourceRefs(plan))await checkPinnedFlashcards(record);
  else if(artifact){
   const {output}=artifact,items=plan.kind==='自测题'?output.quiz:output.cards;
   const materials=new Set(studioMaterials(plan));

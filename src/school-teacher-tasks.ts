@@ -6,12 +6,15 @@ import {actorKey,request} from './remote-teaching/client.ts';
 import {courseAIGateway} from './course-ai-gateway.ts';
 import type {GrsaiResult} from './grsai-client.ts';
 import {teachingInput,teachingReceiptQuery,type TeachingRequest} from './teaching-turn-recovery.ts';
+import {rememberCourseTurn} from './school-course-pending.ts';
 import {teacherQAIdentity} from '../shared/teacher-qa-draft.ts';
 
 const path=(n:number)=>'/courses/'+n+'/teacher-tasks';
 const scope=(me:Me,courseId:number,r:TeacherTask)=>({id:r.id,modelId:r.modelId,revision:r.revision,courseId,teacherTask:true,teachingActor:actorKey(me)});
 const updated=()=>window.dispatchEvent(new Event('school-teacher-tasks'));
 export const readTeacherTasks=(me:Me,n:number,signal:AbortSignal)=>request(path(n),teacherTaskList,me,signal);
+export const readTeacherTask=(me:Me,courseId:number,id:string,signal:AbortSignal)=>
+ request(path(courseId)+'/'+encodeURIComponent(id),teacherTaskRow,me,signal);
 function sourceRefs(course:Course,hits:DocumentHit[]){
  const refs=new Map<string,TeacherTaskInput['sources'][number]>();
  for(const hit of hits){
@@ -45,6 +48,7 @@ export async function schoolTeacherTurn(store:Store,work:TeachingRequest,revisio
  const record=await request(path(course.id),teacherTaskRow,me,signal,{id:work.id,command:{kind:'teacherTask',body}});
  if(record.businessDigest!==businessDigest||record.revision!==revision||record.modelId!==work.modelId||record.mode!==mode||record.prepStage!==work.prepStage)
   throw Error('教学任务登记与本次操作不匹配。');
+ rememberCourseTurn(me,course.id,record.id,undefined,signal);
  updated();
  const original=scope(me,course.id,record);
  // Registration is durable. A second browser never retries an UNKNOWN

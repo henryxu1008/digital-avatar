@@ -20,12 +20,12 @@ export const roomPreferenceSchema=z.strictObject({
 }).refine(p=>p.favorite!==undefined||p.archived!==undefined||p.title!==undefined);
 export const sendMessageSchema=z.strictObject({
  expectedRevision:id,text:text.trim().min(1).max(4000),attachments:attachments.optional(),
- generate:z.strictObject({modelId:id,revision:id,selection:conversationAgentInputSchema,vision:z.literal(true).optional(),imageGeneration:z.literal(true).optional()}).refine(p=>!(p.vision&&p.imageGeneration)).optional(),
+ generate:z.strictObject({modelId:id,revision:id,selection:conversationAgentInputSchema,avatarTest:z.literal(true).optional(),vision:z.literal(true).optional(),imageGeneration:z.literal(true).optional()}).refine(p=>!(p.vision&&p.imageGeneration)&&(!p.avatarTest||!!p.selection.knowledgeOnly&&!p.vision&&!p.imageGeneration)).optional(),
 });
 export const roomSchema=createRoomSchema.extend({
  conversationId:z.uuid(),ownerId:name,participants:z.array(name).min(1).max(21),isGroup:z.boolean(),
  groupCapabilityNotice:z.string().optional(),
- personalAvatarId:z.uuid().optional(),ownerRole:z.enum(['学生端','教师端']).optional(),
+ personalAvatarId:z.uuid().optional(),avatarTest:z.literal(true).optional(),ownerRole:z.enum(['学生端','教师端']).optional(),
  assignments:z.record(z.string(),z.string()).optional(),
  groupPreview:z.strictObject({createdAt:z.iso.datetime().optional(),count,last:z.string().optional()}).optional(),
  revision:id,updatedAt:z.iso.datetime(),favorite:z.boolean().optional(),archivedAt:z.iso.datetime().optional(),preferenceRevision:id.optional(),
@@ -50,6 +50,7 @@ export const conversationReceiptSchema=z.strictObject({
 });
 export const conversationTaskSchema=z.strictObject({
  taskId:z.uuid(),status:z.enum(['queued','running','uncertain','failed','completed','revoked']),
+ avatarTest:z.strictObject({avatarId:z.uuid(),avatarRevision:id,mountRevision:count}).optional(),
  events:z.array(z.strictObject({seq:id,kind:z.string(),text:z.string()})),lastSeq:count,outcome:z.literal('no_knowledge').optional(),points:z.number().nonnegative().optional(),
 });
 export type Room=z.infer<typeof roomSchema>;

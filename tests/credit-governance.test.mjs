@@ -25,12 +25,13 @@ test('reconciliation records review without mutating balances or historical ledg
  assert.equal(reviewReconciliation(s,admin,student.id,'重复'),s);
 });
 
-test('demo codes obey administrator disable and remain disabled when creating other codes',()=>{
+test('retired demo codes cannot be listed, toggled or redeemed',()=>{
  let s=seedStore();const admin=activeUser(s,'A001'),student=activeUser(s,'S001');
- s=toggleCreditCode(s,admin,'DEMO-STUDY-20');assert.equal(redeemWalletCode(s,student,'DEMO-STUDY-20'),s);
+ assert.equal(redeemWalletCode(s,student,'DEMO-STUDY-20'),s);
+ assert.equal(toggleCreditCode(s,admin,'DEMO-STUDY-20'),s);
  s=createCreditCode(s,admin,{code:'CAMPUS-NEW',amount:5,kind:'赠送',limit:2,expiresAt:new Date(Date.now()+86400000).toISOString()});
  assert.equal(redeemWalletCode(s,student,'DEMO-STUDY-20'),s);
- s=toggleCreditCode(s,admin,'DEMO-STUDY-20');assert.notEqual(redeemWalletCode(s,student,'DEMO-STUDY-20'),s);
+ assert.equal(s.creditCodes.some(c=>c.code.startsWith('DEMO-')),false);
 });
 
 test('expiry input uses Beijing time independent of browser timezone',()=>{
@@ -40,11 +41,12 @@ test('expiry input uses Beijing time independent of browser timezone',()=>{
 });
 
 test('code status updates reject stale confirmations and expired reactivation',()=>{
- const s=seedStore(),admin=activeUser(s,'A001');
- const stopped=setCreditCodeEnabled(s,admin,'DEMO-STUDY-20',false,true);
+ let s=seedStore();const admin=activeUser(s,'A001');
+ s=createCreditCode(s,admin,{code:'CAMPUS-STATE',amount:5,kind:'赠送',limit:2,expiresAt:new Date(Date.now()+86400000).toISOString()});
+ const stopped=setCreditCodeEnabled(s,admin,'CAMPUS-STATE',false,true);
  assert.notEqual(stopped,s);
- assert.equal(setCreditCodeEnabled(stopped,admin,'DEMO-STUDY-20',false,true),stopped);
- assert.equal(setCreditCodeEnabled(stopped,admin,'DEMO-STUDY-20',true,true),stopped);
- const expired={...stopped,creditCodes:stopped.creditCodes.map(c=>c.code==='DEMO-STUDY-20'?{...c,expiresAt:'2000-01-01T00:00:00Z'}:c)};
- assert.equal(setCreditCodeEnabled(expired,admin,'DEMO-STUDY-20',true,false),expired);
+ assert.equal(setCreditCodeEnabled(stopped,admin,'CAMPUS-STATE',false,true),stopped);
+ assert.equal(setCreditCodeEnabled(stopped,admin,'CAMPUS-STATE',true,true),stopped);
+ const expired={...stopped,creditCodes:stopped.creditCodes.map(c=>c.code==='CAMPUS-STATE'?{...c,expiresAt:'2000-01-01T00:00:00Z'}:c)};
+ assert.equal(setCreditCodeEnabled(expired,admin,'CAMPUS-STATE',true,false),expired);
 });

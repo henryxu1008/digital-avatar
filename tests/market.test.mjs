@@ -350,6 +350,7 @@ test(useModel?'P6 local inference and replay':'P5 real market delivery, P3 conve
   const read=path+'/tasks/'+app.taskId;
   await until(()=>api(grant.value,undefined,200,read),v=>v.status==='completed');
   await api(student,{action:'task',taskId:app.taskId},404);
+  await api(student,{action:'request-status',actorId:student.sub,...ref,requestId:body.requestId},404);
   await api(student,write(student,{action:'open-revoke',ref:grant.grant.ref}));
   await api(grant.value,undefined,401,read);
   assert.equal(prompts.length,3);
@@ -434,7 +435,48 @@ test(useModel?'P6 local inference and replay':'P5 real market delivery, P3 conve
   const {rows}=await pool.query('SELECT owner_id,charged_units::int,author_units::int,platform_units::int FROM teaching.market_accruals WHERE task_id=$1',[a.taskId]);
   assert.deepEqual(rows,[{owner_id:'platform',charged_units:40000,author_units:0,platform_units:40000}]);
   assert.equal((await api(student,cmd)).taskId,a.taskId);
+  // Emulate a long conversation in the isolated PG fixture: 101 later
+  // failed turns (no attempts or charges), so the real original completed
+  // request is neither the room's last call nor in the recent 100.
+  await pool.query(`WITH ids AS (
+   SELECT generate_series(4,104) AS seq,gen_random_uuid() AS task,gen_random_uuid() AS req
+  ), tasks AS (
+   INSERT INTO teaching.conversation_tasks(iss,id,room_id,author_id,author_role,plan,message_seq,status)
+    SELECT $1,task,$2,$3,$4,'{}',seq,'failed' FROM ids RETURNING id
+  ), calls AS (
+   INSERT INTO teaching.market_calls(iss,product_id,version,buyer_id,buyer_role,request_id,room_id,task_id,channel,created_at)
+    SELECT $1,$5,$6,$3,$4,req,$2,task,'site',clock_timestamp() FROM ids JOIN tasks ON id=task RETURNING task_id
+  )
+  INSERT INTO teaching.conversation_messages(iss,room_id,seq,role,author_id,body,task_id)
+   SELECT $1,$2,seq,'user',$3,'Later failed fixture '||seq,task FROM ids JOIN calls ON task_id=task`,
+    [issuer,a.conversationId,student.sub,student.role,key.id,key.version]);
+  await pool.query('UPDATE teaching.conversations SET revision=104 WHERE iss=$1 AND id=$2',[issuer,a.conversationId]);
+  const snapshot=await api(student,{action:'state',workspace:true});
+  assert.ok(!snapshot.calls.some(c=>c.requestId===cmd.requestId));
+  const statusCommand={action:'request-status',actorId:student.sub,...key,requestId:cmd.requestId};
+  const proofCounts=()=>value('SELECT (SELECT count(*)::int FROM teaching.market_receipts) AS receipts,(SELECT count(*)::int FROM teaching.conversation_tasks) AS tasks,(SELECT count(*)::int FROM teaching.market_accruals) AS accruals');
+  const proof=await proofCounts(),balance=await raw(['GET','wallet:units:S001']);
+  const originReceipt=await api(student,statusCommand);
+  assert.deepEqual(originReceipt,{...key,requestId:cmd.requestId,taskId:a.taskId,conversationId:a.conversationId,
+    status:'completed',revision:104,total:103,after:101});
+  assert.deepEqual(await api(student,statusCommand),originReceipt);
+  assert.equal((await api(student,{action:'room-history',actorId:student.sub,...key,conversationId:a.conversationId,revision:104,start:0,size:2})).messages[1].id,a.taskId);
+  await api(teacher,{...statusCommand,actorId:teacher.sub},404);
+  await api(student,{...statusCommand,actorId:teacher.sub},403);
+  await api(student,{...statusCommand,requestId:randomUUID()},404);
+  const membership=async value=>pool.query('UPDATE teaching.conversation_members SET removed_at=$4 WHERE iss=$1 AND room_id=$2 AND account_id=$3',
+   [issuer,a.conversationId,student.sub,value]);
+  await membership(new Date());
+  try{await api(student,statusCommand,404)}finally{await membership(null)}
+  const archive=async value=>pool.query('UPDATE teaching.conversation_members SET archived_at=$4 WHERE iss=$1 AND room_id=$2 AND account_id=$3',
+   [issuer,a.conversationId,student.sub,value]);
+  await archive(new Date());
+  try{await api(student,statusCommand,404)}finally{await archive(null)}
+  assert.deepEqual(await proofCounts(),proof);
+  assert.equal(await raw(['GET','wallet:units:S001']),balance);
+  assert.equal(prompts.length,before+1);
   await api(manager,write(manager,{action:'official-save',operation:'withdraw',id:key.id,expectedRevision:1}));
+  await api(student,statusCommand,404);
   await api(student,cmd,404);
   assert.deepEqual((await reconcileWallet({pool,env,redis:raw})).issues,[]);
  });

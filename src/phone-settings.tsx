@@ -53,7 +53,7 @@ function PhoneDialog({store,user,setStore,onClose,onSaved}:Props&{onClose:()=>vo
  <form onSubmit={e=>{e.preventDefault();void confirm()}}>
  {stage==='old'?<p>原手机号 · {maskAccountPhone(user.phone)}</p>:<label className="field">新手机号<input type="tel" inputMode="numeric" autoComplete="tel" value={phone} maxLength={11} onChange={e=>{setPhone(e.target.value.replace(/\D/g,''));setChallenge(undefined);setCode('');setError('')}} placeholder="请输入手机号"/></label>}
  <label className="field">验证码<div className="phone-code-row"><input inputMode="numeric" autoComplete="one-time-code" value={code} maxLength={6} onChange={e=>setCode(e.target.value.replace(/\D/g,''))}/><button type="button" disabled={busy||wait>0||stage==='new'&&!phone} onClick={()=>void send()}>{wait?`${wait}s 后重试`:'获取验证码'}</button></div></label>
- {challenge?.demoCode&&<p className="muted" role="status">本地演示验证码：{challenge.demoCode}，不会发送短信。</p>}
+ {challenge?.demoCode&&<p className="muted" role="status">开发环境验证码：{challenge.demoCode}，不会发送短信。</p>}
  {!verificationIsDemo&&<p className="muted">验证码将通过已配置的验证服务发送。</p>}
  {error&&<p role="alert">{error}</p>}
  <div className="modal-actions"><button type="button" disabled={busy} onClick={onClose}>取消</button><button className="primary" disabled={busy||!challenge||code.length!==6}>{stage==='old'?'验证并继续':'验证并保存'}</button></div>

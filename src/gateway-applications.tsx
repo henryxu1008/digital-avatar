@@ -101,7 +101,7 @@ export function GatewayApplications({section,state,published,base,go,refresh,req
  <div className="orow">{selector}{!school&&<label>应用密钥<input type="password" autoComplete="off" value={token} onChange={e=>setToken(e.target.value)}/></label>}</div>
  {!school&&method==='POST'&&<><label>目标资源<select value={target} onChange={e=>{setTarget(e.target.value);show('')}}><option value="">请选择</option>{resources?.map(r=><option key={r.id} value={r.id}>{r.name}</option>)}</select></label>
  <label>输入内容<textarea rows={4} value={input} onChange={e=>setInput(e.target.value)}/></label></>}
- {!school&&<details><summary>cURL 示例</summary><pre>{'curl -X '+method+' '+JSON.stringify(base+path)+' -H "Authorization: Bearer $API_KEY"'+(payload?' -H "Content-Type: application/json" -d '+JSON.stringify(payload).replaceAll("'","'\\''").replace(/^|$/g,"'"):'')}</pre></details>}
+ {!school&&<details><summary>cURL 调用方式</summary><pre>{'curl -X '+method+' '+JSON.stringify(base+path)+' -H "Authorization: Bearer $API_KEY"'+(payload?' -H "Content-Type: application/json" -d '+JSON.stringify(payload).replaceAll("'","'\\''").replace(/^|$/g,"'"):'')}</pre></details>}
  <button className="opr" disabled={busy||!app||!school&&(!app.enabled||!token.trim()||method==='POST'&&(!target||!input.trim()))} onClick={run}>发送{title}请求</button>{result&&(!school||app)&&<pre role="status">{result}</pre>}</section>}
  </>
 }

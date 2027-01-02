@@ -29,7 +29,7 @@ export function creationModelRoute(s:Store,u:User){
 export function creationPolicyIssue(p:CreationPolicy){
  if(typeof p.enabled!=='boolean'||!Array.isArray(p.roles)||p.roles.some(r=>!['教师端','学生端'].includes(r))||new Set(p.roles).size!==p.roles.length||(p.enabled&&!p.roles.length))return '启用时至少选择一个有效开放范围。';
  if(typeof p.instructions!=='string'||!p.instructions.trim()||p.instructions.length>4000)return '助手指令必填，最多 4000 字。';
- if(!Array.isArray(p.examples)||p.examples.length>6||p.examples.some(x=>typeof x!=='string'||!x.trim()||x.length>500))return '示例最多 6 条，每条 1 至 500 字。';
+ if(!Array.isArray(p.examples)||p.examples.length>6||p.examples.some(x=>typeof x!=='string'||!x.trim()||x.length>500))return '常用指令最多 6 条，每条 1 至 500 字。';
  return '';
 }
 export function saveCreationPolicy(s:Store,u:User,p:CreationPolicy):Store{

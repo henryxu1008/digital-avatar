@@ -1,25 +1,168 @@
 import type {LearningArtifact} from './learning-artifacts';
+import {downloadStudioFile} from './studio-download';
 
-const escapeHtml=(value:string)=>value.replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]!));
+const W=595,H=842,M=45,BOTTOM=H-56,scale=2;
+const fontFamily='"Microsoft YaHei","PingFang SC","Noto Sans CJK SC",sans-serif';
+const hex=(n:number,digits:number)=>n.toString(16).padStart(digits,'0');
+const utf16=(s:string)=>s.split('').map(c=>hex(c.charCodeAt(0),4)).join('');
+type Line={text:string;x:number;y:number;size:number;width:number};
+type Sheet={jpeg:Uint8Array<ArrayBuffer>;lines:Line[]};
+
+function* wrap(ctx:CanvasRenderingContext2D,value:string,maxWidth:number,segmenter:Intl.Segmenter|undefined){
+ for(const paragraph of value.split(/\r\n?|\n/)){
+  let line='';
+  const chars=segmenter?Array.from(segmenter.segment(paragraph),s=>s.segment):Array.from(paragraph);
+  for(const ch of chars){
+   if(line&&ctx.measureText(line+ch).width>maxWidth){yield line;line=''}
+   line+=ch;
+  }
+  yield line;
+ }
+}
+
+// Keep a single bitmap surface. Each section, including the source and label,
+// flows across pages at its normal font size instead of clipping or shrinking.
+function render(item:LearningArtifact){
+ const output=item.studio;
+ if(output?.kind!=='记忆闪卡'||!output.cards.length)throw Error('没有可导出的闪卡内容。');
+ const canvas=document.createElement('canvas');canvas.width=W*scale;canvas.height=H*scale;
+ const context=canvas.getContext('2d');if(!context)throw Error('无法准备 PDF 页面，请重试。');
+ const ctx=context;ctx.scale(scale,scale);
+ const glyphWidths=new Map<string,number>();
+ const sheets:Sheet[]=[],seg=typeof Intl.Segmenter==='function'?new Intl.Segmenter(undefined,{granularity:'grapheme'}):undefined;
+ let lines:Line[]=[],y=0;
+ const font=(size:number,weight:number)=>weight+' '+size+'px '+fontFamily;
+ const paint=(text:string,x:number,baseline:number,size:number,weight:number,color:string)=>{
+  ctx.font=font(size,weight);ctx.fillStyle=color;ctx.fillText(text,x,baseline);
+  if(text){
+   lines.push({text,x,y:baseline,size,width:ctx.measureText(text).width});
+   for(const ch of text)if(!glyphWidths.has(ch))glyphWidths.set(ch,Math.round(ctx.measureText(ch).width*1000/size));
+  }
+ };
+ function start(card:number,continued:boolean){
+  lines=[];ctx.fillStyle='#fff';ctx.fillRect(0,0,W,H);
+  const gradient=ctx.createLinearGradient(0,0,W,0);gradient.addColorStop(0,'#5a49bd');gradient.addColorStop(1,'#c7bbf6');
+  ctx.fillStyle=gradient;ctx.fillRect(0,0,W,9);
+  paint('学习卡片',M,49,17,700,'#292641');paint('FLASHCARD REVIEW',M,66,8,500,'#6555b1');
+  const count=(card+1)+' / '+output!.cards.length+(continued?' · 续页':'');
+  ctx.font=font(12,600);paint(count,W-M-ctx.measureText(count).width,50,12,600,'#5244ac');
+  ctx.fillStyle='#e8e5f0';ctx.fillRect(M,78,W-2*M,1);
+  y=94;
+ }
+ function finish(){
+  paint('第 '+(sheets.length+1)+' 页',M,H-25,9,500,'#6555b1');
+  const data=canvas.toDataURL('image/jpeg',.93);
+  if(!data.startsWith('data:image/jpeg;base64,'))throw Error('无法生成 PDF 页面。');
+  const raw=atob(data.slice(data.indexOf(',')+1)),jpeg=Uint8Array.from(raw,c=>c.charCodeAt(0));
+  sheets.push({jpeg,lines});
+ }
+ function section(card:number,label:string,value:string,size:number,color:string,bg:string){
+  const pad=12,left=M+pad,step=Math.ceil(size*1.6),heading=24;
+  ctx.font=font(size,400);
+  const pieces=wrap(ctx,value,W-2*left,seg);
+  let next=pieces.next(),continued=false;
+  while(!next.done){
+   if(y+heading+step+pad>BOTTOM){finish();start(card,true)}
+   const capacity=Math.floor((BOTTOM-y-heading-pad)/step);
+   const chunk:string[]=[];
+   while(!next.done&&chunk.length<capacity){
+    chunk.push(next.value);
+    // wrap reads the current canvas font when its generator resumes.
+    ctx.font=font(size,400);next=pieces.next();
+   }
+   const height=heading+chunk.length*step+pad;
+   ctx.fillStyle=bg;ctx.fillRect(M,y,W-2*M,height);
+   paint(label+(continued?'（续）':''),left,y+16,10,700,color);
+   for(const [i,line] of chunk.entries())paint(line,left,y+heading+size+i*step,size,400,'#303045');
+   y+=height+9;continued=true;
+  }
+ }
+ try{
+  for(const [index,card] of output.cards.entries()){
+   start(index,false);
+   section(index,'记忆闪卡',[item.courseName||'课程学习',item.title].filter(Boolean).join(' · '),11,'#6555b1','#faf9fd');
+   section(index,'回忆问题',card.heading,16,'#6654b8','#f6f4fd');
+   section(index,'答案与理解',card.text,13,'#39805d','#f8faf9');
+   section(index,'原文依据',card.evidence||'请结合资料章节核对原文。',11,'#428063','#f2f7f4');
+   section(index,'资料依据',card.source,11,'#6557a2','#f7f6fb');
+   section(index,'来源位置',card.label,11,'#6557a2','#f7f6fb');
+   finish();
+  }
+ }finally{canvas.width=canvas.height=1}
+ return {sheets,glyphWidths};
+}
+
+// The raster layer preserves the browser's actual CJK/emoji shaping offline.
+// An embedded, non-painting Type 3 font maps its selection layer to Unicode,
+// so copying/searching needs neither a network font nor an installed PDF font.
+function toPdf({sheets,glyphWidths}:ReturnType<typeof render>){
+ const encoder=new TextEncoder(),objects:BlobPart[][]=[[]];
+ const object=(...parts:BlobPart[])=>{objects.push(parts);return objects.length-1};
+ const stream=(extra:string,body:Uint8Array<ArrayBuffer>)=>object(
+  '<< '+extra+' /Length '+body.byteLength+' >>\nstream\n',body,'\nendstream');
+ const catalog=object(),pages=object(),glyphs=new Map<number,number>();
+ const chars=[...glyphWidths.keys()].sort(),alphabet=new Map(chars.map((ch,i)=>[ch,i])),fonts:number[]=[],groupSize=250;
+ for(let i=0;i<chars.length;i+=groupSize){
+  const group=chars.slice(i,i+groupSize),mapping:string[]=[];
+  for(let j=0;j<group.length;j+=100){
+   const batch=group.slice(j,j+100);
+   mapping.push(batch.length+' beginbfchar',...batch.map((ch,k)=>'<'+hex(j+k+1,2)+'> <'+utf16(ch)+'>'),'endbfchar');
+  }
+  const cmap=stream('',encoder.encode(['/CIDInit /ProcSet findresource begin','12 dict begin','begincmap',
+   '/CIDSystemInfo << /Registry (Adobe) /Ordering (UCS) /Supplement 0 >> def',
+   '/CMapName /FlashcardUnicode def','/CMapType 2 def','1 begincodespacerange','<01> <FA>','endcodespacerange',
+   ...mapping,'endcmap','CMapName currentdict /CMap defineresource pop','end end'].join('\n')));
+  const widths=group.map(ch=>glyphWidths.get(ch)!);
+  const procedures=[...new Set(widths)].map(w=>{
+   if(!glyphs.has(w))glyphs.set(w,stream('',encoder.encode(w+' 0 d0')));
+   return '/g'+w+' '+glyphs.get(w)+' 0 R';
+  });
+  fonts.push(object('<< /Type /Font /Subtype /Type3 /FontBBox [0 0 1000 1000] /FontMatrix [0.001 0 0 0.001 0 0] '+
+   '/CharProcs << '+procedures.join(' ')+' >> /Encoding << /Type /Encoding /Differences [1 '+widths.map(w=>'/g'+w).join(' ')+'] >> '+
+   '/FirstChar 1 /LastChar '+group.length+' /Widths ['+widths.join(' ')+'] /Resources << >> /ToUnicode '+cmap+' 0 R >>'));
+ }
+ const pageIds=sheets.map(sheet=>{
+  const img=stream('/Type /XObject /Subtype /Image /Width '+W*scale+' /Height '+H*scale+
+   ' /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode',sheet.jpeg);
+  const commands=['q '+W+' 0 0 '+H+' 0 0 cm /PageImage Do Q','BT 3 Tr'];
+  const used=new Set<number>();
+  for(const line of sheet.lines){
+   const letters=Array.from(line.text);if(!letters.length||!line.width)continue;
+   const nominal=letters.reduce((sum,ch)=>sum+glyphWidths.get(ch)!,0)*line.size/1000;
+   const stretch=(nominal>0?100*line.width/nominal:100).toFixed(3);
+   commands.push(stretch+' Tz','1 0 0 1 '+line.x.toFixed(3)+' '+(H-line.y)+' Tm');
+   let group=-1,run='';
+   for(const ch of letters){
+    const id=alphabet.get(ch)!,g=Math.floor(id/groupSize);
+    if(g!==group){if(run)commands.push('<'+run+'> Tj');commands.push('/F'+g+' '+line.size+' Tf');used.add(g);group=g;run=''}
+    run+=hex(id%groupSize+1,2);
+   }
+   if(run)commands.push('<'+run+'> Tj');
+  }
+  commands.push('ET');
+  const contents=stream('',encoder.encode(commands.join('\n')));
+  const resources=[...used].map(g=>'/F'+g+' '+fonts[g]+' 0 R').join(' ');
+  return object('<< /Type /Page /Parent '+pages+' 0 R /MediaBox [0 0 '+W+' '+H+'] /Resources << /XObject << /PageImage '+img+
+   ' 0 R >> /Font << '+resources+' >> >> /Contents '+contents+' 0 R >>');
+ });
+ objects[catalog]=['<< /Type /Catalog /Pages '+pages+' 0 R >>'];
+ objects[pages]=['<< /Type /Pages /Count '+pageIds.length+' /Kids ['+pageIds.map(id=>id+' 0 R').join(' ')+'] >>'];
+ const chunks:BlobPart[]=[],offsets:number[]=[];let length=0;
+ const add=(chunk:Blob)=>{chunks.push(chunk);length+=chunk.size};
+ add(new Blob(['%PDF-1.4\n',new Uint8Array([37,226,227,207,211,10])]));
+ for(let id=1;id<objects.length;id++){offsets.push(length);add(new Blob([id+' 0 obj\n',...objects[id],'\nendobj\n']))}
+ const xref=length;
+ chunks.push('xref\n0 '+objects.length+'\n0000000000 65535 f \n'+offsets.map(n=>String(n).padStart(10,'0')+' 00000 n \n').join('')+
+  'trailer\n<< /Size '+objects.length+' /Root '+catalog+' 0 R >>\nstartxref\n'+xref+'\n%%EOF\n');
+ return new Blob(chunks,{type:'application/pdf'});
+}
+
+export function prepareFlashcardsPdf(item:LearningArtifact){
+ const filename=(item.title.replace(/[\\/:*?"<>|]/g,'_').slice(0,80)||'记忆闪卡')+'.pdf';
+ return {file:toPdf(render(item)),filename};
+}
 
 export function exportFlashcardsPdf(item:LearningArtifact){
- const output=item.studio;
- if(output?.kind!=='记忆闪卡'||!output.cards.length)throw new Error('没有可导出的闪卡内容。');
- const win=window.open('','_blank','width=980,height=780');
- if(!win)throw new Error('浏览器拦截了导出窗口，请允许当前网站打开弹窗后重试。');
- const title=escapeHtml(item.title),course=escapeHtml(item.courseName||'课程学习');
- const pages=output.cards.map((card,index)=>`<article class="page${card.text.length>650?' dense':''}">
-  <header><div class="brand"><span class="mark">学</span><div><b>学习卡片</b><small>FLASHCARD REVIEW</small></div></div><span class="page-count">${String(index+1).padStart(2,'0')} <i>/</i> ${String(output.cards.length).padStart(2,'0')}</span></header>
-  <div class="course">${course} <span>·</span> 记忆闪卡</div>
-  <section class="question"><span class="eyebrow"><i></i> 回忆问题</span><h2>${escapeHtml(card.heading)}</h2><p>先尝试回忆，再查看答案。</p></section>
-  <section class="answer"><span class="eyebrow"><i></i> 答案与理解</span><p>${escapeHtml(card.text)}</p></section>
-  <section class="evidence"><span class="eyebrow"><i></i> 原文依据</span><blockquote>${escapeHtml(card.evidence||'请结合下方资料章节核对原文。')}</blockquote></section>
-  <footer><span class="source-mark">资料依据</span><div><b>${escapeHtml(card.source)}</b><small>${escapeHtml(card.label)}</small></div></footer>
-  <div class="folio">${course} <span>·</span> ${index+1} / ${output.cards.length}</div>
- </article>`).join('');
- const safeTitle=title.replace(/[\\/:*?"<>|]/g,'_').slice(0,80)||'记忆闪卡';
- win.document.write(`<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${safeTitle}</title><style>
-  *{box-sizing:border-box}html{background:#f4f3f8}body{margin:0;color:#292641;font-family:Inter,"PingFang SC","Microsoft YaHei",sans-serif;-webkit-print-color-adjust:exact;print-color-adjust:exact}.page{position:relative;display:flex;flex-direction:column;width:210mm;min-height:297mm;margin:14px auto;padding:18mm 17mm 17mm;background:#fff;overflow:hidden}.page:before{position:absolute;inset:0 0 auto;height:5mm;background:linear-gradient(90deg,#5a49bd,#8a79e8 70%,#c7bbf6);content:""}header{display:flex;align-items:center;justify-content:space-between;padding-bottom:11mm;border-bottom:1px solid #e8e5f0}.brand{display:flex;align-items:center;gap:10px}.mark{display:grid;place-items:center;width:11mm;height:11mm;border-radius:3mm;background:#efecff;color:#5b4abb;font-size:15pt;font-weight:750}.brand b,.brand small{display:block}.brand b{font-size:11pt}.brand small{margin-top:1mm;color:#8a879c;font-size:7pt;letter-spacing:.12em}.page-count{color:#5244ac;font-size:12pt;font-weight:700;font-variant-numeric:tabular-nums}.page-count i{padding:0 2mm;color:#c0bbd0;font-style:normal}.course{margin:11mm 0 8mm;color:#6555b1;font-size:9pt;font-weight:650}.course span{padding:0 2mm;color:#b7b1ce}.question,.answer,.evidence{padding:9mm 10mm;border:1px solid #e7e3f1;border-radius:5mm}.question{background:linear-gradient(145deg,#f8f7ff,#f1effb);border-color:#e1dcf3}.eyebrow{display:flex;align-items:center;gap:2mm;color:#6654b8;font-size:8pt;font-weight:700;letter-spacing:.04em}.eyebrow i{width:2mm;height:2mm;border-radius:50%;background:#7968d8}.question h2{margin:7mm 0 4mm;font-size:17pt;line-height:1.55;font-weight:650;overflow-wrap:anywhere}.question>p{margin:0;color:#777f95;font-size:9pt}.answer{margin-top:5mm;background:#fcfcfd}.answer .eyebrow{color:#39805d}.answer .eyebrow i{background:#55a67a}.answer>p{margin:5mm 0 0;color:#34374a;font-size:11pt;line-height:1.85;white-space:pre-wrap;overflow-wrap:anywhere}.evidence{margin-top:5mm;background:#f8faf9;border-color:#e1ece5}.evidence .eyebrow{color:#428063}.evidence .eyebrow i{background:#61a982}.evidence blockquote{margin:5mm 0 0;padding:0 0 0 5mm;border-left:1mm solid #acd7bd;color:#4f5e55;font-size:9pt;line-height:1.8;white-space:pre-wrap;overflow-wrap:anywhere}footer{display:flex;align-items:flex-start;gap:5mm;margin-top:auto;padding:8mm 0 13mm;border-bottom:1px solid #eceaf2}.source-mark{flex:none;padding:1.5mm 3mm;border:1px solid #e6e2f1;border-radius:2mm;background:#faf9fc;color:#6557a2;font-size:7pt;font-weight:700}footer>div{display:grid;gap:1.5mm;min-width:0}footer b{font-size:8.5pt;font-weight:600;overflow-wrap:anywhere}footer small{color:#7c8293;font-size:8pt;overflow-wrap:anywhere}.folio{position:absolute;right:17mm;bottom:8mm;left:17mm;color:#9692a4;font-size:7pt}.folio span{padding:0 1mm;color:#c0bbd0}.page.dense .question h2{font-size:14pt}.page.dense .answer>p{font-size:9.25pt;line-height:1.58}.page.dense .evidence blockquote{font-size:8pt;line-height:1.55}@page{size:A4;margin:0}@media print{html,body{background:#fff}.page{width:210mm;height:297mm;min-height:297mm;margin:0;break-after:page;page-break-after:always}.page:last-child{break-after:auto;page-break-after:auto}}@media screen{.page{box-shadow:0 10px 40px #24203b15}}
- </style></head><body>${pages}<script>window.addEventListener('load',()=>setTimeout(()=>window.print(),250));window.addEventListener('afterprint',()=>window.close())<\/script></body></html>`);
- win.document.close();
+ const {file,filename}=prepareFlashcardsPdf(item);
+ downloadStudioFile(file,filename);
 }

@@ -4,13 +4,13 @@ export const audiences=['教师','学生'] as const
 const fields={
  name:{label:'技能名称',limit:48},category:{label:'能力分类',limit:40},
  desc:{label:'用途说明',limit:500},instruction:{label:'执行指令',limit:4000},
- sample:{label:'测试样例',limit:4000},param:{label:'输入参数名',limit:40}
+ sample:{label:'测试内容',limit:4000},param:{label:'输入参数名',limit:40}
 }
 type Field=keyof typeof fields
 const keys=Object.keys(fields) as Field[]
 export const draftPrompt=[
  '你是教学技能设计师。根据本轮需求和当前技能生成增量修改，只返回 JSON 对象，必须有 changes 和 roles 两个键。',
- 'changes 是对象，只写实际要修改的字段，值为非空字符串。新建时补全空缺的名称、分类、用途、指令、测试样例和英文参数名。只改范围时 changes 为空对象。',
+ 'changes 是对象，只写实际要修改的字段，值为非空字符串。新建时补全空缺的名称、分类、用途、指令、测试内容和英文参数名。只改范围时 changes 为空对象。',
  keys.map(k=>k+' '+fields[k].label+'最多'+fields[k].limit+'字').join('、'),
  'roles 表示平台开放范围。只有明确要求变更权限时才返回完整角色数组，可选值为'+JSON.stringify(audiences)+'。未指定、否定变更、只提到教学对象或意图不明确时必须返回 null，保持原范围。'
 ].join('\n')

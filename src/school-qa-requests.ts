@@ -18,7 +18,8 @@ export async function readSchoolQARequests(me:Me,id:number,signal:AbortSignal){
  const rows:CourseQARequest[]=[];
  let after='';
  do{
-  const response=await request(path(id)+(after?'?after='+after:''),qaRequestPage,me,signal);
+  const search=new URLSearchParams();if(after)search.set('after',after);if(me.role==='学生端')search.set('reply','summary');
+  const response=await request(path(id)+(search.size?'?'+search:''),qaRequestPage,me,signal);
   if(response.courseId!==id||response.next&&response.next===after)throw stale();
   for(const row of response.items){
    const section=me.courses.find(x=>x.id===row.courseId);
@@ -29,6 +30,17 @@ export async function readSchoolQARequests(me:Me,id:number,signal:AbortSignal){
   after=response.next??'';
  }while(after);
  return rows;
+}
+
+// Recheck the original request against the current publication on every open.
+export async function readSchoolQAReply(me:Me,courseId:number,id:string,publication:string,version:number,signal:AbortSignal){
+ if(me.role!=='学生端'||!me.courses.some(c=>c.id===courseId))throw stale();
+ const page=await request(path(courseId)+'?reply='+encodeURIComponent(id),qaRequestPage,me,signal);
+ const row=page.items[0];
+ if(page.courseId!==courseId||page.items.length!==1||row.courseId!==courseId||row.id!==id||
+    !row.turnId||!row.handledAt||row.published?.id!==publication||row.published.version!==version||!row.published.answer)
+  throw stale();
+ return row.published.answer;
 }
 
 export function useSchoolQARequests(me:Me|undefined,id:number,active:boolean,set:Dispatch<SetStateAction<Store>>){

@@ -52,7 +52,8 @@ import {reviewRequestInput,reviewRequestSchema,reviewRequestsSchema} from '../..
 import {studyRequestQuery} from '../../shared/study-events.ts';
 import {alertDecisionSchema,alertsQuery,alertsSchema} from '../../shared/teaching-alerts.ts';
 import {alerts} from './alerts.ts';
-import {learning,quizHistory} from './learning-read.ts';
+import {learning,quizHistory,settledCourseChat} from './learning-read.ts';
+import {courseChatReceipt} from '../../shared/course-chat-recovery.ts';
 import {interventions,intervention} from './intervention-read.ts';
 import {experiments,experimentRun,experimentAttachment} from './experiment-read.ts';
 import {
@@ -226,9 +227,9 @@ export function createTeachingApp(pool:Pool,authenticate:Auth,publicOrigin:strin
   query:z.strictObject({after:z.string().max(128).optional(),revision:integer.optional()})},responses:response(directoryClassesSchema)}),
   async c=>c.json(directoryClassesSchema.parse(await directoryClasses(pool,c.get('actor'),c.req.valid('query'))),200));
  const qaPath='/courses/{courseId}/qa-requests' as const;
- app.openapi(createRoute({method:'get',path:qaPath,request:{headers,params:courseParams,query:z.object({after:z.uuid().optional()})},
+ app.openapi(createRoute({method:'get',path:qaPath,request:{headers,params:courseParams,query:z.object({after:z.uuid().optional(),reply:z.union([z.literal('summary'),z.uuid()]).optional()})},
   responses:response(qaRequestPage)}),async c=>c.json(qaRequestPage.parse(await readQARequests(pool,c.get('actor'),
-   c.req.valid('param').courseId,c.req.valid('query').after)),200));
+   c.req.valid('param').courseId,c.req.valid('query').after,c.req.valid('query').reply)),200));
  app.openapi(createRoute({method:'post',path:qaPath,request:{headers:write,params:courseParams,body:payload(qaRequestBody)},
   responses:response(editionReceipt)}),async c=>c.json(await saveQARequest(pool,c.get('actor'),c.req.valid('param').courseId,
    c.req.valid('header')['idempotency-key'],c.req.valid('json')),200));
@@ -304,9 +305,18 @@ export function createTeachingApp(pool:Pool,authenticate:Auth,publicOrigin:strin
    fail(409,'这份试卷包含新版题型，请升级教学页面后重新打开。');
   return c.json(workSchema.parse(work),200);
  });
+ app.openapi(createRoute({method:'get',path:'/courses/{courseId}/chat-receipts/{requestId}',
+  request:{headers,params:courseParams.extend({requestId:z.uuid()})},responses:response(courseChatReceipt)}),async c=>{
+  const {courseId,requestId}=c.req.valid('param');
+  return c.json(await settledCourseChat(pool,c.get('actor'),courseId,requestId),200);
+ });
  const tasks='/courses/{courseId}/teacher-tasks';
  app.openapi(createRoute({method:'get',path:tasks,request:{headers,params:courseParams},responses:response(teacherTaskList)}),
   async c=>c.json(teacherTaskList.parse(await listTeacherTasks(pool,c.get('actor'),c.req.valid('param').courseId)),200));
+ app.openapi(createRoute({method:'get',path:tasks+'/{requestId}',request:{headers,params:courseParams.extend({requestId:z.uuid()})},responses:response(teacherTaskRow)}),
+  async c=>{const {courseId,requestId}=c.req.valid('param');const {items:[row]}=await listTeacherTasks(pool,c.get('actor'),courseId,requestId);
+   if(!row)fail(404,'教学资源不存在。');
+   return c.json(teacherTaskRow.parse(row),200)});
  app.openapi(createRoute({method:'post',path:tasks,request:{headers:write,params:courseParams,body:payload(teacherTaskInput)},responses:response(teacherTaskRow)}),
   async c=>c.json(teacherTaskRow.parse(await registerTeacherTask(pool,c.get('actor'),c.req.valid('param').courseId,c.req.valid('header')['idempotency-key'],c.req.valid('json'))),200));
  const reviews='/works/{workId}/review-requests';

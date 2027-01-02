@@ -218,6 +218,16 @@ test('teacher additions survive directory refresh, conflicting tabs, lost replie
  assert.equal((await send(teacher,handle)).status,409);
  assert.deepEqual(await readQueue(teacher),[]);
  assert.ok((await readQueue('S001'))[0].handledAt);
+ const detail=(user,id,path=queue)=>request(user,path+'?reply='+id);
+ const digest=(await detail('S001','summary')).data.items[0].published;
+ assert.deepEqual(digest,{id:publish.id,version:1,question:submit.question});
+ assert.equal((await detail('S001',again)).data.items[0].published.answer,publish.content.answer);
+ assert.deepEqual((await detail('S002',again)).data.items,[]);
+ assert.equal((await detail('S003',again)).status,404);
+ assert.deepEqual((await detail('S003',again,otherQueue)).data.items,[]);
+ assert.equal((await detail('T001',again)).status,404);
+ assert.equal((await readQueue('S001'))[0].published,undefined);
+ assert.equal((await detail('S003',sibling,otherQueue)).data.items[0].published.version,1);
  assert.equal((await send('S001',{...withdraw,id:again})).status,409);
  assert.equal((await request('S003','/courses/'+otherCourseId+'/questions',{body:{
   questionId:randomUUID(),question:submit.question,publishedOnly:true}})).status,200);
@@ -228,11 +238,18 @@ test('teacher additions survive directory refresh, conflicting tabs, lost replie
  const resolutions=await Promise.all([send('S001',{action:'withdraw',id:concurrent}),send(teacher,{action:'handle',ids:[concurrent]})]);
  assert.deepEqual(resolutions.map(x=>x.status).sort(),[200,409]);
  assert.deepEqual(await readQueue(teacher),[]);
+ const currentFAQ={...publish,expected:1,targets:await targets(),resolve:undefined,content:{...publish.content,answer:'教师复核后的新版答案。'}};
+ assert.equal((await write(currentFAQ)).status,200);
+ const newer=(await detail('S001',again)).data.items[0].published;
+ assert.equal(newer.version,2);assert.equal(newer.answer,currentFAQ.content.answer);
+ assert.equal((await write({...currentFAQ,expected:2,targets:await targets(),content:{...currentFAQ.content,enabled:false}})).status,200);
+ assert.equal((await detail('S001',again)).data.items[0].published,undefined);
  const revoke=teachingSnapshot(3);
  revoke.classes[0].studentIds=['S002'];
  revoke.courses[1].teacherIds=[];
  await replaceRoster(pool,revoke);
  assert.equal((await request('S001',queue)).status,404);
+ assert.equal((await detail('S001',again)).status,404);
  assert.equal((await send('S001',submit,ticket)).status,404);
  assert.equal((await write(publish,publishKey)).status,403);
  assert.equal((await request(teacher,'/edition-receipts/'+key)).status,403);

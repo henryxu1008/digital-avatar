@@ -307,7 +307,7 @@
 .session-link-search:focus-within{border-color:#9c8bda;box-shadow:0 0 0 3px rgba(117,93,222,.1)}
 .session-link-search>span{display:grid;place-items:center;flex:none;width:20px;height:20px;font-size:20px;line-height:1}
 .session-link-search input{width:100%;min-width:0;height:100%;box-sizing:border-box;padding:0;border:0!important;border-radius:0!important;outline:0!important;background:transparent;color:var(--ui-ink);font:inherit;font-size:12px;box-shadow:none!important}
-.session-link-list{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,320px),360px));align-items:stretch;gap:14px;min-width:0}
+.session-link-list{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,320px),360px));align-items:stretch;gap:14px;min-width:0;max-height:min(70dvh,760px);overflow-y:auto;overscroll-behavior:contain;padding:2px 6px 6px 2px}
 .session-link-card{display:flex;flex-direction:column;gap:13px;min-width:0;box-sizing:border-box;padding:16px;border:1px solid #e7e3ef;border-radius:16px;background:linear-gradient(155deg,#fff 0%,#fcfbff 100%);box-shadow:0 3px 10px rgba(42,31,79,.025);transition:border-color .16s,box-shadow .16s,transform .16s}
 .session-link-card:hover{border-color:#cfc2ee;box-shadow:0 12px 28px rgba(42,31,79,.075);transform:translateY(-2px)}
 .session-link-card-head{display:flex;align-items:flex-start;gap:10px;min-width:0}
@@ -323,7 +323,7 @@
 .session-link-card section.session-link-members,.session-link-card section.session-link-last-message{display:block;min-width:0;min-height:0;margin:0;padding:10px 0 0;border:0;border-top:1px solid #efedf4;border-radius:0;background:transparent;box-shadow:none}
 .session-link-members h4,.session-link-last-message h4{display:flex;align-items:center;gap:7px;margin:0 0 8px;color:#5e5870;font-size:10px;font-weight:650}
 .session-link-members h4>span{display:grid;place-items:center;min-width:17px;height:17px;padding:0 4px;box-sizing:border-box;border-radius:999px;background:#f0edfa;color:#6155a1;font-size:10px}
-.session-link-member-list{display:flex;align-items:center;flex-wrap:wrap;gap:6px}
+.session-link-member-list{display:flex;align-items:center;flex-wrap:wrap;gap:6px;max-height:112px;overflow-y:auto;overscroll-behavior:contain;padding:1px 4px 2px 0}
 .session-link-member{display:inline-flex;align-items:center;gap:6px;max-width:100%;padding:4px 8px 4px 4px;border:1px solid #e9e6f0;border-radius:999px;background:#fff;color:#49445d;font-size:10px;line-height:1.3}
 .session-link-member>span:last-child{overflow-wrap:anywhere}
 .session-link-member-avatar{display:grid;place-items:center;flex:none;width:22px;height:22px;overflow:hidden;border-radius:50%;background:#eeeaff;color:#5845b5;font-size:9px;font-weight:650}

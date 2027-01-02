@@ -402,12 +402,17 @@ test('service review tests require review permission and record platform usage o
  const manager=body=>handle(request('管理端','A001',body,['models:manage']));
  await manager({action:'provider-save',owner:'A001',provider:'OpenAI',apiKey:'platform-secret'});
  await manager({action:'platform-model-sync',models:[{id:17,provider:'OpenAI',name:'gpt-test',inputRate:'2',outputRate:'4'}]});
- const body={action:'review-ai-chat',modelId:17,revision:1,id:'review-request-12345678',context:'提交的人格与技能',messages:[{role:'user',content:'解释概念'}]};
+ const body={action:'review-ai-chat',modelId:17,revision:1,testScope:'a'.repeat(64),id:'review-request-12345678',context:'提交的人格与技能',messages:[{role:'user',content:'解释概念'}]};
  assert.equal((await handle(request('学生端','S001',body))).status,403);
  assert.equal((await manager(body)).status,403);
  const reviewer=b=>handle(request('管理端','R001',b,['products:manage']));
  assert.equal((await reviewer({action:'course-ai-available'})).status,200);
  const result=await reviewer(body);assert.equal(result.status,200);assert.equal(result.body.points,4);
+ const lookup={action:'avatar-test-receipt',kind:body.action,id:body.id,testScope:body.testScope};
+ assert.deepEqual((await reviewer(lookup)).body,{id:body.id,kind:body.action,points:4});
+ assert.equal((await reviewer({...lookup,testScope:'b'.repeat(64)})).status,404);
+ assert.equal((await handle(request('管理端','R001',lookup,[]))).status,404);
+ assert.equal((await handle(request('管理端','R002',lookup,['products:manage']))).status,404);
  assert.equal(data.has('wallet:units:R001'),false);
  assert.equal((await reviewer(body)).status,200);assert.equal(calls,1);
  const usage=await db(['LRANGE','skill:usage',0,9]);
@@ -427,13 +432,20 @@ test('avatar test uses managed credentials, applies context and charges once',as
  await manager({action:'provider-save',owner:'A001',provider:'OpenAI',apiKey:'platform-secret'});
  await manager({action:'platform-model-sync',models:[{id:17,provider:'OpenAI',name:'gpt-test',inputRate:'2',outputRate:'4'}]});
  data.set('wallet:units:S001','100000');
- const body={action:'avatar-test-chat',modelId:17,revision:1,id:'avatar-request-12345678',context:'回答列出三个要点',messages:[{role:'user',content:'你好'}]};
+ const body={action:'avatar-test-chat',modelId:17,revision:1,testScope:'b'.repeat(64),id:'avatar-request-12345678',context:'回答列出三个要点',messages:[{role:'user',content:'你好'}]};
  const student=b=>handle(request('学生端','S001',b));
  const result=await student(body);assert.equal(result.status,200);assert.equal(result.body.points,4);
  assert.equal(data.get('wallet:units:S001'),'60000');
  assert.equal((await student(body)).status,200);assert.equal(calls,1);
  assert.equal((await student({...body,context:'不同配置'})).status,409);
  assert.equal((await student({...body,id:'avatar-request-12345679',context:'x'.repeat(12001)})).status,400);
+ const lookup={action:'avatar-test-receipt',kind:body.action,id:body.id,testScope:body.testScope};
+ assert.deepEqual((await student(lookup)).body,{id:body.id,kind:body.action,points:4});
+ assert.equal((await student({...lookup,kind:'review-ai-chat'})).status,404);
+ assert.equal((await handle(request('学生端','S002',lookup))).status,404);
+ await manager({action:'platform-model-sync',models:[]});
+ assert.equal((await student(lookup)).status,404);
+ assert.equal(calls,1);assert.equal(data.get('wallet:units:S001'),'60000');
 });
 
  test('simple avatar prompts disable DashScope hybrid thinking while complex prompts retain it',async()=>{

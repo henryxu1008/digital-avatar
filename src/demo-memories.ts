@@ -19,7 +19,7 @@ export function migrateDemoMemories(s:Store):Store{
   const user=activeUser(next,plan.id),p=next.personal[plan.id];
   if(!user||user.role!=='学生端'||user.name!==plan.name||user.phone!==plan.phone||user.orgId!==plan.org||!p||p.demoMemoryFixturesV1||!p.avatars.some(a=>a.id===plan.avatar&&a.name===plan.avatarName))continue;
   const key='personal-'+plan.avatar,session='demo-memory-v1-'+plan.id,refs=p.memoryProcessedRefs||[],existing=p.memories||[];
-  const turns=plan.requests.map(([scope,,fact])=>({q:'请记住'+scope+'：'+fact,a:'【演示】这是用于检查记忆提取与来源追溯的样例对话。',sessionId:session,memoryEligible:true}));
+  const turns=plan.requests.map(([scope,,fact])=>({q:'请记住'+scope+'：'+fact,a:'【参考内容】这是用于检查记忆提取与来源追溯的参考对话。',sessionId:session,memoryEligible:true}));
   const scratch:Personal={...p,memories:[],memoryProcessedRefs:[],memorySessions:{},agentChats:{[key]:turns}};
   let work:Store={...next,personal:{...next.personal,[plan.id]:scratch}};
   work=setAvatarMemoryEnabled(work,user,plan.avatar,true);
@@ -27,7 +27,7 @@ export function migrateDemoMemories(s:Store):Store{
   work=finishMemorySession(work,user,plan.avatar,session+'-ended');
   const samples=memoriesFor(work,user).filter(m=>!existing.some(x=>x.id===m.id||x.sourceRef===m.sourceRef||(x.sourceRefs||[]).includes(m.sourceRef||''))&&!(m.sourceRefs||[m.sourceRef]).some(r=>r&&refs.includes(r))).map((m,i)=>{
    const title=plan.requests.find(([, ,fact])=>fact===m.content)?.[1]||m.title;
-   return {...m,id:'demo-memory-v1-'+plan.id+'-'+i,title:'【演示】'+title,createdAt:stamp,updatedAt:stamp};
+   return {...m,id:'demo-memory-v1-'+plan.id+'-'+i,title:'【参考内容】'+title,createdAt:stamp,updatedAt:stamp};
   });
   const acceptedRefs=samples.flatMap(m=>m.sourceRefs||[m.sourceRef].filter((r):r is string=>!!r));
   const personal:Personal={...p,demoMemoryFixturesV1:true,memories:[...existing,...samples],memoryProcessedRefs:[...new Set([...refs,...acceptedRefs])],agentChats:{...p.agentChats,[key]:[...turns,...(p.agentChats?.[key]||[])]}};

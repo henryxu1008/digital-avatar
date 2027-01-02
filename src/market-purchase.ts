@@ -87,6 +87,9 @@ export async function purchase(view:Workspace,principal:MarketPrincipal,key:stri
 
 // After a lost HTTP response, a fresh authorized projection can acknowledge
 // the exact accepted id even on a subsequent page load.
+export async function acknowledgePurchase(actor:NonNullable<Workspace['state']['actor']>,receipt:{requestId:string;id:string;version:number}){
+ await finishPurchase(scopeOf(actor.role,actor.sub,workspaceKey(receipt)),receipt.requestId);
+}
 export async function acknowledgePurchases(view:Workspace['state']){
  const {actor,calls}=view;
  if(!actor)return;

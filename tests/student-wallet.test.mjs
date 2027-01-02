@@ -2,6 +2,7 @@ import {legacySeedStore as seedStore} from './legacy-demo-store.ts';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {activeUser,grantPoints} from '../src/identity.ts';
+import {createCreditCode} from '../src/credit-governance.ts';
 import {studentWallet,redeemWalletCode,walletBreakdown} from '../src/student-wallet.ts';
 import {walletAllocation,spendablePoints,debitParts} from '../src/wallet-allocation.ts';
 import {recordCourseChat} from '../src/identity.ts';
@@ -45,12 +46,15 @@ test('legacy course grants are available to all services and courses',()=>{
  assert.notEqual(recordCourseChat(s,a,{...input,courseId:1,sources:[c1.materials[0]]}),s);
 });
 test('redemption is scoped, idempotent and reflected in course records',()=>{
- let s=seedStore();const a=activeUser(s,'S001'),b=activeUser(s,'S002'),t=activeUser(s,'T001');
- const before=studentWallet(s,a);s=redeemWalletCode(s,a,' demo-month-50 ');
+ let s=seedStore();const a=activeUser(s,'S001'),b=activeUser(s,'S002'),t=activeUser(s,'T001'),admin=activeUser(s,'A001');
+ s=createCreditCode(s,admin,{code:'WALLET-SUB-50',amount:50,kind:'订阅',limit:5,expiresAt:new Date(Date.now()+86400000).toISOString()});
+ s=createCreditCode(s,admin,{code:'WALLET-GIFT-20',amount:20,kind:'赠送',limit:5,expiresAt:new Date(Date.now()+86400000).toISOString()});
+ const before=studentWallet(s,a);s=redeemWalletCode(s,a,' wallet-sub-50 ');
  assert.equal(studentWallet(s,a).balance,before.balance+50);
  assert.equal(studentWallet(s,a).balances['订阅'],50);
+ assert.equal(redeemWalletCode(s,a,'WALLET-SUB-50'),s);
  assert.equal(redeemWalletCode(s,a,'DEMO-MONTH-50'),s);
- const teacherBefore=studentWallet(s,t).balance;assert.equal(teacherBefore,1000);const teacherWallet=redeemWalletCode(s,t,'DEMO-STUDY-20');assert.equal(studentWallet(teacherWallet,t).balance,teacherBefore+20);assert.equal(redeemWalletCode(teacherWallet,t,'DEMO-STUDY-20'),teacherWallet);
+ const teacherBefore=studentWallet(s,t).balance;assert.equal(teacherBefore,1000);const teacherWallet=redeemWalletCode(s,t,'WALLET-GIFT-20');assert.equal(studentWallet(teacherWallet,t).balance,teacherBefore+20);assert.equal(redeemWalletCode(teacherWallet,t,'WALLET-GIFT-20'),teacherWallet);
  assert.equal(studentWallet(s,b).balance,100);
  assert.equal(redeemWalletCode(s,a,'invalid'),s);
  s=grantPoints(s,t,'C01',12,1,'test-grant');

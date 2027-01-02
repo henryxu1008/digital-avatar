@@ -223,7 +223,7 @@ test('original assignment pages deliver a bank question to the other class and r
   await button(qa,'＋ 新增问答').click();
   const entry=qa.getByRole('dialog',{name:'课程问答配置'});
   await entry.locator('input[data-dialog-initial-focus]').fill('教师确认过哪些题？');
-  await entry.locator('textarea').fill('判断题');
+  await entry.getByRole('textbox',{name:'标准答案，可直接编辑'}).fill('判断题');
   await button(entry,'保存问答').click();
   await qa.getByRole('row').filter({hasText:'教师确认过哪些题'}).waitFor();
   const open=(page,role,name)=>page.goto(origin+'/#/'+encodeURIComponent(role)+'/'+encodeURIComponent(name));
@@ -352,6 +352,31 @@ test('original assignment pages deliver a bank question to the other class and r
   await queue.getByText('暂无待处理疑问',{exact:true}).waitFor();
   await learner.reload();
   await learner.getByText('教师已处理',{exact:true}).waitFor();
+  const replies=learner.getByRole('region',{name:'老师回复的疑问'});
+  await replies.getByText('老师回复后会显示在这里。').waitFor({state:'attached'});
+  const replyQuestion='提交经本人修改的课堂问题',replyText='跨设备教师答复原文。';
+  const replyId='teacher-'+crypto.randomUUID();
+  const publishReply=async(expected,enabled)=>{
+   const c=(await backend.request('T001','/me?workspace=upstream')).data.courses.find(c=>c.id===backend.courseId);
+   const response=await backend.request('T001','/courses/'+backend.courseId+'/editions',{body:{
+    id:replyId,expected,remove:false,targets:[{courseId:c.id,rosterVersion:c.rosterVersion,bankVersion:c.bankVersion}],
+    content:{kind:'faq',scope:'class',question:replyQuestion,answer:replyText,enabled,tags:[]}
+   }});
+   assert.equal(response.status,200,JSON.stringify(response.data));
+   await learner.evaluate(()=>dispatchEvent(new Event('school-qa-requests')));
+  };
+  await publishReply(0,true);
+  const replyButton=replies.getByRole('button',{name:new RegExp(replyQuestion)});
+  await replyButton.waitFor({state:'attached'});
+  const sourceToggle=learner.getByRole('button',{name:'学习来源',exact:true});
+  if(!await replyButton.isVisible()&&await sourceToggle.isVisible())await sourceToggle.click();
+  const priorWrites=writes.length;
+  await replyButton.click();
+  const replyDialog=learner.getByRole('dialog',{name:'老师回复的疑问'});
+  await replyDialog.getByText(replyText,{exact:true}).waitFor();
+  assert.equal(writes.length,priorWrites,'reading the published response is not a new question, model call or write');
+  await publishReply(1,false);
+  await replyDialog.waitFor({state:'hidden'});await replyButton.waitFor({state:'detached'});
   // Explicitly re-share the same original with both classes before using their shared quiz bank.
   await revise(3);
   await teacherDraftRecovery(t,backend,office,qa,open,classroom);
@@ -528,7 +553,7 @@ async function teacherDraftRecovery(t,backend,office,qa,open,classroom){
    await page.locator('.teach-source-row').filter({hasText:'讲义.docx'}).getByRole('checkbox').check();
    const tools=button(page,'教学工具');if(await tools.isVisible())await tools.click();
    await page.getByRole('button',{name:/^AI 备课/}).click();
-   return page.getByRole('region',{name:'AI 备课示例'});
+   return page.getByRole('region',{name:'AI 备课指令',exact:true});
   };
   const prep=await openPrep(recovery);
   const reviewButton=prep.getByRole('button',{name:/只做核查，不自动补齐/}),supplementButton=prep.getByRole('button',{name:/根据上一条核查报告/});

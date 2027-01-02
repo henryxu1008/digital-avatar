@@ -5,6 +5,8 @@ import {scopedState,teacherCourseQA,saveCourseQA,removeCourseQA,courseQAReferenc
 import {courseDisplayLabel} from './course-display';
 import {useDialogKeyboard} from './use-dialog-keyboard';
 import {teacherCourseQARequests,handleCourseQARequests} from './course-qa-requests';
+import {ModelTestResponse} from './model-test-response';
+import {editableHtmlToMarkdown} from './editable-markdown';
 import './course-qa.css';
 
 type Scope='course'|'class';
@@ -23,7 +25,7 @@ export type TeachingQASeed={question:string;answer:string;source:string;requestI
 export function CourseQAPanel({store:base,user,courseId,onCourse,setStore,notify,reference,seedDraft}:{store:Store;user:User;courseId:number;onCourse:(id:number)=>void;setStore:(next:Store)=>void;notify:(msg:string)=>void;reference?:{id:string;version:number};seedDraft?:TeachingQASeed}){
  const remote=useSchoolEditions(base.school,courseId,'faq',notify);
  const store=faqRows(base,courseId,remote.rows);
- const opened=useRef(store.school),itemId=useRef('');
+ const opened=useRef(store.school),itemId=useRef(''),answerEdited=useRef(false);
  const courses=scopedState(store,user).courses;
  const course=courses.find(c=>c.id===courseId)||courses[0];
  const groupKey=(c:typeof courses[number])=>c.courseGroupId?'group:'+JSON.stringify([c.courseGroupId,store.school?c.semester:'']):'id:'+c.id;
@@ -41,7 +43,7 @@ export function CourseQAPanel({store:base,user,courseId,onCourse,setStore,notify
  const baseline=useRef(JSON.stringify(draft)),draftCourse=useRef<number|undefined>(draft?course?.id:undefined);
  const remaining=useRef(seedDraft?.items?.slice(1)??[]);
  const requestIds=useRef<string[]>(seedDraft?.requestIds||[]);
- const begin=(value:Draft,keepRequests=false)=>{opened.current=store.school;itemId.current=value.id||'';const formatted={...value,answer:tidyAnswer(value.answer)};setError('');if(!keepRequests){setDraftSource('');requestIds.current=[];remaining.current=[]}baseline.current=JSON.stringify(formatted);draftCourse.current=course?.id;setDraft(formatted)};
+ const begin=(value:Draft,keepRequests=false)=>{answerEdited.current=false;opened.current=store.school;itemId.current=value.id||'';const formatted={...value,answer:tidyAnswer(value.answer)};setError('');if(!keepRequests){setDraftSource('');requestIds.current=[];remaining.current=[]}baseline.current=JSON.stringify(formatted);draftCourse.current=course?.id;setDraft(formatted)};
  const close=()=>{if(draft&&(remaining.current.length||JSON.stringify(draft)!==baseline.current)&&!window.confirm('放弃尚未保存的问答修改？'))return;remaining.current=[];setDraft(null)};
  const dialog=useDialogKeyboard(!!draft||!!history,()=>{if(draft)close();else setHistory(null)});
  const allRows=course?teacherCourseQA(store,user,course.id):[];
@@ -128,7 +130,7 @@ export function CourseQAPanel({store:base,user,courseId,onCourse,setStore,notify
    {!!remaining.current.length&&<p>本条保存后继续核对其余 {remaining.current.length} 条问答。</p>}
    {draftSource&&<details className="course-qa-source"><summary>核对资料来源</summary><p>{draftSource}</p></details>}
    <div className="course-qa-edit-fields"><label className="field course-qa-question-field"><span>问题</span><input data-dialog-initial-focus maxLength={300} placeholder="输入学生可能提出的问题" value={draft.question} onChange={e=>setDraft({...draft,question:e.target.value})}/></label><label className="field course-qa-tags-field"><span>标签 <small>用逗号分隔，可留空</small></span><input maxLength={300} placeholder="例如：公共物品、外部性" value={draft.tags} onChange={e=>setDraft({...draft,tags:e.target.value})}/></label></div>
-   <section className="course-qa-answer-section"><div className="course-qa-answer-heading"><div><b>标准答案</b><small>纯文本编辑 · 保存后与问答库展示内容一致</small></div><span>{draft.answer.length}/{store.school?2000:5000}</span></div><div className="course-qa-answer-surface"><textarea className="course-qa-answer-editor" aria-label="标准答案，可直接编辑" maxLength={store.school?2000:5000} placeholder="填写标准答案；可用空行分段，使用 • 梳理要点。" value={draft.answer} onChange={e=>setDraft({...draft,answer:e.target.value})}/></div></section>
+   <section className="course-qa-answer-section"><div className="course-qa-answer-heading"><div><b>标准答案</b><small>会话回复样式 · 点击正文直接编辑</small></div><span>{draft.answer.length}/{store.school?2000:5000}</span></div><div className="course-qa-answer-surface" onInputCapture={()=>{answerEdited.current=true}}><ModelTestResponse className="course-qa-answer-editor" text={draft.answer} organize editable editorElement={el=>el?.setAttribute('aria-label','标准答案，可直接编辑')} onEdit={element=>{if(!answerEdited.current)return;answerEdited.current=false;const answer=editableHtmlToMarkdown(element);setDraft(current=>current?{...current,answer}:current)}}/></div></section>
    <label className="course-qa-enable"><input type="checkbox" checked={draft.enabled} onChange={e=>setDraft({...draft,enabled:e.target.checked})}/><span><b>启用问答</b><small>启用后，学生可在课堂答疑中使用此答案</small></span></label>
    {duplicate&&<div className="course-qa-inline-message" role="status">已存在相同问题 · V{duplicate.version} · {duplicate.enabled?'启用':'停用'} {(!draft.id&&!imported.has(duplicate.id)&&(!duplicate.scope||duplicate.scope==='class'||sharedEditable))&&<button type="button" onClick={()=>{if(window.confirm('打开已有问答编辑？当前草稿内容将被替换。')){const next:Draft={id:duplicate.id,scope:draft.scope,question:duplicate.question,answer:duplicate.answer,tags:duplicate.tags.join('、'),enabled:duplicate.enabled};begin(next,true)}}}>编辑已有问答</button>}</div>}
    {sharedMatch&&!duplicate&&<div className="course-qa-inline-message" role="status">课程共享库已有相同问题 · V{sharedMatch.version}。班级专用答案保存启用后将优先使用。</div>}

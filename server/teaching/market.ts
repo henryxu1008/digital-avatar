@@ -8,7 +8,7 @@ import {digest} from './digest.ts';
 import {saveCategories} from '../../shared/service-categories.ts';
 import {changeCategories,marketCategories,publicationCategory} from './market-categories.ts';
 import {officialListing} from './market-official.ts';
-import {roomPreference,roomHistory,roomSearch,checkMarketRoom,marketRoomHistory,updateMarketRoom} from './market-rooms.ts';
+import {roomPreference,roomHistory,roomSearch,checkMarketRoom,marketRoomHistory,updateMarketRoom,requestStatus,marketRequestStatus} from './market-rooms.ts';
 import {marketActor} from './market-actor.ts';
 import {settlementSummary,settlementStatus} from './market-settlements.ts';
 import {marketOperations,verifyVisitor} from './market-operations.ts';
@@ -31,7 +31,7 @@ const resolveInvoke=z.strictObject({action:z.literal('resolve-invoke'),...key,re
 const buyerHistory=z.strictObject({action:z.literal('charge-history'),page:z.int().min(1).max(10000000),
  asOf:z.iso.datetime().optional(),focusedId:z.uuid().optional(),term:z.string().trim().max(256).default(''),
  matching:z.array(z.string().max(128)).max(1000).default([])});
-const schema=z.discriminatedUnion('action',[earnings,resolveInvoke,buyerHistory,roomPreference,roomHistory,roomSearch,saveCategories,
+const schema=z.discriminatedUnion('action',[earnings,resolveInvoke,buyerHistory,roomPreference,roomHistory,roomSearch,requestStatus,saveCategories,
  submit,decide,invoke,z.strictObject({action:z.literal('state'),workspace:z.boolean().optional()}),z.strictObject({action:z.literal('detail'),...key}),
  z.strictObject({action:z.literal('task'),taskId:z.uuid(),after:z.int().nonnegative().max(2147483647).default(0)})]);
 const manages=(a?:Principal)=>a?.role==='管理端'&&a.permissions?.includes('products:manage');
@@ -298,6 +298,7 @@ export async function marketRequest(pool:Pool,who:Principal|undefined,body:Recor
   if(!a)return deny();
   if(b.action==='task')return task(c,a,b.taskId,b.after,config,access);
   if(actorId!==a.sub)return deny();
+  if(b.action==='request-status')return marketRequestStatus(c,a,b,config);
   if(b.action==='room-search')return catalog(c,a,config,true,b.term);
   if(b.action==='room-history'||b.action==='room-preference'){
    await checkMarketRoom(c,a,b,config);

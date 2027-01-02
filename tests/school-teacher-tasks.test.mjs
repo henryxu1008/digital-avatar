@@ -18,7 +18,7 @@ import {teachingSnapshot} from './teaching-fixture.ts';
 test('teacher paperless tasks: shared registration, original gateway debit, independent receipt and revocation',async t=>{
  let server,gateway;
  t.after(async()=>{if(server?.listening){server.close();await server.teachingClosed}await gateway?.close()});
- const {pool,request,authorization,env,courseId,otherCourseId}=await teachingTestServer(t,{browser:false});
+ const {origin:backend,pool,request,authorization,env,courseId,otherCourseId}=await teachingTestServer(t,{browser:false});
  const walletRedis=await teachingTestWallet(t);let afterHold,atDispatch;
  const redis=async command=>{
   const result=await walletRedis(command);
@@ -43,10 +43,22 @@ test('teacher paperless tasks: shared registration, original gateway debit, inde
  const record=rows[0].data;
  assert.equal(rows[1].data.id,record.id);
  assert.equal((await request(owner,path)).data.items.length,1);
+ assert.deepEqual((await request(owner,path+'/'+record.id)).data,record);
+ assert.equal((await request('S001',path+'/'+record.id)).status,403);
+ assert.equal((await request(owner,'/courses/'+otherCourseId+'/teacher-tasks/'+record.id)).status,404);
  assert.equal((await request(owner,'/courses/'+otherCourseId+'/teacher-tasks')).data.items.length,0);
  assert.equal((await register(randomUUID(),{},'S001')).status,403);
  assert.equal((await register(randomUUID(),{sources:[{...refs[0],revision:2}]})).status,409);
  assert.equal((await register(record.id,{digest:'1'.repeat(64)})).status,409);
+ // Other devices can create more tasks while the original tab is offline.
+ // A paginated list cannot prove that the original task has been revoked.
+ const otherTasks=Array.from({length:31},()=>randomUUID());
+ await pool.query(`INSERT INTO teaching.teacher_task_refs (iss,teacher_id,course_id,id,mode,model_id,model_revision,digest,sources,created_at)
+  SELECT r.iss,r.teacher_id,r.course_id,x.id,r.mode,r.model_id,r.model_revision,repeat(md5(x.id::text),2),r.sources,r.created_at+interval '1 second'
+  FROM teaching.teacher_task_refs r CROSS JOIN unnest($2::uuid[]) AS x(id) WHERE r.id=$1`,[record.id,otherTasks]);
+ assert.ok(!(await request(owner,path)).data.items.some(row=>row.id===record.id));
+ assert.equal((await request(owner,path+'/'+record.id)).data.id,record.id);
+ await pool.query('DELETE FROM teaching.teacher_task_refs WHERE id=ANY($1::uuid[])',[otherTasks]);
  const wallet='wallet:units:'+owner;
  const issuer=createHash('sha256').update(env.SKILL_SESSION_ISSUER).digest('hex');
  await redis(['SET','platform-models:v1:'+issuer,JSON.stringify({ids:[modelId]})]);
@@ -93,6 +105,10 @@ test('teacher paperless tasks: shared registration, original gateway debit, inde
  assert.equal((await send({...lookup,teacherTask:undefined,teachingActor:undefined},200)).state,'unknown');
  assert.equal(calls,1);assert.equal(await redis(['LLEN','skill:usage:'+owner]),1);
  assert.equal(await redis(['GET',wallet]),'960000');
+ if(process.env.DIGITAL_AVATAR_COURSE_REFRESH_EDGE==='1'){
+  const {verifyCourseRefresh}=await import('./course-refresh-edge.mjs');
+  await verifyCourseRefresh({backend,gateway:'http://127.0.0.1:'+server.address().port,authorization,issuer:env.SKILL_SESSION_ISSUER,courseId,userId:owner,role:'教师端',id:record.id,answer:'本节课讨论独立课程原件。'});
+ }
  async function task(question,mode='备课',extra={}){
   const p={...prompt,mode,prompt:question},id=randomUUID(),d=(await teachingReceiptQuery({...tag,...p,id})).digest;
   const businessDigest=await business(p);

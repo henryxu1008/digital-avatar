@@ -2,7 +2,7 @@ import type {Store,User} from './identity.ts';
 import {activeUser,courseIds,visibleCourseChats,audit,normalizeCourseQAQuestion} from './identity.ts';
 import {contentBlocked} from './content-safety.ts';
 
-export type CourseQARequest={id:string;turnId?:string;canShare?:boolean;courseId:number;studentId:string;turnTime:number;question:string;createdAt:string;handledAt?:string};
+export type CourseQARequest={id:string;turnId?:string;canShare?:boolean;courseId:number;studentId:string;turnTime:number;question:string;createdAt:string;handledAt?:string;published?:{id:string;version:number;question:string;answer?:string}};
 export const normalizeCourseQuestion=normalizeCourseQAQuestion;
 
 export function submitCourseQARequest(s:Store,u:User,courseId:number,turnTime:number,question:string):Store{

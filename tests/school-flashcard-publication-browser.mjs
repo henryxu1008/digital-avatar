@@ -1,18 +1,22 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {chromium} from 'playwright';
+import {readFile} from 'node:fs/promises';
+import {randomUUID} from 'node:crypto';
 import {createServer} from 'vite';
 import {schoolFlashcardWeb} from './school-flashcard-web-fixture.mjs';
-import {cardDeckFixture,material} from './studio-card-deck-fixture.mjs';
+import {cardDeckFixture,material,fixtureCards,hash} from './studio-card-deck-fixture.mjs';
+import {studioPlanInput} from '../shared/studio-batch.mjs';
+import {insertBatch} from '../server/teaching/studio-records.ts';
 
 test('teacher edits/publishes in existing Studio, student reads the shared version on desktop/mobile, teacher withdraws cross-device',{timeout:240000},async t=>{
- const f=await cardDeckFixture(t);await f.redis(['SET','wallet:units:T001',1000000]);const runtime=await schoolFlashcardWeb(t,f);
+ const f=await cardDeckFixture(t,{produce:input=>input.cardCount===1?{cards:[{heading:'学生复习问题 '+(input.previous.length+1),text:'学生复习答案',source:input.sources[0].id,evidence:input.sources[0].text.slice(0,12)}]}:fixtureCards(input.sources[0])});await f.redis(['SET','wallet:units:T001',1000000]);const runtime=await schoolFlashcardWeb(t,f);
  const site=await createServer({cacheDir:'node_modules/.vite-school-flashcard-publication',server:{host:'127.0.0.1',port:0,hmr:false},logLevel:'error'});
  await site.listen();const origin='http://127.0.0.1:'+site.httpServer.address().port;
  const browser=await chromium.launch({channel:process.env.DIGITAL_AVATAR_BROWSER_CHANNEL||(process.platform==='win32'?'msedge':undefined)});
  const pages=[],errors=[];let closing=false;
  async function device(sub,role,width,path){
-  const p=await browser.newPage({viewport:{width,height:844},serviceWorkers:'block'});pages.push(p);p.setDefaultTimeout(40000);p.on('pageerror',e=>errors.push(e.message));
+  const p=await browser.newPage({viewport:{width,height:844},serviceWorkers:'block',acceptDownloads:true});pages.push(p);p.setDefaultTimeout(40000);p.on('pageerror',e=>errors.push(e.message));
   await p.route('**/*',async route=>{
    const req=route.request(),url=new URL(req.url()),endpoint=url.pathname;
    try{
@@ -64,17 +68,77 @@ test('teacher edits/publishes in existing Studio, student reads the shared versi
    await btn(row,'查看与复习').click();
    const view=p.getByRole('dialog',{name:'教师分享闪卡'});await view.getByText('老师审核的学习问题').waitFor();
    await view.getByRole('button',{name:/翻开答案/}).first().click();await view.getByText('教师审核的正式答案',{exact:true}).waitFor();
+   assert.equal(await btn(view,'下载 PDF').count(),0,'sharing grants review, not export');
   }
   await other.getByText('本页暂无可查看的教师分享闪卡。',{exact:true}).waitFor();
   assert.equal(await other.getByText(title).count(),0);
   const teacher2=await device('T001','教师端',390,'学习产物');
   const archive=teacher2.getByRole('region',{name:'教师会话已保存成果'});
   await btn(archive.locator('p').filter({hasText:title}),'查看').click({timeout:65000});
+  const teacherPdf=btn(archive,'下载 PDF');
+  const [teacherFile]=await Promise.all([teacher2.waitForEvent('download'),teacherPdf.click()]);
+  assert.equal(teacherFile.suggestedFilename(),title+'.pdf');
+  assert.ok((await readFile(await teacherFile.path())).subarray(0,8).equals(Buffer.from('%PDF-1.4')));
   await btn(archive,'编辑、发布闪卡').click();
   const editor=teacher2.getByRole('dialog',{name:'编辑与发布闪卡'});await editor.getByText(/当前分享版本 V1/).waitFor();
   teacher2.once('dialog',d=>d.accept());await btn(editor,'取消发布').click();
   for(const p of [first,second]){await p.getByRole('dialog',{name:'教师分享闪卡'}).waitFor({state:'hidden'});await p.getByText('本页暂无可查看的教师分享闪卡。',{exact:true}).waitFor()}
-  assert.equal(f.calls.length,1);assert.deepEqual(errors,[]);
+  await btn(editor,'关闭闪卡发布').click();
+  // Student's own generated task is different from a shared review. The
+  // originating device has a recorded immutable file ID for this exact draft.
+  await first.goto(origin+'/#/'+encodeURIComponent('学生端')+'/'+encodeURIComponent('AI学习工作台'),{waitUntil:'domcontentloaded'});
+  const source=first.locator('label').filter({hasText:material}).getByRole('checkbox').first();
+  if(await btn(first,'学习来源').isVisible())await btn(first,'学习来源').click();
+  await source.check();if(await btn(first,'Studio 创作').isVisible())await btn(first,'Studio 创作').click();
+  await btn(first,'记忆闪卡').click();const create=first.getByRole('dialog',{name:'生成学习资源'});
+  await create.getByLabel('闪卡数量',{exact:true}).fill('2');await btn(create,'生成').click();
+  const ownRow=first.locator('.studio-task-row').filter({hasText:'记忆闪卡'}).first();
+  await btn(ownRow,'查看').click({timeout:65000});
+  const own=first.getByRole('dialog',{name:'学习产物详情'}),ownPdf=btn(own,'下载 PDF');
+  const [studentFile]=await Promise.all([first.waitForEvent('download'),ownPdf.click()]);
+  assert.ok((await readFile(await studentFile.path())).subarray(0,8).equals(Buffer.from('%PDF-1.4')));
+  const [{data:stored,output:storedOutput}]=(await f.pool.query("SELECT data,output FROM teaching.studio_batches WHERE owner_id='S001'")).rows;
+  const plan=stored.plan;
+  assert.deepEqual(plan.sourceRefs,[{material,edition:f.edition,revision:1,fileId:f.fileId}]);
+  assert.equal(plan.count,2);assert.equal(stored.steps.length,2);
+  const {sourceRefs:_,...unboundPlan}=plan,unbound={...unboundPlan,id:randomUUID()};
+  const submit=plan=>f.send({action:'course-ai-studio-batch',op:'submit',ownerId:'S001',courseId:f.courseId,id:plan.id,plan,digest:hash(studioPlanInput(plan))});
+  const rejectedUnbound=await submit(unbound);assert.equal(rejectedUnbound.status,409);assert.match(rejectedUnbound.data.error,/绑定原件版本/);
+  const replay=await submit(plan);assert.equal(replay.status,200);assert.equal(replay.data.state,'completed');
+  assert.equal(f.calls.length,3);assert.equal(Number(await f.redis(['GET',f.wallet])),996000);
+  const restore=(user='S001')=>f.send({action:'course-ai-studio-batch',op:'restore',ownerId:user,courseId:f.courseId,id:plan.id},user);
+  assert.equal((await restore('S002')).status,404);
+  // A separate browser retrieves the authoritative pins instead of inferring
+  // them from today's source catalogue. It can download the same full task.
+  const ownSecond=await device('S001','学生端',390,'学习产物');
+  await btn(ownSecond,'找回云端任务').click({timeout:65000});
+  const cloud=ownSecond.getByRole('region',{name:'云端生成记录'});
+  await btn(cloud.locator('.studio-library-row').filter({hasText:'记忆闪卡'}),'找回').click();
+  await cloud.waitFor({state:'hidden'});
+  await btn(ownSecond,'开始复习').click();
+  const restoredPdf=btn(ownSecond.getByRole('dialog',{name:'学习产物详情'}),'下载 PDF');
+  const [restoredFile]=await Promise.all([ownSecond.waitForEvent('download'),restoredPdf.click()]);
+  assert.ok((await readFile(await restoredFile.path())).subarray(0,8).equals(Buffer.from('%PDF-1.4')));
+  assert.equal(restoredFile.suggestedFilename(),studentFile.suggestedFilename());
+  assert.equal(f.calls.length,3);assert.equal(Number(await f.redis(['GET',f.wallet])),996000);
+  // A pre-upgrade exact ID can still be looked up/replayed; the new guard
+  // rejects only admission of an entirely new unpinned task.
+  const legacyDigest=hash(studioPlanInput(unbound)),legacyKey=hash(JSON.stringify([stored.owner.iss,stored.owner.sub,stored.owner.role,unbound.id]));
+  await insertBatch(f.pool,legacyKey,{...stored,plan:unbound,digest:legacyDigest,context:{...stored.context,batchId:unbound.id}},'completed',1,storedOutput);
+  const legacyReplay=await submit(unbound);assert.equal(legacyReplay.status,200);assert.equal(legacyReplay.data.state,'completed');
+  assert.equal(f.calls.length,3);assert.equal(Number(await f.redis(['GET',f.wallet])),996000);
+  // Withdraw the exact original after both dialogs have been opened. No
+  // additional model dispatch, source download or exported old PDF follows.
+  await f.revise(1,true);
+  assert.equal((await restore()).status,404);
+  const forged={...plan,id:randomUUID()},rejected=await submit(forged);
+  assert.equal(rejected.status,404);
+  let unexpected=0;for(const p of [teacher2,first,ownSecond])p.on('download',()=>unexpected++);
+  if(await teacherPdf.isVisible())await teacherPdf.click();
+  if(await ownPdf.isVisible())await ownPdf.click();
+  if(await restoredPdf.isVisible())await restoredPdf.click();
+  for(const [p,b] of [[teacher2,teacherPdf],[first,ownPdf],[ownSecond,restoredPdf]])if(await b.isVisible())await p.waitForFunction(()=>!Array.from(document.querySelectorAll('button')).some(b=>b.textContent==='正在准备文件…'));
+  assert.equal(unexpected,0);assert.equal(f.calls.length,3);assert.equal(Number(await f.redis(['GET',f.wallet])),996000);assert.deepEqual(errors,[]);
  }catch(e){for(const p of pages)if(!p.isClosed())t.diagnostic((await p.locator('body').innerText()).slice(-3000));throw e}
  finally{closing=true;await browser.close();await site.close();await runtime.close()}
 });

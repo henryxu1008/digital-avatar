@@ -4,7 +4,7 @@ import {createHash} from 'node:crypto';
 import {createPostgresBackend,withBackend,runMigrations,DelayedError,type Job} from 'bullmq';
 import type {Pool,PoolClient} from 'pg';
 import {z} from 'zod';
-import {verifyDocumentStep,documentPlanIssue,isDocumentPlan,isCardDeckPlan,cardDeckOutput,studioBatchOutput,studioDigestInput,studioItem,studioMaterials,studioPlanInput,studioRequest,
+import {verifyDocumentStep,documentPlanIssue,isDocumentPlan,isCardDeckPlan,hasStudioSourceRefs,cardDeckOutput,studioBatchOutput,studioDigestInput,studioItem,studioMaterials,studioPlanInput,studioRequest,
  type StudioBatchOutput,type StudioBatchView,type StudioDocument,type StudioProgress,type StudioEvent,type StudioPlan,
  type StudioReceipt,type StudioStepRequest} from '../../shared/studio-batch.mjs';
 import {fail,type Actor} from './context.ts';
@@ -48,7 +48,8 @@ const batch=z.strictObject({
  .refine(p=>p.teacherConversation?.cardCount===undefined||p.kind==='记忆闪卡')
  .refine(p=>p.sources.every((s,i)=>s.id==='D'+(i+1)))
  .refine(p=>isDocumentPlan(p)?!documentPlanIssue(p):p.document===undefined)
- .refine(p=>isCardDeckPlan(p)?!!p.sourceRefs&&!!p.deckMode&&p.count===1&&!p.goal&&!p.avoidQuestion&&p.sources.every((s,i)=>s.section==='片段'+(i+1)):p.sourceRefs===undefined&&p.deckMode===undefined);
+ .refine(p=>isCardDeckPlan(p)?!!p.sourceRefs&&!!p.deckMode&&p.count===1&&!p.goal&&!p.avoidQuestion&&p.sources.every((s,i)=>s.section==='片段'+(i+1)):
+  (p.kind==='记忆闪卡'||p.sourceRefs===undefined)&&p.deckMode===undefined);
 const scopeFields={action:z.literal('course-ai-studio-batch'),ownerId:z.string(),courseId:courseNumber};
 const command=z.strictObject({
  ...scopeFields,op:z.enum(['submit','read','resume']),id:z.uuid(),
@@ -90,7 +91,7 @@ function verifiedItem(plan:StudioPlan,previous:string[],receipt:StudioReceipt){
 function verifiedSteps({steps,plan,digest}:Task){
  const titles:string[]=[],items:ReturnType<typeof verifiedItem>[]=[];
  let document:StudioBatchOutput|undefined;
- if(isDocumentPlan(plan)&&(documentPlanIssue(plan)||hash(studioPlanInput(plan))!==digest)||isCardDeckPlan(plan)&&hash(studioPlanInput(plan))!==digest)
+ if(isDocumentPlan(plan)&&(documentPlanIssue(plan)||hash(studioPlanInput(plan))!==digest)||hasStudioSourceRefs(plan)&&hash(studioPlanInput(plan))!==digest)
   fail(409,'生成任务与请求摘要不匹配。');
  function append(receipt:StudioReceipt){
   if(isCardDeckPlan(plan)){
@@ -149,7 +150,7 @@ export async function studioBatches(pool:Pool,connectionString:string,issuer:str
    const current=await authorizeCourse(client,{...actor,courseIds:[plan.courseId]},plan.courseId,false);
    if(!!plan.grounding!==!!agent)fail(409,'任务缺少已确认的分身授权。');
    if(agent)await authorizeAgent(client,actor,agent.input,policy,false);
-   if(isCardDeckPlan(plan))await requireStudioCardSources(client,actor,current,plan);
+   if(hasStudioSourceRefs(plan))await requireStudioCardSources(client,actor,current,plan);
    return current;
   });
   if(!studioMaterials(plan).every(name=>course.materials.includes(name)))fail(404,'任务来源不可用。');
@@ -230,7 +231,7 @@ export async function studioBatches(pool:Pool,connectionString:string,issuer:str
   try{
    const {titles,items,append,output}=verifiedSteps(data);
    // A crash between saved and completed leaves a full document with no step left to dispatch.
-   if(isDocumentPlan(plan)&&steps.length||data.agent||isCardDeckPlan(plan))await verify();
+   if(isDocumentPlan(plan)&&steps.length||data.agent||hasStudioSourceRefs(plan))await verify();
    // Only failed jobs can be explicitly resumed. A stalled worker may
    // reconcile a settled call but cannot silently repeat an unknown one.
    const resumed=data.failedAttempt===attempt-1;
@@ -580,9 +581,21 @@ export async function studioBatches(pool:Pool,connectionString:string,issuer:str
      if(course.phase!=='进行中')fail(409,'仅进行中的课程可以生成学习资源。');
      await checkPublicationPlan(client,actor,course,plan,verifiedOutput);
      let deckBusinessDigest:string|undefined;
-     if(isCardDeckPlan(plan)){
+     // A current or withdrawn registered original cannot be downgraded to
+     // the old name-only wire format by creating a fresh ordinary flashcard.
+     // Existing IDs are reconciled above; legacy roster-only materials are
+     // still readable through the original protocol, never PDF-exportable.
+     if(plan.kind==='记忆闪卡'&&!agent&&!hasStudioSourceRefs(plan)){
+      await lockCourseActivity(client,[courseId]);
+      if((await client.query(`SELECT 1 FROM teaching.course_editions WHERE course_id=$1 AND kind='material'
+       AND content->>'name'=ANY($2::text[]) LIMIT 1`,[courseId,studioMaterials(plan)])).rowCount)
+       fail(409,'课程闪卡需要绑定原件版本，请刷新课程资料后重新创作。');
+     }
+     if(hasStudioSourceRefs(plan)){
       await lockCourseActivity(client,[courseId]);
       await requireStudioCardSources(client,actor,course,plan);
+     }
+     if(isCardDeckPlan(plan)){
       const continuation=plan.teacherConversation?.continuation;
       if(continuation){
        const parent=await findBatch(client,key(actor,continuation.id));
@@ -636,7 +649,7 @@ export async function studioBatches(pool:Pool,connectionString:string,issuer:str
    if(op==='resume'&&row.state==='failed'&&attempt===row.attempt){
     if(course.phase!=='进行中')fail(409,'仅进行中的课程可以生成学习资源。');
     await checkPublicationPlan(client,actor,course,row.data.plan,verifiedOutput);
-    if(isCardDeckPlan(row.data.plan)){
+    if(hasStudioSourceRefs(row.data.plan)){
      await lockCourseActivity(client,[courseId]);
      await requireStudioCardSources(client,actor,course,row.data.plan);
     }

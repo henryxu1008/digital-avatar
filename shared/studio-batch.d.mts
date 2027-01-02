@@ -26,6 +26,7 @@ export type StudioPlan={
 };
 export function isDocumentPlan(plan:StudioPlan):plan is StudioPlan&{kind:OutlineKind;document:StudioDocument};
 export function isCardDeckPlan<K extends {kind:string}>(plan:K):plan is K&({kind:StudioCardDeckKind}|{teacherConversation:{instructions:string};kind:Exclude<StudioPlan['kind'],'自测题'>})&{sourceRefs:StudioSourceRef[];deckMode:StudioDeckMode};
+export function hasStudioSourceRefs<K extends {kind:string}>(plan:K):plan is K&{sourceRefs:StudioSourceRef[]};
 export function cardDeckOutput(plan:StudioPlan,raw:string):StudioBatchOutput|undefined;
 export function studioMaterials(plan:StudioPlan):string[];
 export function documentPlanIssue(plan:StudioPlan):string|null;

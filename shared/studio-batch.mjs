@@ -68,6 +68,9 @@ export function courseQuizValidationIssue(data,count,sources,avoidQuestion,type=
 const ordered=sources=>sources.map(({id,material,section,text})=>({id,material,section,text}));
 export const isDocumentPlan=plan=>!plan.teacherConversation&&(plan.kind==='思维导图'||plan.kind==='课件PPT');
 export const isCardDeckPlan=plan=>!!plan.teacherConversation||plan.kind==='知识信息图'||plan.kind==='知识卡片与学习笔记';
+// A student flashcard still runs one separately settled step per card.
+// Source binding does not turn it into a one-call teacher/card-deck task.
+export const hasStudioSourceRefs=plan=>isCardDeckPlan(plan)||(plan.kind==='记忆闪卡'&&Array.isArray(plan.sourceRefs));
 export function cardDeckOutput(plan,raw){
  if(!isCardDeckPlan(plan)||plan.count!==1)return;
  const cards=parseStudioCards(raw,plan.sources,plan.kind,plan.teacherConversation?.cardCount);
@@ -131,7 +134,7 @@ export function studioPlanInput(plan){
  }
  return JSON.stringify([id,courseId,modelId,revision,kind,count,goal,avoidQuestion,ordered(sources),
   ...(plan.quizType?[['quizType',plan.quizType]]:[]),
-  ...(plan.grounding?[plan.grounding]:[]),...(plan.teacherConversation?[['teacher-conversation/v1',plan.teacherConversation.instructions,...teacherCardCountParts(plan),...(plan.teacherConversation.continuation?[teacherContinuationPayload(plan.teacherConversation.continuation)]:[])]]:[]),...(isCardDeckPlan(plan)?[['deck',plan.deckMode,plan.sourceRefs?.map(r=>[r.material,r.edition,r.revision,r.fileId])]]:[])]);
+  ...(plan.grounding?[plan.grounding]:[]),...(plan.teacherConversation?[['teacher-conversation/v1',plan.teacherConversation.instructions,...teacherCardCountParts(plan),...(plan.teacherConversation.continuation?[teacherContinuationPayload(plan.teacherConversation.continuation)]:[])]]:[]),...(isCardDeckPlan(plan)?[['deck',plan.deckMode,plan.sourceRefs?.map(r=>[r.material,r.edition,r.revision,r.fileId])]]:hasStudioSourceRefs(plan)?[['flashcard-source-refs/v1',plan.sourceRefs.map(r=>[r.material,r.edition,r.revision,r.fileId])]]:[])]);
 }
 export function studioStep(plan, titles) {
  if(isDocumentPlan(plan)){
