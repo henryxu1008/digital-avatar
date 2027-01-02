@@ -34,7 +34,7 @@ async function receipt(me:Me,path:string,key:string,body:ConversationCommandBody
 }
 // One browser operation covers both opening the room and dispatching a
 // paid message. Keep only opaque keys and a digest, never the prompt itself.
-export async function schoolCommand(me:Me,scope:string,data:unknown,run:(intent:Intent,pinImage:(model:NonNullable<Intent['imageModel']>)=>Promise<NonNullable<Intent['imageModel']>>)=>Promise<ConversationReceipt>,signal?:AbortSignal){
+export async function schoolCommand(me:Me,scope:string,data:unknown,run:(intent:Intent,pinImage:(model:NonNullable<Intent['imageModel']>)=>Promise<NonNullable<Intent['imageModel']>>)=>Promise<ConversationReceipt>,signal?:AbortSignal,onReserved?:(id:string)=>void){
  const started=Date.now();
  const path=JSON.stringify(['conversation-v1',actorKey(me),scope]);
  const bytes=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(JSON.stringify(data)));
@@ -51,7 +51,7 @@ export async function schoolCommand(me:Me,scope:string,data:unknown,run:(intent:
    if(confirmed){
     await clear(true);
     if(attempt.digest!==digest)throw Error('原消息已受理，请核对后再发送新消息。');
-    return confirmed;
+    onReserved?.(attempt.key);return confirmed;
    }
    if(attempt.digest!==digest){
     // A negative receipt lookup does not cancel a request still in flight.
@@ -64,6 +64,8 @@ export async function schoolCommand(me:Me,scope:string,data:unknown,run:(intent:
     },teachingDrafts);
    }
   }
+  signal?.throwIfAborted();
+  onReserved?.(attempt.key);
   const result=await run(attempt,async(model)=>{
    // Pin the first published per-image price/model revision, before dispatch.
    // A reconnect, second tab or newly published price must not switch slots.
@@ -90,7 +92,7 @@ export async function schoolVisionModel(me:Me,signal:AbortSignal,preferredId?:nu
  return model;
 }
 export async function sendSchoolTurn(me:Me,text:string,signal:AbortSignal,options:{
- room?:Room;courseId?:number;modelId?:number;plain?:boolean;selection?:NonNullable<SendMessage['generate']>['selection'];
+ room?:Room;onReserved?:(id:string)=>void;courseId?:number;modelId?:number;plain?:boolean;selection?:NonNullable<SendMessage['generate']>['selection'];
  attachments?:SendMessage['attachments'];vision?:Pick<ConversationModels['items'][number],'modelId'|'revision'>;
 }={}){
  const {room,courseId,plain,selection={},attachments,vision}=options;
@@ -112,11 +114,11 @@ export async function sendSchoolTurn(me:Me,text:string,signal:AbortSignal,option
   const r=await receipt(me,'/'+id+'/messages',key,body,signal);
   if(r.conversationId!==id||r.revision!==body.expectedRevision+1||!!r.taskId!==!!generate)throw lost();
   return r;
- },signal);
+ },signal,options.onReserved);
 }
 // An ordinary private image turn reuses conversation receipts, task recovery and
 // authorized resource downloads; it never calls the browser media ledger.
-export async function sendSchoolChatImage(me:Me,prompt:string,signal:AbortSignal,{room}:{room?:Room}={}){
+export async function sendSchoolChatImage(me:Me,prompt:string,signal:AbortSignal,{room,onReserved}:{room?:Room;onReserved?:(id:string)=>void}={}){
  const text=prompt.trim();
  if(!['教师端','学生端'].includes(me.role)||!text||Array.from(text).length>2000)throw Error('请输入 1 至 2000 字的图片要求。');
  if(room&&(room.ownerId!==me.userId||room.isGroup||room.archivedAt||room.courseId!==undefined||room.discussionId||room.personalAvatarId||
@@ -133,7 +135,7 @@ export async function sendSchoolChatImage(me:Me,prompt:string,signal:AbortSignal
   const r=await receipt(me,'/'+id+'/messages',intent.key,body,signal);
   if(r.conversationId!==id||r.revision!==body.expectedRevision+1||!r.taskId)throw lost();
   return r;
- },signal);
+ },signal,onReserved);
 }
 export function saveSchoolPreference(me:Me,room:Room,patch:Omit<RoomPreference,'expectedRevision'>){
  const body={expectedRevision:room.preferenceRevision??1,...patch};
@@ -162,6 +164,7 @@ export async function manageSchoolGroup(me:Me,room:Room,change:'close'|'leave'|{
   if(typeof change!=='string'||rejected(e)||(await schoolHistory(me)).some(r=>r.conversationId===room.conversationId))throw e;
  }
 }
+export const readSchoolConversationReceipt=check;
 export async function readSchoolRoom(me:Me,id:string,signal?:AbortSignal){
  const current=await request(roomsPath+'/'+id,conversationSchema,me,signal);
  if(current.room.conversationId!==id)throw lost();
@@ -219,7 +222,7 @@ export function projectSchoolRooms(store:Store,me:Me,rooms:Room[],active?:Conver
  const selected=active?.room.conversationId;
  const current=store.schoolRooms??[];
  const rows=rooms.map(r=>r.conversationId===selected?active!.room:r);
- const valid=rows.filter(r=>!r.courseId||me.courses.some(c=>c.id===r.courseId));
+ const valid=rows.filter(r=>!('avatarTest' in r&&r.avatarTest===true)&&(!r.courseId||me.courses.some(c=>c.id===r.courseId)));
  const own=store.personal[me.userId];
  const favoriteConversations=valid.filter(r=>r.favorite).map(r=>(r.isGroup?'room:':'general:')+r.conversationId);
  const generalChats=valid.filter(r=>!r.isGroup).map(r=>{

@@ -17,6 +17,7 @@ try{
   capabilityNotice:'此版本仅支持文字输入与答复，图片、音频和视频生成暂不可用。',ownerId:'T001',ownerRole:'教师端',avatarName:'教师',inputRate:'1',outputRate:'2',audience:'public'};
  const events=[],requests=[],errors=[],probes=[],visits=new Set();
  const cutoff=new Date().toISOString(),historical=[];
+ const reopened=Promise.withResolvers(),releaseReload=Promise.withResolvers();
  let interruptedId,priorReceipt;
  let call,charge,withdrawn=false,drop=true,interrupted=false;
  async function device(share=false){
@@ -78,6 +79,11 @@ try{
    if(body.action==='invoke'){
     requests.push(body);
     if(drop){drop=false;return route.abort()}
+    if(body.text==='刷新时回执未送达'){
+     call={...product,requestId:body.requestId,taskId:randomUUID(),conversationId:randomUUID(),
+      question:body.text,revision:2,status:'completed',answer:'刷新接回原回执',points:1.5,createdAt:new Date().toISOString()};
+     charge={...call};reopened.resolve(call);await releaseReload.promise;return route.abort().catch(()=>{});
+    }
     if(body.text==='停止等待'){
      assert.equal(body.conversationId,call.conversationId);
      assert.equal(body.expectedRevision,4);
@@ -239,6 +245,19 @@ try{
   await second.waitForFunction(()=>document.querySelectorAll('.customer-usage tbody tr').length===1);
   assert.equal(await second.getByRole('button',{name:'查看会话'}).count(),0);
   assert.deepEqual(errors,[]);
+  withdrawn=false;call=undefined;charge=undefined;historical.length=0;
+  const third=await device(),beforeRequests=requests.length,beforeProbe=probes.length;
+  await open(third);await third.getByLabel('会话消息').fill('刷新时回执未送达');await send(third);
+  const receipt=await reopened.promise;
+  const markers=()=>third.evaluate(()=>Object.entries(sessionStorage).filter(([k])=>k.startsWith('digital-avatar:receipt-v1:')));
+  const seen=await markers();
+  assert.ok(seen.some(([,v])=>JSON.parse(v).id===receipt.requestId));assert.ok(!JSON.stringify(seen).includes(receipt.question));
+  try{await third.reload({waitUntil:'domcontentloaded'})}finally{releaseReload.resolve()}
+  if(await third.getByRole('navigation',{name:'访客导航'}).waitFor().then(()=>third.getByLabel('会话消息').count())===0)await open(third);
+  await third.getByText('刷新接回原回执',{exact:true}).last().waitFor();
+  await third.waitForFunction(id=>!Object.entries(sessionStorage).some(([k,v])=>k.startsWith('digital-avatar:receipt-v1:')&&JSON.parse(v).id===id),receipt.requestId);
+  assert.equal(requests.length,beforeRequests+1);assert.equal(probes.length,beforeProbe);
+  await third.close();
   console.log('Original market workspace: retry, cursor, cross-device readback and withdrawal passed.');
  }catch(error){
   console.error(errors,(await first.locator('body').innerText()).slice(0,380));

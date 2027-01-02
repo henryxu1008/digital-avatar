@@ -1,5 +1,6 @@
 import {useEffect,useMemo,useRef,useState,useCallback} from 'react';
 import {sendSchoolChatImage,sendSchoolTurn,schoolVisionModel,followSchoolTask,schoolHistory,projectSchoolRooms,readSchoolRoom} from './school-conversations';
+import {useSchoolTurnRecovery} from './school-turn-recovery';
 import {schoolSession} from './school-session';
 import {tokenById} from './account-history';
 import {HistoryReadStatus,useHistoryRead} from './history-list';
@@ -86,9 +87,15 @@ export function GeneralConversationPane({store,user,setStore,id,preferredModelId
  const responseEditor=useRef<HTMLDivElement>(null),responseDraft=useRef<string|undefined>(undefined);
  const mountResponseEditor=useCallback((node:HTMLDivElement|null)=>{responseEditor.current=node;if(node&&responseDraft.current!==undefined)node.innerHTML=markdownToEditableHtml(responseDraft.current)},[]);
  const latest=useRef(store);latest.current=store;
+ const meForRecovery=(personaAvatar||personaRequired)&&!personaAvatar?.school?.avatarId&&!opened?.schoolAvatarId?undefined:store.school;
+ const recovery=useSchoolTurnRecovery(meForRecovery,'general',id,personaAvatar?.school?.avatarId??opened?.schoolAvatarId,(rooms,detail)=>{
+  if(!meForRecovery||latest.current.school!==meForRecovery)return;
+  setStore(s=>projectSchoolRooms(s,meForRecovery,rooms,detail));
+  if(!id)onCreated(detail.room.conversationId,currentDraft.current);
+ },setError);
  const controller=useRef<AbortController|null>(null),running=useRef(false);
  const limit=runtimeValues(store.runtimeConfig).attachmentLimitMB;
- useEffect(()=>{onBusyChange(busy||responseSaving||!!imageRequest);return()=>onBusyChange(false)},[busy,responseSaving,imageRequest,onBusyChange]);
+ useEffect(()=>{onBusyChange(busy||recovery.checking||responseSaving||!!imageRequest);return()=>onBusyChange(false)},[busy,recovery.checking,responseSaving,imageRequest,onBusyChange]);
  const log=useRef<HTMLDivElement>(null);
  const composer=useRef<HTMLTextAreaElement>(null);
  useEffect(()=>{if(focusOnMount)composer.current?.focus()},[focusOnMount]);
@@ -107,7 +114,7 @@ export function GeneralConversationPane({store,user,setStore,id,preferredModelId
  useEffect(()=>()=>{if(latest.current.school)controller.current?.abort()},[]);
  async function send(){
   if(schoolSession&&!store.school){setError('正在核对校园身份，请稍后再试。');return}
-  if(imageRequest||busy||responseWrite.current||history?.ready===false||running.current||listening||!draft.trim()&&!file)return;
+  if(imageRequest||busy||recovery.checking||responseWrite.current||history?.ready===false||running.current||listening||!draft.trim()&&!file)return;
   const issue=file&&(attachmentIssue(file,limit)||modelImageIssue(file)||(!isImageAttachment(file)&&!canReadCourseAttachment(file.name)?'请选择支持的图片或文档。':undefined));
   if(issue){setError(issue);return}
   const text=draft.trim()||(file?(isImageAttachment(file)?'请描述这张图片。':'请总结附件。'):'');
@@ -152,7 +159,7 @@ export function GeneralConversationPane({store,user,setStore,id,preferredModelId
       prompt+='\n'+section.name+' · '+section.section+'\n'+section.excerpt;
      }
     }
-    const result=await sendSchoolTurn(me,prompt,current.signal,{room,attachments,selection,modelId:selected?.model.id,vision});
+    const result=await sendSchoolTurn(me,prompt,current.signal,{room,onReserved:recovery.reserve,attachments,selection,modelId:selected?.model.id,vision});
     // The upstream composer remains editable while a receipt is pending.
     // A late acknowledgement may consume only the submitted draft.
     if(currentDraft.current.text===draft)setDraft('');
@@ -164,6 +171,7 @@ export function GeneralConversationPane({store,user,setStore,id,preferredModelId
      text:currentDraft.current.text===draft?'':currentDraft.current.text,
      file:currentDraft.current.file===file?null:currentDraft.current.file
     });
+    recovery.complete(result.requestId);
    }catch(e){setError(current.signal.aborted?'已停止等待，服务可能已处理请求。':e instanceof Error?e.message:'发送失败。')}
    finally{running.current=false;if(controller.current===current){controller.current=null;setBusy(false)}}
    return;
@@ -290,8 +298,9 @@ export function GeneralConversationPane({store,user,setStore,id,preferredModelId
   finally{stream.clear();setOutgoing(null);running.current=false;controller.current=null;setBusy(false);creditsChanged()}
  }
  async function requestImage(value?:string){
+  if(recovery.checking)return;
   if(schoolSession&&!store.school){setError('正在核对校园身份，请稍后再试。');return}
-  if(imageRequest||busy||responseWrite.current||running.current||history?.ready===false||listening)return;
+  if(imageRequest||busy||recovery.checking||responseWrite.current||running.current||history?.ready===false||listening)return;
   const text=(value??draft).trim();
   if(!text||file){setError(file?'请先移除附件，再生成图片。':'请先输入图片内容或生成要求。');return}
   const prompt=marketMediaIntent(text)==='image-generation'?text:'帮我生成一张'+text+'的图片';
@@ -305,11 +314,12 @@ export function GeneralConversationPane({store,user,setStore,id,preferredModelId
   const current=controller.current=new AbortController();
   running.current=true;setBusy(true);setError('');setOutgoing({text:prompt,file:null});
   try{
-   const result=await sendSchoolChatImage(me,prompt,current.signal,{room});
+   const result=await sendSchoolChatImage(me,prompt,current.signal,{room,onReserved:recovery.reserve});
    if(currentDraft.current.text===draft)setDraft('');
    const [rooms,detail]=await Promise.all([schoolHistory(me,current.signal),readSchoolRoom(me,result.conversationId,current.signal)]);
    setStore(s=>projectSchoolRooms(s,me,rooms,detail));
    if(!id)onCreated(result.conversationId,{text:currentDraft.current.text===draft?'':currentDraft.current.text,file:currentDraft.current.file});
+   recovery.complete(result.requestId);
   }catch(e){
    setError(current.signal.aborted?'已停止等待，请到原会话核对图片任务。':e instanceof Error?e.message:'校园生图暂不可用。');
   }finally{running.current=false;setOutgoing(null);if(controller.current===current){controller.current=null;setBusy(false)}}
