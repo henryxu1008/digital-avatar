@@ -50,6 +50,11 @@ test('published Qwen speech charges actual input and output tokens on the server
   if(op==='DEL'){values.delete(k);return 1}
   if(op==='EVAL'){
    const keys=cmd.slice(3,3+Number(v)),args=cmd.slice(3+Number(v));
+   if(k.includes('-- upstream-catalog-v1')){
+    if(keys.some((key,i)=>(values.get(key)??'')!==args[i]))return 0;
+    keys.forEach((key,i)=>{if(args[keys.length+i])values.set(key,args[keys.length+i])});
+    return 1;
+   }
    if(k.includes('voice-token-reserve')){const [wallet,hold]=keys;
     const units=Math.min(Number(values.get(wallet)||0),Number(args[1]));if(units<=0)return 0;
     values.set(wallet,Number(values.get(wallet))-units);values.set(hold,JSON.stringify({...JSON.parse(args[2]),units}));return 1}

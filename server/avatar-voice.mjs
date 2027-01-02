@@ -1,10 +1,10 @@
 import {sharedState} from './shared-state.mjs';
 import {voicePostgres} from './voice-postgres.mjs';
 import {DatabaseSync} from 'node:sqlite';
-import {createHash,randomUUID} from 'node:crypto';
+import {createHash,createHmac,randomUUID} from 'node:crypto';
 import {mkdirSync} from 'node:fs';
 import {dirname} from 'node:path';
-import {authenticate,redisClient,resolveVoiceModelProvider,resolveVoiceModelRate,resolveVoiceModelConfig,resolveDefaultVoiceCloneModel,reserveScript,reserveSpeechScript,releaseScript,settleScript,recoverScript,freeRecordScript} from './skill-gateway.mjs';
+import {authenticate,redisClient,encryptSetting,decryptSetting,resolveVoiceModelProvider,resolveVoiceModelRate,resolveVoiceModelConfig,resolveDefaultVoiceCloneModel,reserveScript,reserveSpeechScript,releaseScript,settleScript,recoverScript,freeRecordScript} from './skill-gateway.mjs';
 import {synthesizeQwen,QwenSpeechError,qwenVoiceEnrollment,createQwenVoice} from './qwen-speech.mjs';
 import {createVoiceConfigStore} from './voice-config.mjs';
 import {tokenUsageUnits} from '../shared/token-points.mjs';
@@ -63,10 +63,10 @@ export function createAvatarVoiceService({env=process.env,fetcher=fetch,redis,da
  const pg=sharedState(env)?voicePostgres(env):undefined;
  const configs=configStore||createVoiceConfigStore(env);
  const accounting=gatewayAccounting(env,teachingPool,settleScript,freeRecordScript);
- async function accountVoice(actor,config,id,client,run){
+ async function accountVoice(actor,config,id,client,run,privateVoicePreview=false){
   if(env.TEACHING_DATABASE_URL&&(!actor||config.modelRef&&config.modelRef.issuer!==actor.iss))
    throw fail(403,'声音模型与当前学校不匹配。');
-  const request={action:'avatar-voice',id,modelId:config.modelRef?.id};
+  const request={action:'avatar-voice',id,modelId:config.modelRef?.id,privateVoicePreview};
   const result=await accounting.run(actor,request,client,async wallet=>({status:200,body:await run(wallet)}));
   return result.body;
  }
@@ -82,7 +82,7 @@ export function createAvatarVoiceService({env=process.env,fetcher=fetch,redis,da
   }
   return db;
  }
- async function upstream(config,path,method,payload,onCreated){
+ async function upstream(config,path,method,payload,onCreated,context={}){
   const clone=path==='/voices/clone';
   // Only creation and synthesis dispatch a paid call. Enrollment polling,
   // listing and cleanup do not consume a second allowance.
@@ -90,6 +90,7 @@ export function createAvatarVoiceService({env=process.env,fetcher=fetch,redis,da
    if(method!=='POST')return run(fetcher);
    const model=config.modelRef?.name??(clone?'voice-clone':config.eleven?'eleven_multilingual_v2':'speech');
    return meterService(provider,model,async request=>{
+    context.onDispatch?.();
     const result=await run(request);
     if(clone){
      if(!voiceId(result?.voiceId))throw fail(502,'声音服务未返回有效的音色标识。');
@@ -102,7 +103,7 @@ export function createAvatarVoiceService({env=process.env,fetcher=fetch,redis,da
   let url=config.url+path,body=payload?JSON.stringify(payload):undefined;
   let headers={Authorization:'Bearer '+config.key,'Content-Type':'application/json'};
   if(config.modelRef){
-   const speech=await resolveVoiceModelConfig(config.modelRef,env,redis);
+   const speech=context.speech??await resolveVoiceModelConfig(config.modelRef,env,redis);
    if(path==='/voices/clone'&&method==='POST'||path.startsWith('/voices/')&&method==='DELETE'){
     if(speech.protocol!=='qwen-audio-tts')throw fail(400,'当前语音模型不支持音色复刻。');
     const source={...await resolveVoiceModelProvider(config.modelRef,env,redis),model:config.modelRef.name};
@@ -115,13 +116,13 @@ export function createAvatarVoiceService({env=process.env,fetcher=fetch,redis,da
    }
    if(path!=='/speech'||method!=='POST')throw fail(400,'当前语音模型不支持音色查询。');
    if(speech.protocol==='qwen-audio-tts'){
-    const source=await resolveVoiceModelProvider(config.modelRef,env,redis);
+    const source=context.source??await resolveVoiceModelProvider(config.modelRef,env,redis);
     return invoke(async request=>{
      try{return await synthesizeQwen({...source,model:config.modelRef.name,voice:payload.voiceId,text:payload.text,fetcher:request})}
      catch(e){throw fail(502,e instanceof QwenSpeechError?e.message:'百炼语音合成失败，请联系管理员检查服务端。')}
     },'bailian');
    }
-   const {credential,endpoint}=await resolveVoiceModelProvider(config.modelRef,env,redis);
+   const {credential,endpoint}=context.source??await resolveVoiceModelProvider(config.modelRef,env,redis);
    url=endpoint.replace(/\/$/,'')+'/audio/speech';
    headers={Authorization:'Bearer '+credential,'Content-Type':'application/json'};
    body=JSON.stringify({model:config.modelRef.name,voice:payload.voiceId,input:payload.text,response_format:'wav'});
@@ -181,6 +182,32 @@ export function createAvatarVoiceService({env=process.env,fetcher=fetch,redis,da
   if(b.kind==='preset')return config.presets.find(p=>p.id===b.id)?.providerId;
   if(b.kind==='clone')return (await ownVoice(actor,b.id,b.avatarId))?.provider;
  }
+ // Bind the saved audio to the exact voice, admission and provider/model
+ // actually used. Only a server-keyed tag (never a secret or account
+ // credential) is stored beside the encrypted result.
+ async function privateBinding(runtime,actor,provider){
+  const config=settings({...runtime,VOICE_ENABLED:'true'});
+  if(!config?.cloneEnabled||!provider)throw fail(409,'私人音色或渠道绑定已经失效。');
+  let speech,source;
+  if(config.modelRef){
+   if(config.modelRef.issuer!==actor.iss)throw fail(403,'声音模型与当前学校不匹配。');
+   speech=await resolveVoiceModelConfig(config.modelRef,env,redis);
+   if(!speech.roles?.includes(actor.role))throw fail(403,'当前角色未获声音模型授权。');
+   // Rate validation is the same gate used by the existing voice catalog.
+   await resolveVoiceModelRate(config.modelRef,env,redis);
+   source=await resolveVoiceModelProvider(config.modelRef,env,redis,true);
+  }
+  const binding=createHmac('sha256',env.SKILL_CONFIG_ENCRYPTION_KEY).update(JSON.stringify([
+   runtime.VOICE_CONFIG_REVISION??0,runtime.VOICE_ENABLED!=='false',config,provider,speech,source
+  ])).digest('hex');
+  return {binding,speech,source};
+ }
+ async function currentPrivateBinding(actor,id){
+  const voice=await ownVoice(actor,id);
+  if(!voice)return null;
+  try{return (await privateBinding(await configs.runtime(),actor,voice.provider)).binding}
+  catch(e){if([400,403,409].includes(e.status))return null;throw e}
+ }
  async function handle(req,b){
   if(!env.PLATFORM_ORIGIN||req.headers.origin&&req.headers.origin!==new URL(env.PLATFORM_ORIGIN).origin)throw fail(403,'请求来源无效。');
   if(req.method==='POST'&&!req.headers.origin&&!req.headers.authorization)throw fail(403,'请求来源无效。');
@@ -197,6 +224,13 @@ export function createAvatarVoiceService({env=process.env,fetcher=fetch,redis,da
    const service=(catalog?JSON.parse(catalog):[]).find(s=>s.id===b.serviceId&&s.version===b.serviceVersion);
    if(!service?.voicePresetId||service.voicePresetId!==b.id)throw fail(403,'该声音未挂载到当前发布服务。');
   }
+  // Only the owner's private library opts in. Marketplace, reviewer, automatic
+  // playback and raw voice enrollment never acquire an export/replay slot.
+  // Guard the existing library entry regardless of the recovery checkbox:
+  // clearing it is not authorization to redispatch the same request.
+  const privateVoicePreview=!!pg&&b?.action==='library-preview';
+  const recoverable=privateVoicePreview&&!!env.SKILL_CONFIG_ENCRYPTION_KEY&&b.recoverAudio===true;
+  const recentKey=id=>'voice:private-preview:'+digest([actor.iss,env.SKILL_SESSION_AUDIENCE,actor.sub,id]);
   const voiceOwner=review?{sub:b.ownerId}:actor;
   let runtime=await configs.runtime(),config=settings({...runtime,VOICE_ENABLED:'true'});
   // A published Qwen model makes private voices available without a separate admin switch.
@@ -216,7 +250,7 @@ export function createAvatarVoiceService({env=process.env,fetcher=fetch,redis,da
   if(!config)throw fail(503,'声音服务尚未配置，请联系管理员接入声音渠道、预制音色和积分费率。');
   if(req.method==='GET'){
    const speech=config.modelRef?await resolveVoiceModelConfig(config.modelRef,env,redis):null;
-   return {enabled,presets:enabled?config.presets.map(({id,name,description})=>({id,name,description})):[],cloneEnabled:config.cloneEnabled,
+   return {enabled,privatePreviewRecovery:!!pg&&!!env.SKILL_CONFIG_ENCRYPTION_KEY,presets:enabled?config.presets.map(({id,name,description})=>({id,name,description})):[],cloneEnabled:config.cloneEnabled,
    clonePoints:config.cloneRate/10000,...(speech?.protocol==='qwen-audio-tts'?{cloneFormat:'wav'}:{}),previewPoints:speech?.protocol==='qwen-audio-tts'?0:config.modelRef?await resolveVoiceModelRate(config.modelRef,env,redis):config.previewRate/10000,
     previewUnit:speech?.protocol==='qwen-audio-tts'?'token':config.modelRef?'second':'request',
     ...(speech?.protocol==='qwen-audio-tts'?{tokenRates:{inputRate:speech.inputRate,outputRate:speech.outputRate}}:{})};
@@ -225,6 +259,26 @@ export function createAvatarVoiceService({env=process.env,fetcher=fetch,redis,da
    if(pg)return {clones:await pg.list(actor.sub)};
    const db=storage();
    return {clones:db.prepare('SELECT id,name,created FROM voices WHERE owner=? ORDER BY created DESC').all(actor.sub)};
+  }
+  // Read only: reopening the modal or downloading cannot submit, reserve or debit.
+  async function recent(id,expectedId,fp){
+   if(!pg||!config.cloneEnabled||!safeId(id)||!await ownVoice(actor,id))return null;
+   const key=recentKey(id),raw=await (redis||redisClient(runtime,fetcher))(['GET',key]);
+   if(!raw)return null;
+   const revision=runtime.VOICE_CONFIG_REVISION??0;
+   const stored=JSON.parse(raw);
+   if(stored.revision!==revision||expectedId&&stored.requestId!==expectedId||fp&&stored.fingerprint!==fp||
+    !stored.binding||stored.binding!==await currentPrivateBinding(actor,id))return null;
+   const aad=JSON.stringify([key,stored.revision,stored.binding,stored.requestId,stored.fingerprint]);
+   let result;
+   try{result=JSON.parse(decryptSetting(stored.sealed,env,aad))}
+   catch{throw fail(503,'暂时无法恢复私人试听，请核对原记录。')}
+   if(stored.binding!==await currentPrivateBinding(actor,id))return null;
+   return {...result,requestId:stored.requestId};
+  }
+  if(req.method==='POST'&&b?.action==='library-last-preview'){
+   if(!safeId(b.id)||!await ownVoice(actor,b.id))throw fail(404,'声音不存在或无权查看。');
+   return {preview:await recent(b.id)};
   }
   if(req.method==='POST'&&b?.action==='library-rename'){
    const voice=await ownVoice(actor,b.id);
@@ -273,7 +327,12 @@ export function createAvatarVoiceService({env=process.env,fetcher=fetch,redis,da
   if(b.action==='delete'){
    const voice=await ownVoice(actor,b.id,b.avatarId);if(!voice)throw fail(404,'声音不存在或无权删除。');
    await upstream(config,'/voices/'+encodeURIComponent(voice.provider),'DELETE');
-   if(pg){await pg.remove(b.id,actor.sub);return {deleted:true}}
+   if(pg){
+    await pg.remove(b.id,actor.sub);
+    // The authorization row is already gone even if the expiry store is down.
+    await (redis||redisClient(runtime,fetcher))(['DEL',recentKey(b.id)]).catch(()=>{});
+    return {deleted:true};
+   }
    db.prepare('DELETE FROM voices WHERE id=? AND owner=?').run(b.id,actor.sub);
    db.prepare("DELETE FROM selections WHERE owner=? AND kind='clone' AND id=?").run(actor.sub,b.id);
    return {deleted:true};
@@ -292,17 +351,26 @@ export function createAvatarVoiceService({env=process.env,fetcher=fetch,redis,da
    if(!provider||typeof b.text!=='string'||!b.text.trim()||b.text.length>500)throw fail(400,'请选择有效音色并输入不超过 500 字的预览文本。');
   }
   const id=actor.sub+':'+b.requestId,receiptKey='voice:receipt:'+id,lock='voice:lock:'+id;
-  const fingerprint=digest([b.action,b.avatarId,b.kind,b.id,b.name,b.text,b.mime,bytes?digest(bytes.toString('base64')):null,...(review?[voiceOwner.sub,'review']:[])]);
+  const fingerprint=digest([b.action,b.avatarId,b.kind,b.id,b.name,b.text,b.mime,bytes?digest(bytes.toString('base64')):null,...(review?[voiceOwner.sub,'review']:[]),...(recoverable?['private-library-recovery-v1']:[])]);
   async function previous(raw){
    const receipt=JSON.parse(raw);
    if(receipt.fingerprint!==fingerprint)throw fail(409,'请求编号已使用。');
-   if(b.action==='preview')throw fail(409,'该预览已结算，请重新生成。');
+   if(b.action==='preview'){
+    if(recoverable){
+     const result=await recent(b.id,b.requestId,fingerprint);
+     if(result)return result;
+    }
+    throw fail(409,'该预览已结算，请重新生成。');
+   }
    if(!await ownVoice(actor,receipt.result.id))throw fail(404,'声音不存在或无权查看。');
    return receipt.result;
   }
   const client=redis||redisClient(runtime,fetcher),old=await client(['GET',receiptKey]);
   if(old)return previous(old);
-  const speechConfig=config.modelRef?await resolveVoiceModelConfig(config.modelRef,env,redis):null;
+  if(recoverable&&await client(['GET','wallet:posted:'+receiptKey])!==null)
+   throw fail(409,'该预览已结算，请重新生成。');
+  const originalBinding=recoverable?await privateBinding(runtime,actor,provider):undefined;
+  const speechConfig=originalBinding?.speech??(config.modelRef?await resolveVoiceModelConfig(config.modelRef,env,redis):null);
   const qwenModel=speechConfig?.protocol==='qwen-audio-tts',tokenSpeech=qwenModel&&b.action==='preview';
   if(qwenModel&&b.action==='clone'){
    if(mime!=='audio/wav')throw fail(400,'百炼音色复刻需要 WAV 录音。');
@@ -317,7 +385,7 @@ export function createAvatarVoiceService({env=process.env,fetcher=fetch,redis,da
   let units=tokenSpeech?tokenUsageUnits(speechConfig,Buffer.byteLength(b.text||'','utf8'),1024):
    b.action==='clone'?config.cloneRate:modelRate!==null?Math.round(modelRate*10000):config.previewRate,seconds,tokenUsage;
   const wallet='wallet:units:'+actor.sub,hold='skill:hold:'+actor.sub;
-  let reserved=false,created,settling=false,result,audio,localId;
+  let reserved=false,created,settling=false,result,audio,localId,dispatched=false;
   try{
    const cached=await dbCall(['GET',receiptKey]);
    if(cached)return previous(cached);
@@ -339,7 +407,9 @@ export function createAvatarVoiceService({env=process.env,fetcher=fetch,redis,da
     else db.prepare('INSERT INTO voices(id,owner,avatar,provider,name,created) VALUES(?,?,?,?,?,?)').run(localId,actor.sub,b.avatarId,created,b.name.trim(),time);
     result={id:localId,name:b.name.trim(),created:time,points:units/10000};
    }else{
-    const response=await upstream(config,'/speech','POST',{voiceId:provider,text:b.text.trim()});
+    if(recoverable&&originalBinding.binding!==await currentPrivateBinding(actor,b.id))throw fail(409,'声音或渠道配置已更新，请重新核对。');
+    const response=await upstream(config,'/speech','POST',{voiceId:provider,text:b.text.trim()},undefined,
+     {...originalBinding,onDispatch:()=>{dispatched=true}});
     if(tokenSpeech){
      tokenUsage={inputTokens:response.inputTokens,outputTokens:response.outputTokens};
      const latest=await resolveVoiceModelConfig(config.modelRef,env,redis);
@@ -361,13 +431,20 @@ export function createAvatarVoiceService({env=process.env,fetcher=fetch,redis,da
    }
    if(pg&&(((await pg.read())?.revision??0)!==revision||b.action==='preview'&&provider!==await resolveVoice(config,voiceOwner,b)))
     throw fail(409,'声音或渠道配置已更新，请重新核对。');
+   if(recoverable&&originalBinding.binding!==await currentPrivateBinding(actor,b.id))throw fail(409,'声音或渠道配置已更新，请重新核对。');
    const receipt=JSON.stringify({fingerprint,result}),entry=JSON.stringify({id,userId:actor.sub,kind:review?'review-preview':b.action,account:review?'平台':'个人',units,
    ...(modelRate!==null?{modelId:config.modelRef.id,rate:modelRate,seconds}:{}),
    ...(tokenUsage?{modelId:config.modelRef.id,...tokenUsage,inputRate:speechConfig.inputRate,outputRate:speechConfig.outputRate}:{}),time:new Date().toISOString()});
    settling=true;
    if(review)await dbCall(['EVAL',freeRecordScript,3,receiptKey,'voice:usage','voice:usage:'+actor.sub,receipt,entry]);
    else{
-    const settled=await dbCall(['EVAL',settleScript,5,wallet,receiptKey,'voice:usage','voice:usage:'+actor.sub,hold,units,receipt,entry,holdId]);
+    const slot=recentKey(b.id);
+    const binding=originalBinding?.binding;
+    const aad=JSON.stringify([slot,revision,binding,b.requestId,fingerprint]);
+    const cachedAudio=recoverable?JSON.stringify({revision,binding,requestId:b.requestId,fingerprint,
+     sealed:encryptSetting(JSON.stringify({...result,...audio}),env,aad)}):undefined;
+    const settled=await dbCall(['EVAL',settleScript,recoverable?6:5,wallet,receiptKey,'voice:usage','voice:usage:'+actor.sub,hold,
+     ...(recoverable?[slot]:[]),units,receipt,entry,holdId,...(recoverable?['private-voice-preview-v1',cachedAudio]:[])]);
     if(Number(settled[0])!==1)throw fail(409,'声音任务结算失败，请核对积分流水。');
    }
    reserved=false;created=undefined;return {...result,...audio};
@@ -379,7 +456,9 @@ export function createAvatarVoiceService({env=process.env,fetcher=fetch,redis,da
      reserved=false;created=undefined;throw fail(503,'声音任务结算状态待确认，请联系管理员核对积分及音色。');
     }
     if(committed){const receipt=JSON.parse(committed);if(receipt.fingerprint===fingerprint){
-     reserved=false;created=undefined;return {...receipt.result,...audio};
+     reserved=false;created=undefined;
+     if(recoverable&&originalBinding.binding!==await currentPrivateBinding(actor,b.id))throw fail(409,'声音或渠道配置已更新，请重新核对。');
+     return {...receipt.result,...audio};
     }}
    }
    if(created){
@@ -388,12 +467,13 @@ export function createAvatarVoiceService({env=process.env,fetcher=fetch,redis,da
      else db.prepare('DELETE FROM voices WHERE owner=? AND id=?').run(actor.sub,localId);
     }
     await upstream(config,'/voices/'+encodeURIComponent(created),'DELETE').catch(()=>{})}
+   if(privateVoicePreview&&dispatched)throw fail(409,'原私人试听调用记录待核对，请勿重复发起。');
    throw e;
   }finally{
    if(reserved)await dbCall(['EVAL',releaseScript,2,wallet,hold,holdId]).catch(()=>{});
    await dbCall(['DEL',lock]).catch(()=>{});
   }
-  });
+  },privateVoicePreview);
  }
  function testVoice(actor,config,voiceId){
   return accountVoice(actor,config,randomUUID(),redis,async()=>{

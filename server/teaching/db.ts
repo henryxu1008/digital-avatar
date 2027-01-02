@@ -251,6 +251,7 @@ export async function teachingDatabaseReady(pool:Pool,issuer:string,studioEnable
    const grants=await client.query(`SELECT 1 WHERE
     has_table_privilege('teaching.studio_provider_calls','INSERT')
     AND has_table_privilege('teaching.studio_provider_calls','UPDATE')
+    AND has_column_privilege('teaching.studio_provider_calls','private_voice_preview','INSERT')
     AND has_table_privilege('teaching.ai_settlements','INSERT')
     AND has_table_privilege('teaching.ai_settlements','UPDATE')
     AND has_table_privilege('teaching.ai_denials','INSERT')`);
@@ -259,7 +260,7 @@ export async function teachingDatabaseReady(pool:Pool,issuer:string,studioEnable
     SELECT call_id,invocation_id,iss,batch_key,course_id,model_id,revision,kind,step,phase,provider,model,
      started_at,responded_at,http_status,outcome,input_tokens,output_tokens,cached_tokens,reasoning_tokens,
      pricing,price_version,cost_nano_usd,issues,receipt_confirmed,channel,account_key,ordinal,reserve_nano_usd,lease_until,
-     provider_project_id,provider_request_id
+     provider_project_id,provider_request_id,private_voice_preview
      FROM teaching.studio_provider_calls LIMIT 0;
     SELECT invocation_id,iss,request_key,step,units,state,created_at,updated_at FROM teaching.ai_settlements LIMIT 0;
     SELECT iss,scope,subject,daily_calls,daily_nano_usd,concurrency FROM teaching.ai_limits LIMIT 0;
