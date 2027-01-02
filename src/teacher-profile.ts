@@ -9,6 +9,7 @@ export function sameTeacherProfile(a:TeacherProfileInput,b:TeacherProfileInput){
  return (a.professionalTitle||'')===(b.professionalTitle||'')&&a.name===b.name&&normalizeEmployeeNumber(a.employeeNumber)===normalizeEmployeeNumber(b.employeeNumber)&&a.orgId===b.orgId&&(a.profilePhoto||'')===(b.profilePhoto||'');
 }
 export function saveTeacherProfile(s:Store,user:User,input:TeacherProfileInput,expected?:TeacherProfileInput):Store{
+ if(s.school)return s;
  const actor=activeUser(s,user.id),name=input.name.trim(),employeeNumber=normalizeEmployeeNumber(input.employeeNumber);
  if((input.professionalTitle||'').trim().length>80||!actor||actor.role!=='教师端'||!name||name.length>80||employeeNumberIssue(s.users,actor.id,employeeNumber))return s;
  const orgId=input.orgId??actor.orgId;

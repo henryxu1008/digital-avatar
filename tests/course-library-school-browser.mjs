@@ -4,7 +4,8 @@ import {chromium} from 'playwright';
 import {build,preview} from 'vite';
 import {zipSync,strToU8} from 'fflate';
 import {existsSync} from 'node:fs';
-import {mkdtemp,rm} from 'node:fs/promises';
+import {mkdtemp,rm,readFile} from 'node:fs/promises';
+import {wordLesson,coloredPdf} from './course-original-fixtures.mjs';
 import {dirname,resolve,join} from 'node:path';
 import {tmpdir} from 'node:os';
 import {teachingTestServer} from './teaching-test-server.mjs';
@@ -72,7 +73,7 @@ test('formal course library aggregates exact authorized editions and never merge
   await button(p,'＋ 上传资料').click();
   const dialog=p.getByRole('dialog',{name:'课程资料配置'});
   assert.equal(await dialog.getByRole('checkbox',{checked:true}).count(),expected);
-  await dialog.getByLabel('课程资料文件').setInputFiles({name,mimeType:name.endsWith('.pptx')?'application/vnd.openxmlformats-officedocument.presentationml.presentation':'application/vnd.openxmlformats-officedocument.wordprocessingml.document',buffer:bytes});
+  await dialog.getByLabel('课程资料文件').setInputFiles({name,mimeType:name.endsWith('.pdf')?'application/pdf':name.endsWith('.pptx')?'application/vnd.openxmlformats-officedocument.presentationml.presentation':'application/vnd.openxmlformats-officedocument.wordprocessingml.document',buffer:bytes});
   await button(dialog,'保存并发布').click();
   await dialog.waitFor({state:'hidden'});
   await row(p,name).getByText('已发布',{exact:true}).first().waitFor({timeout:30000});
@@ -91,6 +92,30 @@ test('formal course library aggregates exact authorized editions and never merge
  await row(p,'外组隔离资料.pdf').waitFor();assert.equal(await first(p).count(),0);assert.equal(await second(p).count(),0);
  await groups.selectOption(JSON.stringify(['AI101-2026-1','2026-1']));
  await row(p,'第一章.pdf').waitFor();assert.ok(await first(p).isChecked());assert.equal(await row(p,'外组隔离资料.pdf').count(),0);
+ // Real Office package: styles, table, inline PNG and manual pagination are
+ // present in the original; the text index alone cannot satisfy these checks.
+ const lesson=wordLesson();await upload(p,'版式课程.docx',lesson,1);
+ await button(row(p,'版式课程.docx'),'预览').click();
+ const paper=p.getByRole('dialog',{name:'课程资料预览'});
+ await button(paper,'查看 Word 版式').click();
+ await paper.getByText('本地 Word 兼容预览；字体和分页可能与原应用不同。',{exact:true}).waitFor({timeout:40000});
+ const frame=paper.frameLocator('iframe'),pages=frame.locator('section.docx');
+ assert.equal(await pages.count(),2);assert.equal(await pages.nth(0).locator('table td').innerText(),'原表格');
+ assert.equal(await pages.nth(1).getByText('第二页正文',{exact:true}).count(),1);
+ const style=await pages.first().getByText('版式样张',{exact:true}).evaluate(e=>[getComputedStyle(e).color,getComputedStyle(e).fontWeight]);
+ assert.equal(style[0],'rgb(0, 128, 0)');assert.ok(Number(style[1])>=600);
+ assert.deepEqual(await pages.first().locator('img').evaluate(i=>[i.naturalWidth,i.naturalHeight]),[8,4]);
+ assert.equal(await paper.locator('iframe').getAttribute('sandbox'),'allow-scripts');
+ assert.equal(await paper.locator('iframe').evaluate(i=>i.contentDocument===null),true);
+ assert.equal(unexpected.length,0);
+ const received=p.waitForEvent('download');await button(paper,'下载原件').click();
+ const saved=await received;assert.equal(saved.suggestedFilename(),'版式课程.docx');assert.deepEqual(await readFile(await saved.path()),lesson);
+ await button(paper,'关闭预览').click();
+ // A graphics-only page still paints the real red area. A separate caption page supplies the required search text.
+ await upload(p,'彩页.pdf',coloredPdf(),1);await button(row(p,'彩页.pdf'),'预览').click();
+ const canvas=paper.locator('canvas');await canvas.waitFor();
+ await p.waitForFunction(()=>{const c=document.querySelector('.document-pdf-page');if(!c)return false;const [r,g,b,a]=c.getContext('2d').getImageData(50,30,1,1).data;return r>230&&g<15&&b<15&&a===255});
+ assert.deepEqual(await canvas.evaluate(c=>[c.width,c.height]),[200,100]);await button(paper,'关闭预览').click();
  await upload(p,'同名独立资料.docx',doc('甲班原文'),1);
  await second(p).check();await first(p).uncheck();
  await p.getByText('第一章.pdf',{exact:true}).first().waitFor();
@@ -128,6 +153,14 @@ test('formal course library aggregates exact authorized editions and never merge
  // A read from the second class must keep its exact original path. The
  // teacher authorized only for the first class cannot read that path.
  const peer=await device('T002');assert.equal(await second(peer).count(),0);
+ await peer.setViewportSize({width:390,height:844});
+ await button(row(peer,'版式课程.docx'),'预览').click();
+ const mobile=peer.getByRole('dialog',{name:'课程资料预览'});
+ await button(mobile,'查看 Word 版式').click();
+ await mobile.getByText('本地 Word 兼容预览；字体和分页可能与原应用不同。',{exact:true}).waitFor();
+ assert.equal(await mobile.frameLocator('iframe').locator('section.docx img').evaluate(i=>i.naturalWidth),8);
+ assert.ok(await mobile.locator('iframe').evaluate(e=>e.getBoundingClientRect().width<=390));
+ await button(mobile,'关闭预览').click();
  assert.equal(await row(peer,'同名独立资料.docx').count(),1);
  await openOriginal(peer,row(peer,'同名独立资料.docx'),'甲班原文');await peer.keyboard.press('Escape');
  const a=await backend.request('T001','/courses/'+backend.courseId+'/editions?kind=material');
@@ -156,6 +189,13 @@ test('formal course library aggregates exact authorized editions and never merge
  const changed={...initial,revision:3};
  changed.classes[1].teacherIds=['T002'];changed.courses[1].teacherIds=['T002'];
  await replaceRoster(backend.pool,changed);
+ // A dialog may still contain previously viewed text. A new download must
+ // obtain current authorization, even before the client refresh arrives.
+ let downloadsAfterRevocation=0;const downloaded=()=>downloadsAfterRevocation++;
+ p.on('download',downloaded);
+ await button(p.getByRole('dialog',{name:'课程资料预览'}),'下载原件').click();
+ await p.getByText('未能核对原件或访问权限，请重新打开资料。',{exact:true}).waitFor();
+ assert.equal(downloadsAfterRevocation,0);p.off('download',downloaded);
  await p.evaluate(()=>window.dispatchEvent(new Event('school-refresh')));
  await second(p).waitFor({state:'hidden',timeout:30000});
  await right.waitFor({state:'hidden'});

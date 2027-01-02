@@ -1,6 +1,8 @@
 import {useEffect,useRef,useState} from 'react';
 import type {ReactNode} from 'react';
 import {useDialogKeyboard} from './use-dialog-keyboard';
+import {SchoolNoticeMedia} from './school-notice-media';
+import type {Me} from '../shared/teaching-api';
 import {AnnouncementMediaView} from './announcement-editor';
 import type {PlatformAnnouncement} from './service-linkage';
 import type {Notice} from './identity';
@@ -25,7 +27,7 @@ function ReadItem({item,reads,onRead,children}:{item:NotificationVersion;reads:R
  },[item.key,item.version,read]);
  return <article ref={ref} className="notification-item">{children}</article>;
 }
-export function NotificationDialog({teaching,teachingNotices,announcements,reads,onRead,onReadAll,onClose,teachingTarget,schoolBoard,schoolUnavailable}:{schoolUnavailable?:boolean;schoolBoard?:{page:number;total:number;unread:number;pending:boolean;ready:boolean;error?:string;refresh:()=>void;changePage:(p:number)=>void};teaching:string[];teachingNotices?:(Notice&{className:string;authorName:string})[];announcements:PlatformAnnouncement[];reads:Record<string,string>;onRead:(item:NotificationVersion)=>void;onReadAll:(items:NotificationVersion[])=>void|Promise<void>;onClose:()=>void;teachingTarget?:number}){
+export function NotificationDialog({teaching,teachingNotices,announcements,reads,onRead,onReadAll,onClose,teachingTarget,schoolBoard,schoolUnavailable}:{schoolUnavailable?:boolean;schoolBoard?:{mediaMe?:Me;page:number;total:number;unread:number;pending:boolean;ready:boolean;error?:string;refresh:()=>void;changePage:(p:number)=>void};teaching:string[];teachingNotices?:(Notice&{className:string;authorName:string})[];announcements:PlatformAnnouncement[];reads:Record<string,string>;onRead:(item:NotificationVersion)=>void;onReadAll:(items:NotificationVersion[])=>void|Promise<void>;onClose:()=>void;teachingTarget?:number}){
  const teachingItems=teachingNotices?.map(n=>teachingVersion(n.id))||[],platformItems=announcements.map(platformVersion);
  const teachingUnread=unreadNotificationCount(teachingItems,reads),pageUnread=unreadNotificationCount(platformItems,reads),platformUnread=schoolBoard?.unread??pageUnread;
  const [category,setCategory]=useState<'teaching'|'platform'>(()=>teachingTarget!==undefined?'teaching':platformUnread?'platform':teachingUnread?'teaching':announcements.length||!teaching.length?'platform':'teaching');
@@ -56,7 +58,7 @@ export function NotificationDialog({teaching,teachingNotices,announcements,reads
       </ReadItem>):teaching.length?teaching.map((n,i)=><article className="notification-item" key={i}><p>{n}</p></article>):<p className="notification-empty">暂无教学通知</p>):
       (orderedAnnouncements.length?orderedAnnouncements.map(a=><ReadItem item={platformVersion(a)} reads={reads} onRead={onRead} key={a.id}>
        <h4>{a.title}</h4>{a.publishedAt&&<time dateTime={a.publishedAt}>{new Date(a.publishedAt).toLocaleString()}</time>}
-       <p>{a.content}</p>{a.media?.map(m=><AnnouncementMediaView key={m.id} item={m}/>)}
+       <p>{a.content}</p>{schoolBoard?(schoolBoard.mediaMe&&a.schoolFiles?.map(f=><SchoolNoticeMedia key={a.readRevision+f.id} file={f} source={{me:schoolBoard.mediaMe!,id:a.id,version:Number(a.readRevision)}}/>)):!schoolUnavailable&&a.media?.map(m=><AnnouncementMediaView key={m.id} item={m}/>)}
       </ReadItem>):schoolUnavailable||schoolBoard&&!schoolBoard.ready?null:<p className="notification-empty">暂无平台公告</p>)}
     </section>
    </div>

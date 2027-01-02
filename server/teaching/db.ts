@@ -166,7 +166,7 @@ export async function teachingDatabaseReady(pool:Pool,issuer:string,studioEnable
      ('teaching.conversation_receipts'),('teaching.studio_templates'),('teaching.studio_editions'),
      ('teaching.studio_citations'),('teaching.studio_reviews'),('teaching.studio_receipts'),
      ('teaching.wallet_intents'),('teaching.wallet_confirmations'),('teaching.wallet_entries'),('teaching.wallet_heads'),
-     ('teaching.school_announcement_versions'),('teaching.school_announcement_reads'),('teaching.personal_language'),('teaching.market_products'),('teaching.market_versions'),('teaching.market_decisions'),('teaching.market_receipts'),('teaching.market_deliveries'),('teaching.market_calls'),('teaching.market_accruals'),('teaching.market_visitors'),('teaching.market_visitor_sessions'),('teaching.market_cases'),('teaching.market_events'),('teaching.market_health'),
+     ('teaching.school_announcement_versions'),('teaching.school_announcement_reads'),('teaching.school_announcement_files'),('teaching.personal_language'),('teaching.market_products'),('teaching.market_versions'),('teaching.market_decisions'),('teaching.market_receipts'),('teaching.market_deliveries'),('teaching.market_calls'),('teaching.market_accruals'),('teaching.market_visitors'),('teaching.market_visitor_sessions'),('teaching.market_cases'),('teaching.market_events'),('teaching.market_health'),
      ('teaching.market_settlements'),('teaching.market_settlement_lines'),('teaching.market_settlement_decisions'),
      ('teaching.market_settlement_claims'),('teaching.market_settlement_payments'),
      ('teaching.wallet_automation'),('teaching.wallet_automation_awards'),

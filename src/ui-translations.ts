@@ -200,11 +200,21 @@ Studio 成果已保存到教学产物，并同步更新会话。|Studio work sav
 公告状态已更新|Announcement status updated
 公告未读数尚未确认|Announcement unread count not confirmed
 刷新公告|Refresh announcements
-发布本校文字公告。受众按当前学校身份核对，停用后不再推送。|Publish school text announcements. Current school roles determine access; deactivated announcements are withdrawn.
+发布本校公告。受众按当前学校身份核对，停用后不再推送。|Publish school announcements. Current school roles determine access; deactivated announcements are withdrawn.
 本校尚未接入版本公告发布和已读回执；本机演示公告不会向师生发布。|School announcements and read receipts are not connected. Local demo announcements are not published to teachers or students.
 校园公告当前只发布文字；不上传本机附件。|School announcements support text only. Local attachments are not uploaded.
 正式公告暂不可用，不显示演示记录。|School announcements are unavailable. Demo records are not shown.
-没有可显示的本校文字公告。|No school text announcements to display.
+没有可显示的本校公告。|No school announcements to display.
+收起附件|Hide attachment
+查看附件|View attachment
+正在核对附件…|Verifying attachment…
+公告附件校验失败。|Attachment verification failed.
+公告附件已变更。|The announcement attachment has changed.
+此版本的公告附件不可用。|The attachment is unavailable for this version.
+公告附件暂不可用。|The announcement attachment is currently unavailable.
+上传已失效，请重新选择文件。|Upload expired. Choose the file again.
+当前学校服务不支持公告附件。|This school service does not support announcement attachments.
+公告编辑器已关闭。|The announcement editor is closed.
 ，刷新语言偏好|, refresh language preference
 已读回执未确认，请刷新|Read receipt not confirmed. Refresh to check.
 本页全部标为已读|Mark this page as read
@@ -4228,6 +4238,14 @@ CSV 名单预览|CSV roster preview
 ＋ 从题库添加题目|＋ Add from question bank
 条，共|entries, total
 题库分页|Question bank pagination
+下载原件|Download original
+正在核对原件…|Verifying original…
+未能核对原件或访问权限，请重新打开资料。|Could not verify the file or your access. Reopen the material.
+查看 Word 版式|View Word layout
+Word 版式预览|Word layout preview
+此文件无法进行本地版式预览。可查看提取文本或下载原件。|Layout preview is unavailable for this file. View the extracted text or download the original.
+正在本机生成版式预览…|Preparing layout on this device…
+本地 Word 兼容预览；字体和分页可能与原应用不同。|Local Word-compatible preview. Fonts and pagination may differ from Word.
 PowerPoint 原始版式预览不可用，当前显示真实文件提取文本。|Native PowerPoint layout preview is unavailable. Showing text extracted from the original file.
 当前幻灯片暂无可读取文本。|This slide contains no readable text.
 资料列表按所选班级汇总；上传时可再次调整关联范围。|Materials are combined for the selected classes. You can adjust sharing when uploading.

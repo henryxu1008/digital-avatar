@@ -1,5 +1,6 @@
-import {listNotices,saveNotice,acknowledgeNotices} from './school-announcements.ts';
+import {listNotices,saveNotice,acknowledgeNotices,noticeOriginal} from './school-announcements.ts';
 import {noticesPath,publication,markReadInput,publicationReceipt,readReceipt,noticePage,pageInput} from '../../shared/school-announcements.ts';
+import {fileInfoSchema} from '../../shared/resource-files.ts';
 import {preferencesPath,preferenceInput,preferenceView} from '../../shared/school-preferences.ts';
 import {ownLanguage} from './personal-preferences.ts';
 import {rosterProposalInput,rosterProposalList,rosterProposalReceipt} from '../../shared/roster-proposals.ts';
@@ -111,13 +112,15 @@ export function createTeachingApp(pool:Pool,authenticate:Auth,publicOrigin:strin
   if(origin&&origin!==publicOrigin)fail(403,'请求来源无效。');
   if(c.req.method==='POST'){
    if(!origin&&!c.req.header('authorization'))fail(403,'请求来源无效。');
-   const part=/^\/resource-files\/[0-9a-f-]{36}\/parts\/\d+$/i.test(c.req.path.slice(prefix.length));
+   const part=/^\/(?:resource-files|workspace-announcements\/uploads)\/[0-9a-f-]{36}\/parts\/\d+$/i.test(c.req.path.slice(prefix.length));
    if(c.req.header('content-type')?.split(';')[0].trim().toLowerCase()!==(part?'application/octet-stream':'application/json'))
     fail(400,part?'请提交二进制分片。':'请提交 JSON 数据。');
   }
   const actor=authenticate(c.req.raw);
   const profile=c.req.method==='GET'&&c.req.path===prefix+'/me'&&c.req.query('workspace')==='upstream'&&workspaceAdmin(actor);
-  const campusNotice=['GET','POST'].includes(c.req.method)&&[prefix+noticesPath,prefix+noticesPath+'/read'].includes(c.req.path);
+  const noticeSuffix=c.req.path.startsWith(prefix+noticesPath)?c.req.path.slice((prefix+noticesPath).length):null;
+  const campusNotice=noticeSuffix!==null&&(c.req.method==='GET'&&(noticeSuffix===''||/^\/uploads\/[0-9a-f-]{36}$/i.test(noticeSuffix)||/^\/[0-9a-f-]{36}\/versions\/[1-9]\d*\/files\/[0-9a-f-]{36}(?:\/content)?$/i.test(noticeSuffix))||
+   c.req.method==='POST'&&(noticeSuffix===''||noticeSuffix==='/read'||/^\/uploads(?:\/[0-9a-f-]{36}\/(?:parts\/\d+|cancel))?$/i.test(noticeSuffix)));
   const ownPreference=c.req.path===prefix+preferencesPath&&['GET','POST'].includes(c.req.method);
   const directory=c.req.method==='GET'&&(c.req.path===prefix+'/directory'&&directoryReader(actor)||
    c.req.path===prefix+'/directory/classes'&&coursesReader(actor));
@@ -159,6 +162,14 @@ export function createTeachingApp(pool:Pool,authenticate:Auth,publicOrigin:strin
  app.use('*',(c,next)=>(limits.get(requestBytes(c.req.path))??workLimit)(c,next));
  app.all('/school-sandbox/*',c=>schoolSandbox(pool,c.get('actor'),new URL(c.req.url),c.req.method,c.req.raw,schoolRunner));
  registerResourceFiles(app,pool);
+ registerResourceFiles(app,pool,true);
+ const noticeMediaPath=noticesPath+'/{id}/versions/{version}/files/{fileId}',mediaParams=z.object({id:z.uuid(),version:integer,fileId:z.uuid()});
+ app.openapi(createRoute({method:'get',path:noticeMediaPath,request:{headers,params:mediaParams},responses:response(fileInfoSchema)}),
+  async c=>{const {id,version,fileId}=c.req.valid('param');return c.json(await noticeOriginal(pool,c.get('actor'),id,version,fileId),200)});
+ app.openapi(createRoute({method:'get',path:noticeMediaPath+'/content',request:{headers,params:mediaParams},
+  responses:{200:{description:'Authorized announcement original',content:{'application/octet-stream':{schema:{type:'string',format:'binary'}}}},404:problem,403:problem}}),
+  async c=>{const {id,version,fileId}=c.req.valid('param'),a=c.get('actor');
+   return downloadResourceFile(c,pool,a,fileId,()=>noticeOriginal(pool,a,id,version,fileId))});
  app.openapi(createRoute({method:'get',path:noticesPath,request:{headers,query:pageInput},responses:response(noticePage)}),
   async c=>c.json(await listNotices(pool,c.get('actor'),c.req.valid('query').page),200));
  app.openapi(createRoute({method:'post',path:noticesPath,request:{headers:write,body:payload(publication)},responses:response(publicationReceipt)}),
@@ -207,7 +218,7 @@ export function createTeachingApp(pool:Pool,authenticate:Auth,publicOrigin:strin
     const published=new Set(rows.map(row=>row.course_id));
     for(const s of data.courses)if(published.has(s.id))s.hasCourseFiles=true;
    }
-   return c.json(meSchema.parse(workspace?{...data,personalLanguage:true,campusAnnouncements:true}:data),200);
+   return c.json(meSchema.parse(workspace?{...data,personalLanguage:true,campusAnnouncements:true,campusAnnouncementMedia:true}:data),200);
   });
  app.openapi(createRoute({method:'get',path:'/directory',request:{headers,query:directoryQuery},responses:response(schoolDirectoryPageSchema)}),
   async c=>c.json(schoolDirectoryPageSchema.parse(await schoolDirectoryPage(pool,c.get('actor'),c.req.valid('query'))),200));

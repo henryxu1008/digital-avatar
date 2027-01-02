@@ -32,6 +32,9 @@ export function canManageGroup(s:Store,u:User,group:string){
  return !!s.adminRoles?.some(r=>r.id===actor.adminRoleId&&r.enabled&&r.groups.includes(group)&&rolePages(r).some(p=>pagesInGroup(group).includes(p)));
 }
 export function canManageAdminPage(s:Store,u:User,page:string){
+ // The school's existing model, operations and directory grants do not
+ // authorize changing its brand. Local demo roles cannot supply that grant.
+ if(s.school&&page==='品牌与语言')return false;
  if(page==='测试数据重置'){const actor=activeUser(s,u.id);return !!actor&&isFull(actor)}
  page=openAlias(page);
  const group=groupForAdminPage(page);
