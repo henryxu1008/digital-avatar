@@ -48,28 +48,48 @@ test('published speech and avatar voices share a model quota across separate wal
  const directEnv={...options.env,VOICE_ENABLED:'true',VOICE_CLONE_ENABLED:'true',
   VOICE_GATEWAY_URL:'http://127.0.0.1:51809',VOICE_GATEWAY_KEY:'direct-fixture-only',
   VOICE_PREVIEW_POINTS:'0.1',VOICE_CLONE_POINTS:'0'};
- let directCalls=0;
- const directOptions={...options,env:directEnv,fetcher:async()=>{
+ let directCalls=0,directDeletes=0,cleanupDown=false;
+ const directRedis=async command=>{
+  if(cleanupDown&&command[0]==='DEL'&&command[1].startsWith('voice:private-preview:'))throw Error('Controlled expiry-store outage');
+  return redis(command);
+ };
+ const directOptions={...options,env:directEnv,redis:directRedis,fetcher:async(url,init)=>{
+  if(init.method==='DELETE'){directDeletes++;return Response.json({})}
   directCalls++;return Response.json({mime:'audio/wav',audioBase64:Buffer.from('RIFF0000WAVE').toString('base64')});
  }};
  const direct=createAvatarVoiceService(directOptions),rotatedEnv={...directEnv,VOICE_GATEWAY_KEY:'rotated-fixture-only'},
   replacedEnv={...directEnv,VOICE_GATEWAY_URL:'http://127.0.0.1:51810'};
+ const peerEnv={...directEnv},peer=createAvatarVoiceService({...directOptions,env:peerEnv});
  const rotated=createAvatarVoiceService({...directOptions,env:rotatedEnv}),
   replaced=createAvatarVoiceService({...directOptions,env:replacedEnv});
- t.after(async()=>{for(const [svc,environment] of [[direct,directEnv],[rotated,rotatedEnv],[replaced,replacedEnv]]){await svc.close();await closeShared(environment)}});
+ t.after(async()=>{for(const [svc,environment] of [[direct,directEnv],[peer,peerEnv],[rotated,rotatedEnv],[replaced,replacedEnv]]){await svc.close();await closeShared(environment)}});
  const owner=request('学生端','S002',{}),directId=randomUUID(),directLookup={action:'library-last-preview',id:directId};
  await voicePostgres(directEnv).add(0,directId,'S002',0,'direct-provider','直连音色',new Date().toISOString());
  assert.equal(await voicePostgres(directEnv).read(),undefined);
  await redis(['SET','wallet:units:S002',100000]);
  const directBody={action:'library-preview',recoverAudio:true,id:directId,requestId:randomUUID(),text:'直连测试'};
+ assert.equal((await direct.handle({...owner,method:'GET'})).privatePreviewRecovery,true);
  await direct.handle(owner,directBody);
  assert.ok((await direct.handle(owner,directLookup)).preview);
+ assert.ok((await peer.handle(owner,directLookup)).preview);
  assert.equal((await rotated.handle(owner,directLookup)).preview,null);
  assert.equal((await replaced.handle(owner,directLookup)).preview,null);
  await assert.rejects(rotated.handle(owner,directBody),{status:409});
  assert.equal(directCalls,1);assert.equal(await redis(['GET','wallet:units:S002']),'99000');
- await voicePostgres(directEnv).remove(directId,'S002');
- const directSlots=await redis(['KEYS','voice:private-preview:*']);assert.equal(directSlots.length,1);await redis(['DEL',directSlots[0]]);
+ // The owner can withdraw a voice even if the optional Redis cache cannot
+ // be removed. Prove the encrypted bytes still exist, and the authorization
+ // row makes them unreadable again after the cache is reachable.
+ const directSlots=await redis(['KEYS','voice:private-preview:*']);assert.equal(directSlots.length,1);
+ const remembered=await redis(['GET',directSlots[0]]);assert.ok(remembered);
+ cleanupDown=true;
+ assert.deepEqual(await direct.handle(owner,{action:'library-delete',id:directId}),{deleted:true});
+ assert.equal(directDeletes,1);
+ cleanupDown=false;
+ assert.equal(await redis(['GET',directSlots[0]]),remembered);
+ await assert.rejects(peer.handle(owner,directLookup),{status:404});
+ await assert.rejects(peer.handle(owner,directBody),{status:400});
+ assert.equal(directCalls,1);assert.equal(await redis(['GET','wallet:units:S002']),'99000');
+ await redis(['DEL',directSlots[0]]);
  const gateway=createSkillGateway(options),configs=createVoiceConfigStore(options.env);
  const voices=createAvatarVoiceService({...options,configStore:configs}),other=createAvatarVoiceService(options);
  t.after(async()=>{await voices.close();await other.close();configs.close();await gateway.close();await closeShared(options.env)});

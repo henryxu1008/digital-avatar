@@ -63,6 +63,7 @@ export function createAvatarVoiceService({env=process.env,fetcher=fetch,redis,da
  const pg=sharedState(env)?voicePostgres(env):undefined;
  const configs=configStore||createVoiceConfigStore(env);
  const accounting=gatewayAccounting(env,teachingPool,settleScript,freeRecordScript);
+ const privatePreviewRecovery=!!pg&&!!env.SKILL_CONFIG_ENCRYPTION_KEY&&!!(redis||env.SKILL_REDIS_URL&&env.SKILL_REDIS_TOKEN);
  async function accountVoice(actor,config,id,client,run,privateVoicePreview=false){
   if(env.TEACHING_DATABASE_URL&&(!actor||config.modelRef&&config.modelRef.issuer!==actor.iss))
    throw fail(403,'声音模型与当前学校不匹配。');
@@ -229,7 +230,7 @@ export function createAvatarVoiceService({env=process.env,fetcher=fetch,redis,da
   // Guard the existing library entry regardless of the recovery checkbox:
   // clearing it is not authorization to redispatch the same request.
   const privateVoicePreview=!!pg&&b?.action==='library-preview';
-  const recoverable=privateVoicePreview&&!!env.SKILL_CONFIG_ENCRYPTION_KEY&&b.recoverAudio===true;
+  const recoverable=privateVoicePreview&&privatePreviewRecovery&&b.recoverAudio===true;
   const recentKey=id=>'voice:private-preview:'+digest([actor.iss,env.SKILL_SESSION_AUDIENCE,actor.sub,id]);
   const voiceOwner=review?{sub:b.ownerId}:actor;
   let runtime=await configs.runtime(),config=settings({...runtime,VOICE_ENABLED:'true'});
@@ -250,7 +251,7 @@ export function createAvatarVoiceService({env=process.env,fetcher=fetch,redis,da
   if(!config)throw fail(503,'声音服务尚未配置，请联系管理员接入声音渠道、预制音色和积分费率。');
   if(req.method==='GET'){
    const speech=config.modelRef?await resolveVoiceModelConfig(config.modelRef,env,redis):null;
-   return {enabled,privatePreviewRecovery:!!pg&&!!env.SKILL_CONFIG_ENCRYPTION_KEY,presets:enabled?config.presets.map(({id,name,description})=>({id,name,description})):[],cloneEnabled:config.cloneEnabled,
+   return {enabled,privatePreviewRecovery,presets:enabled?config.presets.map(({id,name,description})=>({id,name,description})):[],cloneEnabled:config.cloneEnabled,
    clonePoints:config.cloneRate/10000,...(speech?.protocol==='qwen-audio-tts'?{cloneFormat:'wav'}:{}),previewPoints:speech?.protocol==='qwen-audio-tts'?0:config.modelRef?await resolveVoiceModelRate(config.modelRef,env,redis):config.previewRate/10000,
     previewUnit:speech?.protocol==='qwen-audio-tts'?'token':config.modelRef?'second':'request',
     ...(speech?.protocol==='qwen-audio-tts'?{tokenRates:{inputRate:speech.inputRate,outputRate:speech.outputRate}}:{})};
@@ -262,7 +263,9 @@ export function createAvatarVoiceService({env=process.env,fetcher=fetch,redis,da
   }
   // Read only: reopening the modal or downloading cannot submit, reserve or debit.
   async function recent(id,expectedId,fp){
-   if(!pg||!config.cloneEnabled||!safeId(id)||!await ownVoice(actor,id))return null;
+   // Recovery is optional. Its absence must not prevent authorized reads
+   // or metadata-only voice management when there is no wallet transport.
+   if(!privatePreviewRecovery||!config.cloneEnabled||!safeId(id)||!await ownVoice(actor,id))return null;
    const key=recentKey(id),raw=await (redis||redisClient(runtime,fetcher))(['GET',key]);
    if(!raw)return null;
    const revision=runtime.VOICE_CONFIG_REVISION??0;
@@ -329,8 +332,10 @@ export function createAvatarVoiceService({env=process.env,fetcher=fetch,redis,da
    await upstream(config,'/voices/'+encodeURIComponent(voice.provider),'DELETE');
    if(pg){
     await pg.remove(b.id,actor.sub);
-    // The authorization row is already gone even if the expiry store is down.
-    await (redis||redisClient(runtime,fetcher))(['DEL',recentKey(b.id)]).catch(()=>{});
+    // Authorization is already revoked. Clear the optional encrypted cache
+    // when available; both an unconfigured client (a synchronous throw) and
+    // an unavailable cache must not misreport an already committed deletion.
+    try{await (redis||redisClient(runtime,fetcher))(['DEL',recentKey(b.id)])}catch{/* The short-lived slot remains unreadable. */}
     return {deleted:true};
    }
    db.prepare('DELETE FROM voices WHERE id=? AND owner=?').run(b.id,actor.sub);
