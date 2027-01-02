@@ -18,7 +18,7 @@ import {teachingSnapshot} from './teaching-fixture.ts';
 test('teacher paperless tasks: shared registration, original gateway debit, independent receipt and revocation',async t=>{
  let server,gateway;
  t.after(async()=>{if(server?.listening){server.close();await server.teachingClosed}await gateway?.close()});
- const {pool,request,authorization,env,courseId,otherCourseId}=await teachingTestServer(t,{browser:false});
+ const {origin:backend,pool,request,authorization,env,courseId,otherCourseId}=await teachingTestServer(t,{browser:false});
  const walletRedis=await teachingTestWallet(t);let afterHold,atDispatch;
  const redis=async command=>{
   const result=await walletRedis(command);
@@ -93,6 +93,10 @@ test('teacher paperless tasks: shared registration, original gateway debit, inde
  assert.equal((await send({...lookup,teacherTask:undefined,teachingActor:undefined},200)).state,'unknown');
  assert.equal(calls,1);assert.equal(await redis(['LLEN','skill:usage:'+owner]),1);
  assert.equal(await redis(['GET',wallet]),'960000');
+ if(process.env.DIGITAL_AVATAR_COURSE_REFRESH_EDGE==='1'){
+  const {verifyCourseRefresh}=await import('./course-refresh-edge.mjs');
+  await verifyCourseRefresh({backend,gateway:'http://127.0.0.1:'+server.address().port,authorization,issuer:env.SKILL_SESSION_ISSUER,courseId,userId:owner,role:'教师端',id:record.id,answer:'本节课讨论独立课程原件。'});
+ }
  async function task(question,mode='备课',extra={}){
   const p={...prompt,mode,prompt:question},id=randomUUID(),d=(await teachingReceiptQuery({...tag,...p,id})).digest;
   const businessDigest=await business(p);

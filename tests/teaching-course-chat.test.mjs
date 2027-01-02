@@ -14,7 +14,7 @@ import {teachingSnapshot} from './teaching-fixture.ts';
 test('private student course AI history survives a lost settlement reply and service restart',async t=>{
  let calls=0,server,tutorReply;
  t.after(async()=>{if(server?.listening)await close()});
- const {env,request,pool,courseId,otherCourseId,authorization}=await teachingTestServer(t,{browser:false});
+ const {origin:backend,env,request,pool,courseId,otherCourseId,authorization}=await teachingTestServer(t,{browser:false});
  // Execute the actual billing scripts in Redis. Only model inference is stubbed.
  const container=await new GenericContainer('redis:7-alpine')
   .withWaitStrategy(Wait.forLogMessage('Ready to accept connections')).start();
@@ -86,6 +86,14 @@ test('private student course AI history survives a lost settlement reply and ser
   assert.ok(Date.parse(entry.askedAt)<Date.parse(entry.answeredAt));
   assert.equal(await redis(['GET','course-ai:receipt:'+sub+':'+body.id]),null);
   assert.ok(await redis(['GET',scope+':receipt:'+sub+':'+body.id]));
+  const receipt='/chat-receipts/'+body.id;
+  const beforeCredit=await redis(['GET','wallet:units:'+sub]);
+  assert.deepEqual(await read(sub,receipt),{state:'complete',discussionId:entry.id});
+  assert.deepEqual(await read(peer,receipt),{state:'unknown'});
+  assert.deepEqual(await read(sub,'/chat-receipts/'+randomUUID()),{state:'unknown'});
+  assert.equal((await request(teacher,root+receipt)).status,404);
+  assert.equal((await request(sub,'/courses/'+otherCourseId+receipt)).status,404);
+  assert.equal(await redis(['GET','wallet:units:'+sub]),beforeCredit);
   assert.ok(!JSON.stringify(history).includes('只用于推理'));
   for(const actor of [teacher,peer]){
    assert.equal((await read(actor)).total,0);
@@ -103,6 +111,10 @@ test('private student course AI history survives a lost settlement reply and ser
   assert.ok(own.timeline.items.every(e=>e.details.discussionId===entry.id));
   assert.ok(!JSON.stringify(own).includes(answer));
   assert.equal((await read(peer,'/study')).questions,0);
+ if(process.env.DIGITAL_AVATAR_COURSE_REFRESH_EDGE==='1'){
+  const {verifyCourseRefresh}=await import('./course-refresh-edge.mjs');
+  await verifyCourseRefresh({backend,gateway:'http://127.0.0.1:'+server.address().port,authorization,issuer:env.SKILL_SESSION_ISSUER,courseId,userId:sub,role:'学生端',id:body.id,answer});
+ }
   assert.equal(calls,1);
  });
  await t.test('already settled AI answer supports a source-bound edited note without a new charge',async()=>{

@@ -52,7 +52,8 @@ import {reviewRequestInput,reviewRequestSchema,reviewRequestsSchema} from '../..
 import {studyRequestQuery} from '../../shared/study-events.ts';
 import {alertDecisionSchema,alertsQuery,alertsSchema} from '../../shared/teaching-alerts.ts';
 import {alerts} from './alerts.ts';
-import {learning,quizHistory} from './learning-read.ts';
+import {learning,quizHistory,settledCourseChat} from './learning-read.ts';
+import {courseChatReceipt} from '../../shared/course-chat-recovery.ts';
 import {interventions,intervention} from './intervention-read.ts';
 import {experiments,experimentRun,experimentAttachment} from './experiment-read.ts';
 import {
@@ -303,6 +304,11 @@ export function createTeachingApp(pool:Pool,authenticate:Auth,publicOrigin:strin
   if(work.paperVersion===2&&!modern)
    fail(409,'这份试卷包含新版题型，请升级教学页面后重新打开。');
   return c.json(workSchema.parse(work),200);
+ });
+ app.openapi(createRoute({method:'get',path:'/courses/{courseId}/chat-receipts/{requestId}',
+  request:{headers,params:courseParams.extend({requestId:z.uuid()})},responses:response(courseChatReceipt)}),async c=>{
+  const {courseId,requestId}=c.req.valid('param');
+  return c.json(await settledCourseChat(pool,c.get('actor'),courseId,requestId),200);
  });
  const tasks='/courses/{courseId}/teacher-tasks';
  app.openapi(createRoute({method:'get',path:tasks,request:{headers,params:courseParams},responses:response(teacherTaskList)}),

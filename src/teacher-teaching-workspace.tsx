@@ -10,6 +10,7 @@ import {teachingQuestionLimit,teachingQuestionTooLong} from '../shared/teaching-
 import {courseDisplayLabel} from './course-display';
 import {commitTeachingTurn,isTeachingTurnCommitted} from './teaching-intelligence';
 import {saveSchoolQuizDrafts} from './school-teacher-quiz-drafts';
+import {forgetCourseTurn} from './school-course-pending';
 import {SchoolTeacherReceipts} from './school-teacher-receipts';
 import {readTeacherReceipt,readTeacherTasks} from './school-teacher-tasks';
 import {courseAIConfig} from './course-ai-gateway';
@@ -821,6 +822,7 @@ export function TeacherTeachingWorkspace({initialFreeAvatarId,initialFreeConvers
      setStore(next);
     }
     setHistoryLimit(20);
+    forgetCourseTurn(store.school,course.id,request.id);
     setFeedback(schoolReview?'已生成答疑草稿，请核对后再启用。':'教学内容已生成，可通过原任务核对用量与结果。');
     return latestStore.current.personal[user.id].courseChats?.find(m=>m.teachingRequestId===request.id)?.teachingResult;
    }
