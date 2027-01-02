@@ -24,7 +24,7 @@ export const sendMessageSchema=z.strictObject({
 export const roomSchema=createRoomSchema.extend({
  conversationId:z.uuid(),ownerId:name,participants:z.array(name).min(1).max(21),isGroup:z.boolean(),
  groupCapabilityNotice:z.string().optional(),
- ownerRole:z.enum(['学生端','教师端']).optional(),
+ personalAvatarId:z.uuid().optional(),ownerRole:z.enum(['学生端','教师端']).optional(),
  assignments:z.record(z.string(),z.string()).optional(),
  groupPreview:z.strictObject({createdAt:z.iso.datetime().optional(),count,last:z.string().optional()}).optional(),
  revision:id,updatedAt:z.iso.datetime(),favorite:z.boolean().optional(),archivedAt:z.iso.datetime().optional(),preferenceRevision:id.optional(),
@@ -55,7 +55,7 @@ export type CreateRoom=z.infer<typeof createRoomSchema>;
 export type SendMessage=z.infer<typeof sendMessageSchema>;
 export type ChangeParticipants=z.infer<typeof changeParticipantsSchema>;
 export type RoomPreference=z.infer<typeof roomPreferenceSchema>;
-export type ConversationCommandBody=CreateRoom|SendMessage|ChangeParticipants|RoomPreference;
+export type ConversationCommandBody=Record<string,never>|import('./personal-studio.ts').PersonalCommand|CreateRoom|SendMessage|ChangeParticipants|RoomPreference;
 export type ConversationReceipt=z.infer<typeof conversationReceiptSchema>;
 export type ConversationTask=z.infer<typeof conversationTaskSchema>;
 export type ConversationModels=z.infer<typeof conversationModelsSchema>;

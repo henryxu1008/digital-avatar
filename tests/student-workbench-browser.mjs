@@ -1,9 +1,10 @@
 import {legacySeedStore as seedStore} from './legacy-demo-store.ts';
 import {openDemoPage,startDemoServer} from './demo-vite.mjs';
 import {chromium} from 'playwright';
-import {editPersistedStore,readPersistedStore} from './persisted-store.mjs';
+import {editPersistedStore,readPersistedStore,waitForStored} from './persisted-store.mjs';
 import assert from 'node:assert/strict';
 import {STORE_KEY} from '../src/identity.ts';
+import {emptyRouting} from '../src/model-routing.ts';
 
 const server=await startDemoServer('student-workbench'),{origin}=server;
 let browser;
@@ -22,6 +23,21 @@ try {
  await root.getByRole('heading',{name:'AI学习工作台'}).waitFor();
  await root.getByLabel('工作台当前课程').waitFor();
  assert.equal(await root.getByRole('button',{name:'打开课程专属商品'}).count(),0);
+ await root.getByRole('button',{name:'自由对话',exact:true}).click();
+ await root.locator('.student-free-conversation').getByRole('heading',{name:'自由对话',exact:true}).waitFor();
+ assert.equal(await root.getByLabel('目标分身').inputValue(),'101','student free mode selects an existing personal avatar');
+ assert.equal(await root.locator('.student-free-avatar-name').innerText(),'甲的学习伙伴','chat header reflects the selected knowledge owner');
+ assert.equal(await root.getByLabel('保存到知识库').isDisabled(),true,'knowledge saving remains unavailable until a knowledge base is linked');
+ assert.equal(await root.getByRole('button',{name:'自由对话',exact:true}).getAttribute('aria-pressed'),'true');
+ assert.equal(await root.locator('.study-scene-bar').isVisible(),false,'course learning scenes stay out of free conversation');
+ assert.equal(await root.getByLabel('工作台当前课程').count(),0,'free conversation does not imply course context');
+ assert.equal(await root.getByRole('button',{name:'保存到个人记忆',exact:true}).count(),0,'no save action before an assistant reply');
+ await p.setViewportSize({width:390,height:844});
+ assert.equal(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true,'free mode fits mobile viewport');
+ await root.getByRole('button',{name:'课程学习',exact:true}).click();
+ await root.locator('.study-scene-bar').waitFor();
+ assert.equal(await root.getByRole('button',{name:'课程学习',exact:true}).getAttribute('aria-pressed'),'true');
+ await p.setViewportSize({width:1440,height:900});
  await root.getByRole('button',{name:'Studio 创作',exact:true}).click();
  await root.locator('.wb-studio').waitFor();assert.ok(await root.locator('.wb-studio').boundingBox());
  await root.locator('.wb-studio-close').click();
@@ -37,8 +53,7 @@ try {
   await root.getByText('请先选择学习来源',{exact:true}).waitFor();
   await sourcePanel.getByRole('button',{name:'全选'}).click();
  }
- const memory=root.getByRole('switch',{name:'课程学习记忆'});
- const wasEnabled=await memory.isChecked();await memory.setChecked(!wasEnabled);await memory.setChecked(wasEnabled);
+ assert.equal(await root.getByRole('switch',{name:'课程学习记忆'}).count(),0);
  assert.equal(await root.getByRole('button',{name:/音频播客/}).count(),0);
  await root.getByRole('button',{name:'Studio 创作',exact:true}).click();
  const studio=root.locator('.wb-studio .studio').first();
@@ -76,7 +91,7 @@ try {
  await quizPicker.getByRole('button',{name:'取消',exact:true}).click();
  await other.close();
  await root.getByRole('button',{name:'课后复习',exact:true}).click();
- await root.locator('textarea').fill('请总结本章重点');
+ await root.getByLabel('学习问题').fill('请总结本章重点');
  await root.getByRole('button',{name:'发送',exact:true}).click();
  await root.getByText('请总结本章重点',{exact:true}).waitFor();
  await p.setViewportSize({width:800,height:850});
@@ -88,6 +103,31 @@ try {
  await root.locator('.wb-mobile-tabs').getByRole('button',{name:'AI对话'}).click();
  assert.equal(await root.locator('.wb-chat').isVisible(),true);
  assert.equal(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+ await editPersistedStore(p,s=>{s.models=[{id:901,provider:'校内',name:'free-test-model',enabled:true,connection:{kind:'local-compatible',endpoint:'http://localhost:9876/v1'},inputs:['text'],outputs:['text'],tasks:['chat'],pointRates:{inputRate:'1',outputRate:'2'}}];s.modelRouting={...emptyRouting(),automaticRouting:true};s.personal.S001.knowledgeBases=[{id:'student-free-kb',avatarId:101,name:'学习伙伴知识库',intro:'',entries:[],createdAt:new Date().toISOString(),updatedAt:new Date().toISOString()}]});
+ await p.reload();await root.getByRole('heading',{name:'AI学习工作台'}).waitFor();
+ await p.route('http://localhost:9876/v1/chat/completions',route=>route.fulfill({json:{model:'free-test-model',choices:[{message:{content:'自由对话测试回复'}}],usage:{prompt_tokens:10,completion_tokens:8}}}));
+ await root.getByRole('button',{name:'自由对话',exact:true}).click();
+ if(process.env.STUDENT_FREE_WORKBENCH_SCREENSHOT)await p.screenshot({path:process.env.STUDENT_FREE_WORKBENCH_SCREENSHOT,fullPage:true});
+ const freeInput=root.getByLabel('会话消息');await freeInput.fill('给我一个学习方法建议');
+ await root.getByRole('button',{name:/发送/}).click();
+ await root.getByText('自由对话测试回复',{exact:true}).waitFor();
+ await root.getByRole('button',{name:'保存到知识库',exact:true}).click();
+ await root.getByRole('textbox',{name:'可直接编辑的 AI 回复'}).waitFor();
+ await root.getByRole('button',{name:'保存到知识库',exact:true}).click();
+ await waitForStored(p,s=>s.personal.S001.knowledgeBases[0].entries.some(entry=>entry.content.includes('自由对话测试回复')));
+ await root.getByRole('button',{name:'保存到个人记忆',exact:true}).click();
+ await root.getByRole('button',{name:'保存到个人记忆',exact:true}).click();
+ const saved=await waitForStored(p,s=>s.personal.S001.memories.some(memory=>memory.scope==='分身级'&&memory.avatarId===101&&memory.title==='给我一个学习方法建议'&&memory.content==='自由对话测试回复'));
+ assert.ok(saved.personal.S001.memories.some(memory=>memory.scope==='分身级'&&memory.avatarId===101&&memory.title==='给我一个学习方法建议'&&memory.content==='自由对话测试回复'));
+ assert.equal(saved.personal.S001.memorySettings.enabled,true,'saving personal memory enables memory for this avatar');assert.equal(saved.personal.S001.memorySettings.disabledAvatarIds.includes(101),false);
+ assert.ok(saved.personal.S001.knowledgeBases[0].entries.some(entry=>entry.content.includes('自由对话测试回复')),'assistant reply can be saved to the selected avatar knowledge base');
+ await freeInput.fill('切换模式后保留这条草稿');
+ await root.getByRole('button',{name:'课程学习',exact:true}).click();
+ assert.equal(await root.locator('.student-free-conversation').isVisible(),false);
+ await root.getByRole('button',{name:'自由对话',exact:true}).click();
+ assert.equal(await root.locator('.student-free-conversation').isVisible(),true);
+ assert.equal(await freeInput.inputValue(),'切换模式后保留这条草稿');
+ await root.getByText('自由对话测试回复',{exact:true}).waitFor();
  assert.deepEqual(errors,[]);
  console.log('Student workbench desktop, mobile, scene and messaging passed');
 }finally{await browser?.close();await server.close()}

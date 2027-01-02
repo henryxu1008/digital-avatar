@@ -111,9 +111,10 @@ try{
  await page.addInitScript(instrument,learningDB);
  await page.reload();
  await rows.first().waitFor();
+ await button(workspace,'查看历史笔记、报告及其他成果').click();
  const batches=await page.evaluate(()=>learningTrace.batches);
  assert.ok(batches.length>1&&batches.every(n=>n<=catalogPageSize),JSON.stringify(batches));
- await workspace.getByLabel('产物类型').selectOption({label:'学习笔记快照'});
+ await workspace.getByLabel('成果类型').selectOption({label:'学习笔记快照'});
  await rows.first().getByText(notes[0].title,{exact:true}).waitFor();
  assert.equal(await rows.count(),10);
  await button(workspace.locator('.artifact-pagination'),'下一页').click();
@@ -153,7 +154,7 @@ try{
  assert.ok(reads.includes(notes.at(-1).id));
  assert.ok(!reads.includes('hidden'));
  await button(workspace,'清除筛选').click();
- await workspace.getByLabel('产物类型').selectOption({label:'学习笔记快照'});
+ await workspace.getByLabel('成果类型').selectOption({label:'学习笔记快照'});
  await rows.first().getByText(notes[0].title,{exact:true}).waitFor();
  assert.equal(await rows.count(),10);
  assert.equal((await bodyReads()).length,reads.length);

@@ -15,6 +15,27 @@ import {outlinePrompt,readOutlineResult} from '../shared/studio-outline.mjs';
 import {quizSources} from './student-quiz-ai';
 import type {StudioKind,StudioOutput} from './studio-tasks';
 
+import {generalRoute} from './general-conversation';
+import {authorizeToken} from './token-accounting';
+import {contentBlocked} from './content-safety';
+import {personalSpec,type PersonalSpec} from '../shared/personal-studio.ts';
+import {personalPrompt,personalInput,personalOutputLimit,readPersonalOutput} from '../shared/personal-studio-format.mjs';
+
+// Browser demo is deliberately limited to the development loopback connector.
+// Campus paid work always uses the authenticated, recoverable school ledger.
+export async function generateLocalPersonalStudio(store:Store,user:User,spec:PersonalSpec,signal:AbortSignal){
+ personalSpec.parse(spec);
+ if(store.school||user.role!=='学生端'||!import.meta.env?.DEV||contentBlocked(store,spec.content,'对话输入'))throw Error('请登录学校账号后生成个人学习资源。');
+ const route=generalRoute(store,user,spec.content,false);
+ if(!route?.local)throw Error('本地演示仅使用本机模型；请登录学校账号使用平台模型。');
+ const auth=authorizeToken(store,user,route.model.id,'个人创作','个人');
+ if(!auth)throw Error('模型或积分暂不可用。');
+ const result=await requestModelConnection(route.connection,route.model.name,'',[
+  {role:'system',content:personalPrompt(spec)},{role:'user',content:JSON.stringify(personalInput(spec))}],signal,true,undefined,personalOutputLimit(spec));
+ const output=readPersonalOutput(spec,result.text);
+ if(!output)throw Error('模型返回的学习资源未通过内容校验。');
+ return {auth,result,output};
+}
 export async function studioModel(store:Store,user:User,courseId:number,mode:string,signal:AbortSignal){
  const scene=mode as '课后复习';
  const route=resolveModelRoute(store,user,scene,courseId,true);

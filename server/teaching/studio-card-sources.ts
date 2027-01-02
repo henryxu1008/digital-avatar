@@ -13,6 +13,7 @@ export async function requireStudioCardSources(client:PoolClient,actor:Actor,cou
  if(!isCardDeckPlan(plan)||course.course_id!==plan.courseId||course.iss!==actor.iss||
   !Array.isArray(plan.sourceRefs)||!plan.sourceRefs.length||plan.sourceRefs.length>12)
   fail(409,'缺少知识卡片原件版本。');
+ if(plan.teacherConversation&&actor.role!=='教师端')fail(403,'需要本课程的教师授权。');
  const refs=plan.sourceRefs,names=[...new Set(plan.sources.map(s=>s.material))];
  if(names.length!==refs.length||new Set(refs.map(r=>r.material)).size!==refs.length||
   !refs.every(r=>names.includes(r.material)&&course.materials.includes(r.material)))

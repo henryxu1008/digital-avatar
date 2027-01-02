@@ -85,25 +85,22 @@ test('memory digest keeps duplicate checks correct and an explicit edit detaches
  assert.equal(matchesMemoryText(changed,input.content),false);
 });
 
-test('course recall verifies the selected memory and keeps learning point provenance through suppression and resumption',()=>{
- let s=legacySeedStore();
- const u=activeUser(s,'S001'),point='案例分析',evidence=[{point,ref:'original'}];
- s=setCourseMemoryEnabled(s,u,1,true);
- s=syncCourseLearningMemories(s,u,1,evidence);
- const original=s.personal.S001.memories[0];
- const {row,cell}=summarize('memory',{...original,learningPoint:undefined});
+test('retired course memory stays available as an original record but never changes new chat or its evidence',()=>{
+ const s=legacySeedStore(),u=activeUser(s,'S001');
+ const original={id:'archived',scope:'用户级',courseId:1,title:'历史学习记录',content:'只属于旧记忆的词条',
+  source:'学习记录',sourceRefs:['course:1:original'],enabled:true,createdAt:'2026-01-01',updatedAt:'2026-01-01'};
+ const {row,cell}=summarize('memory',original);
  s.personal.S001.memories=[row];
+ const history=[{id:'course-summary-old',courseId:1,turnIds:[1],sources:[],createdAt:'2026-01-01',status:'已完成',method:'本地原文摘录',content:'原摘要'}];
+ s.personal.S001.courseSummaryTasks=history;
+ assert.equal(setCourseMemoryEnabled(s,u,1,true),s);
+ assert.equal(syncCourseLearningMemories(s,u,1,[{point:'新证据',ref:'new'}]),s);
  const input={q:'例题',courseId:1,mode:'课后复习',sources:[s.courses[0].materials[0]]};
- assert.equal(recordCourseChat(s,u,input),s);
- assert.equal(recordCourseChat(s,u,input,[{...original,content:'其他用户'}]),s);
- const next=recordCourseChat(s,u,input,[joinResource(row,cell)]);
- assert.match(next.personal.S001.courseChats.at(-1).a,/【本人课程学习记忆】需复习：案例分析/);
- s=syncCourseLearningMemories(s,u,1,[]);
- assert.equal(s.personal.S001.memories[0].suppressed,true);
- s=syncCourseLearningMemories(s,u,1,[{point,ref:'new'}]);
- assert.equal(s.personal.S001.memories.length,1);
- const current=s.personal.S001.memories[0];
- assert.deepEqual(current.sourceRefs,['course:1:original','course:1:new']);
- assert.equal(joinResource(current,cell).content,original.content);
- assert.equal(current.suppressed,false);
+ const next=recordCourseChat(s,u,input);
+ assert.notEqual(next,s);
+ assert.doesNotMatch(next.personal.S001.courseChats.at(-1).a,/本人课程学习记忆|只属于旧记忆的词条/);
+ assert.equal(next.personal.S001.courseSummaryTasks,history);
+ // The historical resource reader derives a display-only learning point; all original fields must survive unchanged.
+ assert.deepEqual(joinResource(next.personal.S001.memories[0],cell),{...original,learningPoint:original.content});
+ assert.equal(next.personal.S001.memories.length,1);
 });

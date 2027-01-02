@@ -17,7 +17,7 @@ export function memoryStore(db,pool,realm){
    // Grant changes and version checks serialize only during database writes.
    // Never hold a connection or a lock while calling a provider.
    await c.query('SELECT pg_advisory_xact_lock(hashtextextended($1,0))',['memory:'+realm]);
-   return context.run(c,work);
+   return context.run(c,()=>work(c));
   });
   return serial(async()=>{
    db.exec('BEGIN IMMEDIATE');

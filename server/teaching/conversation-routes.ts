@@ -11,6 +11,8 @@ import {inTransaction,lockSchool} from './db.ts';
 import {listRooms,readRoom,writeRoom,conversationReceipt,type Write} from './conversations.ts';
 import {readTask,type Conversations} from './conversation-tasks.ts';
 
+import {personalStudioPath,personalCommand,personalList,personalDetail} from '../../shared/personal-studio.ts';
+import {listPersonalStudio,personalStudioItem} from './personal-studio.ts';
 const headers=z.object({'x-teaching-actor':z.string().min(1)});
 const write=headers.extend({'idempotency-key':z.uuid()});
 const json=<T extends z.ZodType>(schema:T)=>({'application/json':{schema}});
@@ -29,6 +31,20 @@ export function registerConversations(app:OpenAPIHono<Env,{},typeof teachingBase
   if(result.taskId)service?.kick();
   return result;
  }
+ app.openapi(createRoute({method:'post',path:personalStudioPath,request:{headers:write,body:payload(personalCommand)},responses:receipt}),
+  async c=>c.json(await save(c.get('actor'),c.req.valid('header')['idempotency-key'],{kind:'personalStudio',body:c.req.valid('json')}),200));
+ app.openapi(createRoute({method:'get',path:personalStudioPath,request:{headers,query:z.object({page:cursor.default(1)})},responses:response(personalList)}),
+  async c=>c.json(await listPersonalStudio(pool,c.get('actor'),c.req.valid('query').page),200));
+ app.openapi(createRoute({method:'get',path:personalStudioPath+'/models',request:{headers},responses:response(conversationModelsSchema)}),
+  async c=>{const a=c.get('actor');await inTransaction(pool,async client=>lockSchool(client,a));
+   const cfg=service?.config;
+   const items=a.role==='学生端'&&cfg?.enabled&&cfg.issuer===a.iss?await cfg.gateway.models(a,'通用对话'):[];
+   return c.json(conversationModelsSchema.parse({items}),200);
+  });
+ app.openapi(createRoute({method:'get',path:personalStudioPath+'/{id}',request:{headers,params},responses:response(personalDetail)}),
+  async c=>c.json(await personalStudioItem(pool,c.get('actor'),c.req.valid('param').id),200));
+ app.openapi(createRoute({method:'post',path:personalStudioPath+'/{id}/remove',request:{headers:write,params,body:payload(z.strictObject({}))},responses:response(personalDetail)}),
+  async c=>c.json(await personalStudioItem(pool,c.get('actor'),c.req.valid('param').id,true),200));
  app.openapi(createRoute({method:'get',path,request:{headers,query:z.object({page:cursor.default(1)})},responses:response(roomsSchema)}),
   async c=>c.json(roomsSchema.parse(await listRooms(pool,c.get('actor'),c.req.valid('query').page)),200));
  app.openapi(createRoute({method:'get',path:path+'/models',request:{headers},responses:response(conversationModelsSchema)}),

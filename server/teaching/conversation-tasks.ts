@@ -1,7 +1,9 @@
 import type {Pool,PoolClient} from 'pg';
+import {personalInput} from '../../shared/personal-studio-format.mjs';
+import {personalSpec,personalOutput,type PersonalSpec} from '../../shared/personal-studio.ts';
 import {gatewayContinuationMs} from '../../shared/gateway-limits.mjs';
 import type {ConversationModels,ConversationTask,SendMessage} from '../../shared/conversation-api.ts';
-import {fail,TeachingError,type Actor} from './context.ts';
+import {fail,TeachingError,PersonalStudioOutputRejected,type Actor} from './context.ts';
 import {inTransaction} from './db.ts';
 import {recoveryTask,transientBeforeDispatch} from './recovery-log.ts';
 import {digest} from './digest.ts';
@@ -13,9 +15,9 @@ import type {PublicationPolicy} from './library-graph.ts';
 type ModelReply={digest:string;text:string;points:number};
 type MarketAccess=typeof import('./market-calls.ts').workerAccess;
 type Grant=Awaited<ReturnType<MarketAccess>>;
-type Call={service?:Grant['service'];id:string;courseId?:number;modelId:number;revision:number;input:string};
+type Call={personalStudio?:PersonalSpec;service?:Grant['service'];id:string;courseId?:number;modelId:number;revision:number;input:string};
 export type ConversationGateway={
- models:(a:Actor)=>Promise<ConversationModels['items']>;
+ models:(a:Actor,scene?:'通用对话')=>Promise<ConversationModels['items']>;
  invoke:(a:Actor,request:Call,callbacks:{signal:AbortSignal;begin:(digest:string)=>Promise<void>;
   commit?:<T>(run:()=>Promise<T>)=>Promise<T>;delta:(text:string)=>Promise<void>;verify:()=>Promise<void>})=>Promise<ModelReply>;
  lookup:(a:Actor,id:string)=>Promise<ModelReply|undefined>;
@@ -31,7 +33,7 @@ export type ConversationConfig={
 type Job={
  attachments:SendMessage['attachments'];
  id:string;room_id:string;iss:string;author_id:string;author_role:Actor['role'];course_id:number|null;
- plan:NonNullable<SendMessage['generate']>&{market?:string};message_seq:number;request_digest:string|null;lease:string;
+ plan:NonNullable<SendMessage['generate']>&{market?:string;personalStudio?:Omit<PersonalSpec,'content'>};message_seq:number;request_digest:string|null;lease:string;
  references_used?:Proof;
  session_ref:Buffer|null;expires_at:Date|null;status:ConversationTask['status'];points:string|null;
 };
@@ -44,7 +46,8 @@ async function authorize(c:PoolClient,j:Job,config:ConversationConfig,policy?:Pu
   if(!config.market)return fail(403,'服务市场已停用。');
   return {grant:await config.market(c,j.id),discussion:undefined};
  }
- const current=await accessRoom(c,actor,j.room_id,true);
+ const current=await accessRoom(c,actor,j.room_id,true,!!j.plan.personalStudio);
+ if(j.plan.personalStudio&&(actor.role!=='学生端'||j.course_id!==null||current.room.isGroup||current.room.ownerId!==j.author_id||current.room.participants.length!==1||j.attachments?.length||Object.keys(j.plan.selection).length))return missing();
  await verifyTaskSession(c,actor,j.session_ref);
  if(!j.attachments)return missing();
  await authorizeMessageFiles(c,actor,j.attachments,policy);
@@ -125,6 +128,10 @@ async function prepare(pool:Pool,j:Job,config:ConversationConfig,policy?:Publica
   await locked(c,j);
   await append(c,j.id,kind,text);
  });
+ if(j.plan.personalStudio){
+  const spec=personalSpec.parse({...j.plan.personalStudio,content:current.question});
+  return {request:{id:j.id,modelId:j.plan.modelId,revision:j.plan.revision,input:JSON.stringify(personalInput(spec)),personalStudio:spec},proof:{citations:[]},emit};
+ }
  const prepared=grant?.official?{context:JSON.stringify(grant.official),citations:[],voice:undefined}:await runAgent(pool,grant?.seller??actor,grant?.selection??j.plan.selection,current.question,{policy,
   emit:e=>emit(e.kind,e.tool+(e.phase==='start'?' · 开始':' · 完成'))});
  const {context,citations,voice}=prepared;
@@ -184,7 +191,7 @@ async function processJob(pool:Pool,config:ConversationConfig,policy:Publication
   if(j.request_digest)result=await gateway.lookup(actor,j.id);
   else{
    const {request,proof,emit}=await prepare(pool,j,config,policy);
-   result=await gateway.invoke(actor,request,{signal,verify,delta:text=>emit('delta',text),
+   result=await gateway.invoke(actor,request,{signal,verify,delta:text=>j.plan.personalStudio?Promise.resolve():emit('delta',text),
     // Linearize the final payment with withdrawal and roster changes.
     // The P4 journal uses its own pool and a durable original task id.
     commit:async run=>{
@@ -213,6 +220,7 @@ async function processJob(pool:Pool,config:ConversationConfig,policy:Publication
    throw Error('No matching receipt');
   const {answer,citations}=JSON.parse(result.text);
   if(typeof answer!=='string'||!answer.trim())throw Error('Invalid receipt');
+  if(j.plan.personalStudio){const resource=personalOutput.parse(JSON.parse(answer));if(resource.kind!==j.plan.personalStudio.kind)throw Error('Mismatched Studio receipt');}
   const {points}=result;
   const used=j.references_used!;
   const references={...used,citations:used.citations.filter((_,i)=>citations?.includes('D'+(i+1)))};
@@ -241,14 +249,21 @@ async function processJob(pool:Pool,config:ConversationConfig,policy:Publication
    return;
   }
   const revoked=permissionError(error);
-  const status=revoked?'revoked':j.request_digest?'uncertain':'failed';
-  const text=revoked?'授权或资源版本已变化，任务已停止。':status==='uncertain'?
+  // Only the trusted in-process gateway can prove a completed provider
+  // response was rejected before settlement, and only for this exact
+  // private Studio dispatch. All other errors after dispatch still recover
+  // exclusively through the original receipt, never resend.
+  const rejected=!!(j.plan.personalStudio&&j.request_digest&&!result&&error instanceof PersonalStudioOutputRejected&&
+   error.taskId===j.id&&error.digest===j.request_digest);
+  const status=revoked?'revoked':j.request_digest&&!rejected?'uncertain':'failed';
+  const text=revoked?'授权或资源版本已变化，任务已停止。':rejected?
+   '个人学习成果未通过结构或个人原文校验，本次不扣平台积分。可重新发起生成。':status==='uncertain'?
    '等待核对原任务的扣款回执，请勿重复提交。':'生成前检查未通过，请核对模型配置、额度和资料。';
   const settled=revoked&&result&&result.digest===j.request_digest?result:undefined;
   await inTransaction(pool,async c=>{
    await locked(c,j);
    await c.query(`UPDATE teaching.conversation_tasks SET status=$2,lease=NULL,delivery_pending=$3,points=$4,
-    lease_until=CASE WHEN $2='uncertain' THEN now()+interval '1 minute' END WHERE id=$1`,[j.id,status,!!settled,settled?.points]);
+    lease_until=CASE WHEN $2='uncertain' THEN now()+interval '1 minute' END WHERE id=$1`,[j.id,status,!!settled,rejected?0:settled?.points]);
    if(j.status!==status)await append(c,j.id,status,text);
   });
   if(settled)await acknowledge(pool,gateway,j).catch(()=>{});

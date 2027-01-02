@@ -1,37 +1,35 @@
 import {useState,useEffect,useRef,type ReactNode} from 'react';
-import {Activity,BookOpen,ChevronRight,Layers,MessageCircle,Plus,ShieldCheck,Sparkles,UserRound,Users} from 'lucide-react';
-import {courseIds,type Store,type User} from './identity';
+import {Activity,ChevronRight,Layers,MessageCircle,Plus,ShieldCheck,Sparkles,UserRound,Users} from 'lucide-react';
+import {type Store,type User} from './identity';
 import {routingFor} from './model-routing';
 import {labels,memoryCall,type Scope,type Snapshot,type Row,type Grant,type Answer} from './memory-client';
 import {MemoryConfig,MemoryPolicy} from './memory-config';
 import './open-console.css';
 import './remote-memory.css';
 
-const types=Object.keys(labels) as Scope[],colors=['#7062e5','#36b69b','#5297ee','#edaa48','#cb78cb'];
-const icons=[UserRound,Sparkles,BookOpen,MessageCircle,Users];
+const types=(Object.keys(labels) as Scope[]).filter(type=>type!=='course'),colors=['#7062e5','#36b69b','#5297ee','#edaa48'];
+const icons=[UserRound,Sparkles,MessageCircle,Users];
 const states={pending:'待审批',approved:'已授权',revoked:'已撤销',denied:'已拒绝'};
 const date=(n:number)=>new Date(n).toLocaleString('zh-CN',{hour12:false});
-type Props={store:Store;user:User;avatarId?:number;courseId?:number;startChat?:boolean};
+type Props={store:Store;user:User;avatarId?:number;startChat?:boolean};
 type Form={id?:string;version?:number;content:string;scope:Scope;space:string;turn?:number};
 type Dialog={title:string;row?:Row;form?:Form;reason?:string;body?:string;refs?:Answer['refs']};
 type Turn=Answer&{message:string;saved?:string;ignored?:boolean};
-export function RemoteMemory({store,user,avatarId,courseId,startChat}:Props){
- const admin=user.role==='管理端',teacher=user.role==='教师端';
- const tabs=admin?['运行概览','记忆引擎','模型配置','记忆治理','安全与策略']:['记忆概览','我的记忆',teacher?'教学画像':'学习画像','记忆设置'];
+export function RemoteMemory({store,user,avatarId,startChat}:Props){
+ const admin=user.role==='管理端';
+ const tabs=admin?['运行概览','记忆引擎','模型配置','记忆治理','安全与策略']:['记忆概览','我的记忆','记忆设置'];
  const [page,P]=useState(startChat?5:0),[state,S]=useState<Snapshot>(),[error,E]=useState(''),[busy,B]=useState(false);
  const [modal,M]=useState<Dialog>(),[search,Q]=useState(''),[filter,F]=useState(''),[message,T]=useState('');
- const [avatar,A]=useState(avatarId===undefined?'':'avatar:'+avatarId),[course,C]=useState(courseId===undefined?'':'course:'+courseId),[temporary,U]=useState(false);
+ const [avatar,A]=useState(avatarId===undefined?'':'avatar:'+avatarId),[temporary,U]=useState(false);
  const [session,H]=useState(()=>crypto.randomUUID()),[turns,L]=useState<Turn[]>([]);
  const ref=useRef<AbortController|null>(null),bottom=useRef<HTMLDivElement>(null);
  const avatarOptions=(store.personal[user.id]?.avatars||[]).map(a=>({value:'avatar:'+a.id,name:a.name}));
  const routing=routingFor(store),restricted=routing.restrictUsers&&!routing.allowedUserIds.includes(user.id);
- const courseOptions=store.courses.filter(c=>courseIds(store,user).includes(c.id)&&!routing.sensitiveCourseIds.includes(c.id))
-  .map(c=>({value:'course:'+c.id,name:c.name}));
- const blocked=restricted||!!course&&!courseOptions.some(o=>o.value===course)||!!avatar&&!avatarOptions.some(o=>o.value===avatar);
- const muted=state?.prefs.disabled.includes(avatar)||state?.prefs.disabled.includes(course);
+ const blocked=restricted||!!avatar&&!avatarOptions.some(o=>o.value===avatar);
+ const muted=state?.prefs.disabled.includes(avatar);
  const relationOptions=avatarOptions.map(a=>({...a,value:'relation:'+a.value}));
- const spaces={personal:'',avatar,course,session:'session:'+session,relation:avatar?'relation:'+avatar:''};
- const options={personal:[],avatar:avatarOptions,relation:relationOptions,course:courseOptions,session:[{value:spaces.session,name:'当前对话'}]};
+ const spaces={personal:'',avatar,course:'',session:'session:'+session,relation:avatar?'relation:'+avatar:''};
+ const options={personal:[],avatar:avatarOptions,relation:relationOptions,course:[],session:[{value:spaces.session,name:'当前对话'}]};
  function reset(){L([]);T('');H(crypto.randomUUID())}
  function go(n:number){if(temporary){reset();U(false)}P(n);E('');M(undefined);F('');Q('')}
  async function run(op='state',data:object={},done?:(v:Answer&{id:string;content:string})=>void){
@@ -68,6 +66,7 @@ export function RemoteMemory({store,user,avatarId,courseId,startChat}:Props){
  const detail=(m:Row)=>M({title:'记忆详情',row:m});
  const edit=(row?:Row)=>M({title:row?'编辑记忆':'新增记忆',form:row?{id:row.id,version:row.version,scope:row.scope,space:row.space||'',content:row.content||''}:{scope:'personal',content:'',space:''}});
  function item(m:Row){
+  if(m.scope==='course')return null;
   const i=types.indexOf(m.scope),Icon=icons[i],g=request(m);
   if(admin)return <div key={m.id}>{line(m.owner+' · '+labels[m.scope],m.id+' · '+date(m.changed),
    g?.state==='approved'?btn('查看正文',()=>view(g)):g?.state==='pending'?btn('待审批',()=>go(6)):btn('申请查看',()=>M({title:'申请查看',row:m,reason:''})))}</div>;
@@ -117,12 +116,12 @@ export function RemoteMemory({store,user,avatarId,courseId,startChat}:Props){
  function settings(short=false){
   const sw=(label:string,on:boolean,fn:()=>void)=><button className="mm-switch" role="switch" aria-label={label} aria-checked={on} disabled={busy} onClick={fn}/>;
   const change=(v:Partial<Snapshot['prefs']>)=>run('prefs',{...prefs,...v});
-  return <section>{header(<h2>{short?'分身记忆权限':'记忆偏好'}</h2>,short&&btn('管理设置 →',()=>go(3)))}
+  return <section>{header(<h2>{short?'分身记忆权限':'记忆偏好'}</h2>,short&&btn('管理设置 →',()=>go(tabs.indexOf('记忆设置'))))}
   {!short&&<>
    {line('在对话中使用记忆',s.policy.read?'允许将相关记忆发送给平台配置的模型':'管理员已关闭引用',sw('使用记忆',prefs.read,()=>change({read:!prefs.read})))}
    {line('自动提取',s.policy.auto?'分析对话并提供候选，确认后保存':'管理员已关闭自动提取',sw('自动提取',prefs.auto,()=>change({auto:!prefs.auto})))}
   </>}
-  {[...avatarOptions,...(short?[]:courseOptions)].map(o=><div key={o.value}>{line(o.name,o.value.startsWith('course')?'课程记忆':'分身记忆',sw(o.name,!prefs.disabled.includes(o.value),()=>{
+  {avatarOptions.map(o=><div key={o.value}>{line(o.name,'分身记忆',sw(o.name,!prefs.disabled.includes(o.value),()=>{
    const disabled=prefs.disabled.includes(o.value)?prefs.disabled.filter(x=>x!==o.value):[...prefs.disabled,o.value];
    change({disabled});
   }))}</div>)}
@@ -130,23 +129,17 @@ export function RemoteMemory({store,user,avatarId,courseId,startChat}:Props){
   {!short&&line('删除全部记忆','同时取消所有查看授权。',btn('清空记忆',()=>{if(confirm('永久清空本人记忆？'))run('clear',{},reset)},'mm-danger'))}
   </section>
  }
- function profile(){return <section><h2>{tabs[2]}</h2><p>仅展示本人确认的课程记录，敏感课程不参与云端记忆。</p>
-  {courseOptions.map(o=><div key={o.value}>{line(o.name,'课程学习记录',btn('进入对话 →',()=>{reset();C(o.value);A('');go(5)}))}
-   {rows.filter(m=>m.scope==='course'&&m.space===o.value).map(item)}</div>)}
-  {!courseOptions.length&&<p>暂无可用课程</p>}</section>}
  const select=(label:string,value:string,a:{value:string;name:string}[],fn:(v:string)=>void)=>
   <select aria-label={label} disabled={busy} value={value} onChange={e=>fn(e.target.value)}><option value="">{label}</option>{a.map(x=><option key={x.value} value={x.value}>{x.name}</option>)}</select>;
  function send(){
   const input=message.trim();if(!input||busy||blocked||!s.routes)return;
   const prior=turns.slice(-4).map(t=>t.message);
   const persona=store.personal[user.id]?.avatars.find(x=>'avatar:'+x.id===avatar);
-  const topic=courseOptions.find(x=>x.value===course)?.name;
-  void run('chat',{...spaces,message:input,temporary,prior,topic,persona:persona?{name:persona.name,style:persona.style}:undefined},v=>{T('');L(prev=>[...prev,{...v,message:input}])});
+  void run('chat',{...spaces,message:input,temporary,prior,persona:persona?{name:persona.name,style:persona.style}:undefined},v=>{T('');L(prev=>[...prev,{...v,message:input}])});
  }
  function chat(){
   return <section className="mm-chat">
-   {header(<div className="oactions">{select('通用对话',avatar,avatarOptions,x=>{reset();A(x);C('')})}
-    {select('不关联课程',course,courseOptions,x=>{reset();C(x);A('')})}</div>,
+   {header(<div className="oactions">{select('通用对话',avatar,avatarOptions,x=>{reset();A(x)})}</div>,
     <div className="oactions"><label><input type="checkbox" checked={temporary} disabled={busy} onChange={()=>{U(!temporary);reset()}}/> 临时会话</label>{btn('新对话',reset,'')}</div>)}
    <p>{temporary?'临时对话不读写记忆，退出清空消息。':s.policy.read&&prefs.read&&!muted?'使用当前范围的已启用记忆。':'记忆引用已关闭，可在记忆设置中开启。'}
     消息将发送至 {s.routes?.chat.provider} · {s.routes?.chat.model}。仅在当前页面保留消息，模型调用可能产生供应商费用。</p>
@@ -214,19 +207,18 @@ export function RemoteMemory({store,user,avatarId,courseId,startChat}:Props){
  {busy&&<p role="status">正在处理，请勿重复提交…</p>}
  {!s.routes&&<div className="mm-note">记忆模型未发布。{admin?'请从“模型配置”选择已配置的供应商模型。':'请联系管理员，现有记忆仍可管理。'}</div>}
  {s.stale>0&&<div className="mm-note">{s.stale} 条记忆等待更新索引，暂不召回。{!admin&&btn('更新下一条（调用向量模型）',()=>run('reindex'))}</div>}
- {page===0?overview():page===6?inbox():page===7?logs(200):page===5?chat():!admin?page===1?list():page===2?profile():settings():
+  {page===0?overview():page===6?inbox():page===7?logs(200):page===5?chat():!admin?page===1?list():settings():
   page===1?<section><h2>记忆引擎</h2>{line('SQLite · 余弦相似度检索','当前向量占用 '+(s.stats.bytes/1024).toFixed(1)+' KiB','已连接')}
    {line('向量模型',s.routes?.vector.model||'未配置',s.routes?.vector.provider)}
    {line('重排序',s.routes?.rank?.model||'未启用',s.routes?.rank?.provider)}{btn('配置模型 →',()=>go(2))}</section>:
   page===2?<MemoryConfig key={s.revision} store={store} s={s} busy={busy} save={run}/>:page===3?list():<MemoryPolicy key={JSON.stringify(s.policy)} s={s} busy={busy} save={run}/>}
  {drawer()}</div>
 }
-export function MemoryChatEntry({store,user,avatarId,courseId}:Props){
+export function MemoryChatEntry({store,user,avatarId}:Props){
  const [show,set]=useState(false);
- if(courseId!==undefined&&routingFor(store).sensitiveCourseIds.includes(courseId))return <small>敏感课程停用云端记忆</small>;
  return <><button type="button" onClick={()=>set(true)}>记忆对话</button>
  {show&&<div className="overlay"><div className="modal mm-window" role="dialog" aria-label="记忆对话">
  <button type="button" onClick={()=>set(false)}>返回原会话</button>
  <p>独立的个人记忆对话，不传入原会话、附件或商品内容。</p>
- <RemoteMemory key={user.id} store={store} user={user} avatarId={avatarId} courseId={courseId} startChat/></div></div>}</>
+ <RemoteMemory key={user.id} store={store} user={user} avatarId={avatarId} startChat/></div></div>}</>
 }

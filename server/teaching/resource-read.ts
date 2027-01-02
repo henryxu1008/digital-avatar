@@ -1,11 +1,13 @@
 import type {Pool,PoolClient} from 'pg';
-import type {Fragments,Mounts,Resource,ResourceKind,ResourceList,ResourcePin} from '../../shared/resource-api.ts';
+import {teacherStudioKnowledgeSourceSchema,type Fragments,type Mounts,type Resource,type ResourceKind,type ResourceList,type ResourcePin} from '../../shared/resource-api.ts';
 import type {Fragment,SearchMode,SearchResult} from '../../shared/resource-search.ts';
 import {authorizedCourses,inTransaction,lockSchool} from './db.ts';
 import {fail,knowledgeAdmin,type Actor} from './context.ts';
 import {publishedLibraryAllowed,type PublicationPolicy} from './library-graph.ts';
 import {searchResources} from './resource-search.ts';
 import {studioNoteVisible} from './studio-note-source.ts';
+import {teacherStudioSourceVisible} from './teacher-studio-export.ts';
+import {teacherStudioKnowledgeId} from './teacher-studio-knowledge-id.ts';
 
 export const missingResource=()=>fail(404,'资源不存在、已撤回或当前账号无权访问。');
 export function identity(actor:Actor){
@@ -14,7 +16,7 @@ export function identity(actor:Actor){
 }
 
 type Options={ids?:string[];archived?:boolean;detail?:boolean;kind?:ResourceKind;q?:string;indexed?:boolean;lock?:boolean};
-type Row=Resource&{courseId?:number;isOfficial:boolean;skillPolicy:string|null};
+type Row=Resource&{courseId?:number;isOfficial:boolean;skillPolicy:string|null;ownLibrary:boolean};
 const owns=`((h.owner_role=$3 AND h.owner_id=$2) OR (h.owner_role='管理端' AND $3='管理端'))`;
 const publicLibrary=`(l.scope='official' AND lv.enabled AND lv.visibility='public' AND l.revision=v.library_revision)`;
 
@@ -35,6 +37,7 @@ export async function visible(client:PoolClient,actor:Actor,policy:PublicationPo
   CASE WHEN v.library_id IS NOT NULL THEN json_build_object(
    'libraryId',v.library_id,'revision',v.library_revision) END AS library,
   ${owns} AS "canEdit",
+  (l.scope='personal' AND l.owner_role=$3 AND l.owner_id=$2 AND lv.enabled) IS TRUE AS "ownLibrary",
   (NOT v.archived AND (v.library_id IS NULL OR l.revision=v.library_revision OR (l.scope='personal' AND lv.enabled AND v.library_revision BETWEEN lv.original_since AND l.revision))
    AND (v.file_id IS NULL OR f.status='ready')
    AND v.status IN ('ready','media')) IS TRUE AS available
@@ -56,7 +59,7 @@ export async function visible(client:PoolClient,actor:Actor,policy:PublicationPo
  const approvals=new Map<string,boolean>();
  const output:Resource[]=[];
  for(const row of rows){
-  const {courseId,isOfficial,skillPolicy,...item}=row;
+  const {courseId,isOfficial,skillPolicy,ownLibrary,...item}=row;
   // A ZIP has no searchable fragments. Retire its approval on a rules
   // change until publication checks every text file in the package again.
   if(isOfficial&&item.published&&item.kind==='skill'&&blocked&&skillPolicy!==blocked.fingerprint)
@@ -65,6 +68,18 @@ export async function visible(client:PoolClient,actor:Actor,policy:PublicationPo
   if(!meta)delete item.privateMeta;
   if(meta&&meta.kind!=='skill'&&meta.courseId&&!courses?.has(meta.courseId))continue;
   if(meta?.kind==='note'&&meta.studio&&!await studioNoteVisible(client,actor,item.resourceId,meta))continue;
+  if(meta?.kind==='knowledge'&&(meta.teacherStudio||meta.source==='学习产物')){
+   const parsed=teacherStudioKnowledgeSourceSchema.safeParse(meta.teacherStudio);
+   const source=parsed.success?parsed.data:undefined;
+   // The original edited draft is a durable private snapshot; every read,
+   // search, pin and archive projection stays tied to its exact course and task.
+   // In particular, a text-only derived edition never becomes a general upload.
+   if(!source||meta.source!=='学习产物'||meta.courseId!==source.courseId||meta.sourceId!==source.taskId||
+    item.kind!=='knowledge'||actor.role!=='教师端'||isOfficial||!item.canEdit||item.published||item.fileId||
+    !ownLibrary||!item.library||meta.officialEntry||
+    item.resourceId!==teacherStudioKnowledgeId(actor,source.taskId,item.library.libraryId)||
+    !await teacherStudioSourceVisible(client,actor,source))continue;
+  }
   if(meta&&meta.kind!=='note'&&!meta.enabled)item.available=false;
   if(item.runId&&(!courseId||!courses?.has(courseId)))continue;
   if(!item.canEdit&&!item.available)continue;
@@ -166,6 +181,15 @@ async function searchable(client:PoolClient,actor:Actor,avatarId?:string,policy?
 export async function searchCandidates(client:PoolClient,actor:Actor,items:Resource[]){
   if(!items.length)return [];
   if(items.some(item=>!item.available||!item.indexed))return missingResource();
+  const derived=items.filter(item=>item.privateMeta?.kind==='knowledge'&&!!item.privateMeta.teacherStudio);
+  if(derived.length){
+   // Agent excerpts can be prepared from an earlier transaction. Never read
+   // a formerly-authorized Studio snapshot's fragments after source withdrawal.
+   await lockSchool(client,actor);
+   const current=await visible(client,actor,undefined,{ids:derived.map(r=>r.resourceId),indexed:true});
+   const versions=new Map(current.filter(r=>r.available).map(r=>[r.resourceId,r.revision]));
+   if(derived.some(r=>versions.get(r.resourceId)!==r.revision))return missingResource();
+  }
   // Never send an entire school's collection to the ranker. Bound each
   // query's working set and report overload instead of truncating silently.
   if(items.reduce((n,item)=>n+item.fragmentCount,0)>20000)fail(413,'请指定分身缩小检索范围。');

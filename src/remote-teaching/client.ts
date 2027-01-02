@@ -28,6 +28,7 @@ export async function request<T>(path:string,schema:{parse:(data:unknown)=>T},me
  signal?:AbortSignal,write?:{id:string;command:Command|LibraryCommand|AvatarCommand|ResourceCommand|ResourceReviewCommand|StudioArchiveCommand|
   {kind:'teacherTask';body:import('../../shared/teacher-tasks.ts').TeacherTaskInput}|{kind:'schoolTool';body:import('../../shared/school-tools.ts').ToolInput}|{kind:'selfExperiment';body:import('../../shared/self-experiment-api.ts').SelfInput}|
   {kind:'schoolMcpCall';body:import('../../shared/school-mcp-call.ts').SchoolMcpCall}|{kind:'studioNote';body:import('../../shared/resource-api.ts').StudioNoteInput}|
+  {kind:'teacherStudioKnowledge';body:import('../../shared/resource-api.ts').TeacherStudioKnowledgeInput}|
   {kind:'qaRequest';body:import('../../shared/teaching-editions.ts').QARequestBody}|
   {kind:'reviewProgress';body:import('../../shared/teaching-editions.ts').ReviewStep}|{kind:'edition';body:import('../../shared/teaching-editions.ts').EditionBody}|{kind:'conversation';body:ConversationCommandBody}|{kind:'reviewRequest';body:ReviewRequestInput}|{kind:'rosterProposal';body:import('../../shared/roster-proposals.ts').RosterProposalInput}},current?:{tag:string;data:T},timeoutMs=20000):Promise<T>{
  const headers:Record<string,string>={Accept:'application/json'};
