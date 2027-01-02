@@ -115,7 +115,7 @@
 .visitor-finance-page .visitor-ledger .ledger-income { color: #237052; font-weight: 600; }
 .visitor-finance-page .visitor-ledger .ledger-expense { color: #b5475a; font-weight: 600; }
 .visitor-finance-page .visitor-ledger {
-  width: min(100%, 1180px);
+  width: 100%;
   table-layout: fixed;
   border: 1px solid #e9e6f2;
   border-radius: 12px;

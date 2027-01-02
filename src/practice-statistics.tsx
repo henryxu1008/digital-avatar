@@ -56,7 +56,7 @@ export function PracticeStatistics({store,user,courses,classes,assignments,runs,
   <p className="practice-view-help">{translate(view==='overview'?'按课程查看实验安排、参与人数和验收进度。':view==='details'?'逐条查看学生任务状态和提交记录，可按状态筛选。':view==='resources'?'对照年度覆盖目标查看各课程参与和验收情况；并发能力需另行压测。':'集中处理教师初验通过的课程成果和师生自主实验申请。')}</p>
   {view==='reviews'?<div className="practice-review">
    <section className="practice-surface practice-review-card"><div className="practice-review-heading"><div className="practice-review-icon"><ClipboardCheck size={19}/></div><div><h3>课程成果终验</h3><p>复核教师初验通过的成果，通过后按规则结算奖励。</p></div><span className="practice-review-count">{data?.reviewCount??reviewRuns.length} 项</span></div>
-    {progress??(pageRows.length?<><div className="practice-review-list">{pageRows.map(r=><div className="practice-review-row" key={r.id}><div><strong>{jobs.find(a=>a.id===r.assignmentId)?.title||'课程实验成果'}</strong><small>{userName(r.studentId)} · {title(r.courseId)||'未关联课程'}</small></div><button className="primary" onClick={()=>onFinalize(r.id)}>开始终验</button></div>)}</div>{paging}</>:<div className="practice-review-empty"><span><ClipboardCheck size={19}/></span><div><strong>当前没有待终验成果</strong><small>教师完成初验后，提交记录会显示在这里。</small></div></div>)}
+    {progress??(pageRows.length?<><div className="practice-review-list" tabIndex={0} aria-label="待终验成果">{pageRows.map(r=><div className="practice-review-row" key={r.id}><div><strong>{jobs.find(a=>a.id===r.assignmentId)?.title||'课程实验成果'}</strong><small>{userName(r.studentId)} · {title(r.courseId)||'未关联课程'}</small></div><button className="primary" onClick={()=>onFinalize(r.id)}>开始终验</button></div>)}</div>{paging}</>:<div className="practice-review-empty"><span><ClipboardCheck size={19}/></span><div><strong>当前没有待终验成果</strong><small>教师完成初验后，提交记录会显示在这里。</small></div></div>)}
    </section>{reviewQueue}
   </div>:<>
    <div className="practice-filters">
@@ -68,7 +68,7 @@ export function PracticeStatistics({store,user,courses,classes,assignments,runs,
    {progress??<>{view==='details'&&<div className="practice-metrics">
     {([['参与学生',totals.participants,Users],['已验收人次',totals.accepted,ClipboardCheck],['至少两次验收人数',totals.twice,Layers3],['待验收人次',totals.pending,BookOpen]] as const).map(([label,value,Icon])=><div className="practice-metric" key={label}><Icon size={18}/><span>{translate(label)}</span><strong>{value}</strong></div>)}
    </div>}
-   {(view==='overview'||view==='details')&&<p className="practice-note">人数按账号去重；同一实验多次提交只计一次。统计不含教学演示和自主练习。</p>}
+   {(view==='overview'||view==='details')&&<p className="practice-note">人数按账号去重；同一实验多次提交只计一次。统计不含教师教学记录与自主练习记录。</p>}
    {view==='overview'&&<section className="practice-surface"><div className="practice-section-title"><h3>{translate('课程实验汇总')}</h3><span>{scopedCount}</span></div>
     {pageGroups.length?<><div className="practice-table"><table><thead><tr><th>课程</th><th>学年</th><th>班级</th><th>实验安排</th><th>参与学生</th><th>已验收</th><th>至少两次验收</th><th>操作</th></tr></thead>
      <tbody>{pageGroups.map(g=><tr key={g.key}><td><strong>{g.name}</strong></td><td>{g.key==='__independent'?'—':g.year||'未设置学年'}</td><td>{g.key==='__independent'?'—':g.classes}</td><td>{g.counts.assignments}</td><td>{g.counts.participants}</td><td>{g.counts.accepted}</td><td>{g.counts.twice}</td><td><button onClick={()=>drill(g.key)}>查看明细</button></td></tr>)}</tbody></table></div>{paging}</>:empty}

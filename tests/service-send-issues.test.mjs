@@ -21,7 +21,7 @@ test('service failures explain the cause and leave balances and history unchange
  s=saveSafetyRule(s,admin,{term:'禁止词',scope:'对话输入',enabled:true});
  assert.match(serviceSendIssue(s,principal,[],key,'禁止词'),/内容安全/);
  assert.equal(appendMarketMessage(s,principal,[],key,'禁止词'),s);
- s=saveSafetyRule(s,admin,{term:'本地演示',scope:'对话输出',enabled:true});
+ s=saveSafetyRule(s,admin,{term:'正式模型服务尚未接入',scope:'对话输出',enabled:true});
  assert.match(serviceSendIssue(s,principal,[],key,'正常问题'),/回复未通过/);
  assert.equal(appendMarketMessage(s,principal,[],key,'正常问题'),s);
  assert.match(serviceSendIssue(s,{userId:'missing'},[],key,'问题'),/登录/);

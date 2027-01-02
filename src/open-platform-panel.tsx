@@ -35,7 +35,7 @@ function ApiPanel({store,user,setStore}:Omit<Props,'page'>){
  async function test(e:FormEvent){e.preventDefault();if(busy)return;setBusy(true);try{const r=await simulateApi(store,user,token,path);setStore(r.store);setResult(JSON.stringify({code:r.code,trace:r.trace,data:r.data},null,2))}catch{setResult('模拟调用失败，请重试。')}finally{setBusy(false)}}
  return <><section className="op-card"><h2>接口目录</h2><p className="muted">本地模拟契约，使用下方测试令牌验证权限和限流。</p>
  <div className="op-table"><table><thead><tr><th>接口</th><th>说明</th><th>权限</th></tr></thead><tbody>{apiRoutes.map(r=><tr key={r.path}><td>GET {r.path}</td><td>{r.summary}</td><td>{r.scope}</td></tr>)}</tbody></table></div>
- <button onClick={()=>downloadJson(openApiDocument(),'digital-avatar-demo-openapi.json')}>下载 OpenAPI 契约</button><details><summary>查看 OpenAPI 文档</summary><pre>{JSON.stringify(openApiDocument(),null,2)}</pre></details>
+ <button onClick={()=>downloadJson(openApiDocument(),'digital-avatar-openapi.json')}>下载 OpenAPI 契约</button><details><summary>查看 OpenAPI 文档</summary><pre>{JSON.stringify(openApiDocument(),null,2)}</pre></details>
  {exportGatewaySource(store,user)&&<button onClick={()=>{if(!window.confirm('导出包含用户编号及已发布成绩的网关数据快照？请妥善保管。'))return;const data=exportGatewaySource(store,user);if(data){downloadJson(data,'digital-avatar-gateway-source.json');setStore(s=>audit(s,user,'导出开放平台网关数据快照'))}}}>导出网关数据快照</button>}</section>
  <section className="op-card"><h2>访问令牌</h2><form className="op-form" onSubmit={create}><label>令牌名称<input required maxLength={60} value={name} onChange={e=>setName(e.target.value)} placeholder="例如 教务测试客户端"/></label>
  <fieldset><legend>接口权限</legend>{apiRoutes.map(r=><label className="op-check" key={r.scope}><input type="checkbox" checked={scopes.includes(r.scope)} onChange={e=>setScopes(old=>e.target.checked?[...old,r.scope]:old.filter(x=>x!==r.scope))}/>{r.summary} · {r.scope}</label>)}</fieldset>
@@ -68,7 +68,7 @@ function ConnectionPanel({store,user,setStore}:Omit<Props,'page'>){
  <div className="op-fields"><label>接入名称<input required maxLength={60} value={form.name} onChange={e=>update({name:e.target.value})}/></label>
  <label>接入类型<select value={form.kind} onChange={e=>update({kind:e.target.value as ConnectionKind})}>{connectionKinds.map(k=><option key={k}>{k}</option>)}</select></label></div>
  <label>HTTPS 地址<input type="url" required placeholder="https://agent.campus.test/" value={form.url} onChange={e=>update({url:e.target.value})}/></label>
- {form.kind==='OpenAI兼容'&&<label>模型名称<input maxLength={80} placeholder="demo-model" value={form.model||''} onChange={e=>update({model:e.target.value})}/></label>}
+ {form.kind==='OpenAI兼容'&&<label>模型名称<input maxLength={80} placeholder="模型名称" value={form.model||''} onChange={e=>update({model:e.target.value})}/></label>}
  <label>能力说明<input required maxLength={500} value={form.capabilities} onChange={e=>update({capabilities:e.target.value})}/></label>
  <fieldset><legend>可访问角色</legend>{(['学生端','教师端'] as const).map(r=><label className="op-check" key={r}><input type="checkbox" checked={form.roles.includes(r)} onChange={e=>update({roles:e.target.checked?[...form.roles,r]:form.roles.filter(x=>x!==r)})}/>{r}</label>)}</fieldset>
  <label>网络策略<select value={form.network} onChange={e=>update({network:e.target.value as Connection['network']})}><option>校内</option><option>允许外网</option></select></label>

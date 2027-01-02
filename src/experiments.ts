@@ -464,12 +464,12 @@ export function migrateDemoExperiments(s:Store):Store{
   const r:ExperimentRun={id:'demo-run-S001-'+t.id,assignmentId:a.id,courseId:a.courseId,studentId:student.id,status:item.status};
   if(item.status!=='待开始')r.startedAt=startedAt;
   if(['已验收','需补充','待验收'].includes(item.status)){
-   r.result='【演示记录】用于展示成果提交流程；尚未核实真实操作、回执或产物。';
+   r.result='【流程参考】用于展示成果提交流程；尚未核实真实操作、回执或产物。';
    r.submittedAt=submittedAt;r.submissions=[{result:r.result,submittedAt}];
   }
   if(item.status==='已验收'||item.status==='需补充'){
    r.reviewedAt=reviewedAt;r.reviewerId=teacher.id;
-   r.feedback=item.status==='已验收'?'【演示反馈】展示通过状态，不代表实际实验验收。':'【演示反馈】请补充分身配置及对比问题的实际结果后重新提交。';
+   r.feedback=item.status==='已验收'?'【流程参考】展示通过状态，不代表实际实验验收。':'【流程参考】请补充分身配置及对比问题的实际结果后重新提交。';
   }
   runs.push(r);
  }

@@ -82,7 +82,7 @@ try{
  const insightTool=tools.getByRole('button',{name:/^(暂无课程学习记录可分析|AI 学情分析)/});
  assert.equal(await insightTool.isEnabled(),true);
  await tools.getByRole('button',{name:/^AI 备课/}).click();
- const examples=wb.getByRole('region',{name:'AI 备课示例'});await examples.waitFor();
+ const examples=wb.getByRole('region',{name:'AI 备课指令'});await examples.waitFor();
  const review=examples.getByRole('button',{name:/检查已选资料/}),supplement=examples.getByRole('button',{name:/根据上一条核查报告/});
  assert.equal(await review.isEnabled(),true);
  assert.match(await review.textContent(),/只做核查，不自动补齐/);

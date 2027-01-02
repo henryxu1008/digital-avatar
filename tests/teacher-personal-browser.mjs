@@ -1,6 +1,9 @@
 import {spawn} from 'node:child_process';
 import {chromium} from 'playwright';
 import assert from 'node:assert/strict';
+import {legacySeedStore as seedStore} from './legacy-demo-store.ts';
+import {activeUser} from '../src/identity.ts';
+import {createCreditCode} from '../src/credit-governance.ts';
 const origin='http://127.0.0.1:4197';
 const server=spawn(process.execPath,['node_modules/vite/bin/vite.js','--host','127.0.0.1','--port','4197','--strictPort'],{stdio:'ignore'});
 let browser;
@@ -9,7 +12,7 @@ try{
  browser=await chromium.launch();const p=await browser.newPage();const errors=[];p.on('pageerror',e=>errors.push(e.message));
  const button=(scope,name)=>scope.getByRole('button',{name,exact:true});
  const route=page=>p.goto(origin+'/#/'+encodeURIComponent('教师端')+'/'+encodeURIComponent(page));
- await p.goto(origin);await button(p,'教师端').click();await button(p,'校园账号').click();
+ await p.goto(origin);let store=seedStore();store=createCreditCode(store,activeUser(store,'A001'),{code:'WALLET-GIFT-20',amount:20,kind:'赠送',limit:5,expiresAt:new Date(Date.now()+86400000).toISOString()});await p.evaluate(value=>localStorage.setItem('digital-avatar-demo-v2',JSON.stringify(value)),store);await p.reload();await button(p,'教师端').click();await button(p,'校园账号').click();
  await p.getByLabel('校园账号',{exact:true}).fill('T001');await p.getByPlaceholder('请输入密码').fill('Teacher@2026');await button(p,'登录').click();
  const sidebar=p.getByRole('navigation',{name:'教师端导航'});
  for(const name of ['教学工作台','资源广场','我的分身','我的资源','我的账户','运营实训'])await button(sidebar,name).waitFor();
@@ -28,7 +31,7 @@ try{
  await button(card,'对话测试').click();
  const testDialog=p.getByRole('dialog',{name:'分身对话测试'});await testDialog.waitFor();
  await button(testDialog,'关闭对话测试').click();await card.waitFor();
- await route('个人积分');const initial=Number(await p.locator('.wallet-total strong').innerText());await p.getByRole('tab',{name:'兑换码'}).click();await p.getByRole('textbox',{name:'兑换码',exact:true}).fill('DEMO-STUDY-20');
+ await route('个人积分');const initial=Number(await p.locator('.wallet-total strong').innerText());await p.getByRole('tab',{name:'兑换码'}).click();await p.getByRole('textbox',{name:'兑换码',exact:true}).fill('WALLET-GIFT-20');
  await button(p,'核对兑换').click();await button(p.getByRole('dialog',{name:'确认兑换'}),'确认到账').click();
  assert.equal(Number(await p.locator('.wallet-total strong').innerText()),initial+20);
  await route('AI学习工作台');await p.locator('.teach-workspace').getByRole('heading',{name:'教学工作台'}).waitFor();

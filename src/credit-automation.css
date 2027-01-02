@@ -6,7 +6,7 @@
 .ca-header,.ca-section-head,.ca-actions,.ca-inline,.ca-list-row,.ca-pagination{display:flex;align-items:center;gap:10px}
 .ca-header,.ca-section-head,.ca-list-row{justify-content:space-between;flex-wrap:wrap}
 .ca-header p,.ca-section-head p,.ca-panel>p{margin-top:5px}
-.ca-root button,.ca-root input,.ca-root select{font:inherit}
+.ca-root button,.ca-root input,.ca-root select{font:inherit}.ca-root button{font-size:14px}
 .ca-root button,.ca-root select,.ca-root input:not([type=checkbox]){border:1px solid #d7ddea;border-radius:8px;background:#fff;color:#34415c;min-height:38px;padding:8px 12px}
 .ca-root button{cursor:pointer;white-space:nowrap}.ca-root button:hover:not(:disabled){border-color:#6555d8;color:#5140c3}
 .ca-root button:disabled{opacity:.5;cursor:not-allowed}

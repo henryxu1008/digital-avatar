@@ -22,7 +22,7 @@ import {spendablePoints} from './wallet-allocation';
 type Props={store:Store;user:User;setStore:(s:Store)=>void;notify:(m:string)=>void};
 export function TrainingGovernance({store,user,setStore,notify,mode='products'}:Props&{mode?:'products'}){
  const [selected,setSelected]=useState(''),[selectedVersion,setSelectedVersion]=useState(''),[note,setNote]=useState('');
- const [testing,setTesting]=useState('');
+ const [testing,setTesting]=useState(()=>{try{const saved=JSON.parse(sessionStorage.getItem('digital-avatar:pending-service-review-test:'+user.id)||'null');return saved?.userId===user.id&&typeof saved.ownerId==='string'&&typeof saved.productId==='string'?saved.ownerId+'-'+saved.productId:''}catch{return ''}});
  const [productQuery,setProductQuery]=useState(''),[productStatus,setProductStatus]=useState('全部'),[productLimit,setProductLimit]=useState(20);
  const [revisionPage,setRevisionPage]=useState(1),[revisionQuery,setRevisionQuery]=useState('');
  const actor=activeUser(store,user.id);

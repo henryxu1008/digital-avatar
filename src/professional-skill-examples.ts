@@ -20,5 +20,5 @@ export function skillExampleCards(configured?:string[]){
  if(!configured?.length)return [...professionalSkillExamples];
  return configured.map((request,i)=>professionalSkillExamples.find(x=>x.request===request)||
   (legacyExamples.includes(request)?professionalSkillExamples[legacyExamples.indexOf(request)]:
-   {name:'自定义技能示例 '+(i+1),description:request,request}));
+   {name:'预置技能 '+(i+1),description:request,request}));
 }

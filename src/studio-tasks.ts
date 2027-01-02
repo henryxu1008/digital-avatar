@@ -152,7 +152,7 @@ export function completeStudioTask(s:Store,u:User,id:string,output:StudioOutput)
 }
 export function studioArtifact(t:StudioTask,output:StudioOutput,artifactId:string,createdAt:string):LearningArtifact{
  const suffix=t.outlinePart?' · 分册 '+t.outlinePart:t.kind==='自测题'&&t.goal?' · '+t.goal:'';
- return {id:artifactId,kind:t.kind,sourceId:t.id,title:(t.batchId.startsWith('demo-artifact-v1-')?'【演示】大语言模型学习':t.courseName)+' · '+t.kind+suffix,content:isOutlineKind(output.kind)?outlineText(output):output.cards.map(c=>c.text+'\n来源：'+c.source+' · '+c.label).join('\n\n'),courseId:t.courseId,courseName:t.courseName,materials:t.materials,createdAt,studio:output,sourceVersions:t.run?.restored&&!isCardDeckPlan(t)?undefined:t.versions,taskId:t.id};
+ return {id:artifactId,kind:t.kind,sourceId:t.id,title:(t.batchId.startsWith('demo-artifact-v1-')?'大语言模型学习':t.courseName)+' · '+t.kind+suffix,content:isOutlineKind(output.kind)?outlineText(output):output.cards.map(c=>c.text+'\n来源：'+c.source+' · '+c.label).join('\n\n'),courseId:t.courseId,courseName:t.courseName,materials:t.materials,createdAt,studio:output,sourceVersions:t.run?.restored&&!isCardDeckPlan(t)?undefined:t.versions,taskId:t.id};
 }
 export function studioArtifactAuthorized(s:Store,u:User,a:LearningArtifact){return !a.taskId||studioScope(s,u).allowsArtifact(a)}
 

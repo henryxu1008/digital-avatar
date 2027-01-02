@@ -38,6 +38,7 @@ select {
 }
 
 button {
+  font-size: 14px;
   border-color: var(--ui-border);
   border-radius: var(--ui-radius-control);
   line-height: 1.4;

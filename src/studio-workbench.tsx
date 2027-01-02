@@ -95,7 +95,7 @@ export function ArtifactDownload({item,store,user,notify}:Pick<Props,'store'|'us
   }
  }catch(e){notify(e instanceof Error?e.message:'下载失败，请重试')}finally{setBusy(false)}};
  if(item.kind==='教学产物'&&item.studio?.kind!=='课件PPT')return <div className="teaching-artifact-exports" role="group" aria-label="导出教学产物"><span>{busy?'正在导出':'导出'}</span><button disabled={busy} onClick={()=>void save('pdf')}>PDF</button><button disabled={busy} onClick={()=>void save('word')}>Word</button><button disabled={busy} onClick={()=>void save('ppt')}>PPT</button></div>;
- return <button disabled={busy} onClick={()=>void save()}>{busy?'正在导出…':item.studio?.kind==='课件PPT'?'下载PPT':item.studio?.kind==='记忆闪卡'?'导出闪卡 PDF':'下载文本'}</button>
+ return <button disabled={busy} onClick={()=>void save()}>{busy?'正在准备文件…':item.studio?.kind==='课件PPT'?'下载PPT':item.studio?.kind==='记忆闪卡'?'下载 PDF':'下载文本'}</button>
 }
 export function StudioArtifactView({item,store,user,setStore,notify,onNote,initialQuizIndex,retryQuiz,onExit,preview:initialPreview=false,publicView=false,editable=false,onOutputChange,deckSourcePrefix}:Props&{item:LearningArtifact;initialQuizIndex?:number;retryQuiz?:boolean;onExit?:()=>void;preview?:boolean;publicView?:boolean;editable?:boolean;deckSourcePrefix?:string;onOutputChange?:(output:import('./studio-tasks').StudioOutput)=>void}){
  const teacherPreview=user.role==='教师端'&&!publicView&&item.studio?.kind==='记忆闪卡',preview=initialPreview||publicView||teacherPreview;
@@ -196,7 +196,7 @@ export function StudioTaskList({store,user,setStore,notify,courseId,personalOnly
     const artifact=t.artifactId?artifacts.get(t.artifactId):undefined;
     return <div className="studio-task-row" key={t.id}>
      <div>
-      <b>{t.batchId.startsWith('demo-artifact-v1-')?'【演示】':''}{studioKindLabel(t.kind)}{!!t.outlinePart&&<> · 分册 {t.outlinePart}</>}</b>
+      <b>{t.batchId.startsWith('demo-artifact-v1-')?'':''}{studioKindLabel(t.kind)}{!!t.outlinePart&&<> · 分册 {t.outlinePart}</>}</b>
       <small>{t.courseName} · {t.materials.length}份来源{t.kind==='记忆闪卡'?' · '+(t.cardCount||6)+'张':''} · {t.status}</small>
       {t.kind==='自测题'&&t.quizCount&&savedCount(t)>0&&t.status!=='已完成'&&<small>已保存 {savedCount(t)}/{t.quizCount} 题{t.status==='失败'?'，重试会继续补齐':''}</small>}
       {t.kind==='记忆闪卡'&&savedCount(t)>0&&t.status!=='已完成'&&<small>已生成 {savedCount(t)}/{t.cardCount||6} 张{t.status==='失败'?'，重试会从已完成部分继续':''}</small>}

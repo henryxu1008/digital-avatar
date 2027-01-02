@@ -4,7 +4,7 @@
 .cw-heading h1{font-size:26px;letter-spacing:-.035em;margin:0 0 5px;font-weight:700}
 .cw-heading p,.cw-panel p,.cw-section-head p{color:var(--cw-muted);font-size:14px;margin:0;line-height:1.6}
 .cw-tabs{display:flex;gap:24px;border-bottom:1px solid var(--cw-line);margin-bottom:22px;overflow-x:auto}
-.cw-tabs button{border:0;border-bottom:2px solid transparent;background:transparent;border-radius:0;padding:10px 2px 13px;white-space:nowrap;color:var(--cw-muted);font-size:15px}
+.cw-tabs button{border:0;border-bottom:2px solid transparent;background:transparent;border-radius:0;padding:10px 2px 13px;white-space:nowrap;color:var(--cw-muted);font-size:14px}
 .cw-tabs button[aria-current]{color:var(--cw-accent);border-bottom-color:var(--cw-accent);font-weight:650}
 .cw-allocation{display:grid;grid-template-columns:minmax(0,1fr) minmax(250px,310px);gap:18px;align-items:start}
 .cw-panel,.credit-workspace .table-wrap{background:#fff;border:1px solid var(--cw-line);border-radius:15px;padding:22px;box-shadow:0 3px 14px #24283d08;margin:0 0 16px}

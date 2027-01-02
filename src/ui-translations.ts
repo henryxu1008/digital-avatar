@@ -2011,7 +2011,7 @@ JPG、PNG、WebP，最大 5 MB，自动居中裁剪。|JPG, PNG or WebP, up to 5
 请输入密码|Enter Password
 显示密码|Show Password
 隐藏密码|Hide Password
-演示账号|Demo Account
+账户类型|Account type
 账号或密码错误，或当前角色未获授权|Invalid credentials or insufficient role access
 查看个人身份及授权信息。|View your identity and access information.
 查看授权课程的简介、学期、封面和教学状态；保存后同步学生课程卡片与详情。|Manage course details and teaching status. Changes appear in student course views.
@@ -2394,7 +2394,7 @@ JPG、PNG、WebP，最大 5 MB，自动居中裁剪。|JPG, PNG or WebP, up to 5
 输入 / 输出 Token|Input / Output Tokens
 扣费积分|Credits Charged
 搜索服务或会话编号|Search services or conversation IDs
-真实调用使用供应商返回的 Token，演示记录使用估算值。每次调用的输入、输出和扣费均记录在这里。|Live calls use provider-reported tokens. Demo records use estimates. Input, output and charges are recorded here.
+调用用量优先采用供应商返回数据；无法获取时显示系统估算值。本人使用照常扣费，作者不获得自有收益。|Usage prefers provider-reported data; system estimates are shown when unavailable. The caller is charged normally; the author earns no ownership income.
 · 安排学生|· Assigned students
 学生经教师初验和平台终验通过后发放一次。|Awarded once after teacher and platform approval.
 学生自主完成奖励|Student independent completion reward
@@ -2509,7 +2509,7 @@ JPG、PNG、WebP，最大 5 MB，自动居中裁剪。|JPG, PNG or WebP, up to 5
 截止日期 ·|Deadline ·
 提交内容将交给授课教师初验。选择产物后，请确认其内容可与教师共享。|Your submission goes to the course teacher for initial review. Confirm that selected work can be shared with the teacher.
 提交说明|Submission guidance
-教学演示记录|Teaching demonstration record
+教师教学记录|Teacher lesson records
 验收流程|Review process
 AI 辅助验收|AI review assistant
 验收结论|Review decision
@@ -2611,7 +2611,7 @@ AI 辅助验收|AI review assistant
 暂无学生记录|No student records yet
 
 70 人并发|70 concurrent users
-人数按账户去重。已验收按实验任务计次，同一任务多次提交只计一次。统计不含演示和自主练习。|People are counted once per account. Accepted tasks are counted once regardless of resubmissions. Demo and independent practice records are excluded.
+人数按账户去重。已验收按实验任务计次，同一任务多次提交只计一次。统计不含流程参考记录和自主练习。|People are counted once per account. Accepted tasks are counted once regardless of resubmissions. Workflow reference and independent practice records are excluded.
 全部学年|All academic years
 参与学生|Participating students
 学年|Academic year
@@ -2911,7 +2911,7 @@ AI 辅助验收|AI review assistant
 从当前课程已开放自测的题目中选择|Choose from the self-test questions available for the current course
 从教师个人可用积分扣除后发给所选学生。|The points will be deducted from the teacher’s personal available points and distributed to the selected students.
 从题库添加多题|Add multiple questions from question bank
-从一个备课示例开始|Start with a lesson preparation example
+从常用备课指令开始|Start with a lesson preparation example
 从音色目录选择|Select from sound catalog
 错题复练 · 原第|Review of wrong questions·Original chapter
 错误信息|error message
@@ -2961,7 +2961,7 @@ AI 辅助验收|AI review assistant
 登录账号|Login account
 等待首次自测|Waiting for first self-test
 第|No.
-点击示例填入下方输入框，可继续修改后发送。|Click on the example to fill in the input box below, and you can continue to modify it and send it.
+点击指令填入输入框，可继续修改后发送。|Click on the example to fill in the input box below, and you can continue to modify it and send it.
 点击正文即可编辑 · 标题与列表格式会保留|Click on the text to edit · Title and list formats will be retained
 电子邮箱|Email
 调整截止日期|Adjustment deadline
@@ -3449,7 +3449,7 @@ AI 辅助验收|AI review assistant
 试听将调用供应商，可能产生费用。|Auditions will call the supplier and fees may apply.
 试听状态|Audition status
 收起 Studio 创作|Collapse Studio Creation
-收起备课示例|Collapse Lesson Preparation Example
+收起常用指令|Collapse Lesson Preparation Example
 收起创作|Close creation
 收起工具|Put away tools
 收起简介|Collapse introduction
@@ -3866,7 +3866,7 @@ AI 辅助验收|AI review assistant
 作品已提交资源广场审核|The work has been submitted to Resource Square for review
 AI 备课|AI lesson preparation
 AI 备课草稿|AI lesson preparation draft
-AI 备课示例|AI lesson preparation example
+AI 备课指令|AI lesson preparation example
 AI 草稿已带入，可在发送前修改。|AI drafts are brought in and can be modified before sending.
 AI 出题|AI questions
 AI 服务暂不可用，当前可查阅已发布问答和课程原文。|The AI ​​service is temporarily unavailable. You can currently view the published Q&A and the original text of the course.
@@ -4101,9 +4101,9 @@ CSV 名单预览|CSV roster preview
 批量新增账号|Bulk add accounts
 批量账号 CSV 内容|Bulk account CSV content
 检查结果|Validation
-模板只有表头，不含示例账号；请保留表头并从第二行开始填写，每行一位账号。|The template contains headers only. Keep the headers, start entering data on the second row, and use one row per account.
+请保留首行字段名称，并从第二行开始填写，每行一位账号。|Keep the field names in the first row and enter one account per row starting on the second row.
 用户管理 · 批量开通|User management · Bulk onboarding
-示例仅供参考，请替换为真实名单；账号编号由系统生成，组织和班级在本窗口单独设置。|This is an example only. Replace it with your roster. Account IDs are generated automatically; set the organization and classes separately in this dialog.
+字段顺序与下载模板一致；账号编号由系统生成，组织和班级在本窗口单独设置。|Use the same field order as the downloaded template. Account IDs are generated automatically; set the organization and classes here.
 等待导入名单|Waiting for roster
 行。|rows.
 账号类型|Account type
@@ -4189,7 +4189,7 @@ CSV 名单预览|CSV roster preview
 设置密码|Set password
 设置登录密码|Set login password
 账号安全|Account security
-人数按账号去重；同一实验多次提交只计一次。统计不含教学演示和自主练习。|People are deduplicated by account; multiple submissions for one experiment count once. Teaching demos and independent practice are excluded.
+人数按账号去重；同一实验多次提交只计一次。统计不含流程参考记录和自主练习。|People are deduplicated by account; multiple submissions for one experiment count once. Workflow reference and independent practice records are excluded.
 复核教师初验通过的成果，通过后按规则结算奖励。|Review work approved by teachers. Approved work is rewarded according to the rules.
 开始终验|Start final review
 当前没有待终验成果|No work is awaiting final review
@@ -4580,4 +4580,136 @@ Studio 已提交|Studio task submitted
 配置模型分配、备用切换、调用限制与服务并发。|Configure model assignments, failover, call limits, and service concurrency.
 课程答疑笔记来源受限，不能直接添加到知识库。|This course-answer note has a restricted source and cannot be added directly to the knowledge base.
 当前普通入口仅支持个人 Studio 笔记；来源受限的教师整理稿须通过正式入口保存。|This general entry only supports personal Studio notes; restricted teacher drafts must use the official save entry.
+我的群聊列表|My group chats
+群聊成员|Group members
+错题复盘列表|Error review list
+分身服务列表|Avatar service list
+讨论分组列表|Discussion groups
+学生待整理疑问|Student questions to organize
+会话回复样式 · 点击正文直接编辑|Conversation reply style · Click the text to edit
+反馈与申诉记录|Feedback and appeals
+互动记忆记录|Interaction memory records
+上次未完成的回复已恢复到输入框；AI 服务检查失败，请检查服务后重新发送。|The unfinished reply was restored to the input box, but the AI service check failed. Check the service and send again.
+上次未完成的课程回复无法恢复：课程授权已变化。|The unfinished course reply could not be restored because course authorization changed.
+正在接回上次未完成的模型回复…|Resuming the unfinished model reply…
+浏览器无法暂存本轮恢复信息；若刷新页面，正在生成的回复可能无法自动接回。|The browser could not save recovery information for this turn. If you refresh, the reply in progress may not resume automatically.
+检测到多个可用向量模型，请选择一个；只配置一个时会自动选中。|Multiple vector models are available. Select one; if only one is configured, it will be selected automatically.
+模型管理中尚无已启用、声明支持「向量化」能力的模型，请先添加并启用向量模型。|No enabled model with declared embedding support is available in Model Management. Add and enable a vector model first.
+选择模型管理中已启用的向量模型|Select an enabled vector model from Model Management
+（模型管理中不可用）|(Unavailable in Model Management)
+待终验成果|Deliverables awaiting final acceptance
+自主实验待终验申请|Independent experiment requests awaiting final acceptance
+跨设备分享咨询记录|Cross-device shared consultation records
+关闭教师回答|Close teacher's answer
+教师回答|Teacher's answer
+教师已回复 · V|Teacher replied · V
+老师回复后会显示在这里。|The teacher's reply will appear here.
+老师回复的疑问|Questions answered by the teacher
+老师回复的疑问 · V|Questions answered by the teacher · V
+下载 PDF|Download PDF
+正在准备文件…|Preparing file…
+像会话消息一样逐条核对并编辑问题和答案，再确认加入问答库。|Review and edit each question and answer like conversation messages, then confirm to add them to the Q&A library.
+已发布学习资料|Published learning material
+教师回答 · 点击正文直接编辑|Teacher's answer · Click the text to edit
+记录仅保存在当前浏览器，暂不支持跨设备受理。|Records are stored in this browser only. Cross-device handling is not currently supported.
+当前未调用模型，请在平台完成模型配置后重试。|No model was called. Configure the platform model and try again.
+字段顺序与下载模板一致；账号编号由系统生成，组织和班级在本窗口单独设置。|The field order matches the downloaded template. Account IDs are generated by the system; set the organization and classes in this window.
+请保留首行字段名称，并从第二行开始填写，每行一位账号。|Keep the header row and enter one account per row starting on the second row.
+一级为业务身份；下级分类可按需无限扩展，当前配置保存在此浏览器。|The top level represents business identities; add as many nested categories as needed. The current configuration is stored in this browser.
+当前会话仅保存在此浏览器，暂不支持模型回复或跨用户消息。|This session is stored in this browser only. Model replies and cross-user messaging are not supported yet.
+消息仅保存在此浏览器，不会发送给其他用户，也不会触发模型调用或扣费。|Messages are stored in this browser only. They are not sent to other users and do not call a model or incur charges.
+接收者需登录并通过有效期、名额及权限校验。当前仅支持同一浏览器内访问。|Recipients must sign in and pass expiry, quota, and permission checks. Access is currently limited to the same browser.
+浏览与对话仅保存授权范围，访客 AI 服务尚未开放，不开放私有知识库或记忆。|Browsing and conversations stay within the granted scope. Visitor AI services are not yet available; private knowledge bases and memories are not shared.
+· 预置资料|· Sample material
+预置资料|Sample material
+恢复预置脚本|Restore sample script
+用预置脚本覆盖当前草稿？|Replace the current draft with the sample script?
+预置脚本|Sample script
+列表含流程参考记录（已单独标识），不计入真实验收结果。|The list includes clearly labeled workflow reference records. They are excluded from actual acceptance results.
+含流程参考记录，不计入真实实训验收。|Includes workflow reference records, which are excluded from actual training acceptance.
+（流程参考）|(Workflow reference)
+流程参考记录|Workflow reference record
+临时 API Key|Temporary API key
+本次内容将发送至平台匹配的外部服务。当前需临时提供服务凭证，凭证不会保存。|This content will be sent to the platform-matched external service. A service credential is required for this request and will not be saved.
+当前使用浏览器直连模式，外部服务凭证仅保留在当前页面。|Browser direct-connection mode is active. External service credentials remain on this page only.
+当前暂未连接模型服务，请联系管理员完成配置。|No model service is connected. Contact an administrator to complete setup.
+真实调用使用当前模型的接入配置，积分记录保存在当前浏览器。|Live calls use the current model connection settings. Credit records are stored in this browser.
+系统估算|System estimate
+访客账户、积分及服务记录仅保存在当前浏览器。|Visitor accounts, credits, and service records are stored in this browser only.
+PDF、DOCX、PPTX、XLSX，单个文件不超过 25 MB。|PDF, DOCX, PPTX, or XLSX; each file must be 25 MB or less.
+” 的检索结果|” search results
+← 返回知识库列表|← Back to knowledge bases
+上传 PDF、DOCX、PPTX 或 XLSX，解析后加入当前官方知识库。|Upload a PDF, DOCX, PPTX, or XLSX file to parse and add it to the current official knowledge base.
+上传官方知识库资料|Upload official knowledge base material
+上传教材与讲义|Upload textbooks and lecture notes
+个已挂载分身| mounted avatars
+例如：输入一个与知识库内容相关的问题|For example: enter a question related to the knowledge base
+关闭资料预览|Close material preview
+分段数|Segments
+原文待检查|Source text needs review
+原文缺失|Source text missing
+处理状态|Processing status
+官方知识库资料 · 文本预览|Official knowledge base material · Text preview
+官方知识库资料管理与检索配置|Official knowledge base material management and retrieval settings
+官方资料来源|Official source material
+尚未选择文件|No file selected
+开始检索|Start retrieval
+录入可复用的官方知识点、概念解释或问答。|Enter reusable official knowledge points, concept explanations, or Q&A.
+手工文本|Manual text
+搜索官方知识库资料|Search official knowledge base material
+文件|File
+文本|Text
+文本可检索|Text is searchable
+未命中启用资料。可以换一个更贴近资料原文的问法，或检查资料是否已启用。|No enabled material matched. Try wording the question closer to the source text, or check whether the material is enabled.
+本地文件|Local file
+正文最多 10 万字；保存后自动分段并建立检索索引。|The text can contain up to 100,000 characters. Saving automatically segments it and builds a retrieval index.
+浏览本地文件|Browse local files
+编写官方知识条目|Write an official knowledge entry
+资料管理|Material management
+输入问题，查看此知识库会返回哪些资料片段|Enter a question to see which material excerpts this knowledge base returns
+选择文件或拖放到此处|Select files or drag them here
+选择资料来源，整理到当前官方知识库。|Choose a material source to organize in the current official knowledge base.
+部分文本|Partial text
+本地验证环境|Local verification environment
+本地验证 · 仅保存在本浏览器，请勿输入真实凭据|Local verification · Stored in this browser only. Do not enter real credentials.
+支付服务未接入，不会产生扣款|Payment service is not connected; no charges will be made.
+未接入|Not connected
+配置仅保存在当前浏览器，不会发起真实收款。|Configuration is stored in this browser only. No real payment will be collected.
+参考技能|Sample skill
+可直接载入预置配置并按需修改。|Load a sample configuration and adjust it as needed.
+载入参考技能|Load sample skill
+开发环境验证码：|Development verification code:
+保存调整将创建新的智能体配置，原配置保留给其他服务。模型和技能配置当前保存在此浏览器。|Saving changes creates a new agent configuration and keeps the original for other services. Model and skill settings are currently stored in this browser.
+人数按账号去重；同一实验多次提交只计一次。统计不含教师教学记录与自主练习记录。|People are deduplicated by account; multiple submissions for one experiment count once. Statistics exclude teacher records and independent practice.
+申请记录仅保存在当前浏览器，暂不支持跨设备受理。|Request records are stored in this browser only; cross-device handling is not supported yet.
+恢复默认用量|Restore default usage
+按总扣费抽成。按提问 500 Token、回答 1000 Token 测算。|Commission is based on total charges. Estimate uses 500 tokens per prompt and 1,000 per response.
+目标收益测算（积分）|Target revenue estimate (credits)
+常用指令|Common instructions
+指令|Instruction
+用常用指令替换当前描述？|Replace the current description with the common instruction?
+脚本内容（仅保存，不执行）|Script content (saved only, not executed)
+预置配置：|Sample configuration:
+请输入测试材料，或载入默认测试输入。|Enter test material or load the default test input.
+载入默认测试输入|Load default test input
+开关随服务版本保存。深度思考与联网检索需完成平台服务配置后生效。|Toggles are saved with the service version. Deep thinking and web search take effect after platform services are configured.
+教材章节、课程资料或任务数据|Textbook chapter, course material, or task data
+cURL 调用方式|cURL usage
+计费参考 · 输入 1000、输出 500 Token，预计扣|Billing reference · 1,000 input and 500 output tokens; estimated charge
+此密钥仅用于本地接口校验，关闭后只能查看尾号。|This key is used only for local API verification. After closing, only its last digits can be viewed.
+支付服务尚未接入，当前配置不会发起真实收款。|Payment service is not connected. This configuration will not collect real payments.
+可载入预置配置并按需修改。|Load a sample configuration and adjust it as needed.
+填入默认参数|Fill in default parameters
+载入预置技能配置|Load sample skill configuration
+载入预置配置将替换当前技能配置、参考文件和未提交的需求描述。继续？|Loading the sample configuration will replace the current skill settings, reference files, and unsaved requirements. Continue?
+配置参考：|Configuration reference:
+常用指令（每行一条）|Common instructions (one per line)
+cURL · 调用模板|cURL · Request template
+受控记忆测试内容|Controlled memory test content
+本地受控规则实验，使用独立副本，不写入正式记忆。真实模型蒸馏和向量引擎待验证。各项复验从同一初始测试内容独立执行。|A controlled local rules experiment using an isolated copy that does not write to production memory. Real model distillation and vector engine behavior remain to be validated. Each retest starts independently from the same initial test content.
+结束测试内容会话并提取|End the test content session and extract memories
+请使用非敏感测试内容，并从测试内容正文中选择关键词（不要使用记忆标题），再进行复验。|Use non-sensitive test content. Select keywords from the body (not the memory title) before retesting.
+输入一个与知识库内容相关的问题|Enter a question related to the knowledge base
+索引更新于|Index updated
+重新整理已保存资料的检索分段，不修改原文。|Rebuild retrieval segments for saved material without changing the source text.
 `;

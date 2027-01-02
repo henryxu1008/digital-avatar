@@ -55,6 +55,6 @@
 .role-save-bar{background:#fff;border-top:1px solid var(--rc-line);padding:12px 0 0;margin-top:12px}
 .role-history{margin-top:18px;padding:0 18px}
 .role-center .role-history-toggle{display:flex;align-items:center;justify-content:space-between;width:100%;border:0;background:transparent;padding:15px 0;font-weight:600;color:var(--rc-ink)}
-.role-history-content{border-top:1px solid var(--rc-line);color:var(--rc-muted);font-size:13px;overflow-wrap:anywhere}
+.role-history-content{max-height:min(280px,42dvh);overflow-y:auto;overscroll-behavior:contain;border-top:1px solid var(--rc-line);color:var(--rc-muted);font-size:13px;overflow-wrap:anywhere}
 @media(max-width:850px){.role-center-layout{grid-template-columns:minmax(0,1fr)}.role-list-items{grid-template-columns:repeat(auto-fit,minmax(160px,1fr))}.role-center-config{padding:18px}}
 @media(max-width:480px){.role-fields{grid-template-columns:1fr}.role-save-bar{flex-wrap:wrap}.role-center-config{padding:14px}.role-tree-children{grid-template-columns:1fr}}

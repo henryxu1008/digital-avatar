@@ -49,7 +49,7 @@ export function SkillCreationSettings({store,user,notify}:{store:Store;user:User
   if(![c.inputRate,c.outputRate].every(x=>/^\d{1,4}(?:\.\d{1,4})?$/.test(x)&&Number(x)>0))return '输入和输出费率须为大于 0 的数字，最多 4 位小数。';
   if(c.policy.enabled&&!c.policy.roles.length)return '启用时至少选择一个开放范围。';
   if(!c.policy.instructions.trim())return '请填写助手指令。';
-  if(c.policy.examples.length>6||c.policy.examples.some(x=>x.length>500))return '示例最多 6 条，每条不超过 500 字。';
+  if(c.policy.examples.length>6||c.policy.examples.some(x=>x.length>500))return '常用指令最多 6 条，每条不超过 500 字。';
   if(!['local-compatible','ollama'].includes(c.kind)&&!key.trim()&&!canKeepKey(c))return '新渠道需要填写 API Key。';
   return '';
  }
@@ -115,7 +115,7 @@ export function SkillCreationSettings({store,user,notify}:{store:Store;user:User
     <label className="cap-wide"><input type="checkbox" checked={draft.policy.enabled} onChange={e=>setDraft({...draft,policy:{...draft.policy,enabled:e.target.checked}})}/> 启用师生技能创建</label>
     <div className="cap-wide"><strong>开放范围</strong><div className="cap-role-checks">{(['教师端','学生端'] as const).map(r=><label key={r}><input type="checkbox" checked={draft.policy.roles.includes(r)} onChange={e=>setDraft({...draft,policy:{...draft.policy,roles:e.target.checked?[...draft.policy.roles,r]:draft.policy.roles.filter(x=>x!==r)}})}/>{r}</label>)}</div></div>
     <label className="field cap-wide">助手指令<textarea rows={4} maxLength={4000} value={draft.policy.instructions} onChange={e=>setDraft({...draft,policy:{...draft.policy,instructions:e.target.value}})}/></label>
-    <label className="field cap-wide">示例（每行一条）<textarea rows={3} value={examples} onChange={e=>setExamples(e.target.value)}/></label>
+    <label className="field cap-wide">常用指令（每行一条）<textarea rows={3} value={examples} onChange={e=>setExamples(e.target.value)}/></label>
    </fieldset>
    {error&&<p role="alert" className="cap-error">{error}</p>}
    <div className="modal-actions">{conflict&&<button disabled={busy} onClick={()=>void reload()}>重新载入配置</button>}<button disabled={busy} onClick={close}>取消</button><button className="primary" disabled={busy||conflict} onClick={()=>void save()}>{busy?'处理中…':'保存平台配置'}</button></div>

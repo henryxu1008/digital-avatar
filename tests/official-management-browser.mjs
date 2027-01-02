@@ -23,12 +23,12 @@ try{
  await page.getByText('税收原则',{exact:true}).waitFor();
  await page.getByText('测试知识检索',{exact:true}).click();
  await page.getByLabel('检索测试问题').fill('税收原则');
- await page.getByRole('button',{name:'检索',exact:true}).click();
+ await page.getByRole('button',{name:'开始检索',exact:true}).click();
  await page.getByText('税收原则包括公平原则和效率原则。').waitFor();
  await page.getByRole('button',{name:'重建索引'}).click();
- await page.getByLabel('搜索资料').fill('不存在的资料');
+ await page.getByLabel('搜索官方知识库资料').fill('不存在的资料');
  await page.getByText('暂无匹配资料，请调整搜索。').waitFor();
- await page.getByLabel('搜索资料').fill('');
+ await page.getByLabel('搜索官方知识库资料').fill('');
  await page.evaluate(()=>{const k='digital-avatar-demo-v2',s=JSON.parse(localStorage.getItem(k));s.models=[{id:77,name:'local-model',provider:'Local',enabled:true,connection:{kind:'ollama',endpoint:'http://localhost:11434'},inputs:['text'],outputs:['text'],tasks:['chat']}];localStorage.setItem(k,JSON.stringify(s))});
  await page.goto(route('管理端','商品管理'));await page.reload();
  await page.getByRole('button',{name:'创建官方分身'}).click();

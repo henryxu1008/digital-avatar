@@ -22,7 +22,7 @@ export function AssistantFields({value,onChange,store,courseId}:{value:CourseAss
    </label>)}
    <small className="muted">留空使用课程默认策略。修改后随助教版本保存。</small>
   </details>
-  <small className="muted">开关随服务版本保存。当前本地演示未接入模型或联网服务，暂不执行深度思考和联网检索。</small>
+  <small className="muted">开关随服务版本保存。深度思考与联网检索需完成平台服务配置后生效。</small>
  </fieldset>;
 }
 

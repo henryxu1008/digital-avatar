@@ -24,6 +24,31 @@
 .student-source-supplement{display:flex;align-items:center;justify-content:space-between;gap:8px;min-width:0;padding:6px 0;border-bottom:1px solid #f0eef6}
 .student-source-supplement:last-child{border-bottom:0}
 .student-source-supplement>span{flex:1;min-width:0;overflow:hidden;color:#40376e;font-size:12px;font-weight:650;line-height:1.45;text-overflow:ellipsis;white-space:nowrap}
+.student-source-answered-qa{min-width:0;margin-top:2px;padding-top:12px;border-top:1px solid #ece9f4}
+.student-source-answered-qa>header{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px;color:#443a79}
+.student-source-answered-qa>header>span{display:flex;align-items:center;gap:7px;font-size:13px;font-weight:700}
+.student-source-answered-qa>header svg{flex:none;color:#6552c3}
+.student-source-answered-qa>header>small{display:grid;place-items:center;min-width:22px;height:22px;padding:0 6px;border-radius:999px;background:#f1edff;color:#604bb7;font-size:11px;font-weight:700}
+.student-source-answered-qa>p{margin:0;padding:10px 11px;border:1px dashed #e4e0ef;border-radius:9px;color:#858198;font-size:11px;line-height:1.5}
+.student-source-answered-list{display:grid;gap:7px}
+.student-source-answered-item{position:relative;display:grid;gap:4px;width:100%;min-width:0;padding:9px 26px 9px 10px;border:1px solid #e6e2f0;border-radius:9px;background:#fff;color:#38354f;text-align:left;cursor:pointer}
+.student-source-answered-item:hover{border-color:#cfc3ef;background:#fcfbff}
+.student-source-answered-item:focus-visible{outline:2px solid #7256d5;outline-offset:2px}
+.student-source-answered-item::after{position:absolute;top:9px;right:10px;color:#7565bc;content:'＋';font-size:13px}
+.student-source-answered-item>strong{font-size:12px;font-weight:650;line-height:1.45;overflow-wrap:anywhere}
+.student-source-answered-item>small{color:#7b7396;font-size:10px;font-weight:500}
+.student-source-answered-item>small>i{position:absolute;right:11px;bottom:8px;color:#7767b8;font-size:12px;font-style:normal}
+.student-source-answered-overlay{z-index:1200}
+.student-source-answered-dialog{display:flex!important;flex-direction:column;width:min(760px,calc(100vw - 32px))!important;max-width:none!important;max-height:min(84dvh,780px);padding:0!important;overflow:hidden}
+.student-source-answered-dialog>header{display:flex;align-items:flex-start;justify-content:space-between;gap:16px;padding:20px 24px;border-bottom:1px solid #e8e5f1}
+.student-source-answered-dialog>header>div{min-width:0}
+.student-source-answered-dialog>header small{color:#7567ad;font-size:12px;font-weight:650}
+.student-source-answered-dialog>header h2{margin:5px 0 0;color:var(--ui-ink);font-size:19px;line-height:1.5;overflow-wrap:anywhere}
+.student-source-answered-dialog>header button{flex:none;width:36px;height:36px;border:1px solid #e3e0ed;border-radius:9px;background:#fff;color:#625b77;font-size:20px;cursor:pointer}
+.student-source-answered-dialog-content{min-height:0;overflow:auto;padding:20px 24px;color:#30334a;font-size:15px;line-height:1.8}
+.student-source-answered-dialog-label{display:flex;align-items:center;gap:7px;margin-bottom:10px;color:#5b4aa9;font-size:13px;font-weight:700}
+.student-source-answered-dialog-content>.response-markdown{width:100%;margin:0}
+.student-source-answered-dialog>footer{display:flex;justify-content:flex-end;padding:12px 20px;border-top:1px solid #e8e5f1}
 .student-source-note-overlay{z-index:1200}
 .student-source-note-preview{display:flex!important;flex-direction:column;width:min(760px,calc(100vw - 32px))!important;max-width:none!important;max-height:min(84dvh,780px);padding:0!important;overflow:hidden}
 .student-source-note-preview>header{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:18px 22px;border-bottom:1px solid #e8e5f1}
@@ -33,5 +58,5 @@
 .student-source-note-preview>header button{flex:none;width:36px;height:36px;border:1px solid #e3e0ed;border-radius:9px;background:#fff;color:#625b77;font-size:20px;cursor:pointer}
 .student-source-note-preview-content{min-height:0;overflow:auto;padding:20px 24px;color:#30334a;font-size:15px;line-height:1.8}
 .student-source-note-preview-content .response-markdown{width:100%;margin:0}
-@media(max-width:620px){.student-source-note-preview{max-height:calc(100dvh - 28px)}.student-source-note-preview>header{padding:15px 16px}.student-source-note-preview-content{padding:16px}}
+@media(max-width:620px){.student-source-note-preview{max-height:calc(100dvh - 28px)}.student-source-note-preview>header{padding:15px 16px}.student-source-note-preview-content{padding:16px}.student-source-answered-dialog{max-height:calc(100dvh - 28px)}.student-source-answered-dialog>header{padding:16px}.student-source-answered-dialog-content{padding:16px}}
 @container (max-width:290px){.student-source-preview span{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}.student-source-card{padding:10px}}
