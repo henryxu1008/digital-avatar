@@ -1,6 +1,7 @@
 import {z} from '@hono/zod-openapi';
 import {count,id,text} from './graph-schemas.ts';
 import {resourcePinSchema} from './resource-api.ts';
+import {fileInfoSchema} from './resource-files.ts';
 import {conversationAgentInputSchema,agentVoiceSchema} from './agent-api.ts';
 
 export const roomsPath='/conversations',tasksPath='/conversation-tasks';
@@ -19,7 +20,7 @@ export const roomPreferenceSchema=z.strictObject({
 }).refine(p=>p.favorite!==undefined||p.archived!==undefined||p.title!==undefined);
 export const sendMessageSchema=z.strictObject({
  expectedRevision:id,text:text.trim().min(1).max(4000),attachments:attachments.optional(),
- generate:z.strictObject({modelId:id,revision:id,selection:conversationAgentInputSchema}).optional(),
+ generate:z.strictObject({modelId:id,revision:id,selection:conversationAgentInputSchema,vision:z.literal(true).optional()}).optional(),
 });
 export const roomSchema=createRoomSchema.extend({
  conversationId:z.uuid(),ownerId:name,participants:z.array(name).min(1).max(21),isGroup:z.boolean(),
@@ -32,7 +33,7 @@ export const roomSchema=createRoomSchema.extend({
 export const roomsSchema=z.strictObject({items:z.array(roomSchema),hasMore:z.boolean().optional()});
 export const messageSchema=z.strictObject({
  seq:id,role:z.enum(['user','assistant']),authorId:name,text:z.string(),taskId:z.uuid().optional(),
- createdAt:z.iso.datetime(),attachments,citations:z.array(z.string()),redacted:z.boolean(),voice:agentVoiceSchema.optional(),
+ createdAt:z.iso.datetime(),attachments,image:resourcePinSchema.extend({file:fileInfoSchema}).optional(),citations:z.array(z.string()),redacted:z.boolean(),voice:agentVoiceSchema.optional(),
 });
 export const conversationSchema=z.strictObject({room:roomSchema,messages:z.array(messageSchema),
  discussion:z.strictObject({id:z.uuid(),question:text,answer:text.optional()}).optional(),previousBefore:id.optional(),

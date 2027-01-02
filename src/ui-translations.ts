@@ -4341,4 +4341,7 @@ STUDIO 创作|Studio Creation
 重新读取会覆盖尚未保存的编辑。|Reloading will replace unsaved edits.
 闪卡标题|Flashcard title
 需要先确认并保存编辑内容。|Confirm and save edits first.
+校园图片理解当前仅限本人普通私聊，不支持课程、小组、服务或分身会话。|School image understanding is currently available only in your private regular chat, not in courses, groups, services or avatar chats.
+图片原件由学校保存，仅本轮发送给已授权的图片理解模型；不自动带入后续对话。|The school stores the original image; it is sent to the authorized vision model only for this turn and is not automatically included in later conversations.
+暂无匹配的已发布图片理解模型，请核对能力和积分费率。|No published image-understanding model matches. Check its capabilities and point rates.
 `;

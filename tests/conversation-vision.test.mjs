@@ -1,0 +1,95 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import {randomUUID,createHash} from 'node:crypto';
+import {setTimeout as delay} from 'node:timers/promises';
+import {schoolVisionFixture,png,answer} from './school-vision-fixture.mjs';
+test('formal campus private chat: true image wire, paid receipt, cross-device recovery, ACL and text fallback rejection', {timeout:180000},async t=>{
+ const f=await schoolVisionFixture(t,{allProviders:true}),{call,state}=f;
+ try{
+  const items=(await call('S001','/conversations/models?input=image')).items;
+  assert.deepEqual(items.map(m=>m.modelId),[17,19,20]);assert.deepEqual((await call('T001','/conversations/models?input=image')).items,items);
+  const pin=await f.asset('S001'),owner='S001';
+  const create=async(id=owner)=>(await call(id,'/conversations',200,{title:'图片理解',participants:[]})).conversationId;
+  const room=await create(),key=randomUUID();
+  const generate={modelId:17,revision:1,selection:{},vision:true};
+  const command={expectedRevision:1,text:'请观察原始图片',attachments:[pin],generate};
+  const path='/conversations/'+room+'/messages';
+  await call(owner,path,400,{...command,generate:{modelId:17,revision:1,selection:{}}});
+  await call('S002',path,404,command);
+  const other=await create('S002');
+  await call('S002','/conversations/'+other+'/messages',404,command);
+  await call('S002','/resources/'+pin.resourceId+'/content?revision='+pin.revision,404);
+  await call(owner,path,403,{...command,generate:{...generate,selection:{knowledgeOnly:true,avatar:{avatarId:randomUUID(),avatarRevision:1,mountRevision:1}}}});
+  assert.equal(state.calls,0);
+  const funds=await f.funds(owner);
+  // Deliberately lose the worker's result after the real persisted wallet receipt.
+  state.drop=true;
+  const receipt=await call(owner,path,200,command,key);
+  assert.deepEqual(await call('S001b',path,200,command,key),receipt);
+  await call(owner,path,409,{...command,text:'另一个请求'},key);
+  const uncertain=await f.awaitStatus(owner,receipt.taskId,['uncertain']);assert.equal(uncertain.status,'uncertain');
+  const paid=await f.funds(owner);assert.equal(funds-paid,40000);assert.equal(state.calls,1);
+  await f.api.pool.query("UPDATE teaching.conversation_tasks SET lease_until=now()-interval '1 minute' WHERE id=$1",[receipt.taskId]);
+  f.teaching.recoverConversations();
+  const stateB=await f.awaitStatus('S001b',receipt.taskId);
+  assert.equal(stateB.status,'completed');assert.equal(stateB.points,4);
+  assert.ok(!stateB.events.some(e=>e.kind==='delta'));assert.equal(state.calls,1);assert.equal(await f.funds(owner),paid);
+  const history=await call('S001b','/conversations/'+room);
+  assert.equal(history.messages[1].text,answer);assert.equal(history.messages[0].image.resourceId,pin.resourceId);
+  assert.equal(history.messages[0].image.file.sha256,createHash('sha256').update(png).digest('hex'));
+  assert.deepEqual(await call('S001b','/resources/'+pin.resourceId+'/content?revision='+pin.revision),png);
+  // Do not turn image-dependent text into an unrevocable derived note.
+  await call(owner,'/resources',409,{kind:'note',title:'复制图片回复',text:answer,indexed:false,published:false,links:[],
+   expectedRevision:0,privateMeta:{kind:'note'},noteReply:{roomId:room,seq:history.messages[1].seq}});
+  await call('S002','/conversation-tasks/'+receipt.taskId,404);
+  const task=(await f.api.pool.query('SELECT plan,references_used,request_digest FROM teaching.conversation_tasks WHERE id=$1',[receipt.taskId])).rows[0];
+  assert.equal(task.plan.vision,true);assert.equal(task.references_used.visionInput.sha256,history.messages[0].image.file.sha256);
+  assert.ok(!JSON.stringify(task).includes(png.toString('base64')));assert.ok(task.request_digest);
+  // Following ordinary text never resends the picture or the earlier answer.
+  const plain=await call(owner,path,200,{expectedRevision:history.room.revision,text:'新的普通问题',generate:{modelId:18,revision:1,selection:{}}});
+  assert.equal((await f.awaitStatus(owner,plain.taskId)).status,'completed');assert.equal(state.calls,2);
+  assert.deepEqual(state.payloads.at(-1).history,[]);
+  await call(owner,'/resources/'+pin.resourceId+'/archive',200,{expectedRevision:pin.revision});
+  const revoked=await call('S001b','/conversations/'+room);
+  assert.ok(revoked.messages.slice(0,2).every(m=>m.redacted&&!m.image&&!m.taskId&&!m.text.includes(answer)));
+  await call(owner,'/conversation-tasks/'+receipt.taskId,404);
+  // A valid image pinned to a text-only model is never sent as fake OCR/text.
+  const fresh=await f.asset(owner);const badRoom=await create();
+  const invalid=await call(owner,'/conversations/'+badRoom+'/messages',200,{...command,attachments:[fresh],generate:{...generate,modelId:18}});
+  assert.equal((await f.awaitStatus(owner,invalid.taskId)).status,'failed');
+  assert.equal(state.calls,2);
+  // Formal teacher's ordinary private conversation is not a borrowed student role.
+  const teacherPin=await f.asset('T001'),teacherRoom=await create('T001');
+  const teacher=await call('T001','/conversations/'+teacherRoom+'/messages',200,{...command,attachments:[teacherPin]});
+  assert.equal((await f.awaitStatus('T001',teacher.taskId)).status,'completed');assert.equal(state.calls,3);
+  assert.equal((await f.api.pool.query('SELECT author_role FROM teaching.conversation_tasks WHERE id=$1',[teacher.taskId])).rows[0].author_role,'教师端');
+  await call(owner,'/conversations/'+teacherRoom,404);
+  // Withdraw the original while a provider is answering. A completed provider
+  // fixture may be accounted for internally; no wallet debit or result may be
+  // released to the now-revoked task.
+  const livePin=await f.asset(owner),liveRoom=await create();
+  const before=await f.funds(owner);
+  let release,arrived;
+  const waiting=new Promise(r=>{arrived=r}),gate=new Promise(r=>{release=r});
+  state.during=()=>{arrived();return gate};
+  try{
+   const pending=await call(owner,'/conversations/'+liveRoom+'/messages',200,{...command,attachments:[livePin]});
+   await Promise.race([waiting,delay(10000).then(()=>assert.fail('image did not dispatch'))]);
+   await call(owner,'/resources/'+livePin.resourceId+'/archive',200,{expectedRevision:livePin.revision});release();
+   for(let i=0;i<100;i++){const {rows:[r]}=await f.api.pool.query('SELECT status FROM teaching.conversation_tasks WHERE id=$1',[pending.taskId]);if(r.status==='revoked'||r.status==='failed')break;if(i===99)assert.fail('withdrawal not resolved');await delay(100)}
+   await call(owner,'/conversation-tasks/'+pending.taskId,404);
+   assert.ok((await call(owner,'/conversations/'+liveRoom)).messages.every(m=>m.redacted&&!m.image));
+   assert.equal(await f.funds(owner),before);assert.equal(state.calls,4);
+  }finally{release();state.during=undefined}
+  // Verify the other registered protocol adapters with real gateway requests,
+  // actual provider-shaped usage receipts and the same formal wallet rules.
+  for(const modelId of [19,20]){
+   const image=await f.asset(owner),chat=await create(),balance=await f.funds(owner);
+   const r=await call(owner,'/conversations/'+chat+'/messages',200,{...command,attachments:[image],generate:{...generate,modelId}});
+   const completed=await f.awaitStatus(owner,r.taskId);assert.equal(completed.status,'completed',JSON.stringify(completed));
+   assert.equal(completed.points,4);assert.equal(balance-await f.funds(owner),40000);
+   assert.equal((await call(owner,'/conversations/'+chat)).messages[1].text,answer);
+  }
+  assert.equal(state.calls,6);
+ }finally{await f.close()}
+});

@@ -2,13 +2,14 @@ import {useEffect,type Dispatch,type SetStateAction} from 'react';
 import {update} from 'idb-keyval';
 import {conversationSchema,conversationModelsSchema,roomsSchema,roomsPath,conversationReceiptSchema,conversationTaskSchema,
  tasksPath,sendMessageSchema,createRoomSchema,type Room,type Conversation,type ConversationCommandBody,type RoomPreference,
- type ConversationReceipt,type SendMessage} from '../shared/conversation-api.ts';
+ type ConversationReceipt,type SendMessage,type ConversationModels,type Message} from '../shared/conversation-api.ts';
 import {actorKey,request,TeachingError} from './remote-teaching/client.ts';
 import {teachingDrafts} from './remote-teaching/draft-store.ts';
 import {checkTaskCursor} from './task-stream.ts';
 import type {Me} from '../shared/teaching-api.ts';
 import type {Store} from './identity.ts';
 import type {RoomMessage} from './discussion-rooms.ts';
+import {visionMime} from '../shared/conversation-vision.ts';
 
 type SetStore=Dispatch<SetStateAction<Store>>;
 type Intent={key:string;digest:string;creation:string;done?:number};
@@ -72,18 +73,27 @@ export async function schoolCommand(me:Me,scope:string,data:unknown,run:(intent:
   throw e;
  }finally{notify()}
 }
+export async function schoolVisionModel(me:Me,signal:AbortSignal,preferredId?:number){
+ const {items}=await request(roomsPath+'/models?input=image',conversationModelsSchema,me,signal);
+ const model=preferredId===undefined?items[0]:items.find(m=>m.modelId===preferredId);
+ if(!model)throw Error('暂无匹配的已发布图片理解模型，请核对能力和积分费率。');
+ return model;
+}
 export async function sendSchoolTurn(me:Me,text:string,signal:AbortSignal,options:{
  room?:Room;courseId?:number;modelId?:number;plain?:boolean;selection?:NonNullable<SendMessage['generate']>['selection'];
- attachments?:SendMessage['attachments'];
+ attachments?:SendMessage['attachments'];vision?:Pick<ConversationModels['items'][number],'modelId'|'revision'>;
 }={}){
- const {room,courseId,plain,selection={},attachments}=options;
+ const {room,courseId,plain,selection={},attachments,vision}=options;
  if(room?.isGroup&&(attachments?.length||Object.keys(selection).length))throw Error('群聊不能使用私人挂载和附件。');
+ if(vision&&(plain||courseId!==undefined||room?.courseId!==undefined||room?.discussionId||room?.personalAvatarId||Object.keys(selection).length||attachments?.length!==1))
+  throw Error('校园图片理解当前仅限本人普通私聊，不支持课程、小组、服务或分身会话。');
  let generate:SendMessage['generate'];
  if(!plain){
-  const {items}=await request(roomsPath+'/models',conversationModelsSchema,me,signal);
-  const model=options.modelId===undefined&&items.length===1?items[0]:items.find(m=>m.modelId===options.modelId);
+  const {items}=await request(roomsPath+'/models'+(vision?'?input=image':''),conversationModelsSchema,me,signal);
+  const model=vision?items.find(m=>m.modelId===vision.modelId&&m.revision===vision.revision):
+   options.modelId===undefined&&items.length===1?items[0]:items.find(m=>m.modelId===options.modelId);
   if(!model)throw Error('没有匹配的已授权模型，请核对模型和路由配置。');
-  generate={modelId:model.modelId,revision:model.revision,selection};
+  generate={modelId:model.modelId,revision:model.revision,selection,...(vision?{vision:true as const}:{})};
  }
  const body=sendMessageSchema.parse({expectedRevision:room?.revision??1,text,generate,attachments});
  const start=!room?createRoomSchema.parse({courseId,title:Array.from(text.trim()).slice(0,50).join(''),participants:[]}):undefined;
@@ -140,12 +150,17 @@ export async function readInteractionSource(me:Me,ref:string,taskId:string,avata
 // Private room revision 1 is creation. Only a user message or assistant
 // message advances it; participant edits are disallowed and preferences
 // have a separate revision. Read older windows by sequence, not by offset.
+function schoolMessage(me:Me,id:string,m:Message){
+ const image=m.redacted?undefined:m.image,file=image?.file,type=file&&visionMime(file.name);
+ return {id:id+':'+m.seq,text:m.redacted?'授权已失效':m.text,role:m.role,schoolTaskId:m.redacted?undefined:m.taskId,
+  ...(image&&file&&type?{attachment:{id:file.fileId,name:file.name,size:file.size,type,school:{me,resourceId:image.resourceId,revision:image.revision,file}}}:{})};
+}
 export async function schoolMessagePage(me:Me,id:string,revision:number,start:number,end:number,signal:AbortSignal){
  const page=await request(roomsPath+'/'+id+'?before='+(end+2),conversationSchema,me,signal);
  if(page.room.conversationId!==id||page.room.isGroup||page.room.revision!==revision)throw lost();
  const rows=page.messages.slice(-(end-start));
  if(rows.length!==end-start||rows.some((r,i)=>r.seq!==start+i+2))throw lost();
- return rows.map(m=>({id:id+':'+m.seq,text:m.redacted?'授权已失效':m.text,role:m.role,schoolTaskId:m.redacted?undefined:m.taskId}));
+ return rows.map(m=>schoolMessage(me,id,m));
 }
 export async function schoolHistory(me:Me,signal?:AbortSignal){
  const all=new Map<string,Room>();
@@ -178,7 +193,7 @@ export function projectSchoolRooms(store:Store,me:Me,rooms:Room[],active?:Conver
  const favoriteConversations=valid.filter(r=>r.favorite).map(r=>(r.isGroup?'room:':'general:')+r.conversationId);
  const generalChats=valid.filter(r=>!r.isGroup).map(r=>{
   const id=r.conversationId;
-  const messages=id===selected?active!.messages.map(m=>({id:id+':'+m.seq,text:m.redacted?'授权已失效':m.text,role:m.role,schoolTaskId:m.redacted?undefined:m.taskId})):[];
+  const messages=id===selected?active!.messages.map(m=>schoolMessage(me,id,m)):[];
   const last=id===selected?active!.messages.at(-1):undefined;
   const schoolTask=last?.role==='user'?last.taskId:undefined;
   return {id,title:r.title,updatedAt:r.updatedAt,archivedAt:r.archivedAt,messages,schoolTask,schoolAvatarId:r.personalAvatarId,avatarId:r.personalAvatarId?own.avatars.find(a=>a.school?.avatarId===r.personalAvatarId)?.id:undefined,

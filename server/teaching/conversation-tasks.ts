@@ -11,7 +11,9 @@ import {recoveryTask,transientBeforeDispatch} from './recovery-log.ts';
 import {digest} from './digest.ts';
 import {lockMemoryRealm} from './memory-lock.ts';
 import {captureInteraction} from './interaction-memory.ts';
-import {verifyTaskSession} from './school-sessions.ts';
+import {verifyTaskSession,taskSession} from './school-sessions.ts';
+import {looksLikeImage,type VisionImage} from '../../shared/conversation-vision.ts';
+import {visionPin,visionRoomAllowed,readVisionOriginal} from './conversation-vision.ts';
 import {accessRoom,advance,authorizeMessageFiles,permissionError,type Proof} from './conversations.ts';
 import {authorizeConversationAgent,runAgent} from './agent-runtime.ts';
 import type {PublicationPolicy} from './library-graph.ts';
@@ -19,9 +21,9 @@ import type {PublicationPolicy} from './library-graph.ts';
 type ModelReply={digest:string;text:string;points:number};
 type MarketAccess=typeof import('./market-calls.ts').workerAccess;
 type Grant=Awaited<ReturnType<MarketAccess>>;
-type Call={knowledgeOnly?:true;personalStudio?:PersonalSpec;service?:Grant['service'];id:string;courseId?:number;modelId:number;revision:number;input:string};
+type Call={image?:VisionImage;knowledgeOnly?:true;personalStudio?:PersonalSpec;service?:Grant['service'];id:string;courseId?:number;modelId:number;revision:number;input:string};
 export type ConversationGateway={
- models:(a:Actor,scene?:'通用对话')=>Promise<ConversationModels['items']>;
+ models:(a:Actor,scene?:'通用对话',input?:'image')=>Promise<ConversationModels['items']>;
  invoke:(a:Actor,request:Call,callbacks:{signal:AbortSignal;begin:(digest:string)=>Promise<void>;
   commit?:<T>(run:()=>Promise<T>)=>Promise<T>;delta:(text:string)=>Promise<void>;verify:()=>Promise<void>})=>Promise<ModelReply>;
  lookup:(a:Actor,id:string)=>Promise<ModelReply|undefined>;
@@ -48,7 +50,7 @@ async function authorize(c:PoolClient,j:Job,config:ConversationConfig,policy?:Pu
  const actor=owner(j);
  if(j.expires_at&&j.expires_at.getTime()<=Date.now())fail(401,'发起任务的会话已失效。');
  if(j.plan.market){
-  if(j.plan.selection.knowledgeOnly)return missing();
+  if(j.plan.selection.knowledgeOnly||j.plan.vision)return missing();
   if(!config.market)return fail(403,'服务市场已停用。');
   return {grant:await config.market(c,j.id),discussion:undefined};
  }
@@ -58,7 +60,13 @@ async function authorize(c:PoolClient,j:Job,config:ConversationConfig,policy?:Pu
  if(j.plan.personalStudio&&(!isPersonalStudioRole(actor.role)||j.course_id!==null||current.room.isGroup||current.room.ownerId!==j.author_id||current.room.participants.length!==1||j.attachments?.length||Object.keys(j.plan.selection).length))return missing();
  await verifyTaskSession(c,actor,j.session_ref);
  if(!j.attachments)return missing();
- await authorizeMessageFiles(c,actor,j.attachments,policy);
+ const originals=await authorizeMessageFiles(c,actor,j.attachments,policy);
+ if(j.plan.vision){
+  if(j.plan.personalStudio)return missing();
+  visionRoomAllowed(actor,current.room,j.plan.selection,!!j.session_ref);
+  await visionPin(c,actor,j.attachments,policy);
+ }else if(!j.request_digest&&originals.some(r=>r.file&&looksLikeImage(r.file.name)))
+  fail(400,'原附件图片未选择正式图片理解模型。');
  await authorizeConversationAgent(c,actor,j.plan.selection,policy);
  return {...current,grant:undefined};
 }
@@ -72,6 +80,11 @@ export function readTask(pool:Pool,a:Actor,id:string,after:number,policy?:Public
   if(!room.isGroup)await authorizeConversationAgent(c,a,j.plan.selection,policy);
   if(!j.plan.market&&!j.attachments)return missing();
   if(j.attachments)await authorizeMessageFiles(c,a,j.attachments,policy);
+  if(j.plan.vision){
+   if(!j.attachments||!j.session_ref)return missing();
+   visionRoomAllowed(a,room,j.plan.selection,!!taskSession(a));
+   await visionPin(c,a,j.attachments,policy);
+  }
   if(j.status==='revoked')return {taskId:id,status:'revoked',events:[],lastSeq:after};
   const {rows:events}=await c.query<ConversationTask['events'][number]>(
    'SELECT seq,kind,body AS text FROM teaching.conversation_events WHERE task_id=$1 AND seq>$2 ORDER BY seq LIMIT 128',[id,after]);
@@ -128,7 +141,8 @@ async function prepare(pool:Pool,j:Job,config:ConversationConfig,policy?:Publica
   // into a turn without the same explicit consent and current versions.
   const history=rows.reverse().filter(m=>!m.hasFiles&&(!m.plan||digest(m.plan.selection)===digest(j.plan.selection)))
    .map(m=>({role:m.role,text:m.body.slice(0,1200)}));
-  return {question,history,discussion,grant};
+  const image=j.plan.vision?await readVisionOriginal(c,owner(j),j.attachments!,policy):undefined;
+  return {question,history,discussion,grant,image};
  });
  const actor=owner(j);
  const emit=(kind:string,text:string)=>inTransaction(pool,async c=>{
@@ -136,6 +150,13 @@ async function prepare(pool:Pool,j:Job,config:ConversationConfig,policy?:Publica
   await locked(c,j);
   await append(c,j.id,kind,text);
  });
+ if(j.plan.vision){
+  const image=current.image;
+  if(!image)return missing();
+  const {base64:_,...visionInput}=image;
+  const input=JSON.stringify({mode:'校园会话',question:current.question,history:current.history,sources:[],visionInput});
+  return {request:{id:j.id,modelId:j.plan.modelId,revision:j.plan.revision,input,image},proof:{citations:[],visionInput},emit};
+ }
  if(j.plan.selection.knowledgeOnly){
   const citations=await inTransaction(pool,c=>personaKnowledge(c,actor,j.plan.selection,current.question,policy));
   const proof:Proof={citations:citations.map(({text:_,...link})=>link),groundedHashes:citations.map(s=>digest(s.text))};
@@ -152,7 +173,8 @@ async function prepare(pool:Pool,j:Job,config:ConversationConfig,policy?:Publica
  const {context,citations,voice}=prepared;
  const proof:Proof={citations:citations.map(({text:_,...link})=>link),voice};
  const sources=citations.map((v,i)=>({id:'D'+(i+1),material:v.title,section:v.location,text:v.text}));
- const input=JSON.stringify({...current,mode:'校园会话',agentContext:context,sources});
+ const {image:_,...textContext}=current;
+ const input=JSON.stringify({...textContext,mode:'校园会话',agentContext:context,sources});
  const request={id:j.id,...(grant?{service:grant.service}:{}),courseId:j.course_id??undefined,modelId:j.plan.modelId,revision:j.plan.revision,input};
  return {request,proof,emit};
 }
@@ -219,7 +241,7 @@ async function processJob(pool:Pool,config:ConversationConfig,policy:Publication
     });
     return; // No gateway, points, delivery receipt, acknowledgement or memory.
    }
-   result=await gateway.invoke(actor,request,{signal,verify,delta:text=>j.plan.personalStudio||j.plan.selection.knowledgeOnly?Promise.resolve():emit('delta',text),
+   result=await gateway.invoke(actor,request,{signal,verify,delta:text=>j.plan.personalStudio||j.plan.selection.knowledgeOnly||j.plan.vision?Promise.resolve():emit('delta',text),
     // Linearize the final payment with withdrawal and roster changes.
     // The P4 journal uses its own pool and a durable original task id.
     commit:async run=>{

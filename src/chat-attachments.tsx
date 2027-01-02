@@ -79,7 +79,8 @@ export function AttachmentView({attachment,autoPreview=false,managePreview=false
   try{const blob=attachment.school?await (await import('./remote-teaching/resource-transfers.ts')).readSchoolOriginal(attachment.school,attachment.id,new AbortController().signal):await readChatAttachment(attachment.id);
    if(!active.current)return;
    if(!blob){setError('附件不在当前浏览器中。');return}
-   blobRef.current=blob;const next=URL.createObjectURL(blob);live.current=next;setUrl(next);setError('');
+   const previewBlob=attachment.school&&/^image\/(png|jpeg|webp)$/.test(attachment.type)?new Blob([blob],{type:attachment.type}):blob;
+   blobRef.current=previewBlob;const next=URL.createObjectURL(previewBlob);live.current=next;setUrl(next);setError('');
   }catch{if(active.current)setError('附件读取失败。')}finally{loading.current=false;if(active.current)setOpening(false)}
  }
  function hidePreview(){
