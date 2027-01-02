@@ -5,7 +5,7 @@ import {activeUser,grantPoints,nextLedgerId,scopedLedgerTotals,scopedState,updat
 import {avatarTestRecorded,buildLedgerIndex,extendLedgerIndex,ledgerIndex,ledgerTotals,ledgerView,prependLedger} from '../src/ledger-index.ts';
 import {walletAllocation,debitParts,spendablePoints} from '../src/wallet-allocation.ts';
 import {studentWallet,redeemWalletCode} from '../src/student-wallet.ts';
-import {codeUses,reconciliationRows,reviewReconciliation} from '../src/credit-governance.ts';
+import {createCreditCode,codeUses,reconciliationRows,reviewReconciliation} from '../src/credit-governance.ts';
 import {courseGrantUsage} from '../src/course-grant-budget.ts';
 import {teacherGrantRecords} from '../src/teacher-course-credit-records.ts';
 import {reconcileAccountBalance} from '../src/account-credits-client.ts';
@@ -189,14 +189,15 @@ test('older teacher grants, recipients, code and batch receipts survive new tran
  let s=compact(legacySeedStore());
  const teacher=activeUser(s,'T001'),student=activeUser(s,'S001'),admin=activeUser(s,'A001');
  s=grantPoints(s,teacher,'C01',5,1,'shared',['S001','S003']);
- s=redeemWalletCode(s,student,'DEMO-MONTH-50');
+ s=createCreditCode(s,admin,{code:'CAMPUS-ARCHIVE',amount:50,kind:'订阅',limit:2,expiresAt:new Date(Date.now()+86400000).toISOString()});
+ s=redeemWalletCode(s,student,'CAMPUS-ARCHIVE');
  s=allocateTeacherPoints(s,admin,teacher.id,5,'prior');
  const batch={role:'学生端',id:'distribution',amount:3,recipientIds:[student.id]};
  s=compact(allocateCreditBatch(s,admin,batch));
  assert.equal(allocateCreditBatch(s,admin,batch),s);
  assert.equal(allocateTeacherPoints(s,admin,teacher.id,5,'prior'),s);
- assert.equal(redeemWalletCode(s,student,'DEMO-MONTH-50'),s);
- assert.equal(codeUses(s,'DEMO-MONTH-50'),1);
+ assert.equal(redeemWalletCode(s,student,'CAMPUS-ARCHIVE'),s);
+ assert.equal(codeUses(s,'CAMPUS-ARCHIVE'),1);
  assert.equal(grantPoints(s,teacher,'C01',5,1,'shared'),s);
  assert.equal(courseGrantUsage(s,1).used,10);
  assert.deepEqual(teacherGrantRecords(s,teacher).find(r=>r.id==='shared').recipients.map(r=>r.id).sort(),['S001','S003']);

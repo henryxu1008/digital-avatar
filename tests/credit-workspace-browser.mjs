@@ -2,19 +2,21 @@ import {startDemoServer} from './demo-vite.mjs';
 import {chromium} from 'playwright';
 import assert from 'node:assert/strict';
 import {legacySeedStore as seedStore} from './legacy-demo-store.ts';
-import {emptyPersonal} from '../src/identity.ts';
+import {createCreditCode} from '../src/credit-governance.ts';
+import {emptyPersonal,activeUser} from '../src/identity.ts';
 import {waitForStored} from './persisted-store.mjs';
 
 const server=await startDemoServer('credit-workspace'),{origin}=server;
 let browser;
 try{
- const s=seedStore(),student=s.users.find(u=>u.id==='S001');
+ let s=seedStore();const student=s.users.find(u=>u.id==='S001');
  s.users.push({...student,id:'S-EXTRA',name:'学生乙'});
  s.personal['S-EXTRA']=emptyPersonal();
  for(let i=0;i<11;i++){
   const id='S-BULK-'+i;s.users.push({...student,id,name:'测试账号 '+i,studentNumber:'BULK'+i});
   s.personal[id]=emptyPersonal();
  }
+ s=createCreditCode(s,activeUser(s,'A001'),{code:'CAMPUS-TEST',amount:5,kind:'赠送',limit:2,expiresAt:new Date(Date.now()+86400000).toISOString()});
  browser=await chromium.launch();const context=await browser.newContext({viewport:{width:1440,height:900}}),p=await context.newPage();
  const errors=[];p.on('pageerror',e=>errors.push(e.message));
  await p.goto(origin);
@@ -66,13 +68,13 @@ try{
  const route=origin+'/#/'+encodeURIComponent('管理端')+'/'+encodeURIComponent('额度与兑换码');
  await q.goto(route);await q.reload();
  await p.getByRole('button',{name:'兑换码',exact:true}).click();await q.getByRole('button',{name:'兑换码',exact:true}).click();
- const row=page=>page.getByRole('row').filter({hasText:'DEMO-STUDY-20'});
+ const row=page=>page.getByRole('row').filter({hasText:'CAMPUS-TEST'});
  await row(p).getByRole('button',{name:'停用'}).click();
  await row(q).getByRole('button',{name:'停用'}).click();
  await q.getByRole('dialog',{name:'确认兑换码状态'}).getByRole('button',{name:'确认停用'}).click();
  await row(p).getByText('已停用').waitFor();
  await p.getByRole('dialog',{name:'确认兑换码状态'}).getByRole('button',{name:'确认停用'}).click();
- assert.equal(await p.evaluate(()=>JSON.parse(localStorage.getItem('digital-avatar-demo-v2')).creditCodes.find(c=>c.code==='DEMO-STUDY-20').enabled),false);
+ assert.equal(await p.evaluate(()=>JSON.parse(localStorage.getItem('digital-avatar-demo-v2')).creditCodes.find(c=>c.code==='CAMPUS-TEST').enabled),false);
  await p.goto(origin+'/#/'+encodeURIComponent('管理端')+'/'+encodeURIComponent('服务结算'));await q.goto(origin+'/#/'+encodeURIComponent('管理端')+'/'+encodeURIComponent('服务结算'));
  await p.getByRole('tab',{name:'结算规则'}).click();await q.getByRole('tab',{name:'结算规则'}).click();
  await p.getByLabel('抽成比例（%）').fill('30');await q.getByLabel('抽成比例（%）').fill('40');
