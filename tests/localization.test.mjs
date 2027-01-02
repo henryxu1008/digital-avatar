@@ -1,6 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createServer} from 'vite';
+import {createElement} from 'react';
+import {renderToStaticMarkup} from 'react-dom/server';
 import {uiLanguagePlugin} from '../ui-language-plugin.mjs';
 import {formatLocalized} from '../src/localized-messages.ts';
 
@@ -37,6 +39,9 @@ test('upstream 149 selected official avatar and model headers, duplicate notices
  const server=await createServer({configFile:false,optimizeDeps:{noDiscovery:true,include:[]},server:{middlewareMode:true,hmr:false},appType:'custom'});
  try{
   const {setLanguage,translate,formatMessage}=await server.ssrLoadModule('/src/i18n.ts');
+  const {KnowledgeFileError}=await server.ssrLoadModule('/src/knowledge-visuals.tsx');
+  const reason='当前知识库已有此原件，无需重复添加。';
+  const row=()=>renderToStaticMarkup(createElement('span',null,'同名原件.pdf',createElement(KnowledgeFileError,{reason})));
   const entries=[
    ['当前选中的官方分身。','The currently selected official avatar.'],
    ['此官方分身的正式访客互动记忆尚未开放，不展示全校或其他分身的记忆数据。','Formal visitor interaction memory is not yet available for this official avatar. School-wide or other avatar memory data is not displayed.'],
@@ -48,8 +53,10 @@ test('upstream 149 selected official avatar and model headers, duplicate notices
   setLanguage('en');
   for(const [zh,en] of entries)assert.equal(translate(zh),en);
   assert.equal(formatMessage('knowledgeDuplicateFiles',{count:3}),'Skipped 3 files with identical original contents');
+  assert.match(row(),/同名原件\.pdf<small role="alert"[^>]*>This knowledge base already contains the original file\. There is no need to add it again\.<\/small>/);
   setLanguage('zh');
   for(const [zh] of entries)assert.equal(translate(zh),zh);
   assert.equal(formatMessage('knowledgeDuplicateFiles',{count:3}),'已跳过 3 份原件相同的文件');
+  assert.match(row(),/同名原件\.pdf<small role="alert"[^>]*>当前知识库已有此原件，无需重复添加。<\/small>/);
  }finally{await server.close()}
 });
