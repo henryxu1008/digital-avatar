@@ -127,7 +127,8 @@ for(const [sub,role] of [['S001','学生端'],['T001','教师端']]) test(role+'
     const state=await shareCall('T001',url,200);
     assert.deepEqual(state.targets.map(c=>c.courseId),courseIds);
     await shareCall('T002',url,404);await shareCall('S001',url,403);
-    const draft={title:'教师确认可分享的闪卡',cards:completed.output.cards.map((c,i)=>({heading:c.heading,text:i===0?'作者确认可公开讲解的答案':c.text}))};
+    assert.equal(state.draft.title,'教师记忆闪卡','first publishable draft must not default to the private prompt');
+    const draft={title:state.draft.title,cards:completed.output.cards.map((c,i)=>({heading:c.heading,text:i===0?'作者确认可公开讲解的答案':c.text}))};
     const source={kind:'personal'},saved=await shareCall('T001',url+'/draft',200,{body:{source,draft,expectedRevision:0}});
     const selected=state.targets[0],pub={action:'publish',source,expectedVersion:0,draftRevision:saved.revision,targets:[{courseId:selected.courseId,rosterVersion:selected.rosterVersion}]};
     await shareCall('T001',url+'/publication',409,{body:{...pub,targets:[{courseId:999999,rosterVersion:1}]}});
@@ -139,14 +140,20 @@ for(const [sub,role] of [['S001','学生端'],['T001','教师端']]) test(role+'
     assert.ok(!JSON.stringify(a).includes('教师私有输入')&&!JSON.stringify(a).includes('正比例与反比例'));
     assert.equal((await shareCall('S003',studentList,200)).items.length,0);
     await shareCall('S003',entry,404);
+    const publishedTitle='教师确认可分享的闪卡',edited=await shareCall('T001',url+'/draft',200,{body:{source,draft:{...draft,title:publishedTitle},expectedRevision:1}});
+    assert.equal((await shareCall('S001',entry,200)).title,'教师记忆闪卡','private edited title is not released automatically');
+    await shareCall('T001',url+'/publication',200,{body:{...pub,expectedVersion:1,draftRevision:edited.revision}});
+    const revisedEntry=studentList+'/'+created.taskId+'?version=2';
+    assert.equal((await shareCall('S001',revisedEntry,200)).title,publishedTitle);
+    await shareCall('S001',entry,404);
     const original=await pool.query('SELECT references_used FROM teaching.conversation_tasks WHERE id=$1',[created.taskId]);
     // Simulated legacy/corrupt mounted-source receipt must fail closed even
     // when it carries a completed task id and a matching wallet receipt.
     await pool.query("UPDATE teaching.conversation_tasks SET references_used=$2 WHERE id=$1",[created.taskId,JSON.stringify({citations:[{privateResource:'private-id'}]})]);
-    await shareCall('S001',entry,404);await shareCall('T001',url,404);
+    await shareCall('S001',revisedEntry,404);await shareCall('T001',url,404);
     await pool.query("UPDATE teaching.conversation_tasks SET references_used=$2 WHERE id=$1",[created.taskId,JSON.stringify(original.rows[0].references_used)]);
-    await shareCall('T001',url+'/publication',200,{body:{action:'withdraw',expectedVersion:1}});
-    await shareCall('S001',entry,404);
+    await shareCall('T001',url+'/publication',200,{body:{action:'withdraw',expectedVersion:2}});
+    await shareCall('S001',revisedEntry,404);
     const exposed=await shareCall('S001',studentList,200);assert.equal(exposed.items.length,0);
     assert.equal(calls,6,'publishing and reading never dispatch models');
    }

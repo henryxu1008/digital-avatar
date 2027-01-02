@@ -41,7 +41,7 @@ export function personalStudioItem(pool:Pool,a:Actor,id:string,remove=false){
  * No original input, personal memory or unrelated assistant turn is shared. */
 export async function personalFlashcardProof(c:PoolClient,a:Actor,id:string,lock=false){
  if(a.role!=='教师端')fail(403,'需要教师身份。');
- const {rows:[r]}=await c.query(`SELECT ${projection},t.request_digest,(SELECT body FROM teaching.conversation_messages
+ const {rows:[r]}=await c.query(`SELECT t.id,t.plan#>>'{personalStudio,kind}' AS kind,t.status,t.points,t.request_digest,(SELECT body FROM teaching.conversation_messages
   WHERE task_id=t.id AND role='assistant') AS answer ${joined} AND t.id=$4
    AND NOT r.market AND t.plan->'selection'='{}'::jsonb AND NOT (t.plan ? 'market')
    AND t.references_used='{"citations":[]}'::jsonb
@@ -58,5 +58,7 @@ export async function personalFlashcardProof(c:PoolClient,a:Actor,id:string,lock
  if(r.points===null||rows.length!==1||!Number.isSafeInteger(units)||units<0||units/10000!==points)fail(409,'原闪卡积分回执尚未确认。');
  const parsed=personalOutput.safeParse(JSON.parse(r.answer??'null'));
  if(!parsed.success||parsed.data.kind!=='记忆闪卡')fail(409,'原闪卡内容无法核对。');
- return {title:String(r.title||'个人记忆闪卡').slice(0,120),output:parsed.data};
+ // The title in the private archive is the original input. A publishable
+ // draft must not include it by default; teachers may supply a reviewed title.
+ return {title:'教师记忆闪卡',output:parsed.data};
 }
