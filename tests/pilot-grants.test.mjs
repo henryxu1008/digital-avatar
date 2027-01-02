@@ -48,8 +48,8 @@ test('DBA grants bind one school, initialize each role atomically and detect pri
  await migrate(pool);
  const installed=(await pool.query('SELECT version,filename,digest FROM teaching.migrations ORDER BY version')).rows;
  assert.deepEqual(installed.slice(0,oldVersions.length),oldVersions);
- assert.deepEqual(installed.slice(oldVersions.length).map(row=>row.version),[70,71,72,73,76,77,78,79,81,83,84,85,86]);
- assert.equal(installed.at(-1).filename,'086_school_announcements.sql');
+ assert.deepEqual(installed.slice(oldVersions.length).map(row=>row.version),[70,71,72,73,76,77,78,79,81,83,84,85,86,90]);
+ assert.equal(installed.at(-1).filename,'090_private_voice_dispatch.sql');
  assert.equal(await studioCardDecksReady(pool),true);
  const {roles}=grantFixture(site);
  const credentials={};
@@ -94,6 +94,11 @@ test('DBA grants bind one school, initialize each role atomically and detect pri
   issuedAt:new Date().toISOString(),accounts,classes,
   courses:courses.map(({questions,materials,resources,faqs,...section})=>section)}));
  assert.equal(await as('web',db=>teachingDatabaseReady(db,iss,false,true)),true);
+ // Table-level runtime privileges include the new non-content marker;
+ // it needs no new grant to policy or operator roles.
+ assert.deepEqual((await as('web',db=>db.query(`SELECT
+  has_column_privilege('teaching.studio_provider_calls','private_voice_preview','SELECT') AS readable,
+  has_column_privilege('teaching.studio_provider_calls','private_voice_preview','INSERT') AS writable`))).rows,[{readable:true,writable:true}]);
  for(const [permission,table] of [['INSERT','avatar_receipts'],['SELECT','avatar_revisions'],['UPDATE(archived)','avatars'],['INSERT','teacher_task_dispatches'],['SELECT','teacher_task_quiz_counts'],['INSERT','teacher_task_qa'],['INSERT','teacher_task_business_refs'],['SELECT(active)','school_holds'],
   ['SELECT','school_execution_requests'],['INSERT','school_execution_requests'],['UPDATE(receipt)','school_execution_requests'],
   ['UPDATE(task_id)','school_execution_requests'],['UPDATE(retryable)','school_execution_requests'],

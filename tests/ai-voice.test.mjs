@@ -148,6 +148,16 @@ test('published speech and avatar voices share a model quota across separate wal
  disconnected=false;
  await assert.rejects(other.handle(student,uncertain),{status:409,message:'原私人试听调用记录待核对，请勿重复发起。'});
  await assert.rejects(other.handle(student,{...uncertain,recoverAudio:false}),{status:409,message:'原私人试听调用记录待核对，请勿重复发起。'});
+ // All of these otherwise eligible actions share the same original voice
+ // receipt namespace. They cannot change the original private intent.
+ const avatarPreview={action:'preview',avatarId:91,kind:'clone',id:created.id,text:body.text};
+ await voices.handle(student,{action:'select',avatarId:91,kind:'clone',id:created.id});
+ for(const changed of [avatarPreview,{action:'official-preview',id:preset.id,text:body.text},clone]){
+  await assert.rejects(other.handle(student,{...changed,requestId:uncertain.requestId}),{status:409,message:'原私人试听调用记录待核对，请勿重复发起。'});
+ }
+ await assert.rejects(other.handle(request('管理端','S001',{},['products:manage']),{
+  action:'review-preview',ownerId:'S001',avatarId:91,text:body.text,requestId:uncertain.requestId
+ }),{status:409,message:'原私人试听调用记录待核对，请勿重复发起。'});
  assert.equal(await redis(['GET','voice:receipt:S001:'+uncertain.requestId]),null);
  assert.deepEqual(calls,['create_voice','query_voice','speech','speech','speech']);
  assert.equal(await redis(['GET',wallet]),'999856');
@@ -160,6 +170,12 @@ test('published speech and avatar voices share a model quota across separate wal
  assert.equal((await credential()).status,200);
  assert.equal((await other.handle(student,lookup)).preview,null);
  assert.equal((await configs.read()).revision,1);
+ // A genuinely new ordinary avatar preview still uses the unchanged
+ // provider/price/receipt path, not the private recovery slot.
+ await limit(6);
+ const ordinary={...avatarPreview,requestId:randomUUID()};
+ assert.equal((await voices.handle(student,ordinary)).points,0.0072);
+ assert.equal(await redis(['GET',wallet]),'999712');
  // Changing a voice configuration must stop replay of a clip made under the
  // old model/policy, even for the same account and identical request.
  await configs.save(actor,{revision:1,config:{...config,enabled:false,cloneEnabled:false}});
@@ -167,13 +183,14 @@ test('published speech and avatar voices share a model quota across separate wal
  assert.deepEqual(await voices.handle(student,{action:'library-delete',id:created.id}),{deleted:true});
  assert.equal(await redis(['GET',slot]),null);
  await assert.rejects(other.handle(student,lookup),{status:404});
- assert.deepEqual(calls,['create_voice','query_voice','speech','speech','speech','speech','delete_voice']);
- assert.equal(await redis(['GET',wallet]),'999784');
+ assert.deepEqual(calls,['create_voice','query_voice','speech','speech','speech','speech','speech','delete_voice']);
+ assert.equal(await redis(['GET',wallet]),'999712');
  assert.equal(await redis(['GET','skill:hold:S001']),null);
  const {rows}=await pool.query(`SELECT c.*,s.state,s.units FROM teaching.studio_provider_calls c
   LEFT JOIN teaching.ai_settlements s USING(iss,invocation_id) WHERE c.account_key=$1 ORDER BY c.started_at`,[accountKey(iss,'S001')]);
  assert.deepEqual(rows.map(r=>[r.channel,r.input_tokens,r.output_tokens,r.units]),[
-  ['voice',null,null,'0'],['speech','12','30','72'],['voice','12','30','72'],['voice',null,null,null],['voice','12','30','72']]);
+  ['voice',null,null,'0'],['speech','12','30','72'],['voice','12','30','72'],['voice',null,null,null],['voice','12','30','72'],['voice','12','30','72']]);
+ assert.deepEqual(rows.map(r=>r.private_voice_preview),[false,false,true,true,true,false]);
  assert.ok(rows.every(r=>r.account_key===accountKey(iss,'S001')&&r.model===name&&r.model_id==='1'&&r.provider==='bailian'));
  assert.equal(rows[3].outcome,'network');assert.equal(rows[3].receipt_confirmed,false);
  assert.ok(rows.filter((_,i)=>i!==3).every(r=>r.receipt_confirmed&&r.state==='confirmed'));

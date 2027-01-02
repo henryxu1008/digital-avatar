@@ -82,6 +82,20 @@ export function reservePrice(call:Call){
   tier:'default',input:call.payloadBytes+1024,output:call.maxOutputTokens,cached:0}).nanoUSD;
 }
 
+// Cheap read-only check for an incoming voice retry, and the same check
+// inside the transaction immediately preceding a new recorded dispatch.
+export async function requireVoiceDispatchAvailable(db:Pool|PoolClient,iss:string,batchKey:string,privateVoicePreview=false){
+ try{
+  if((await db.query(`SELECT 1 FROM teaching.studio_provider_calls
+   WHERE iss=$1 AND batch_key=$2 AND channel='voice'
+    AND (private_voice_preview OR $3::boolean) LIMIT 1`,[iss,batchKey,privateVoicePreview])).rowCount)
+   fail(409,'原私人试听调用记录待核对，请勿重复发起。');
+ }catch(error){
+  if(error instanceof TeachingError)throw error;
+  fail(503,'供应商调用记录不可用，本次请求未发出。');
+ }
+}
+
 export function providerMeter(pool:Pool,scope:Dispatch,id:string,ordinal:number){
  const {iss,batchKey,step,channel,courseId}=scope;
  const account=scope.sub?accountKey(iss,scope.sub):undefined;
@@ -102,15 +116,13 @@ export function providerMeter(pool:Pool,scope:Dispatch,id:string,ordinal:number)
        AND invocation_id<>$4 AND (receipt_confirmed OR outcome<>'rejected') LIMIT 1`,[iss,batchKey,step,id]);
      if(uncertain.rowCount)fail(409,'原供应商请求尚未核清，请核对原回执和用量，不能再次派发。');
     }
-    if(scope.privateVoicePreview){
-     // Private previews have no resumable supplier task. Once a call
-     // exists, only the original wallet receipt may be recovered; an
-     // interrupted or rejected response cannot authorize a new dispatch.
+    if(channel==='voice'){
+     // All avatar voice actions share a wallet receipt namespace. Persist
+     // private intent on the original dispatch before contacting the provider;
+     // a retry cannot drop the guard by changing its action or opt-in flag.
      await client.query('SELECT pg_advisory_xact_lock(hashtextextended($1,0))',
-      [JSON.stringify(['private-voice-preview',iss,batchKey])]);
-     if((await client.query(`SELECT 1 FROM teaching.studio_provider_calls
-      WHERE iss=$1 AND batch_key=$2 AND channel='voice' LIMIT 1`,[iss,batchKey])).rowCount)
-      fail(409,'原私人试听调用记录待核对，请勿重复发起。');
+      [JSON.stringify(['avatar-voice-dispatch',iss,batchKey])]);
+     await requireVoiceDispatchAvailable(client,iss,batchKey,scope.privateVoicePreview);
     }
     // A queued job may outlive a restore. Recheck each paid attempt, including
     // continuations, without blocking read-only receipt recovery.
@@ -126,10 +138,10 @@ export function providerMeter(pool:Pool,scope:Dispatch,id:string,ordinal:number)
      fail(409,'原请求已有结算记录，请核对回执。');
     await client.query(`INSERT INTO teaching.studio_provider_calls
      (call_id,invocation_id,iss,batch_key,course_id,model_id,revision,kind,step,phase,provider,model,
-      channel,account_key,ordinal,reserve_nano_usd,lease_until,provider_project_id)
-     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,clock_timestamp()+$17*interval '1 millisecond',$18)`,
+      channel,account_key,ordinal,reserve_nano_usd,lease_until,provider_project_id${channel==='voice'?',private_voice_preview':''})
+     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,clock_timestamp()+$17*interval '1 millisecond',$18${channel==='voice'?',$19':''})`,
     [callId,id,iss,batchKey,courseId,scope.modelId,scope.revision,scope.kind,step,call.phase,call.provider,
-     call.model,channel,account,ordinal,reserve,lease,call.projectId]);
+     call.model,channel,account,ordinal,reserve,lease,call.projectId,...(channel==='voice'?[scope.privateVoicePreview===true]:[])]);
    });
   }catch(error){
    if(error instanceof TeachingError){

@@ -4,7 +4,7 @@ import {Pool} from 'pg';
 import {z} from 'zod';
 import {fail} from './teaching/context.ts';
 import {restrictedDelivery} from './deployment-config.mjs';
-import {providerMeter} from './teaching/studio-cost.ts';
+import {providerMeter,requireVoiceDispatchAvailable} from './teaching/studio-cost.ts';
 import {prepareSettlement,finishSettlement} from './teaching/ai-settlements.ts';
 
 // The authenticated gateway owns the context. Each HTTP attempt gets its
@@ -211,6 +211,10 @@ export function gatewayAccounting(env,sharedPool,settle,free){
    privateVoicePreview:route==='voice'&&request?.privateVoicePreview===true,
    courseId:route==='course'&&actor.courseIds?.includes(courseId)?courseId:undefined,
    modelId:Number.isSafeInteger(modelId)?modelId:undefined,revision:Number.isSafeInteger(revision)?revision:undefined};
+  // Completed Redis receipts have already been handled by avatarVoice.
+  // Don't reserve or count another request when the original private call
+  // can only be reconciled. The meter repeats this check under its lock.
+  if(route==='voice'&&!restricted)await requireVoiceDispatchAvailable(await pool(),iss,batchKey,scope.privateVoicePreview);
   const context={scope,id:randomUUID(),pool,attempts:0,restricted};
   const wallet=meteredWallet(redis,async()=>context.attempts||context.resuming?
    {pool:await pool(),iss,id:context.id,requestKey:batchKey}:undefined,settle,free);
