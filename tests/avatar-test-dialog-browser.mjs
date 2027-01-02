@@ -26,6 +26,10 @@ try{
  await p.route('**/api/skill-gateway',async route=>{
   const body=route.request().postDataJSON();
   if(body.action==='course-ai-available')return route.fulfill({json:{managed:true,configs:[{modelId:987,model:'test-model',revision:1,enabled:true,inputRate:'1',outputRate:'2'}]}});
+  if(body.action==='chat-stream-control'){
+   assert.equal(body.chatAction,'avatar-test-chat');assert.equal(body.streamControl,'cancel');assert.equal(body.id,requests.at(-1).id);
+   return route.fulfill({json:{cancelled:true}});
+  }
   assert.equal(body.action,'avatar-test-chat');assert.match(route.request().headers().accept,/text\/event-stream/);requests.push(body);
   if(requests.length===1)await firstGate;
   if(body.messages.at(-1).content==="停止测试"){entered.resolve();await held.promise;return route.abort().catch(()=>{})}
