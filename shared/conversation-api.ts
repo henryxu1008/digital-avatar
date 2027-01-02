@@ -45,7 +45,7 @@ export const conversationReceiptSchema=z.strictObject({
 });
 export const conversationTaskSchema=z.strictObject({
  taskId:z.uuid(),status:z.enum(['queued','running','uncertain','failed','completed','revoked']),
- events:z.array(z.strictObject({seq:id,kind:z.string(),text:z.string()})),lastSeq:count,points:z.number().nonnegative().optional(),
+ events:z.array(z.strictObject({seq:id,kind:z.string(),text:z.string()})),lastSeq:count,outcome:z.literal('no_knowledge').optional(),points:z.number().nonnegative().optional(),
 });
 export type Room=z.infer<typeof roomSchema>;
 export type Rooms=z.infer<typeof roomsSchema>;

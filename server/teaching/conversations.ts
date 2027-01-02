@@ -16,7 +16,7 @@ import type {PublicationPolicy} from './library-graph.ts';
 import {isPersonalStudioRole,type PersonalCommand} from '../../shared/personal-studio.ts';
 export type Write={kind:'personalStudio';body:PersonalCommand}|{kind:'create';body:CreateRoom}|{kind:'send';id:string;body:SendMessage}|
  {kind:'participants';id:string;body:ChangeParticipants}|{kind:'preferences';id:string;body:RoomPreference};
-export type Proof={voice?:AgentContext['voice'];citations:Omit<AgentContext['citations'][number],'text'>[]};
+export type Proof={outcome?:'no_knowledge';groundedHashes?:string[];voice?:AgentContext['voice'];citations:Omit<AgentContext['citations'][number],'text'>[]};
 const absent=()=>fail(404,'会话不存在或已无权访问。');
 const conflict=()=>fail(409,'会话已更新，请保留草稿并核对最新消息。');
 export const permissionError=(e:unknown)=>e instanceof TeachingError&&[401,403,404,409].includes(e.status);
@@ -253,6 +253,9 @@ export function writeRoom(pool:Pool,a:Actor,key:string,cmd:Write,policy?:Publica
    const {text,attachments=[],generate}=cmd.kind==='personalStudio'?{
     text:cmd.body.spec.content,attachments:[],generate:{modelId:cmd.body.modelId,revision:cmd.body.revision,selection:{},personalStudio:{kind:cmd.body.spec.kind,count:cmd.body.spec.count,...(cmd.body.spec.quizType?{quizType:cmd.body.spec.quizType}:{})}}
    }:cmd.body;
+   if(generate?.selection.knowledgeOnly&&(!generate.selection.avatar||room.isGroup||room.ownerId!==a.sub||room.participants.length!==1||
+    room.courseId!=null||room.discussionId||attachments.length||(room.personalAvatarId&&room.personalAvatarId!==generate.selection.avatar.avatarId)))
+    fail(403,'仅知识分身对话只支持本人独立会话与当前分身挂载，不接收附件。');
    if(room.isGroup&&(attachments.length||generate&&!empty(generate.selection)))
     fail(403,'群聊不能使用私人挂载和附件。');
    await authorizeMessageFiles(c,a,attachments,policy);

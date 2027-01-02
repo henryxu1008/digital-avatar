@@ -43,6 +43,17 @@ export class PersonalStudioOutputRejected extends Error{
  }
 }
 
+// Only emitted by the trusted gateway before a settlement/outbox write.
+export class PersonaOutputRejected extends Error{
+ readonly status=502;
+ readonly taskId:string;
+ readonly digest:string;
+ constructor(taskId:string,digest:string){
+  super('模型没有给出可核验的分身知识原文，未返回模型草稿，不扣平台积分。');
+  this.taskId=taskId;this.digest=digest;
+ }
+}
+
 export class TeachingError extends Error{
  readonly status:number;
  constructor(status:number,message:string){

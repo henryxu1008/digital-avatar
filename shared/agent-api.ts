@@ -6,12 +6,13 @@ import {fragmentSchema} from './resource-search.ts';
 // Inputs carry references and per-operation consent only. The server resolves
 // every version, including the avatar's mount list, for every reader.
 export const agentInputSchema=z.strictObject({
+ knowledgeOnly:z.literal(true).optional(),
  avatar:z.strictObject({avatarId:z.uuid(),avatarRevision:id,mountRevision:count}).optional(),
  officialAvatar:resourcePinSchema.optional(),
  resources:z.array(resourcePinSchema).max(100).refine(items=>new Set(items.map(i=>i.resourceId)).size===items.length).optional(),
  memory:z.boolean().optional(),
  voice:resourcePinSchema.optional(),
-}).refine(input=>!(input.avatar&&input.officialAvatar),'请选择一个分身。').openapi('AgentInput');
+}).refine(input=>!input.knowledgeOnly||!!input.avatar&&Object.keys(input).every(k=>k==='avatar'||k==='knowledgeOnly'),'仅知识模式只能使用当前私人分身的挂载。').refine(input=>!(input.avatar&&input.officialAvatar),'请选择一个分身。').openapi('AgentInput');
 
 export const agentCitationSchema=fragmentSchema.extend({
  ...resourcePinSchema.shape,title:text.max(300),

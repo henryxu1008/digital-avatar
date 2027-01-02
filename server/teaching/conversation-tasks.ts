@@ -3,7 +3,9 @@ import {personalInput} from '../../shared/personal-studio-format.mjs';
 import {isPersonalStudioRole,personalSpec,personalOutput,type PersonalSpec} from '../../shared/personal-studio.ts';
 import {gatewayContinuationMs} from '../../shared/gateway-limits.mjs';
 import type {ConversationModels,ConversationTask,SendMessage} from '../../shared/conversation-api.ts';
-import {fail,TeachingError,PersonalStudioOutputRejected,type Actor} from './context.ts';
+import {personaKnowledge,noAvatarKnowledge} from './persona-knowledge.ts';
+import {verifiedExcerpt} from './grounded-answer.ts';
+import {fail,TeachingError,PersonalStudioOutputRejected,PersonaOutputRejected,type Actor} from './context.ts';
 import {inTransaction} from './db.ts';
 import {recoveryTask,transientBeforeDispatch} from './recovery-log.ts';
 import {digest} from './digest.ts';
@@ -17,7 +19,7 @@ import type {PublicationPolicy} from './library-graph.ts';
 type ModelReply={digest:string;text:string;points:number};
 type MarketAccess=typeof import('./market-calls.ts').workerAccess;
 type Grant=Awaited<ReturnType<MarketAccess>>;
-type Call={personalStudio?:PersonalSpec;service?:Grant['service'];id:string;courseId?:number;modelId:number;revision:number;input:string};
+type Call={knowledgeOnly?:true;personalStudio?:PersonalSpec;service?:Grant['service'];id:string;courseId?:number;modelId:number;revision:number;input:string};
 export type ConversationGateway={
  models:(a:Actor,scene?:'通用对话')=>Promise<ConversationModels['items']>;
  invoke:(a:Actor,request:Call,callbacks:{signal:AbortSignal;begin:(digest:string)=>Promise<void>;
@@ -46,10 +48,13 @@ async function authorize(c:PoolClient,j:Job,config:ConversationConfig,policy?:Pu
  const actor=owner(j);
  if(j.expires_at&&j.expires_at.getTime()<=Date.now())fail(401,'发起任务的会话已失效。');
  if(j.plan.market){
+  if(j.plan.selection.knowledgeOnly)return missing();
   if(!config.market)return fail(403,'服务市场已停用。');
   return {grant:await config.market(c,j.id),discussion:undefined};
  }
  const current=await accessRoom(c,actor,j.room_id,true,!!j.plan.personalStudio);
+ if(j.plan.selection.knowledgeOnly&&(!j.plan.selection.avatar||j.course_id!=null||current.discussion||current.room.isGroup||current.room.ownerId!==actor.sub||
+  current.room.participants.length!==1||j.attachments?.length||current.room.personalAvatarId&&current.room.personalAvatarId!==j.plan.selection.avatar.avatarId))return missing();
  if(j.plan.personalStudio&&(!isPersonalStudioRole(actor.role)||j.course_id!==null||current.room.isGroup||current.room.ownerId!==j.author_id||current.room.participants.length!==1||j.attachments?.length||Object.keys(j.plan.selection).length))return missing();
  await verifyTaskSession(c,actor,j.session_ref);
  if(!j.attachments)return missing();
@@ -74,7 +79,7 @@ export function readTask(pool:Pool,a:Actor,id:string,after:number,policy?:Public
   // while a final batch is buffered, even if generation has already ended.
   const lastSeq=events.at(-1)?.seq??after;
   const status=events.length===128&&events.at(-1)?.kind!==j.status?'running':j.status;
-  return {taskId:id,status,events,lastSeq,points:j.points===null?undefined:Number(j.points)};
+  return {taskId:id,status,events,lastSeq,outcome:j.references_used?.outcome,points:j.points===null?undefined:Number(j.points)};
  });
 }
 
@@ -131,6 +136,13 @@ async function prepare(pool:Pool,j:Job,config:ConversationConfig,policy?:Publica
   await locked(c,j);
   await append(c,j.id,kind,text);
  });
+ if(j.plan.selection.knowledgeOnly){
+  const citations=await inTransaction(pool,c=>personaKnowledge(c,actor,j.plan.selection,current.question,policy));
+  const proof:Proof={citations:citations.map(({text:_,...link})=>link),groundedHashes:citations.map(s=>digest(s.text))};
+  const sources=citations.map((s,i)=>({id:'D'+(i+1),material:s.title,section:s.location,text:s.text}));
+  const input=JSON.stringify({mode:'校园会话',question:current.question,knowledgeOnly:true,sources});
+  return {request:{id:j.id,knowledgeOnly:true as const,modelId:j.plan.modelId,revision:j.plan.revision,input},proof,emit};
+ }
  if(j.plan.personalStudio){
   const spec=personalSpec.parse({...j.plan.personalStudio,content:current.question});
   return {request:{id:j.id,modelId:j.plan.modelId,revision:j.plan.revision,input:JSON.stringify(personalInput(spec)),personalStudio:spec},proof:{citations:[]},emit};
@@ -194,7 +206,20 @@ async function processJob(pool:Pool,config:ConversationConfig,policy:Publication
   if(j.request_digest)result=await gateway.lookup(actor,j.id);
   else{
    const {request,proof,emit}=await prepare(pool,j,config,policy);
-   result=await gateway.invoke(actor,request,{signal,verify,delta:text=>j.plan.personalStudio?Promise.resolve():emit('delta',text),
+   if(j.plan.selection.knowledgeOnly&&!proof.citations.length){
+    await check();
+    await inTransaction(pool,async c=>{
+     await authorize(c,j,config,policy);await locked(c,j);
+     const seq=await advance(c,j.iss,j.room_id);
+     await c.query(`INSERT INTO teaching.conversation_messages(iss,room_id,seq,role,author_id,body,task_id)
+      VALUES ($1,$2,$3,'assistant',$4,$5,$6)`,[j.iss,j.room_id,seq,j.author_id,noAvatarKnowledge,j.id]);
+     await c.query(`UPDATE teaching.conversation_tasks SET status='completed',lease=NULL,lease_until=NULL,
+      references_used=$2 WHERE id=$1 AND dispatched_at IS NULL`,[j.id,{citations:[],outcome:'no_knowledge'}]);
+     await append(c,j.id,'completed',noAvatarKnowledge);
+    });
+    return; // No gateway, points, delivery receipt, acknowledgement or memory.
+   }
+   result=await gateway.invoke(actor,request,{signal,verify,delta:text=>j.plan.personalStudio||j.plan.selection.knowledgeOnly?Promise.resolve():emit('delta',text),
     // Linearize the final payment with withdrawal and roster changes.
     // The P4 journal uses its own pool and a durable original task id.
     commit:async run=>{
@@ -221,7 +246,9 @@ async function processJob(pool:Pool,config:ConversationConfig,policy:Publication
   }
   if(!result||!j.request_digest||result.digest!==j.request_digest||!Number.isFinite(result.points)||result.points<0)
    throw Error('No matching receipt');
-  const {answer,citations}=JSON.parse(result.text);
+  const parsed=JSON.parse(result.text);
+  if(j.plan.selection.knowledgeOnly&&!verifiedExcerpt(parsed,j.references_used?.groundedHashes))throw Error('Unverified original receipt');
+  const {answer,citations}=parsed;
   if(typeof answer!=='string'||!answer.trim())throw Error('Invalid receipt');
   if(j.plan.personalStudio){const resource=personalOutput.parse(JSON.parse(answer));if(resource.kind!==j.plan.personalStudio.kind)throw Error('Mismatched Studio receipt');}
   const {points}=result;
@@ -259,10 +286,12 @@ async function processJob(pool:Pool,config:ConversationConfig,policy:Publication
   // response was rejected before settlement, and only for this exact
   // private Studio dispatch. All other errors after dispatch still recover
   // exclusively through the original receipt, never resend.
-  const rejected=!!(j.plan.personalStudio&&j.request_digest&&!result&&error instanceof PersonalStudioOutputRejected&&
-   error.taskId===j.id&&error.digest===j.request_digest);
+  const personalRejected=!!(j.plan.personalStudio&&error instanceof PersonalStudioOutputRejected);
+  const personaRejected=!!(j.plan.selection.knowledgeOnly&&error instanceof PersonaOutputRejected);
+  const rejected=!!(j.request_digest&&!result&&(personalRejected||personaRejected)&&
+   (error instanceof PersonalStudioOutputRejected||error instanceof PersonaOutputRejected)&&error.taskId===j.id&&error.digest===j.request_digest);
   const status=revoked?'revoked':j.request_digest&&!rejected?'uncertain':'failed';
-  const text=revoked?'授权或资源版本已变化，任务已停止。':rejected?
+  const text=revoked?'授权或资源版本已变化，任务已停止。':rejected&&personaRejected?'模型未能提供可核验的分身知识原文，未返回模型草稿，不扣平台积分。':rejected?
    '个人学习成果未通过结构或个人原文校验，本次不扣平台积分。可重新发起生成。':status==='uncertain'?
    '等待核对原任务的扣款回执，请勿重复提交。':'生成前检查未通过，请核对模型配置、额度和资料。';
   const settled=revoked&&result&&result.digest===j.request_digest?result:undefined;
