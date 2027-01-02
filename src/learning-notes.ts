@@ -102,7 +102,9 @@ export function saveCourseChatNote(s:Store,u:User,courseId:number,time:number,ed
  const existing=notesFor(s,u).find(n=>n.courseId===courseId&&n.chatSnapshot?.time===time);
  const versions=Object.fromEntries(m.sources.flatMap(name=>course.materialAssets?.[name]?[[name,course.materialAssets[name].id]]:[]));
  if(m.documentRef)versions[m.documentRef.material]=m.documentRef.assetId;
- return saveLearningNote(s,u,{id:existing?.id,title:existing?.title??m.q.slice(0,120),content:editedContent??existing?.content??m.a,courseId,material:m.documentRef?.material,origin:'课程对话',sourceMaterials:[...m.sources],sourceVersions:versions,chatSnapshot:{...m,sources:[...m.sources]},citationLabels:m.documentRef?{[m.documentRef.material]:[m.documentRef.label]}:undefined});
+ const sourceMaterials=[...m.sources],snapshot={...m,sources:sourceMaterials},citationLabels=m.documentRef?{[m.documentRef.material]:[m.documentRef.label]}:undefined,content=editedContent??existing?.content??m.a;
+ if(existing&&existing.content===content&&existing.material===m.documentRef?.material&&JSON.stringify(existing.sourceMaterials||[])===JSON.stringify(sourceMaterials)&&JSON.stringify(existing.sourceVersions||{})===JSON.stringify(versions)&&JSON.stringify(existing.chatSnapshot)===JSON.stringify(snapshot)&&JSON.stringify(existing.citationLabels||{})===JSON.stringify(citationLabels||{}))return s;
+ return saveLearningNote(s,u,{id:existing?.id,title:existing?.title??m.q.slice(0,120),content,courseId,material:m.documentRef?.material,origin:'课程对话',sourceMaterials,sourceVersions:versions,chatSnapshot:snapshot,citationLabels});
 }
 export function noteSourceAllowed(s:Store,u:User,n:LearningNote):boolean{
  const actor=activeUser(s,u.id);
