@@ -150,7 +150,7 @@ test('upstream official text agent retains a lost draft receipt, rejects conflic
   await reader.getByRole('heading',{name:'官方分身记忆',exact:true}).waitFor();
   assert.deepEqual(memoryReads,[]);
   const generalRead=reader.waitForResponse(r=>r.url().endsWith('/api/skill-gateway')&&r.request().method()==='POST'&&r.request().postDataJSON()?.action==='memory');
-  await reader.getByRole('navigation',{name:'管理端导航'}).getByText('记忆治理',{exact:true}).click();
+  await reader.getByRole('navigation',{name:'管理端导航'}).locator('button[aria-current="page"]').click();
   await generalRead;
   assert.equal(memoryReads[0]?.op,'state');
   await reader.getByRole('heading',{name:'官方分身记忆',exact:true}).waitFor({state:'detached'});

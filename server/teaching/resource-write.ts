@@ -87,7 +87,7 @@ async function uniquePrivateUpload(client:PoolClient,actor:Actor,input:ResourceI
    JOIN teaching.resource_files f ON (f.iss,f.id)=(v.iss,v.file_id)
    WHERE h.iss=$1 AND h.owner_id=$2 AND h.owner_role=$3 AND h.kind='knowledge'
     AND l.id=$4 AND l.scope='personal' AND l.owner_id=$2 AND l.owner_role=$3 AND lv.enabled
-    AND v.library_revision BETWEEN lv.original_since AND l.revision
+    AND (v.library_revision=l.revision OR v.library_revision BETWEEN lv.original_since AND l.revision)
     AND NOT v.archived AND h.id IS DISTINCT FROM $6::uuid
     AND v.private_meta->>'kind'='knowledge' AND v.private_meta->>'source'='上传文件'
     AND NOT(v.private_meta ?| ARRAY['courseId','sourceId','material','teacherStudio','officialEntry'])
