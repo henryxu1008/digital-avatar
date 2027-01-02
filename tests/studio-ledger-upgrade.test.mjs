@@ -73,7 +73,11 @@ test('029 is a valid rollback source but not a U document worker schema',async t
    FROM generate_series(1,3) AS n`);
  const before=await attempts();
  await migrate(pool);
- assert.deepEqual(await attempts(),before);
+ const migrated=await attempts();
+ // 090 adds a dispatch-intent marker, not historical intent. Every old
+ // column (including IDs, outcomes, receipt state and costs) remains exact.
+ assert.ok(migrated.every(row=>row.private_voice_preview===false));
+ assert.deepEqual(migrated.map(({private_voice_preview,...original})=>original),before);
  await assert.rejects(verifyTeachingRelease(pool,old),/Rollback release/);
  assert.equal(await ledger.studioDocumentsReady(pool),true);
  // This valid historical index permits both continuations, but unlike
