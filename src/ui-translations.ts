@@ -2287,6 +2287,19 @@ JPG、PNG、WebP，最大 5 MB，自动居中裁剪。|JPG, PNG or WebP, up to 5
 选择聊天对象后输入消息…|Choose a chat target to enter a message…
 添加文件|Attach File
 语音输入|Voice Input
+将本次试听仅为本人保留 10 分钟，以便断线取回。每个音色仅保留最后一次选择保存的试听。|Keep this preview private for 10 minutes so I can recover it after disconnecting. Only the last saved preview for each voice is kept.
+取回上次保存的试听|Recover last saved preview
+下载本次试听|Download this preview
+已取回上次保存的试听，未重新生成或扣费。|Last saved preview recovered. No regeneration or extra charge.
+没有可恢复的试听，或保存时间已过。|There is no saved preview, or it has expired.
+声音服务未返回可播放的音频。|The voice service did not return playable audio.
+无法使用语音识别，请手动输入。|Speech recognition is unavailable. Please type instead.
+此浏览器没有可用的设备端语音识别。校园模式不会将录音发送至浏览器在线服务，请手动输入。|On-device speech recognition is unavailable. School mode will not send recordings to an online speech service. Please type instead.
+只在本设备上将语音转为草稿。是否开启麦克风？|Transcribe speech on this device only and add it to your draft. Turn on the microphone?
+此设备未安装中文识别语言包，请手动输入。|The Chinese speech recognition pack is not installed. Please type instead.
+校园语音输入仅使用设备端识别，结果只填入草稿。|School voice input stays on this device. Transcriptions are only added to your draft.
+语音识别可能使用浏览器在线服务。|Speech recognition may use the browser’s online service.
+语音识别可能由浏览器的在线服务处理。是否开启麦克风？|Speech may be processed by the browser’s online service. Turn on the microphone?
 授权群聊|Authorized Group Chat
 历史记录 · 仅供查看|History · Read Only
 暂无会话，选择聊天对象开始交流。|No conversations yet. Choose a chat target to start.

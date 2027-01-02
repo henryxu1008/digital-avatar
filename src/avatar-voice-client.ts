@@ -7,7 +7,7 @@ import {creditsChanged} from './account-credits-client';
 export type VoiceChoice={kind:'preset'|'clone';id:string}|null;
 export type VoicePreset={id:string;name:string;description:string};
 export type VoiceClone={id:string;name:string;created:string};
-export type VoiceCatalog={presets:VoicePreset[];clonePoints:number;cloneFormat?:'wav';previewPoints:number;previewUnit?:'second'|'request'|'token';tokenRates?:{inputRate:string;outputRate:string};cloneEnabled?:boolean;enabled?:boolean};
+export type VoiceCatalog={presets:VoicePreset[];clonePoints:number;cloneFormat?:'wav';previewPoints:number;previewUnit?:'second'|'request'|'token';tokenRates?:{inputRate:string;outputRate:string};cloneEnabled?:boolean;enabled?:boolean;privatePreviewRecovery?:boolean};
 export function voicePriceLabel(c:VoiceCatalog){
  return c.previewUnit==='token'?'按实际 Token 计费':c.previewPoints+' 积分 / '+(c.previewUnit==='second'?'秒':'次');
 }
@@ -43,7 +43,8 @@ export async function voiceRequest<T>(body?:unknown,signal?:AbortSignal):Promise
   await confirmAction(key,requestId);
   return result;
  }catch(error){
-  // The gateway keeps a debit receipt, never the private audio itself.
+  // Most requests are receipt-only. An opted-in private library clip can
+  // replay inside its short retention window; expiry never re-dispatches.
   // A confirmed settlement ends recovery without issuing another request.
   if(error instanceof VoiceServiceError&&error.status===409&&error.message==='该预览已结算，请重新生成。')
    await confirmAction(key,requestId);
