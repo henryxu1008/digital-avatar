@@ -108,7 +108,9 @@ export function Operations(ctx:Props&{page:string}){
  const buckets=d?.buckets.filter(b=>b.time>=cutoff)||[],count=buckets.reduce((n,b)=>n+b.count,0),errors=buckets.reduce((n,b)=>n+b.errors,0);
  const samples=d?.samples.slice(-60)||[],last=samples.at(-1);
  const trend=d?requestTrend(d,span):[];
- const pendingCount=useDeskRead(store,p===0&&allowed(5),deskCount);
+ const [schoolRefresh,refreshSchool]=useState(0);
+ const refreshAll=()=>{reload();refreshSchool(n=>n+1)};
+ const pendingCount=useDeskRead(store,p===0&&allowed(5),deskCount,schoolRefresh);
  const tickets=!store.school&&allowed(5)?ticketsFor(store,user).filter(t=>['待受理','处理中'].includes(t.status)):[];
  const services=(d?.rows||[]).map(s=>{
   const last=s.last;
@@ -138,12 +140,12 @@ export function Operations(ctx:Props&{page:string}){
  return <div className="opsdesk">
  <HistoryReadStatus {...overview}/><HistoryReadStatus {...logs}/>
  <div className="obar"><h1>{p===5?'工单中心':page}</h1><div className="oactions">
- {p<4&&(store.school?allowed(1):full)&&<><small>{d?'采集于 '+date(d.time):'服务端未连接'}</small><button onClick={reload}><RefreshCw/>刷新</button></>}
+ {p<4&&(store.school?allowed(1):full)&&<><small>{d?'采集于 '+date(d.time):'服务端未连接'}</small><button onClick={refreshAll}><RefreshCw/>刷新</button></>}
  {p===1&&full&&<button onClick={()=>W(rule)}>告警规则</button>}
  {p===3&&<button disabled={exporting||!(indexed?list?.total:visible.length)} onClick={exportLogs}><Download/>脱敏导出</button>}</div></div>
  {p<4&&!d&&<p role="status" className="noticebox">{message} · 仅展示有权限的本机记录，服务端指标不可用。</p>}
  {store.school&&allowed(3)&&p===3&&<SchoolTicketLog store={store}/>}
- {store.school&&allowed(1)&&(p===0||p===1)&&<SchoolQueueHealth user={user} store={store}/>}
+ {store.school&&allowed(1)&&(p===0||p===1)&&<SchoolQueueHealth user={user} store={store} revision={schoolRefresh}/>}
  {p===0&&<>
  <div className="ometrics">{[Activity,Layers,Radio,Headphones].map((Icon,i)=>{
   const target=[1,2,3,5][i];
@@ -194,6 +196,6 @@ export function Operations(ctx:Props&{page:string}){
  <button disabled={!resolution.trim()} onClick={()=>{setStore(audit(store,user,'关闭运维告警 '+detail.id+' '+resolution.trim()));A('');D(undefined);notify('告警已人工关闭，原始执行结果保留')}}>关闭告警</button></>}
  {detail.type==='模型请求'&&canManageAdminPage(store,user,'模型管理')&&<button onClick={()=>go('模型管理')}>前往模型管理</button>}
  </Drawer>}
- {ticket&&<TicketEditor ctx={ctx} trace={ticket.id} subject={ticket.name.slice(0,100)} close={()=>T(undefined)}/>}
+ {ticket&&<TicketEditor ctx={ctx} trace={ticket.id} subject={ticket.name.slice(0,100)} close={()=>T(undefined)} onSaved={()=>refreshSchool(n=>n+1)}/>}
  </div>;
 }

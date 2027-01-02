@@ -19,7 +19,7 @@ export function SchoolTicketLog({store}:{store:Store}){
  {v?.data?<Grid headers="时间 工单编号 版本 操作 状态" rows={v.data.map(e=>[date(e.createdAt),e.targetId,e.revision,labels[e.action]??e.action,deskStatus(e.state)])}/>:
  <p role="status">{v?.error||'正在读取学校审计…'}</p>}</section>;
 }
-export function SchoolQueueHealth({store,user}:{store:Store;user:User}){
+export function SchoolQueueHealth({store,user,revision=0}:{store:Store;user:User;revision?:number}){
  const key=actorKey(store.school!),[result,set]=useState<{key:string;sample?:Sample;error?:string}>(),[epoch,bump]=useState(0);
  useEffect(()=>{
   const c=new AbortController();let sequence=0;
@@ -31,7 +31,7 @@ export function SchoolQueueHealth({store,user}:{store:Store;user:User}){
    }catch(e){if(!c.signal.aborted&&n===sequence)set({key,error:e instanceof Error?e.message:'未能读取学校队列'})}
   };void read();const timer=setInterval(read,30000);
   return ()=>{c.abort();clearInterval(timer)};
- },[key,user.id,epoch]);
+ },[key,user.id,epoch,revision]);
  const v=result?.key===key?result:undefined,s=v?.sample;
  return <section>{bar('学校服务队列',<button onClick={()=>bump(n=>n+1)}>刷新队列</button>)}
  <p>当前学校各实例共享的数据库计数，不是全站 API 请求数。后台每分钟采样一次。</p>

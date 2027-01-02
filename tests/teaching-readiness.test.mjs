@@ -116,7 +116,7 @@ test('a read-only primary or account cannot accept grades; no elevated permissio
    GRANT UPDATE(delivered_at,attempts,due_at) ON teaching.market_deliveries TO grade_reader;
    GRANT UPDATE(permissions,revision,updated_at) ON teaching.market_visitors TO grade_reader;
    GRANT UPDATE(expires_at) ON teaching.market_visitor_sessions TO grade_reader;
-   GRANT UPDATE(status,revision,updated_at,assignee,task_id,lab) ON teaching.market_cases TO grade_reader;
+   GRANT UPDATE(status,revision,updated_at,assignee,task_id,lab,form) ON teaching.market_cases TO grade_reader;
    GRANT DELETE ON teaching.market_visitor_sessions TO grade_reader`);
   assert.equal(await limited.ready(issuer,false),false);
   await pool.query(`GRANT INSERT ON teaching.market_settlements,teaching.market_settlement_lines,
@@ -129,6 +129,10 @@ test('a read-only primary or account cannot accept grades; no elevated permissio
     teaching.teacher_task_qa,teaching.teacher_task_business_refs TO grade_reader`);
   assert.equal(await limited.ready(issuer,false),false);
   await pool.query(`GRANT INSERT ON teaching.roster_proposals,teaching.roster_reviews,teaching.roster_proposal_receipts TO grade_reader`);
+  assert.equal(await limited.ready(issuer,false),true);
+  await pool.query('REVOKE UPDATE(form) ON teaching.market_cases FROM grade_reader');
+  assert.equal(await limited.ready(issuer,false),false);
+  await pool.query('GRANT UPDATE(form) ON teaching.market_cases TO grade_reader');
   assert.equal(await limited.ready(issuer,false),true);
   const gateway=connect('role=grade_reader',{issuer,redis:async()=>assert.fail('Readiness must not access a wallet')});
   try{

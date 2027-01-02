@@ -68,7 +68,7 @@ export function Backups({store,user,setStore,notify,go}:Props){
  </>;
 }
 
-export function TicketEditor({ctx,ticket,trace='',subject='',close}:{ctx:Props;ticket?:SupportTicket;trace?:string;subject?:string;close:()=>void}){
+export function TicketEditor({ctx,ticket,trace='',subject='',close,onSaved}:{ctx:Props;ticket?:SupportTicket;trace?:string;subject?:string;close:()=>void;onSaved?:()=>void}){
  const {store,user,setStore,notify}=ctx;
  const [title,T]=useState(ticket?.subject||subject),[message,M]=useState(''),[handler,H]=useState(ticket?.handlerId||user.id),[priority,P]=useState(ticket?.priority||'普通'),[err,E]=useState('');
  const [busy,B]=useState(false),lock=useRef(false),remote=!!store.school;
@@ -80,7 +80,7 @@ export function TicketEditor({ctx,ticket,trace='',subject='',close}:{ctx:Props;t
   if(remote){
    if(lock.current)return;
    lock.current=true;B(true);E('');
-   try{await deskSave(store,protectedTicket,title,message,priority,handler,trace,status);notify('工单已保存');close()}
+   try{await deskSave(store,protectedTicket,title,message,priority,handler,trace,status);notify('工单已保存');onSaved?.();close()}
    catch(e){E(failure(e))}finally{lock.current=false;B(false)}
    return;
   }

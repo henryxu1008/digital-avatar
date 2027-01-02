@@ -35,7 +35,7 @@ test('original experiment submission and feedback pages recover a lost write on 
  const browser=await chromium.launch({channel:process.env.DIGITAL_AVATAR_BROWSER_CHANNEL||
   (!existsSync(chromium.executablePath())&&process.platform==='win32'?'msedge':undefined)});
  const errors=[],devices=[],cases=[],traffic=[];
- let drop=true,dropCase=true;
+ let drop=true,dropCase=true,failCount=false;
  async function workspace(sub,action){
   const role=sub==='T001'?'教师端':sub==='A001'?'管理端':'学生端';
   const page=await browser.newPage({serviceWorkers:'block'});
@@ -58,6 +58,7 @@ test('original experiment submission and feedback pages recover a lost write on 
     assert.equal(headers['x-school-session'],session);
     const payload=r.method()==='POST'?r.postDataJSON():undefined;
     if(payload)assert.equal(payload.actorId,sub);
+    if(failCount&&payload?.action==='ops-ticket-count')return route.fulfill({status:503,json:{error:'工单计数暂不可用'}});
     const reply=await fetch(api+path,{method:r.method(),headers:{origin:backend.env.PLATFORM_ORIGIN,
      'content-type':'application/json','x-ops-owner':headers['x-ops-owner']||sub,
      authorization:backend.authorization(sub,role==='管理端'?{permissions:['products:operate','ops:read']}:{})},
@@ -141,10 +142,30 @@ test('original experiment submission and feedback pages recover a lost write on 
   await ticket.getByText('已关闭',{exact:true}).waitFor();
   const {rows:[{n}]}=await pool.query("SELECT count(*)::int AS n FROM teaching.market_cases WHERE iss=$1 AND form->>'subject'=$2",[iss,'投影暂时没有画面']);
   assert.equal(n,1);
+  // A harmless refused gateway request supplies a real process alert, without dispatching a model.
+  const refused=await fetch(api+'/api/skill-gateway',{method:'GET'});assert.ok(refused.status>=400);
   const dashboard=await workspace('A001','运维概览');
   await dashboard.getByRole('heading',{name:'学校服务队列',exact:true}).waitFor();
   await dashboard.getByText('等待超过 5 分钟的调用',{exact:true}).or(dashboard.getByText('尚无后台采样，不能判断队列状态。',{exact:true})).waitFor();
   await dashboard.getByText('仅当前 Web 进程，不含其他实例。自', {exact:false}).waitFor();
+  const pending=dashboard.locator('.ometrics section').filter({has:button(dashboard,'待处理工单')});
+  const expectCount=n=>pending.locator('strong').filter({hasText:new RegExp('^'+n+'$')}).waitFor();
+  await expectCount(0);
+  await applicant.reload();
+  await applicant.getByLabel('问题标题').fill('另一台设备新增工单');
+  await applicant.getByLabel('问题描述').fill('等待运维概览的明确刷新');
+  await button(applicant,'提交申请').click();await applicant.getByRole('cell',{name:'另一台设备新增工单'}).waitFor();
+  const refresh=button(dashboard,'刷新');
+  await Promise.all([dashboard.waitForResponse(res=>res.request().postData()?.includes('ops-health')===true),refresh.click()]);await expectCount(1);
+  await button(dashboard,'查看详情').first().click();
+  await button(dashboard,'转为工单').click();
+  const newTicket=dashboard.getByRole('dialog',{name:'新建工单'});
+  await newTicket.getByLabel('问题描述').fill('真实进程告警生成的支持工单');
+  await button(newTicket,'提交工单').click();await newTicket.waitFor({state:'hidden'});
+  await expectCount(2);
+  failCount=true;await refresh.click();await pending.getByText('工单计数暂不可用').waitFor();
+  assert.equal(await pending.locator('strong').innerText(),'—');
+  failCount=false;await refresh.click();await expectCount(2);
   const logs=await workspace('A001','日志与审计');
   await logs.getByRole('heading',{name:'学校工单审计'}).waitFor();
   await logs.getByRole('cell',{name:'关闭',exact:true}).first().waitFor();
