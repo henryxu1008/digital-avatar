@@ -75,6 +75,10 @@ export function createMarketGateway({env,market,copies,now=Date.now,detail}){
   if(b.action?.startsWith('open-admin-')){
    if(actor.role!=='管理端'||!actor.permissions?.includes('open:manage'))fail(403,'缺少开放平台管理权限。');
    if(!configured())fail(503,'尚未配置开放平台。');
+   if(b.action==='open-admin-evidence'){
+    if(!postgres)fail(503,'学校开放调用审计需要已迁移的共享 PostgreSQL，未读取本地网关记录。');
+    return postgres.evidence(actor,c);
+   }
    if(b.action==='open-admin-list'){
     const grants=postgres?await postgres.managed(c):store().prepare(`SELECT buyer,${fields}
      FROM market_open_grants g WHERE issuer=? ORDER BY created_at DESC,ref`).all(issuer);

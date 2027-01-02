@@ -40,6 +40,8 @@ test('existing open console reconciles a dropped revoke and queries usage withou
   calls.push(body);
   if(body.actorId!==me.userId)errors.push('wrong actor');
   if(body.action==='open-admin-list')return route.fulfill({json:{grants:[grant]}});
+  if(body.action==='open-admin-evidence')return route.fulfill({json:{finance:false,summary:{sampledAt:new Date().toISOString(),grants:1,active:0,today:0,total:3},
+   events:[{ref:grant.ref,name:grant.name,product:grant.id,version:grant.version,trace:grant.requestId,at:Date.now(),task:grant.ref,taskState:'completed',deliveryState:'completed',lastSeq:4,acknowledged:4}] }});
   if(body.ref!==grant.ref)errors.push('wrong grant');
   if(body.action==='open-admin-usage')return route.fulfill({json:{grant}});
   if(body.action==='open-admin-revoke'){
@@ -67,6 +69,14 @@ test('existing open console reconciles a dropped revoke and queries usage withou
   assert.equal(await page.locator('main input[type=password]').count(),0);
   assert.ok(!(await page.locator('body').innerText()).includes(grant.value));
   assert.ok(!(await page.evaluate(()=>JSON.stringify([localStorage,sessionStorage]))).includes(grant.value));
+  await page.setViewportSize({width:390,height:844});
+  await page.evaluate(()=>{location.hash='/'+encodeURIComponent('管理端')+'/'+encodeURIComponent('开放平台概览')});
+  await page.getByRole('heading',{name:'本校开放调用回执'}).waitFor();
+  await page.getByRole('main').getByRole('button',{name:'调用与审计',exact:true}).click();
+  await page.getByRole('textbox',{name:'搜索开放调用回执'}).fill(grant.requestId);
+  const row=page.getByRole('row').filter({hasText:grant.name});
+  assert.match(await row.innerText(),/已完成/);assert.match(await row.innerText(),/4\/4/);
+  assert.equal(await page.getByRole('columnheader',{name:'已确认扣分'}).count(),0);
   assert.deepEqual(errors,[]);
  }catch(error){
   t.diagnostic(JSON.stringify({errors,calls,body:(await page.locator('body').innerText()).slice(-540)}));

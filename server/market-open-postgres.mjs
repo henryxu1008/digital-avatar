@@ -32,6 +32,34 @@ export function postgresOpen(env){
   receipt(a,requestId,c){
    return one(c,summary+' AND buyer=$2 AND role=$3 AND request_id=$4',a.sub,a.role,requestId);
   },
+  async evidence(actor,c){
+   // This is the school market API inbox, not the independent campus gateway.
+   // Bound the detailed scan before any wallet or task lookup. Never return the
+   // caller's input, signing material or wallet values without finance scope.
+   const finance=actor.permissions.includes('credits:manage');
+   const {rows:[record]}=await c.query(`WITH stamp AS (SELECT statement_timestamp() AS at),
+    day AS (SELECT extract(epoch FROM date_trunc('day',at,'UTC'))*1000 AS start FROM stamp), totals AS (
+    SELECT (SELECT at FROM stamp) AS "sampledAt",
+     (SELECT count(*)::int FROM teaching.market_open_grants WHERE issuer=$1 AND revoked_at IS NULL AND expires_at>${clock}) AS active,
+     (SELECT count(*)::int FROM teaching.market_open_grants WHERE issuer=$1) AS grants,
+     (SELECT count(*)::int FROM teaching.market_open_events,day WHERE issuer=$1 AND created_at>=day.start AND created_at<day.start+86400000) AS today,
+     (SELECT count(*)::int FROM teaching.market_open_events WHERE issuer=$1) AS total), recent AS MATERIALIZED (
+     SELECT * FROM teaching.market_open_events WHERE issuer=$1 ORDER BY created_at DESC,ref,request_id LIMIT 100
+    ), details AS (SELECT g.ref,g.name,g.product,g.version,e.request_id AS trace,e.created_at::float8 AS at,
+     e.status AS "deliveryState",e.acknowledged,e.last_seq AS "lastSeq",m.task_id AS task,t.status AS "taskState",
+     CASE WHEN $2::boolean AND wc.applied AND wc.posted_key=i.operation_key AND w.usage_units=a.charged_units AND w.delta_units=-a.charged_units
+      THEN a.charged_units::float8/10000 END AS points
+    FROM recent e JOIN teaching.market_open_grants g ON (g.issuer,g.ref,g.buyer)=(e.issuer,e.ref,e.buyer)
+    LEFT JOIN teaching.market_calls m ON m.task_id=CASE WHEN pg_input_is_valid(e.task,'uuid') THEN e.task::uuid END
+     AND (m.iss,m.buyer_id,m.buyer_role,m.product_id,m.version,m.access_ref)=(e.issuer,g.buyer,g.role,g.product,g.version,g.ref) AND m.channel='open'
+    LEFT JOIN teaching.conversation_tasks t ON t.iss=m.iss AND t.id=m.task_id
+    LEFT JOIN teaching.market_accruals a ON $2 AND a.iss=m.iss AND a.task_id=m.task_id
+    LEFT JOIN teaching.wallet_intents i ON i.iss=a.iss AND i.attempt=a.attempt AND i.kind='charge' AND i.account_ids=ARRAY[m.buyer_id]
+    LEFT JOIN teaching.wallet_confirmations wc ON wc.iss=i.iss AND wc.attempt=i.attempt AND wc.applied AND wc.posted_key=i.operation_key
+    LEFT JOIN teaching.wallet_entries w ON w.iss=i.iss AND w.attempt=i.attempt AND w.account_id=m.buyer_id
+    ) SELECT to_jsonb(totals) AS summary,coalesce((SELECT jsonb_agg(to_jsonb(d) ORDER BY d.at DESC,d.ref,d.trace) FROM details d),'[]'::jsonb) AS events FROM totals`,[issuer,finance]);
+   return {summary:record.summary,finance,events:record.events.map(({points,...row})=>finance?{...row,points}:row)};
+  },
   async managed(c){
    return (await db(c).query('SELECT buyer,'+fields+' ORDER BY created_at DESC,ref',[issuer])).rows;
   },

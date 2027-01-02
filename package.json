@@ -16,6 +16,7 @@
     "test:backend:p6:browser": "node --experimental-strip-types tests/project-archive-browser.mjs && npm run test:backend:p5:browser",
     "shared:import": "node --experimental-strip-types deploy/shared-import.mjs",
     "test:backend:p6:shared": "node --experimental-strip-types --test --test-concurrency=1 tests/p6-open.test.mjs tests/p6-open-publication.test.mjs tests/p6-safety.test.mjs tests/p6-community.test.mjs tests/p6-multi-stream.test.mjs",
+    "test:open-audit:browser": "node --experimental-strip-types tests/p6-open.test.mjs --open-browser",
     "test:backend:p6:hosts": "node --experimental-strip-types tests/p6-open.test.mjs --hosts",
     "test:backend:p6:multi": "node --experimental-strip-types tests/p6-multi.mjs",
     "test:backend:p6:soak": "node --experimental-strip-types tests/p6-soak.mjs",
