@@ -1,3 +1,4 @@
+import {formatMessage} from './i18n';
 import {knowledgeFileKey as fileKey,knowledgeFileHash,mergeKnowledgeFiles} from './knowledge-file-dedupe';
 import {SchoolLibraryFragments} from './school-library-fragments.tsx';
 import {rankedLibraryEntries} from './school-knowledge-results.ts';
@@ -186,7 +187,7 @@ function PersonalKnowledgePanel({commitGraph,leaveGuard,store,user,setStore,noti
   submitting.current=true;setBusy(true);
   try{const result=await mergeKnowledgeFiles(files,incoming,fileProblem);
    if(activeBase.current!==selected)return;setFiles(result.files);setErrors([]);
-   if(result.duplicates)notify('已跳过 '+result.duplicates+' 份原件相同的文件');
+   if(result.duplicates)notify(formatMessage('knowledgeDuplicateFiles',{count:result.duplicates}));
   }finally{submitting.current=false;setBusy(false)}
  };
  const clearFilters=()=>{setQuery('');setType('全部');setStatus('全部状态');setSort('最新更新');setPage(1)};

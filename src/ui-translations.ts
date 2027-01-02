@@ -4570,4 +4570,8 @@ Studio 已提交|Studio task submitted
 网关对话与托管生图、视频按服务地址分别计数。|Gateway chat and managed image and video generation are counted per service endpoint.
 此官方分身的正式访客互动记忆尚未开放，不展示全校或其他分身的记忆数据。|Formal visitor interaction memory is not yet available for this official avatar. School-wide or other avatar memory data is not displayed.
 返回商品管理|Back to product management
+当前选中的官方分身。|The currently selected official avatar.
+当前知识库已有此原件，无需重复添加。|This knowledge base already contains the original file. There is no need to add it again.
+管理模型接入、服务配置与模型目录。|Manage model integrations, service configuration, and the model catalog.
+配置模型分配、备用切换、调用限制与服务并发。|Configure model assignments, failover, call limits, and service concurrency.
 `;
