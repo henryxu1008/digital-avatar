@@ -21,6 +21,7 @@ test('local quiz bridge authorizes, releases failed holds and settles once',{ski
  const data=new Map();
  async function ledger([op,...a]){
   if(op==='GET')return data.get(a[0])??null;
+  if(op==='MGET')return a.map(k=>data.get(k)??null);
   if(op==='SET'){if(a.includes('NX')&&data.has(a[0]))return null;data.set(a[0],String(a[1]));return 'OK'}
   if(op==='DEL')return Number(data.delete(a[0]));
   if(op==='INCR'){const n=Number(data.get(a[0])||0)+1;data.set(a[0],String(n));return n}

@@ -25,6 +25,7 @@ import {StudioQuizView} from './studio-quiz-view';
 import {validQuizCount} from './quiz-counts';
 import './studio-flashcards.css';
 import {exportFlashcardsPdf} from './studio-flashcard-export';
+import {studioInfographicDataUrl,downloadStudioInfographic,downloadStudioInfographicPng} from './studio-infographic';
 import {MIN_QUIZ_COUNT,MAX_QUIZ_COUNT} from './quiz-counts';
 export {StudioTaskRunner} from './studio-task-runner';
 import {useDialogKeyboard} from './use-dialog-keyboard';
@@ -106,6 +107,28 @@ export function StudioArtifactView({item,store,user,setStore,notify,onNote,initi
  const saveProgress=useStudioStudy({item,store,user,setStore,notify,preview,current});
  const noteSave=useStudioNote({item,store,user,setStore,notify,preview,current});
  const authorizedCourse=scopedState(store,user).courses.find(c=>c.id===item.courseId);
+ const latestInfo=useRef<{item:LearningArtifact;store:Store;user:User}|null>(null);
+ useLayoutEffect(()=>{latestInfo.current={item,store,user};return()=>{latestInfo.current=null}},[item,store,user]);
+ const schoolTeacherInfo=preview&&!publicView&&store.school?.role==='教师端'&&item.sourceId?.startsWith('teacher-studio:')&&item.courseId!==undefined;
+ const infoDownloadAllowed=!publicView&&(!preview||!store.school||schoolTeacherInfo);
+ async function downloadInfo(format:'svg'|'png'){
+  if(!infoDownloadAllowed)return;
+  const live=latestInfo.current,valid=()=>!!live&&live===latestInfo.current&&(preview||!!current());
+  if(!valid())return;
+  try{
+   if(schoolTeacherInfo){
+    const {teacherStudioRead}=await import('./school-teacher-studio');
+    if(!valid())return;
+    const record=await teacherStudioRead(store.school!,item.courseId!,item.sourceId!.slice('teacher-studio:'.length),AbortSignal.timeout(10000));
+    if(!record.artifact||!valid())return;
+    const versions=record.plan.sourceRefs??[];
+    if(!item.materials.every(name=>versions.some(ref=>ref.material===name&&ref.fileId===item.sourceVersions?.[name]))||!record.artifact.output||record.artifact.output.kind!=='知识信息图')throw Error('原资料权限或版本已变化。');
+   }
+   if(!valid())return;
+   const title=(item.courseName||'课程')+' · 知识信息图';
+   if(format==='svg')downloadStudioInfographic(title,output);else downloadStudioInfographicPng(title,output,valid);
+  }catch{notify('未能核对原信息图及来源，未下载。')}
+ }
  const editHeading=(i:number,value:string)=>editable&&!publicView?<input className="studio-inline-heading-edit" aria-label={'编辑第 '+(i+1)+' 张标题'} value={value} maxLength={160} onChange={e=>onOutputChange?.({...output,cards:cards.map((c,j)=>i===j?{...c,heading:e.target.value}:c)})}/>:value;
  const editText=(i:number,value:string)=>editable&&!publicView?<textarea className="studio-inline-text-edit" aria-label={'编辑第 '+(i+1)+' 张内容'} value={value} maxLength={6000} onChange={e=>onOutputChange?.({...output,cards:cards.map((c,j)=>i===j?{...c,text:e.target.value}:c)})}/>:value;
  const canPreview=(name:string)=>!publicView&&!!authorizedCourse?.materialAssets?.[name]&&item.sourceVersions?.[name]===authorizedCourse.materialAssets[name].id;
@@ -136,7 +159,7 @@ export function StudioArtifactView({item,store,user,setStore,notify,onNote,initi
  output.kind==='课件PPT'?<Suspense fallback={<p role="status">正在排版课件…</p>}>
   <StudioDeck key={JSON.stringify([item.id,item.createdAt])} output={output} source={source} sourcePrefix={deckSourcePrefix}/>
  </Suspense>:
- output.kind==='知识卡片与学习笔记'?<><div className="actions"><button aria-pressed={noteTab==='卡片'} className={noteTab==='卡片'?'primary':''} onClick={()=>setNoteTab('卡片')}>知识卡片</button><button aria-pressed={noteTab==='笔记'} className={noteTab==='笔记'?'primary':''} onClick={()=>setNoteTab('笔记')}>学习笔记</button></div>{noteTab==='卡片'?<div className="studio-card-stack">{cards.map((c,i)=><div className="notice" key={i}><b>{editHeading(i,c.heading)}</b><p>{editText(i,c.text)}</p>{source(c)}</div>)}</div>:<><div className="note-full-content">{cards.map(c=>c.heading+'\n'+c.text+'\n来源：'+c.source+' · '+c.label).join('\n\n')}</div>{savedNote?<p role="status" className="muted">已保存至学习笔记{onNote&&<button onClick={()=>onNote(savedNote.id)}>查看笔记</button>}</p>:<button className="primary" disabled={preview||noteSave.busy} onClick={()=>{if(store.school){void noteSave.save();return}if(!artifactsFor(store,user).some(a=>a.id===item.id))return;const next=saveLearningNote(store,user,{title:(item.courseName||'个人学习')+' · 学习笔记',content:cards.map(c=>c.heading+'\n'+c.text+'\n来源：'+c.source+' · '+c.label).join('\n\n').slice(0,20000),courseId:item.courseId,material:item.materials.length===1?item.materials[0]:undefined,origin:'Studio',sourceArtifactId:item.id,sourceMaterials:item.materials,sourceVersions:item.sourceVersions,citationLabels:Object.fromEntries(item.materials.map(m=>[m,[...new Set(output.cards.filter(c=>c.source===m).map(c=>c.label))]]))});if(next===store){notify('笔记未保存，请检查来源授权');return}setStore(s=>saveLearningNote(s,user,{title:(item.courseName||'个人学习')+' · 学习笔记',content:cards.map(c=>c.heading+'\n'+c.text+'\n来源：'+c.source+' · '+c.label).join('\n\n').slice(0,20000),courseId:item.courseId,material:item.materials.length===1?item.materials[0]:undefined,origin:'Studio',sourceArtifactId:item.id,sourceMaterials:item.materials,sourceVersions:item.sourceVersions,citationLabels:Object.fromEntries(item.materials.map(m=>[m,[...new Set(output.cards.filter(c=>c.source===m).map(c=>c.label))]]))}));notify('已保存至学习笔记')}}>保存到学习笔记</button>}</>}</>:<div className={output.kind==='知识信息图'?'studio-infographic':'studio-card-stack'}>{cards.map((c,i)=><div className="notice" key={i}><b>{editHeading(i,c.heading)}</b><p>{editText(i,c.text)}</p>{source(c)}</div>)}</div>}
+ output.kind==='知识卡片与学习笔记'?<><div className="actions"><button aria-pressed={noteTab==='卡片'} className={noteTab==='卡片'?'primary':''} onClick={()=>setNoteTab('卡片')}>知识卡片</button><button aria-pressed={noteTab==='笔记'} className={noteTab==='笔记'?'primary':''} onClick={()=>setNoteTab('笔记')}>学习笔记</button></div>{noteTab==='卡片'?<div className="studio-card-stack">{cards.map((c,i)=><div className="notice" key={i}><b>{editHeading(i,c.heading)}</b><p>{editText(i,c.text)}</p>{source(c)}</div>)}</div>:<><div className="note-full-content">{cards.map(c=>c.heading+'\n'+c.text+'\n来源：'+c.source+' · '+c.label).join('\n\n')}</div>{savedNote?<p role="status" className="muted">已保存至学习笔记{onNote&&<button onClick={()=>onNote(savedNote.id)}>查看笔记</button>}</p>:<button className="primary" disabled={preview||noteSave.busy} onClick={()=>{if(store.school){void noteSave.save();return}if(!artifactsFor(store,user).some(a=>a.id===item.id))return;const next=saveLearningNote(store,user,{title:(item.courseName||'个人学习')+' · 学习笔记',content:cards.map(c=>c.heading+'\n'+c.text+'\n来源：'+c.source+' · '+c.label).join('\n\n').slice(0,20000),courseId:item.courseId,material:item.materials.length===1?item.materials[0]:undefined,origin:'Studio',sourceArtifactId:item.id,sourceMaterials:item.materials,sourceVersions:item.sourceVersions,citationLabels:Object.fromEntries(item.materials.map(m=>[m,[...new Set(output.cards.filter(c=>c.source===m).map(c=>c.label))]]))});if(next===store){notify('笔记未保存，请检查来源授权');return}setStore(s=>saveLearningNote(s,user,{title:(item.courseName||'个人学习')+' · 学习笔记',content:cards.map(c=>c.heading+'\n'+c.text+'\n来源：'+c.source+' · '+c.label).join('\n\n').slice(0,20000),courseId:item.courseId,material:item.materials.length===1?item.materials[0]:undefined,origin:'Studio',sourceArtifactId:item.id,sourceMaterials:item.materials,sourceVersions:item.sourceVersions,citationLabels:Object.fromEntries(item.materials.map(m=>[m,[...new Set(output.cards.filter(c=>c.source===m).map(c=>c.label))]]))}));notify('已保存至学习笔记')}}>保存到学习笔记</button>}</>}</>:output.kind==='知识信息图'?<section className="studio-infographic-view"><img className="studio-infographic-image" src={studioInfographicDataUrl((item.courseName||'课程')+' · 知识信息图',output)} alt={(item.courseName||'课程')+' 知识信息图'}/><div className="actions"><button type="button" disabled={!infoDownloadAllowed} onClick={()=>void downloadInfo('png')}>下载 PNG 图片</button><button type="button" disabled={!infoDownloadAllowed} onClick={()=>void downloadInfo('svg')}>下载 SVG 矢量图</button></div>{editable&&!publicView&&<details className="studio-infographic-edit"><summary>编辑图中文字</summary>{cards.map((row,i)=><div key={i}><label>要点标题{editHeading(i,row.heading)}</label><label>要点说明{editText(i,row.text)}</label>{source(row)}</div>)}</details>}</section>:<div className="studio-card-stack">{cards.map((c,i)=><div className="notice" key={i}><b>{editHeading(i,c.heading)}</b><p>{editText(i,c.text)}</p>{source(c)}</div>)}</div>}
  {!preview&&output.kind==='自测题'&&<QuizHistoryPanel key={user.id+':'+item.id} store={store} user={user} artifact={item}/>}
  {citation&&authorizedCourse&&canPreview(citation.source)&&<CourseDocumentPreview course={authorizedCourse} name={citation.source} initialLabel={citation.label} initialEvidence={store.school&&isCardDeckPlan(output)?citation.evidence:undefined} locateChapter={locateStudioCitation} onClose={()=>setCitation(null)}/>}
  </div>

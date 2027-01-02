@@ -12,6 +12,8 @@ import {standardTextModel,studioDocumentsReady} from './teaching/studio-cost.ts'
 import {schoolProbeKey,currentAIMeter,gatewayAccounting,partialAccounting,meteredWallet,mediaInvocation,mediaJobSeconds,mediaPoll,meterService} from './ai-accounting.mjs';
 import {courseAnswerFormat,readOpenAIStream} from './openai-stream.mjs';
 import {openAIProject,openAIReceipt} from './openai-project.mjs';
+import {publishedImages,imageCatalogAccess} from './school-image-catalog.mjs';
+import {withCapacityContext,withProviderSlot,bindCapacityCancellation,providerConcurrencyAction,releaseProviderSlot} from './provider-capacity.mjs';
 import {redisClient} from './redis-client.mjs';
 import {sharedPool,sharedState} from './shared-state.mjs';
 import {schoolActor} from './school-request.mjs';
@@ -603,6 +605,7 @@ async function courseAIAction(b,actor,env,db,fetcher,{deadline=Date.now()+gatewa
  let reserved=false;
  try{
   stream?.start(lockKey,lease);
+  if(stream)bindCapacityCancellation(()=>checkChatContinuation(stream,db,holdId));
   const proof=await verifyReview?.();
   if(b.teacherTask&&proof?.dispatched)throw fail(409,'原任务已提交或结果未知，只能核对回执。');
   if(chat){
@@ -968,12 +971,13 @@ async function courseAIAction(b,actor,env,db,fetcher,{deadline=Date.now()+gatewa
   stream?.signal.throwIfAborted();
   if(stream)keys.push('chat:cancel:'+holdId);
   const settle=route=>{
+   if(!route&&env.SCHOOL_OIDC_ISSUER&&indexRaw&&raw)route={slotRaw:raw,catalogRaw:indexRaw};
    if(!route)return db(['EVAL',settleScript,keys.length,...keys,...args]);
    const guarded=[...keys,slot,'platform-models:v1:'+hash(actor.iss).toString('hex')];
    return db(['EVAL',settleScript,guarded.length,...guarded,...args,'vision-route-v1',route.slotRaw,route.catalogRaw]);
   };
   const settled=await (b.teacherTask?verifyReview(undefined,undefined,async()=>{const prior=await teacherPrepContext(db,actor,b.courseId,teacherProof?.prepRef);if(JSON.stringify(prior)!==JSON.stringify(prepContext))throw fail(409,'前序备课回执已变化，请重新核对。');return settle()}):deckWorker?studioContext.deckAuthority(()=>settle()):conversation?.commit?conversation.commit(async()=>settle(visionImage?await checkVisionRoute():undefined)):settle());
-  if(Number(settled[0])===0&&settled[1]==='route-changed')throw fail(409,'图片理解模型路由已撤回，暂不扣平台积分，请核对原任务。');
+  if(Number(settled[0])===0&&settled[1]==='route-changed')throw fail(409,visionImage?'图片理解模型路由已撤回，暂不扣平台积分，请核对原任务。':'模型路由已更新，本次不扣积分。');
   if(settled[1]==='cancelled')throw fail(409,'生成已停止，本次不扣平台积分。');
   if(Number(settled[0])===0&&settled[1]==='changed')throw fail(409,'考点记录已更新，请核对原任务。本次不扣积分。');
   if(Number(settled[0])===0)throw fail(402,'结算时积分不足，请核对用量。');
@@ -1018,6 +1022,7 @@ async function syncBailianMedia(b,actor,env,db){
  await db(['SET',key,JSON.stringify(rows)]);return {count:rows.length};
 }
 async function managedBailianMedia(b,actor,env,db,fetcher){
+ if(env.SCHOOL_OIDC_ISSUER)throw fail(409,'校园媒体不能使用旧目录，请在校园私聊使用正式发布的模型。');
  const admin=actor.role==='管理端'&&actor.permissions?.includes('models:manage');
  if(!admin&&actor.role!=='教师端')throw fail(403,'无教学媒体调用权限。');
  if(typeof b.id!=='string'||!/^[-\w]{16,80}$/.test(b.id)||!Number.isSafeInteger(b.modelId))throw fail(400,'媒体请求无效。');
@@ -1052,13 +1057,18 @@ async function managedBailianMedia(b,actor,env,db,fetcher){
     reserved=true;
    }
    const provider=await resolveVoiceModelProvider({...model,issuer:actor.iss},env,db);
-   const result=await meterService('bailian',model.name,
+   const result=await withProviderSlot(provider.endpoint,undefined,async(signal,lease)=>{
+    const guardedFetch=(url,init={})=>fetcher(url,{...init,signal:init.signal?AbortSignal.any([init.signal,signal]):signal});
+    const result=await meterService('bailian',model.name,
     request=>startBailianMedia({...provider,model:model.name,task:b.task,prompt:b.prompt,units:b.units,fetcher:request}),
-    {fetcher,asyncMedia:b.task==='video-generation'});
+    {fetcher:guardedFetch,asyncMedia:b.task==='video-generation'});
    if(result.taskId){
-    await db(['SET',jobKey,JSON.stringify({taskId:result.taskId,invocation:mediaInvocation(),holdId,units:b.units,fingerprint,rate:model.rate,modelId:b.modelId,task:b.task}), 'EX',mediaJobSeconds]);
-    reserved=false;return {pending:true};
+    await db(['SET',jobKey,JSON.stringify({taskId:result.taskId,providerSlot:lease,invocation:mediaInvocation(),holdId,units:b.units,fingerprint,rate:model.rate,modelId:b.modelId,task:b.task}), 'EX',mediaJobSeconds]);
+    reserved=false;return {pending:true,retainProviderSlot:true};
    }
+   return result;
+   },{timeoutMs:180000,retainMs:b.task==='video-generation'?mediaJobSeconds*1000:0});
+   if(result.pending)return {pending:true};
    return await finish(result,model,b.units);
   }
   if(b.operation!=='poll'||!job)throw fail(404,'媒体任务不存在或已过期。');
@@ -1070,12 +1080,14 @@ async function managedBailianMedia(b,actor,env,db,fetcher){
   try{result=await pollBailianMedia({...provider,taskId:job.taskId,units:job.units,fetcher:poll.fetcher})}
   catch(error){
    if(await poll.failed()){
+    await releaseProviderSlot(db,job.providerSlot);
     reserved=!admin;
     await db(['DEL',jobKey]);
    }
    throw error;
   }
   if(result.pending)return {pending:true};
+  await releaseProviderSlot(db,job.providerSlot);
   await poll.complete(job.rate!==model.rate);
   reserved=!admin;
   if(job.rate!==model.rate){
@@ -1297,6 +1309,7 @@ async function generalAIChat(b,actor,env,db,fetcher,onModel,stream,deadline){
  let reserved=false;
  try{
   stream?.start(lockKey,lease);
+  if(stream)bindCapacityCancellation(()=>checkChatContinuation(stream,db,holdId));
   const unitsFor=(i,o)=>tokenUsageUnits(serviceRates,i,o);
   const exactKnowledgeRender=market&&b.context.includes('精确标题命中：以命中资料为底稿重构回答');
   const maxTokens=exactKnowledgeRender?640:1024,now=Date.now(),estimate=unitsFor(Buffer.byteLength(system+JSON.stringify(b.messages),'utf8')+256,maxTokens);
@@ -1374,7 +1387,10 @@ async function generalAIChat(b,actor,env,db,fetcher,onModel,stream,deadline){
    if(!stream)await partial.clear();
    return saved(value);
   }
-  const settled=await db(['EVAL',settleScript,keys.length,...keys,units,JSON.stringify(receipt),entry,holdId]);
+  const guarded=env.SCHOOL_OIDC_ISSUER&&raw&&indexRaw;
+  if(guarded)keys.push(slot,'platform-models:v1:'+hash(actor.iss).toString('hex'));
+  const settled=await db(['EVAL',settleScript,keys.length,...keys,units,JSON.stringify(receipt),entry,holdId,...(guarded?['vision-route-v1',raw,indexRaw]:[])]);
+  if(Number(settled[0])===0&&settled[1]==='route-changed')throw fail(409,'模型路由已更新，本次不扣积分。');
   if(settled[1]==='cancelled')throw fail(409,'生成已停止，本次不扣平台积分。');
   if(Number(settled[0])===0)throw fail(402,'结算时积分不足，请核对用量。');
   // Successful settlement already removes the reservation atomically.
@@ -1423,7 +1439,7 @@ async function workspaceSettings(b,actor,db){
  if(b.expectedRevision===undefined||!!b.routing===!!b.runtime)throw fail(400,'请按版本发布一项配置。');
  const receipt=publicationReceipt(actor,b,index);
  if(receipt.replay)return receipt.replay;
- if(b.routing){verifyRouting(b.routing,index.ids);index.routing=b.routing}
+ if(b.routing){verifyRouting(b.routing,index.ids,(index.imageModels??[]).map(m=>m.id));index.routing=b.routing}
  else index.runtimeConfig=nextRuntime(index.runtimeConfig,b.runtime,actor);
  Object.assign(index,receipt.fields);
  await publishCatalog(db,new Map([[key,raw]]),new Map([[key,JSON.stringify(index)]]));
@@ -1461,7 +1477,8 @@ async function syncPlatformModels(b,actor,env,db){
   models.push({id:m.id,provider:p.name,kind:p.kind,endpoint,model:m.name,inputRate:m.inputRate,outputRate:m.outputRate,fingerprint,credential});
  }
  const ids=models.map(m=>m.id);
- verifyRouting(prior.routing,ids);
+ const imageModels=await publishedImages({request:b,prior,actor,readSlot,providerSlot,validRate});
+ verifyRouting(prior.routing,ids,imageModels.map(m=>m.id));
  if(b.expectedRevision!==undefined&&ids.length!==b.models.length)throw fail(409,'服务商配置已变化，请重新核对目录。');
  const configs=[];
  for(const m of models){
@@ -1493,8 +1510,8 @@ async function syncPlatformModels(b,actor,env,db){
   const raw=await readSlot('skill:config'),old=raw?JSON.parse(raw):null;
   if(old?.policy?.enabled)writes.set('skill:config',JSON.stringify({...old,policy:{...old.policy,enabled:false},revision:old.revision+1}));
  }
- const editor=validateEditor(b.editor,b.models,providers);
- const next={...prior,ids,configs,editor,...receipt.fields};
+ const editor=validateEditor(b.editor,b.models,providers,b.imageModels??[]);
+ const next={...prior,ids,configs,editor,imageModels,...receipt.fields};
  writes.set(indexKey,JSON.stringify(next));
  await publishCatalog(db,before,writes);
  return {count:models.length,revision:next.revision};
@@ -1676,6 +1693,9 @@ async function validateModelOutput({text,inputTokens,outputTokens},env,key,total
   throw fail(502,'模型未返回有效文本和实际 Token 用量，无法结算。');
 }
 async function callModel(c,request,env,fetcher,provider,systemOverride,turns,options={}){
+ return withProviderSlot(c.endpoint,options.stream?.signal,(capacitySignal)=>callModelReady(c,request,env,fetcher,provider,systemOverride,turns,{...options,capacitySignal}),{timeoutMs:options.timeoutMs??90000});
+}
+async function callModelReady(c,request,env,fetcher,provider,systemOverride,turns,options){
  if(Array.isArray(turns)){for(const turn of turns)if(typeof turn.content==='string')await enforceServerSafety(env,turn.content,'对话输入')}
  else if(typeof request==='string')await enforceServerSafety(env,request,'对话输入');
  const system=systemOverride||(provider?provider.system:c.policy.instructions+'\n'+contract);
@@ -1770,8 +1790,7 @@ async function callModel(c,request,env,fetcher,provider,systemOverride,turns,opt
   // a dispatch. Fence the durable task at the last point before transport.
   await options.beforeDispatch?.();
   console.info('[model-gateway] request started',JSON.stringify({traceId,host,model:c.model,stage:options.stage||'generation'}));
-  const timeout=AbortSignal.timeout(timeoutMs);
-  const signal=options.stream?AbortSignal.any([timeout,options.stream.signal]):timeout;
+  const signal=options.capacitySignal; // Includes the original work deadline and stream cancellation.
   try{
    const send=()=>{signal.throwIfAborted();transportStarted=true;return fetcher(url,{method:'POST',headers,body:payload,redirect:'error',signal})};
    res=await (options.dispatch?options.dispatch(send):send());
@@ -1853,7 +1872,7 @@ export function createSkillGateway({env=process.env,fetcher=fetch,redis,teaching
    const visitorAction=['market-ai-chat','course-ai-available'].includes(request?.action);
    const actor=authenticate(req,env,{allowVisitor:visitorAction});
    if(req.method==='POST'&&!req.headers.authorization&&!origin)throw fail(403,'浏览器请求缺少来源信息。');
-   return await accounting.run(actor,request,redis||redisClient(env,fetcher),async db=>{
+   return await accounting.run(actor,request,redis||redisClient(env,fetcher),raw=>withCapacityContext({env,actor,db:raw,deadline},async db=>{
    if(req.body?.teacherTask!==undefined&&!['course-ai-teaching','course-ai-teaching-receipt'].includes(req.body.action))throw fail(400,'教学任务不能用于此操作。');
    if(req.body?.assignment!==undefined){
     const b=req.body,lookup=b.action==='course-ai-teaching-receipt';
@@ -1875,6 +1894,11 @@ export function createSkillGateway({env=process.env,fetcher=fetch,redis,teaching
     return reply(200,await managedBailianMedia(req.body,actor,env,db,fetcher));
    if(req.method==='POST'&&req.body?.action==='managed-qwen-speech')
     return reply(200,await managedQwenSpeech(req.body,actor,env,db,fetcher));
+   if(req.method==='POST'&&req.body?.action==='provider-concurrency-config')
+    return reply(200,await providerConcurrencyAction(req.body,actor,env,db));
+   if(req.method==='POST'&&req.body?.action==='knowledge-ocr')throw fail(409,'请使用已授权知识库原件，不能直接提交浏览器图片。');
+   if(req.method==='POST'&&env.SCHOOL_OIDC_ISSUER&&req.body?.action==='course-ai-knowledge-graph')throw fail(409,'请通过已授权的课程资料或知识库创建图谱，不能直接提交未核验来源。');
+    if(req.method==='POST'&&req.body?.image!==undefined&&req.body?.action==='course-ai-knowledge-graph')throw fail(400,'请使用已授权课程资料，不能直接提交浏览器页面图片。');
    if(req.method==='POST'&&req.body?.action==='platform-model-catalog')
     return reply(200,await publishedModelCatalog(actor,db));
    if(['general-ai-chat','avatar-test-chat','review-ai-chat','market-ai-chat','course-ai-chat'].includes(request?.action)){
@@ -2078,7 +2102,7 @@ export function createSkillGateway({env=process.env,fetcher=fetch,redis,teaching
     if(reserved)await db(['EVAL',releaseScript,2,wallet,holdKey,id]).catch(()=>{});
     await db(['DEL',lockKey]).catch(()=>{});
    }
-   });
+   }));
   }catch(e){
    return {status:e.status||503,headers:baseHeaders,body:{error:e.status?e.message:'技能服务暂时不可用，请联系管理员。',...(e.trialState?{trialState:e.trialState}:{})}};
   }finally{
@@ -2095,7 +2119,9 @@ export function createSkillGateway({env=process.env,fetcher=fetch,redis,teaching
  // credentials in a queue, or accept a worker principal from an HTTP body.
  const conversationBox=actor=>'campus-conversations:'+hash(actor.iss).toString('hex');
  const conversationRedis=()=>redis||redisClient(env,fetcher);
+ const images=(actor,db)=>imageCatalogAccess({env,db,actor,providerSlot,resolveCredential:resolveVoiceModelProvider});
  const conversation={
+  imageModels(actor){return images(actor,conversationRedis()).list()},
   async models(actor,scene,input){
    const db=conversationRedis();
    if(input==='image')return availableVisionModels(actor,db);
@@ -2105,9 +2131,20 @@ export function createSkillGateway({env=process.env,fetcher=fetch,redis,teaching
    return eligible.map(({modelId,model,revision,inputRate,outputRate})=>({modelId,model,revision,inputRate,outputRate}));
   },
   async invoke(actor,request,callbacks){
+   if(request.imageGeneration===true){
+    const b={...request,action:'managed-bailian-media'},deadline=Date.now()+gatewayContinuationMs;
+    const {result}=await accounting.run(actor,b,conversationRedis(),raw=>withCapacityContext({env,actor,db:raw,deadline},async db=>{
+     const {invokeSchoolImage}=await import('./school-image-generation.mjs');
+     return {status:200,result:await invokeSchoolImage({actor,request,callbacks,env,db,fetcher,outbox:conversationBox(actor),
+      resolve:(owner,id,revision)=>{if(owner!==actor)throw fail(403,'图片任务主体已变化。');return images(actor,db).resolve(id,revision)},
+      slot:(endpoint,signal,work)=>withProviderSlot(endpoint,signal,work),
+      safety:prompt=>enforceServerSafety(env,prompt,'对话输入')})};
+    }));
+    return result;
+   }
    const {personalStudio,knowledgeOnly,image,...wire}=request;
    const b={...wire,action:'course-ai-chat',...(personalStudio||image?{scene:'通用对话'}:{})};
-   const {result}=await accounting.run(actor,b,conversationRedis(),async db=>{
+   const {result}=await accounting.run(actor,b,conversationRedis(),raw=>withCapacityContext({env,actor,db:raw,deadline:Date.now()+gatewayContinuationMs},async db=>{
     const result=await courseAIAction(b,actor,env,db,fetcher,{
      // Only managed conversation slots explicitly configured for SSE
      // opt into strict streaming (including terminal usage and [DONE]).
@@ -2116,7 +2153,7 @@ export function createSkillGateway({env=process.env,fetcher=fetch,redis,teaching
      conversation:{...callbacks,personalStudio,knowledgeOnly,image,service:request.service,outbox:conversationBox(actor)}
     });
     return {status:200,result};
-   });
+   }));
    return result;
   },
   async lookup(actor,id){
@@ -2132,7 +2169,7 @@ export function createSkillGateway({env=process.env,fetcher=fetch,redis,teaching
   const b={...request,ownerId:actor.sub,...(context?.plan&&isCardDeckPlan(context.plan)?{scene:context.plan.deckMode}:{})},raw=redis||redisClient(env,fetcher);
   const db=context?.meter?.billing?meteredWallet(raw,()=>context.meter.billing,settleScript,freeRecordScript):raw;
   return lookup?readStudioReceipt({...b,operation:b.action,digest:courseDigest(b)},actor,db,true):
-   courseAIAction(b,actor,env,db,fetcher,{verifyStudio:verify,studioContext:context});
+   withCapacityContext({env,actor,db,deadline:Date.now()+gatewayContinuationMs},observed=>courseAIAction(b,actor,env,observed,fetcher,{verifyStudio:verify,studioContext:context}));
  }});
 }
 import {personalPrompt,personalOutputLimit,readPersonalOutput} from '../shared/personal-studio-format.mjs';

@@ -24,9 +24,12 @@
 .wb-chat .wb-composer{flex:none;display:flex;flex-direction:column;gap:8px;align-items:stretch;padding-top:12px;margin-top:auto}
 .wb-composer textarea{width:100%;min-height:64px;max-height:150px;resize:vertical}
 .wb-composer-toolbar{display:flex;justify-content:space-between;gap:8px;align-items:center;flex-wrap:wrap}
+.wb-composer-actions{display:flex;align-items:center;justify-content:flex-end;gap:8px;margin-left:auto;flex:none}
 .wb-capability-controls{display:flex;align-items:center;gap:4px;flex-wrap:wrap}
 .wb-capability-controls button{font-size:11px;padding:5px 7px}
-.wb-composer-toolbar>.primary{min-width:72px;white-space:nowrap;margin-left:auto;flex:none;font-size:13px}
+.wb-composer-actions>.primary{min-width:72px;white-space:nowrap;flex:none;font-size:13px}
+.wb-composer-actions>.wb-image-generation-button{min-width:82px;white-space:nowrap;flex:none;padding:7px 11px;font-size:12px;color:var(--ui-primary);border-color:#d9d4fb;background:#f8f7ff}
+.wb-composer-actions>.wb-image-generation-button:hover:not(:disabled){background:#efedff;border-color:#aaa2f1}
 .wb-composer>small{font-size:11px;line-height:1.5}
 .wb-studio-actions{display:grid;gap:7px}
 .wb-studio-actions .studio{display:flex;width:100%;margin:0;padding:9px 10px;min-height:39px;gap:8px;text-align:left;white-space:normal;line-height:1.4}
@@ -53,6 +56,50 @@
 @media(max-width:1000px){.student-study-feedback,.student-learning-analysis,.student-learning-analysis>.student-study-grid{gap:12px}.student-study-feedback>.study-page-heading{flex-wrap:wrap}.student-learning-analysis>.study-metrics{gap:10px}}
 
 .study-feedback .intervention-section-kicker{display:block;margin:0 0 3px;color:#7061bd;font-size:11px;font-weight:700;letter-spacing:.06em}
+.studio-infographic-view{display:grid;gap:12px;min-width:0}
+.studio-infographic-image{display:block;width:100%;height:auto;max-height:72vh;object-fit:contain;border:1px solid #e7e5f1;border-radius:14px;background:#f8f7ff}
+.studio-infographic-view>.actions{justify-content:flex-end;margin:0}
+.studio-infographic-edit{padding:10px 12px;border:1px solid #e8e6f0;border-radius:9px;background:#faf9fd}
+.studio-infographic-edit>summary{color:#5c50ad;font-size:12px;cursor:pointer}
+.studio-infographic-edit>div{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,2fr);gap:8px 12px;padding:12px 0;border-top:1px solid #ececf3}
+.studio-infographic-edit>div:first-of-type{margin-top:10px}
+.studio-infographic-edit label{display:grid;gap:5px;color:#6b6c80;font-size:11px}
+.studio-infographic-edit input,.studio-infographic-edit textarea{min-width:0;font-size:12px}
+.studio-infographic-edit .studio-citation{grid-column:1/-1;margin:0}
+.study-intervention-back-actions{margin:0 0 7px!important}
+.study-intervention-back{min-height:32px;padding:4px 8px!important;border-color:transparent!important;background:transparent!important;color:#686783!important;font-size:13px!important}
+.study-intervention-back:hover{background:#f4f2fb!important;color:#5146a4!important}
+.study-feedback .course-filters .study-intervention-filter{display:grid;gap:5px;color:#686b80;font-size:12px;font-weight:600}
+.study-feedback .study-intervention-filter select{min-width:220px;max-width:290px}
+.study-feedback .study-intervention-toolbar{display:grid;grid-template-columns:minmax(0,1fr);align-items:stretch;gap:10px}
+.study-feedback .study-intervention-toolbar>h2{margin:0;padding-left:10px;border-left:3px solid #7564dc;color:#30334b;font-size:20px;line-height:1.35}
+.study-feedback .study-intervention-toolbar>.study-intervention-filters{display:grid;grid-template-columns:minmax(240px,280px) minmax(220px,260px) minmax(260px,1fr) auto;align-items:end;justify-content:start;gap:12px;width:100%;min-width:0;padding:14px;border:1px solid #e5e2f2;border-radius:12px;background:linear-gradient(120deg,#fbfaff,#f8f7fd);box-sizing:border-box}
+.study-feedback .study-intervention-toolbar .study-intervention-filter,.study-feedback .study-intervention-toolbar .study-intervention-class-filter,.study-feedback .study-intervention-toolbar .course-filters>input{width:100%;min-width:0;max-width:none;box-sizing:border-box}
+.study-feedback .study-intervention-toolbar .study-intervention-filter select,.study-feedback .study-intervention-toolbar .study-intervention-class-filter>summary,.study-feedback .study-intervention-toolbar .course-filters>input,.study-feedback .study-intervention-toolbar .course-filters>button{height:44px;min-height:44px;min-width:0;box-sizing:border-box}
+.study-feedback .study-intervention-toolbar .course-filters>button{align-self:end;white-space:nowrap;padding:0 16px}
+.study-feedback .study-intervention-toolbar .study-intervention-class-filter>summary{width:100%}
+@media(max-width:1200px){.study-feedback .study-intervention-toolbar>.study-intervention-filters{grid-template-columns:minmax(220px,1fr) minmax(180px,.9fr) minmax(220px,1fr) auto}}
+@media(max-width:900px){.study-feedback .study-intervention-toolbar>.study-intervention-filters{grid-template-columns:repeat(2,minmax(0,1fr))}.study-feedback .study-intervention-toolbar .course-filters>input{grid-column:1}.study-feedback .study-intervention-toolbar .course-filters>button{grid-column:2}}
+@media(max-width:480px){.study-feedback .study-intervention-toolbar>.study-intervention-filters{grid-template-columns:minmax(0,1fr);padding:11px}.study-feedback .study-intervention-toolbar .course-filters>input,.study-feedback .study-intervention-toolbar .course-filters>button{grid-column:auto}}
+.study-intervention-pagination{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:14px;padding:13px 2px 0;border-top:1px solid #eceaf3;color:#73768b;font-size:12px}
+.study-intervention-pagination>div{display:flex;gap:8px}
+.study-intervention-pagination button{min-height:34px;padding:6px 12px;font-size:12px}
+.study-intervention-pagination button:disabled{opacity:.45;cursor:not-allowed}
+@media(max-width:520px){.study-intervention-pagination{align-items:flex-start;flex-direction:column}.study-intervention-pagination>div{width:100%}.study-intervention-pagination button{flex:1}}
+.study-feedback .study-intervention-class-filter{position:relative;min-width:145px;color:#30334b}
+.study-feedback .study-intervention-class-filter>summary{display:flex;min-height:38px;box-sizing:border-box;align-items:center;gap:8px;padding:8px 12px;border:1px solid #dce0ea;border-radius:8px;background:#fff;color:#30334b;font-size:13px;cursor:pointer;list-style:none;white-space:nowrap}
+.study-feedback .study-intervention-class-filter>summary::-webkit-details-marker{display:none}
+.study-feedback .study-intervention-class-filter>summary::after{content:'⌄';margin-left:auto;color:#77798a}
+.study-feedback .study-intervention-class-filter[open]>summary::after{content:'⌃'}
+.study-feedback .study-intervention-class-options{position:absolute;z-index:50;top:calc(100% + 6px);left:0;display:grid;gap:4px;width:260px;max-height:300px;overflow:auto;padding:9px;border:1px solid #e6e5ef;border-radius:10px;background:#fff;box-shadow:0 12px 30px #20243a1c}
+.study-feedback .study-intervention-class-options>header{display:flex;align-items:center;gap:8px;padding:1px 2px 6px;border-bottom:1px solid #ececf3;color:#74768a;font-size:12px}
+.study-feedback .study-intervention-class-options>header>span{margin-right:auto}
+.study-feedback .study-intervention-class-options>header button{min-height:27px;padding:3px 7px;color:#6254b0;font-size:11px}
+.study-feedback .study-intervention-class-options>label{display:flex;align-items:center;gap:8px;min-height:34px;padding:4px 6px;border-radius:6px;cursor:pointer}
+.study-feedback .study-intervention-class-options>label:hover{background:#f6f5fc}
+.study-feedback .study-intervention-class-options>label input{width:15px;height:15px;min-height:0;margin:0;padding:0;accent-color:#6552d9}
+.study-feedback .study-intervention-class-options>label span{flex:1;font-size:13px}
+.study-feedback .study-intervention-class-options>label small{color:#77798a;font-size:11px}
 .study-feedback .intervention-record{display:block;margin:12px 0;padding:17px 19px;border:1px solid #e6e5ef;border-radius:12px;background:#fff;box-shadow:0 2px 8px #28245405}
 .study-feedback .intervention-record.intervention-highlight{outline:2px solid #8a7ce0;outline-offset:1px}
 .study-feedback .intervention-record-main{min-width:0}
@@ -83,6 +130,7 @@
 .study-feedback .intervention-reply>b{font-size:12px;color:#616985}
 .study-feedback .intervention-reply p{margin:4px 0 0;color:#40465e}
 @media(max-width:700px){.study-feedback .intervention-record{padding:14px}.study-feedback .intervention-record-header{flex-direction:column;align-items:stretch}.study-feedback .intervention-record .intervention-actions{justify-content:flex-start;flex-wrap:wrap}.study-feedback .intervention-record-message{padding:12px}.study-feedback .intervention-record-message .response-markdown{font-size:12px}}
+@media(max-width:640px){.studio-infographic-edit>div{grid-template-columns:1fr}}
 
 /* Contextual study guidance: keep the existing three-pane workspace and its chat history. */
 .wb-scene-guide{flex:none;min-width:0;padding:10px 11px;margin:0 0 10px;border:1px solid #e8e6f5;border-radius:9px;background:#faf9ff;display:grid;gap:7px}.wb-scene-heading{display:flex;align-items:center;justify-content:space-between;gap:8px}.wb-scene-heading b{color:#5550c4;font-size:13px}.wb-scene-heading small{font-size:11px;color:#74768a}.wb-scene-guide p{margin:0;font-size:12px;line-height:1.6;color:#50536a;overflow-wrap:anywhere;max-height:68px;overflow:auto}.wb-scene-actions{display:flex;flex-wrap:wrap;gap:6px}.wb-scene-actions button{display:inline-flex;align-items:center;justify-content:space-between;gap:7px;max-width:100%;font-size:12px;line-height:1.5;padding:6px 9px;background:#fff;border-color:#e2e0f0;border-radius:6px;color:#5550c4;text-align:left;white-space:normal}.wb-scene-actions button span:first-child{overflow-wrap:anywhere}.wb-scene-actions button:hover:not(:disabled){background:#f0eefc;border-color:#c8c4ed}.wb-scene-actions button:focus-visible,.wb-learning-scenes button:focus-visible{outline:2px solid #7773cf;outline-offset:2px}.wb-scene-actions button:disabled{opacity:.6}.wb-chat .wb-composer textarea::placeholder{color:#77798a}

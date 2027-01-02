@@ -1,3 +1,4 @@
+import {pdfFile} from './valid-pdf-fixture.mjs';
 import {spawn} from 'node:child_process';
 import {chromium} from 'playwright';
 import assert from 'node:assert/strict';
@@ -7,7 +8,7 @@ const server=spawn(process.execPath,['node_modules/vite/bin/vite.js','--host','1
 let browser;
 try{
  for(let i=0;i<80;i++){try{if((await fetch(origin)).ok)break}catch{}await new Promise(r=>setTimeout(r,250))}
- browser=await chromium.launch();const page=await browser.newPage({viewport:{width:1440,height:900}}),errors=[];
+ browser=await chromium.launch(process.env.KNOWLEDGE_EDGE?{channel:'msedge'}:{});const page=await browser.newPage({viewport:{width:1440,height:900}}),errors=[];
  page.on('pageerror',e=>errors.push(e.message));
  await page.addInitScript(()=>sessionStorage.setItem('digital-avatar-session-v2','T001'));
  await page.goto(origin+'/#/'+encodeURIComponent('教师端')+'/'+encodeURIComponent('知识库'));
@@ -17,7 +18,7 @@ try{
  await config.getByLabel('知识库名称').fill('教师教学资料测试');
  await config.getByRole('button',{name:'创建知识库'}).click();
  await page.getByRole('button',{name:/添加资料/}).click();
- const dialog=page.getByRole('dialog',{name:'添加资料'});
+ const dialog=page.getByRole('dialog',{name:'添加教学资料'});
  await dialog.getByRole('heading',{name:'添加教学资料'}).waitFor();
  assert.equal(await dialog.getByRole('button',{name:/课程资料/}).getAttribute('aria-pressed'),'true');
  if(process.env.KNOWLEDGE_SCREENSHOT)await page.screenshot({path:process.env.KNOWLEDGE_SCREENSHOT});
@@ -43,6 +44,16 @@ try{
  await page.keyboard.press('Escape');
  await documentPreview.waitFor({state:'hidden'});
  assert.equal(await preview.evaluate(el=>el===document.activeElement),true);
+ await dialog.getByRole('button',{name:/本地文件/}).click();
+ const posted=[],watch=req=>{if(req.method()==='POST')posted.push(req.url())};page.on('request',watch);
+ await dialog.locator('input[type=file]').setInputFiles([{name:'scan.pdf',mimeType:'application/pdf',buffer:pdfFile('')},{name:'words.pdf',mimeType:'application/pdf',buffer:pdfFile('Local proof')}]);
+ const scanPanel=dialog.getByRole('region',{name:'扫描 PDF 识别'});
+ await scanPanel.getByRole('button',{name:/检查文字层.*scan.pdf/}).click();
+ await scanPanel.getByText(/未读到文字的页码：1。/).waitFor();
+ await scanPanel.getByRole('button',{name:/检查文字层.*words.pdf/}).click();
+ await scanPanel.getByText(/每页均有可提取文字/).waitFor();
+ page.off('request',watch);assert.deepEqual(posted,[],'reading a PDF text layer does not submit files to any service');
+ page.once('dialog',d=>d.accept());
  await dialog.getByRole('button',{name:/手动录入/}).click();
  const manualBounds=await dialog.boundingBox();
  assert.equal(manualBounds.width,initialBounds.width);

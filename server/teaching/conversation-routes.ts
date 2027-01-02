@@ -3,7 +3,7 @@ import type {Pool} from 'pg';
 import {teachingBase} from '../../shared/request-limits.mjs';
 import {
  roomsPath as path,tasksPath,roomsSchema,conversationSchema,conversationModelsSchema,conversationReceiptSchema,
- conversationTaskSchema,roomPreferenceSchema,sendMessageSchema,createRoomSchema,changeParticipantsSchema,
+ conversationTaskSchema,conversationImageModelsSchema,roomPreferenceSchema,sendMessageSchema,createRoomSchema,changeParticipantsSchema,
 } from '../../shared/conversation-api.ts';
 import type {PublicationPolicy} from './library-graph.ts';
 import {taskSession} from './school-sessions.ts';
@@ -48,6 +48,13 @@ export function registerConversations(app:OpenAPIHono<Env,{},typeof teachingBase
   async c=>c.json(await personalStudioItem(pool,c.get('actor'),c.req.valid('param').id,true),200));
  app.openapi(createRoute({method:'get',path,request:{headers,query:z.object({page:cursor.default(1)})},responses:response(roomsSchema)}),
   async c=>c.json(roomsSchema.parse(await listRooms(pool,c.get('actor'),c.req.valid('query').page)),200));
+ app.openapi(createRoute({method:'get',path:path+'/image-models',request:{headers},responses:response(conversationImageModelsSchema)}),
+  async c=>{
+   const a=c.get('actor'),cfg=service?.config;
+   await inTransaction(pool,client=>lockSchool(client,a));
+   const items=taskSession(a)&&cfg?.enabled&&cfg.issuer===a.iss&&cfg.gateway.imageModels&&await cfg.allowed()?await cfg.gateway.imageModels(a):[];
+   return c.json(conversationImageModelsSchema.parse({items}),200);
+  });
  app.openapi(createRoute({method:'get',path:path+'/models',request:{headers,query:z.strictObject({input:z.literal('image').optional()})},responses:response(conversationModelsSchema)}),
   async c=>{
    const a=c.get('actor');

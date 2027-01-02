@@ -47,8 +47,9 @@ function note(me:Me,r:Resource):LearningNote{
  const meta=r.privateMeta?.kind==='note'?r.privateMeta:undefined;
  const {courseId,material,book,chapter}=meta??{};
  const studio=meta?.studio;
- return {id:r.resourceId,title:r.title,content:r.text,createdAt:r.updatedAt,updatedAt:r.updatedAt,origin:studio?'Studio':meta?.conversation?'自由对话':'手工记录',
+ return {id:r.resourceId,title:r.title,content:r.text,createdAt:r.updatedAt,updatedAt:r.updatedAt,origin:studio?'Studio':meta?.conversation?'自由对话':meta?.courseDiscussion?'课程对话':'手工记录',
   courseId,courseName:me.courses.find(c=>c.id===courseId)?.name,material,book,chapter,
+  ...(meta?.courseDiscussion?{schoolCourseDiscussion:true as const}:{}),
   ...(studio?{sourceArtifactId:studio.taskId,sourceMaterials:studio.sources.map(s=>s.material),
    sourceVersions:Object.fromEntries(studio.sources.map(s=>[s.material,s.fileId])),
    citationLabels:Object.fromEntries(studio.sources.map(s=>[s.material,s.labels]))}:{}),
@@ -97,7 +98,7 @@ export async function readSchoolAssets(me:Me,page:string,signal:AbortSignal){
    catch(e){
     // The original may have been withdrawn during list -> detail reads.
     // Never display the former Studio snapshot after a current denial.
-    if(r.privateMeta?.kind==='note'&&r.privateMeta.studio&&e instanceof TeachingError&&[403,404,409].includes(e.status))return;
+    if(r.privateMeta?.kind==='note'&&(r.privateMeta.studio||r.privateMeta.courseDiscussion)&&e instanceof TeachingError&&[403,404,409].includes(e.status))return;
     throw e;
    }
   }
@@ -140,9 +141,15 @@ export async function readSchoolAssets(me:Me,page:string,signal:AbortSignal){
 // Merge one acknowledged note, not a stale copy of the account's private
 // asset catalogue. The caller still checks the live actor/source.
 export function applyStudioNote(store:Store,resource:Resource,me:Me){
+ return applySourcedNote(store,resource,me,'studio');
+}
+export function applyCourseDiscussionNote(store:Store,resource:Resource,me:Me){
+ return applySourcedNote(store,resource,me,'courseDiscussion');
+}
+function applySourcedNote(store:Store,resource:Resource,me:Me,kind:'studio'|'courseDiscussion'){
  const assets=store.schoolAssets,p=store.personal[me.userId];
  if(store.school!==me||!assets||!p||resource.kind!=='note'||!resource.canEdit||!resource.available||
-   resource.privateMeta?.kind!=='note'||!resource.privateMeta.studio)return store;
+   resource.privateMeta?.kind!=='note'||!resource.privateMeta[kind])return store;
  const previous=assets.resources.find(r=>r.resourceId===resource.resourceId);
  if(previous&&previous.revision>resource.revision)return store;
  return {...store,schoolAssets:{...assets,resources:[resource,...assets.resources.filter(r=>r.resourceId!==resource.resourceId)]},
@@ -155,7 +162,7 @@ export function applySchoolAssets(store:Store,assets:Awaited<ReturnType<typeof r
 }
 
 function studioResources(resources:Resource[]){
- return resources.filter(r=>r.kind==='note'&&r.canEdit&&r.privateMeta?.kind==='note'&&!!r.privateMeta.studio);
+ return resources.filter(r=>r.kind==='note'&&r.canEdit&&r.privateMeta?.kind==='note'&&!!(r.privateMeta.studio||r.privateMeta.courseDiscussion));
 }
 const studioFingerprint=(resources:Resource[])=>studioResources(resources).map(r=>r.resourceId+':'+r.revision).sort().join('|');
 function removeStudioNotes(store:Store,me:Me,allowed=new Set<string>()):Store{

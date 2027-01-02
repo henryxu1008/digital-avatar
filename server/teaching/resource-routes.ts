@@ -3,7 +3,7 @@ import type {Pool} from 'pg';
 import {teachingBase} from '../../shared/request-limits.mjs';
 import {
  resourcePath as path,resourceReceiptSchema,resourceKindSchema,resourceInputSchema,resourceStateSchema,
- resourceListSchema,resourceSchema,mountsSchema,mountInputSchema,fragmentsSchema,studioNoteInputSchema,teacherStudioKnowledgeInputSchema,
+ resourceListSchema,resourceSchema,mountsSchema,mountInputSchema,fragmentsSchema,studioNoteInputSchema,teacherStudioKnowledgeInputSchema,courseDiscussionNoteInput,courseDiscussionNoteView,
 } from '../../shared/resource-api.ts';
 import {searchModeSchema,searchResultSchema} from '../../shared/resource-search.ts';
 import {text} from '../../shared/graph-schemas.ts';
@@ -12,7 +12,7 @@ import {inTransaction,lockSchool} from './db.ts';
 import type {PublicationPolicy} from './library-graph.ts';
 import {downloadResourceFile} from './resource-files.ts';
 import {avatarMounts,listResources,resourceDetail,resourceFragments,retrieve,missingResource} from './resource-read.ts';
-import {executeResource,resourceReceipt,saveStudioNote,saveTeacherStudioKnowledge} from './resource-write.ts';
+import {executeResource,resourceReceipt,saveStudioNote,saveTeacherStudioKnowledge,readCourseDiscussionNote,saveCourseDiscussionNote} from './resource-write.ts';
 
 const headers=z.object({'x-teaching-actor':z.string().min(1)});
 const write=headers.extend({'idempotency-key':z.uuid()});
@@ -65,6 +65,14 @@ export function registerResources(app:OpenAPIHono<Env,{},typeof teachingBase>,po
   };
   return downloadResourceFile(c,pool,actor,(await check()).fileId,check);
  });
+ const discussionNote=path+'/course-note/{courseId}/{discussionId}';
+ const discussionNoteParams=z.object({courseId:positive,discussionId:z.uuid()});
+ app.openapi(createRoute({method:'get',path:discussionNote,request:{headers,params:discussionNoteParams},responses:response(courseDiscussionNoteView)}),
+  async c=>{const {courseId,discussionId}=c.req.valid('param');return c.json(await readCourseDiscussionNote(pool,c.get('actor'),courseId,discussionId),200)});
+ app.openapi(createRoute({method:'post',path:discussionNote,request:{headers:write,params:discussionNoteParams,body:payload(courseDiscussionNoteInput)},responses:receipt}),
+  async c=>{const {courseId,discussionId}=c.req.valid('param'),body=c.req.valid('json');
+   if(discussionId!==body.source.discussionId)return c.json({error:'课程答疑来源不一致。'},400);
+   return c.json(await saveCourseDiscussionNote(pool,c.get('actor'),c.req.valid('header')['idempotency-key'],courseId,body),200)});
  app.openapi(createRoute({method:'post',path:path+'/studio-note',request:{headers:write,body:payload(studioNoteInputSchema)},responses:receipt}),
   async c=>c.json(await saveStudioNote(pool,c.get('actor'),c.req.valid('header')['idempotency-key'],c.req.valid('json')),200));
  app.openapi(createRoute({method:'post',path:path+'/teacher-studio-knowledge',request:{headers:write,body:payload(teacherStudioKnowledgeInputSchema)},responses:receipt}),

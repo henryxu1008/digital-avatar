@@ -1,3 +1,4 @@
+import {schoolImageEntry} from '../shared/school-image-catalog.ts';
 import {z} from 'zod';
 import {runtimeConfigFor,runtimeIssues,catalogRuntimeValues,sameRuntimeValues} from '../src/runtime-settings.ts';
 
@@ -18,14 +19,18 @@ const routingSchema=z.strictObject({
   timeoutSeconds:z.union([z.literal(15),z.literal(30),z.literal(60)])}).optional()
 });
 
-export function verifyRouting(routing,available){
+export function verifyRouting(routing,available,imageIds=[]){
  if(!routing)return;
  const check=routingSchema.safeParse(routing);
  if(!check.success)throw fail(400,'场景路由格式无效。');
  const r=check.data;
  const referenced=[r.defaultModelId,...Object.values(r.scenes),...Object.values(r.courseModels??{}),
   ...Object.values(r.productModels??{}),...(r.failover?.modelIds??[]),...(r.smartRouting?.general??[]),
-  ...(r.smartRouting?.reasoning??[]),...(r.smartRouting?.vision??[]),...Object.values(r.capabilityRoutes??{}).flat()];
+  ...(r.smartRouting?.reasoning??[]),...(r.smartRouting?.vision??[]),...Object.entries(r.capabilityRoutes??{}).filter(([task])=>task!=='image-generation').flatMap(([,ids])=>ids)];
+ const imageRoute=r.capabilityRoutes?.['image-generation']??[];
+ // Historical image placeholders are not grants: no executable model is
+ // advertised unless the gateway matches a separately published image slot.
+ if(imageRoute.some(id=>!imageIds.includes(id)&&(imageIds.length>0||!available.includes(id))))throw fail(409,'图片路由必须使用已发布的图片模型。');
  if(r.restrictUsers&&!r.allowedUserIds.length||r.failover?.enabled&&!r.failover.modelIds.length||
   referenced.some(x=>x!==undefined&&!available.includes(x)))throw fail(409,'路由引用的模型或授权已失效，请先核对。');
 }
@@ -89,10 +94,15 @@ export function nextRuntime(previous,input,actor){
 
 const names=z.array(z.string().max(60)).max(30).optional();
 const values=z.record(z.string().regex(/^[a-zA-Z][a-zA-Z0-9]*$/),z.union([z.number(),z.boolean(),z.string().max(80)]));
+const schoolImageBilling=z.strictObject({
+ scope:z.literal('external'),protocol:z.literal('openai-image'),endpoint:z.string().min(1).max(400),
+ roles:z.array(z.enum(['教师端','学生端'])).min(1).max(2),rates:z.strictObject({'image-generation':z.string().max(10)}),
+ pricing:z.strictObject({costs:z.strictObject({'image-generation':z.string().max(32)}),markupPercent:z.string().max(24)}).optional()
+});
 const editorModel=z.strictObject({
  id,provider:z.string().max(120),name:z.string().min(1).max(150),enabled:z.boolean(),
  tasks:names,inputs:names,outputs:names,features:names,contextWindow:id.optional(),
- pointRates:z.strictObject({inputRate:z.string(),outputRate:z.string()}).optional(),
+ mediaBilling:schoolImageBilling.optional(),pointRates:z.strictObject({inputRate:z.string(),outputRate:z.string()}).optional(),
  pricingMethod:z.enum(['auto','manual']).optional(),providerCosts:values.optional(),pricingCalculator:values.optional(),
  connection:z.strictObject({kind:z.string(),endpoint:z.string().optional(),region:z.string().optional(),
   transport:z.enum(['direct','proxy']).optional()}).optional()
@@ -100,19 +110,27 @@ const editorModel=z.strictObject({
 
 // Store editable text catalog metadata, including disabled entries, without
 // turning the public model lookup into a source of operator credentials.
-export function validateEditor(editor,models,providers){
- if(editor===undefined)return;
+export function validateEditor(editor,models,providers,imageModels=[]){
+ if(!Array.isArray(imageModels)||imageModels.length>1000||imageModels.some(m=>!Number.isSafeInteger(m?.id)||m.id<=0)||
+  new Set(imageModels.map(m=>m.id)).size!==imageModels.length)throw fail(400,'图片模型目录无效。');
+ const images=new Map(imageModels.map(m=>[m.id,m]));
+ if(editor===undefined){if(images.size)throw fail(400,'图片发布需要完整编辑目录。');return}
  const checked=z.array(editorModel).max(1000).safeParse(editor);
  const active=new Map(models.map(m=>[m.id,m]));
  if(!checked.success||new Set(editor.map(m=>m.id)).size!==editor.length)throw fail(400,'当前目录包含无法正式发布的模型字段。');
  for(const m of checked.data){
   const live=active.get(m.id);
-  if(m.enabled!==!!live||live&&(live.name!==m.name||live.provider!==m.provider||
+  const image=images.get(m.id),expected=m.mediaBilling?schoolImageEntry(m,providers):undefined;
+  if(m.mediaBilling&&!expected||image&&(!m.enabled||live||!expected||image.name!==expected.name||image.provider!==expected.provider||
+   image.task!==expected.task||image.rate!==expected.rate||!Array.isArray(image.roles)||
+   image.roles.length!==expected.roles.length||!expected.roles.every(role=>image.roles.includes(role)))||
+   m.enabled&&m.mediaBilling&&!image)throw fail(400,'图片模型、每张费率或开放角色与发布目录不一致。');
+  if(m.enabled!==!!(live||image)||live&&(live.name!==m.name||live.provider!==m.provider||
    live.inputRate!==m.pointRates?.inputRate||live.outputRate!==m.pointRates?.outputRate))throw fail(400,'模型配置与发布目录不一致。');
   if(m.connection&&!providers.some(p=>p.name===m.provider&&p.kind===m.connection.kind&&p.endpoint===m.connection.endpoint?.replace(/\/+$/,'')))
    throw fail(400,'请使用服务端已登记的模型地址。');
-  active.delete(m.id);
+  images.delete(m.id);active.delete(m.id);
  }
- if(active.size)throw fail(400,'发布目录包含未核对的模型。');
+ if(active.size||images.size)throw fail(400,'发布目录包含未核对的模型。');
  return checked.data;
 }

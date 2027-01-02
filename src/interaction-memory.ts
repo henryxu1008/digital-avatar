@@ -1,7 +1,7 @@
 import type {Store,User} from './identity.ts';
 import {avatarBlocked} from './avatar-moderation.ts';
 import {activeUser} from './identity.ts';
-import {avatarMemoryEnabled,sensitiveMemory} from './avatar-memory.ts';
+import {avatarMemoryEnabled,setAvatarMemoryEnabled,sensitiveMemory} from './avatar-memory.ts';
 
 export type InteractionMemory={
  localEpoch?:string;id:string;avatarId:number;participantId?:string;participantName:string;groupId?:string;groupName?:string;groupNames?:string[];semanticStatus?:'pending'|'ready'|'error';semanticEmpty?:boolean;semanticRevision?:number;semanticDistilledRevision?:number;
@@ -16,6 +16,19 @@ const stableId=(value:string)=>value.trim().toLowerCase();
 function allow(s:Store,u:User,id:number){
  const p=s.personal[u.id];return !s.school&&!!activeUser(s,u.id)&&!avatarBlocked(s,u.id,id)&&!!p?.avatars.some(a=>a.id===id)&&
   (p.localInteractionEpoch===undefined?avatarMemoryEnabled(s,u,id):!!p.localInteractionEpoch&&!p.memorySettings?.disabledAvatarIds.includes(id));
+}
+export function localAvatarInteractionEnabled(s:Store,u:User,id:number){return allow(s,u,id)}
+export function setLocalAvatarInteractionEnabled(s:Store,u:User,id:number,enabled:boolean):Store{
+ const p=s.personal[u.id];
+ if(s.school||!activeUser(s,u.id)||!p?.avatars.some(a=>a.id===id)||p.localInteractionEpoch===null||allow(s,u,id)===enabled)return s;
+ let next:Store;
+ if(p.localInteractionEpoch!==undefined){
+  const others=new Set(p.memorySettings?.disabledAvatarIds||[]);if(enabled)others.delete(id);else others.add(id);
+  next={...s,personal:{...s.personal,[u.id]:{...p,memorySettings:{...p.memorySettings,enabled:p.memorySettings?.enabled??false,disabledAvatarIds:[...others]}}}};
+ }else next=setAvatarMemoryEnabled(s,u,id,enabled);
+ // The avatar-specific switch cannot revive earlier local source pointers.
+ // Keep opaque pointer tombstones for deduplication if a completed turn is replayed.
+ return enabled||next===s?next:{...next,personal:{...next.personal,[u.id]:{...next.personal[u.id],interactionMemories:p.interactionMemories?.map(row=>row.avatarId!==id?row:{...row,enabled:false,localEpoch:'withdrawn',title:'',content:'',sourceTurns:undefined})}}};
 }
 export function localInteractionEnabled(s:Store,u:User){
  const p=s.personal[u.id];return !s.school&&!!p&&(p.localInteractionEpoch!==undefined?!!p.localInteractionEpoch:p.avatars.some(a=>allow(s,u,a.id)));

@@ -6,6 +6,7 @@ import {fail,knowledgeAdmin,type Actor} from './context.ts';
 import {publishedLibraryAllowed,type PublicationPolicy} from './library-graph.ts';
 import {searchResources} from './resource-search.ts';
 import {studioNoteVisible} from './studio-note-source.ts';
+import {courseDiscussionNoteVisible} from './course-discussion-note.ts';
 import {teacherStudioSourceVisible} from './teacher-studio-export.ts';
 import {teacherStudioKnowledgeId} from './teacher-studio-knowledge-id.ts';
 
@@ -68,6 +69,7 @@ export async function visible(client:PoolClient,actor:Actor,policy:PublicationPo
   if(!meta)delete item.privateMeta;
   if(meta&&meta.kind!=='skill'&&meta.courseId&&!courses?.has(meta.courseId))continue;
   if(meta?.kind==='note'&&meta.studio&&!await studioNoteVisible(client,actor,item.resourceId,meta))continue;
+  if(meta?.kind==='note'&&meta.courseDiscussion&&!await courseDiscussionNoteVisible(client,actor,item,lock))continue;
   if(meta?.kind==='knowledge'&&(meta.teacherStudio||meta.source==='学习产物')){
    const parsed=teacherStudioKnowledgeSourceSchema.safeParse(meta.teacherStudio);
    const source=parsed.success?parsed.data:undefined;

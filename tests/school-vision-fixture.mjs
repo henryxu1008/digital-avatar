@@ -24,16 +24,18 @@ import {png} from './vision-images-fixture.mjs';
 export {png};
 export const answer='已收到本轮原始图片。';
 const modelName='gpt-5.4-mini-2026-03-17';
-export async function schoolVisionFixture(t,{allProviders=false}={}){
+export async function schoolVisionFixture(t,{allProviders=false,imageGeneration}={}){
  const {pool,connectionString}=await teachingDatabase(t);await migrate(pool);
  const roster={...teachingSnapshot(),iss:fixtureEnv.SKILL_SESSION_ISSUER},iss=roster.iss;
  const env={...web,...fixtureEnv,TEACHING_DATABASE_URL:connectionString,PILOT_ISOLATION:'true',
   PILOT_SCHOOL_ID:'vision-test',PILOT_BINDING_KEY:randomUUID(),SCHOOL_OIDC_ISSUER:'https://id.invalid/realm',
   SCHOOL_OIDC_CLIENT_ID:'test-school',SCHOOL_OIDC_CLIENT_SECRET:randomUUID()};
+ if(imageGeneration)env.SKILL_ALLOWED_ORIGIN=env.PLATFORM_ORIGIN;
  await initializePilotDatabase(env,pool);
  for(const account of roster.accounts)if(['S001','S002','T001'].includes(account.id)){
   account.oidcSubject=account.id;account.oidcPermissions=['memory:use'];
  }
+ if(imageGeneration)roster.accounts.push({id:'A001',name:'目录测试管理员',role:'管理端',enabled:true,oidcSubject:'A001',oidcPermissions:['models:manage']});
  await replaceRoster(pool,roster);
  const redisHost=await new GenericContainer('redis:7-alpine').withWaitStrategy(Wait.forLogMessage('Ready to accept connections')).start();
  async function rawRedis(cmd){const result=await redisHost.exec(['redis-cli','--json',...cmd.map(String)]);
@@ -41,7 +43,7 @@ export async function schoolVisionFixture(t,{allProviders=false}={}){
  let runtime,teaching,server,login;
  const state={calls:0,payloads:[],enabled:true,during:undefined,drop:false,expected:png,expectedMime:'image/png',beforeSettle:undefined};
  async function redis(cmd){
-  if(cmd[0]==='EVAL'&&cmd.includes('vision-route-v1')&&state.beforeSettle){
+  if(cmd[0]==='EVAL'&&(cmd.includes('vision-route-v1')||cmd.includes('school-image-route-v1'))&&state.beforeSettle){
    const mutate=state.beforeSettle;state.beforeSettle=undefined;await mutate(rawRedis);
   }
   return rawRedis(cmd);
@@ -49,6 +51,7 @@ export async function schoolVisionFixture(t,{allProviders=false}={}){
  // Deliberately no live provider: HTTP adapters still must send the exact registered
  // protocol with the original PNG bytes, provider credential, and measured usage.
  const provider=async (url,opts)=>{
+  if(imageGeneration)return imageGeneration.provide(url,opts,state);
   const endpoint=String(url),headers=new Headers(opts.headers),payload=JSON.parse(opts.body);
   const text=JSON.stringify({answer,insufficient:false,basis:'general',citations:[]});
   const localData=state.expected.toString('base64');
@@ -84,10 +87,11 @@ export async function schoolVisionFixture(t,{allProviders=false}={}){
    frame({choices:[{index:0,delta:{},finish_reason:'stop'}]}),frame({choices:[],usage:{prompt_tokens:1000,completion_tokens:500,total_tokens:1500}}),
    'data: [DONE]\n\n'].join(''),{headers:{'Content-Type':'text/event-stream'}});
  };
- const gateway=createSkillGateway({env:{...fixtureEnv,TEACHING_DATABASE_URL:connectionString},teachingPool:()=>runtime,redis,fetcher:provider});
+ const gateway=createSkillGateway({env:imageGeneration?env:{...fixtureEnv,TEACHING_DATABASE_URL:connectionString},teachingPool:()=>runtime,redis,fetcher:provider});
  const close=async()=>{if(server)await new Promise(resolve=>server.close(resolve));if(login)await login.close();
   if(teaching)await teaching.close();await gateway.close();await redisHost.stop()};
  try{
+  if(!imageGeneration){
   const admin=body=>gateway(modelRequest('管理端','A001',body,['models:manage']));
   assert.equal((await admin({action:'provider-save',owner:'A001',provider:'OpenAI',apiKey:'local-fixture'})).status,200);
   const models=[{id:17,provider:'OpenAI',name:modelName,inputRate:'2',outputRate:'4'},{id:18,provider:'OpenAI',name:modelName,inputRate:'2',outputRate:'4'}];
@@ -100,6 +104,7 @@ export async function schoolVisionFixture(t,{allProviders=false}={}){
   const editor=models.map(m=>({id:m.id,provider:m.provider,name:m.name,enabled:true,inputs:m.id!==18?['text','image']:['text'],
    outputs:['text'],tasks:['chat'],pointRates:{inputRate:m.inputRate,outputRate:m.outputRate}}));
   assert.equal((await admin({action:'platform-model-sync',models,editor})).status,200);
+  }
   for(const id of ['S001','S002','T001'])await redis(['SET','wallet:units:'+id,500000]);
   const cfg={issuer:iss,interactionRealm:JSON.stringify([iss,env.SKILL_SESSION_AUDIENCE]),enabled:true,
    allowed:async()=>state.enabled,gateway:{...gateway.conversation,async invoke(...args){
@@ -110,12 +115,17 @@ export async function schoolVisionFixture(t,{allProviders=false}={}){
   teaching=teachingHttp(await pilotRuntime(pool,connectionString),env.PLATFORM_ORIGIN,()=>schoolActor(env),
    undefined,undefined,c=>verifyPilotDatabase(env,c),cfg);
   runtime=teaching.accountingPool();
-  const sessions=Object.fromEntries(await Promise.all(['S001','S002','T001','S001b'].map(async id=>[id,
+  const sessions=Object.fromEntries(await Promise.all(['S001','S002','T001','S001b',...(imageGeneration?['A001']:[])].map(async id=>[id,
    await createSchoolSession(runtime,iss,id==='S001b'?'S001':id,600)])));
   login=schoolLogin(env,()=>assert.fail('Unexpected external OIDC'),async()=>runtime);
   const json=(res,status,data)=>{res.writeHead(status,{'Content-Type':'application/json'});res.end(JSON.stringify(data))};
   server=http.createServer(async(req,res)=>{
-   try{const url=new URL(req.url,env.PLATFORM_ORIGIN);await login.handle(req,res,url,json,()=>{
+   try{const url=new URL(req.url,env.PLATFORM_ORIGIN);await login.handle(req,res,url,json,async()=>{
+    if(imageGeneration&&url.pathname==='/api/skill-gateway'){
+     const chunks=[];for await(const c of req)chunks.push(c);
+     const result=await gateway({method:req.method,headers:req.headers,body:JSON.parse(Buffer.concat(chunks))});
+     return json(res,result.status,result.body);
+    }
     if(url.pathname.startsWith('/api/teaching/'))return teaching.handle(req,res);
     return json(res,503,{error:'No external fixture API'});
    })}catch(e){if(!res.headersSent)json(res,e.status??500,{error:e.message});else res.destroy()}
@@ -144,7 +154,12 @@ export async function schoolVisionFixture(t,{allProviders=false}={}){
     if(wanted.includes(info.status))return info;await delay(150)}
    assert.fail('Timed out waiting on task '+taskId);
   };
-  return {api:{pool,env},sub:'S001',origin,credentials,call,asset,awaitStatus,state,redis,teaching,runtime,close,
+  async function gatewayCall(id,body,status=200){
+   const r=await fetch(origin+'/api/skill-gateway',{method:'POST',headers:{...headers(id),'content-type':'application/json'},body:JSON.stringify(body)});
+   const value=await r.json();assert.equal(r.status,status,JSON.stringify(value));return value;
+  }
+  if(imageGeneration)await imageGeneration.publish(gatewayCall);
+  return {api:{pool,env},gatewayCall,sub:'S001',origin,credentials,call,asset,awaitStatus,state,redis,teaching,runtime,close,
    async funds(id){return Number(await redis(['GET','wallet:units:'+id]))}};
  }catch(e){await close();throw e}
 }

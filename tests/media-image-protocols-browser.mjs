@@ -52,7 +52,7 @@ try{
  await page.waitForFunction(()=>document.activeElement?.getAttribute('aria-label')==='扩展参数 JSON');
  assert.equal(await dialog.getByLabel('扩展参数 JSON').evaluate(e=>e===document.activeElement),true);
  await dialog.getByLabel('扩展参数 JSON').fill('{"seed":123}');
- await dialog.getByRole('tab',{name:'计费设置'}).click();await dialog.getByLabel('图片生成（积分 / 张）').fill('2');
+ await dialog.getByRole('tab',{name:'计费设置'}).click();await dialog.getByLabel('平台积分费率（积分 / 张）').fill('2');
  await dialog.getByRole('tab',{name:'模型能力'}).click();
  await dialog.getByRole('checkbox',{name:/语音合成/}).check();
  await dialog.getByRole('checkbox',{name:/图片生成/}).uncheck();

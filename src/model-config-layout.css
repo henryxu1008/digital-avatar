@@ -105,6 +105,12 @@
 .media-enable{display:flex;align-items:center;gap:8px;white-space:nowrap;font-size:13px;font-weight:600;color:#493bb2;cursor:pointer}
 .media-config-body{display:grid;gap:14px;padding:20px;min-width:0}
 .media-config-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px 16px;align-items:start}
+.media-pricing-guide{display:grid;gap:12px}
+.media-pricing-guide .media-markup-field{max-width:420px}
+.media-price-item{display:grid;gap:10px;min-width:0;padding:12px;background:#fff;border:1px solid #e2def5;border-radius:10px}
+.media-rate-result{display:grid;gap:3px;padding:9px 11px;background:#f6f4ff;border-radius:8px;color:#5d5680;font-size:12px}
+.media-rate-result strong{color:#4635b2;font-size:16px}
+.media-rate-result small{color:#7c7796}
 .media-config .field,.media-custom-panel .field{display:grid;gap:6px;margin:0;min-width:0;font-size:13px;font-weight:600;color:#34384f}
 .media-config .field input,.media-config .field select,.media-config .field textarea{width:100%;min-width:0;box-sizing:border-box;font-weight:400}
 .media-subheading{font-weight:700;font-size:14px;color:#3e3970;letter-spacing:.02em}
@@ -137,3 +143,5 @@
 @container(max-width:520px){.media-config-grid{grid-template-columns:1fr}.media-config-header{flex-wrap:wrap}}
 @media(prefers-reduced-motion:reduce){.media-enable input,.media-enable input::after{transition:none}}
 @media(max-width:680px){.media-config-grid{grid-template-columns:1fr}.media-config-header{align-items:flex-start;flex-wrap:wrap;padding:14px}.media-config-body{padding:14px;gap:12px}}
+
+.media-school-roles{display:flex;align-items:center;gap:1rem;flex-wrap:wrap;border:0;margin:0;padding:0}.media-school-roles legend{font-weight:600}.media-school-roles label{display:flex;gap:.4rem;align-items:center}

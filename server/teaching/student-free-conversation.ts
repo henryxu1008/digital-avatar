@@ -38,9 +38,9 @@ export async function originalFreeTurn(c:PoolClient,actor:Actor,source:{roomId:s
  AND r.course_id IS NULL AND r.discussion_id IS NULL AND m.removed_at IS NULL AND m.archived_at IS NULL
  AND q.author_id=$2 AND a.author_id=$2 AND q.seq<a.seq AND t.status='completed' AND t.points IS NOT NULL AND t.dispatched_at IS NOT NULL AND t.request_digest IS NOT NULL
  AND q.attachments='[]'::jsonb AND a.attachments='[]'::jsonb AND coalesce(t.plan->'selection','{}'::jsonb)='{}'::jsonb
- AND NOT (t.plan ? 'personalStudio') AND NOT EXISTS (
+ AND NOT (t.plan ?| ARRAY['personalStudio','imageGeneration']) AND NOT EXISTS (
  SELECT 1 FROM teaching.conversation_tasks prior WHERE prior.iss=r.iss AND prior.room_id=r.id AND prior.message_seq<=q.seq
- AND (prior.plan ? 'personalStudio' OR coalesce(prior.plan->'selection','{}'::jsonb)<>'{}'::jsonb))
+ AND (prior.plan ?| ARRAY['personalStudio','imageGeneration'] OR coalesce(prior.plan->'selection','{}'::jsonb)<>'{}'::jsonb))
  AND NOT EXISTS(SELECT 1 FROM teaching.conversation_messages old WHERE old.iss=r.iss AND old.room_id=r.id
  AND old.seq<=a.seq AND old.attachments<>'[]'::jsonb)
  FOR SHARE OF r,m,t`,[actor.iss,actor.sub,actor.role,source.roomId,source.seq]);

@@ -74,6 +74,12 @@ export function appendGeneralLocalTurn(s:Store,u:User,id:string|undefined,text:s
   messages:[...(old?.messages||[]),{id:crypto.randomUUID(),role:'user',text,attachment},{id:crypto.randomUUID(),role:'assistant',text:answer}]};
  return {id:chat.id,store:{...s,personal:{...s.personal,[u.id]:{...s.personal[u.id],generalChats:[chat,...chats.filter(c=>c.id!==chat.id)]}}}};
 }
+export function appendGeneralGeneratedImage(s:Store,u:User,id:string|undefined,text:string,attachment:ChatAttachment,avatarId?:number){
+ const actor=activeUser(s,u.id),chats=generalChats(s,u),old=id?chats.find(c=>c.id===id):undefined;
+ if(s.school||attachment.school||!actor||!['学生端','教师端'].includes(actor.role)||!text.trim()||contentBlocked(s,text,'对话输入')||id&&(!old||old.archivedAt))return;
+ const chat:GeneralChat={id:old?.id||crypto.randomUUID(),title:old?.title||text.slice(0,36),avatarId:old?.avatarId??avatarId,updatedAt:new Date().toISOString(),messages:[...(old?.messages||[]),{id:crypto.randomUUID(),role:'user',text},{id:crypto.randomUUID(),role:'assistant',text:'图片已生成。',attachment}]};
+ return {id:chat.id,store:{...s,personal:{...s.personal,[u.id]:{...s.personal[u.id],generalChats:[chat,...chats.filter(c=>c.id!==chat.id)]}}}};
+}
 
 export function updateGeneralChat(s:Store,u:User,id:string,change:{title?:string;archived?:boolean}):Store{
  const chats=generalChats(s,u),old=chats.find(c=>c.id===id);

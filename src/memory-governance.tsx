@@ -6,7 +6,7 @@ import type {Store,User} from './identity';
 import {studentsFor} from './identity';
 import {memoryEnginePreference,saveMemoryEnginePreference,memoryGovernanceRows,memoryGovernanceStudents,governMemory,matchesMemoryText} from './avatar-memory';
 import type {MemoryEnginePreference} from './avatar-memory';
-export function MemoryGovernance({store,user,setStore,notify}:{store:Store;user:User;setStore:(s:Store)=>void;notify:(s:string)=>void}){
+export function MemoryGovernance({store,user,setStore,notify,initialOfficialServiceId,hideEngineConfig=false}:{store:Store;user:User;setStore:(s:Store)=>void;notify:(s:string)=>void;initialOfficialServiceId?:string;hideEngineConfig?:boolean}){
  const [saving,setSaving]=useState(false);
  const saved=memoryEnginePreference(store,user);
  const [config,setConfig]=useState<MemoryEnginePreference>(saved||{backend:'pgvector',vectorModel:''}),[student,setStudent]=useState(''),[studentQuery,setStudentQuery]=useState(''),[query,setQuery]=useState(''),[page,setPage]=useState(1),[request,setRequest]=useState<{id:string;action:'view'|'delete';reason:string}|null>(null),[detail,setDetail]=useState<{id:string;title:string;content:string;reason:string;originalTitle:string;originalContent:string;updatedAt:string}|null>(null);
@@ -34,6 +34,7 @@ export function MemoryGovernance({store,user,setStore,notify}:{store:Store;user:
  },[pending,store,user.id,student,query]);
  useMemoryDialog(saved&&request&&selected?'request:'+request.id:saved&&detail&&liveDetail?'detail:'+detail.id:'',()=>{if(saving)return;if(detail)closeDetail();else setRequest(null)});
  if(!saved)return null;
+ if(initialOfficialServiceId||hideEngineConfig)return <section className="profile-panel" aria-label="官方分身记忆"><h2>官方分身记忆</h2><p className="muted">未向运营人员开放访客私人对话或记忆。此处没有可治理的官方分身互动记录。</p></section>;
  const commit=async(next:Store,msg:string)=>{
   if(saving)return false;
   if(next===store){notify('操作未保存，请核对权限及必填项');return false}

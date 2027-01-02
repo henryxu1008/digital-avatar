@@ -1,3 +1,4 @@
+import {pdfFile} from './valid-pdf-fixture.mjs';
 import {schoolExecution} from './school-execution-fixture.mjs';
 import assert from 'node:assert/strict';
 import {existsSync,mkdtempSync,rmSync} from 'node:fs';
@@ -92,6 +93,14 @@ test('original pages use private notes, resumable files, skill packages and exac
   await add.getByLabel('上传知识库文件').setInputFiles({name:'outline.txt',mimeType:'text/plain',buffer:Buffer.from('knowledge archive')});
   await button(add,'确认添加').click();
   await kb.getByRole('row').filter({hasText:'outline.txt'}).waitFor();
+  await button(kb,'检索测试').click();
+  const search=kb.getByRole('dialog',{name:'检索测试'});
+  await search.getByLabel('知识库检索测试').fill('archive');
+  await button(search,'开始检索').click();
+  const hit=search.locator('.knowledge-result').filter({hasText:'outline.txt'});
+  await hit.getByText(/knowledge archive/).waitFor();
+  assert.match(await hit.locator('small').innerText(),/1/);
+  await button(search,'关闭').click();
   const skill=await open('技能库');
   const pkg=makeSkillPackage('原件技能','查找课程资料','保留引用并回答',[{path:'scripts/demo.py',encoding:'utf8',content:'print(7)'}]);
   const bytes=Buffer.from(exportSkillPackage(pkg));
@@ -154,6 +163,13 @@ test('original pages use private notes, resumable files, skill packages and exac
    const data=await api.request('S001','/resources/'+r.resourceId+'/content?revision='+r.revision,{binary:true});
    assert.deepEqual(data.data,r.kind==='skill'?bytes:Buffer.from('knowledge archive'));
   }
+  await button(form,'知识图谱').click();
+  await button(form,'查看来源图谱').click();
+  const graph=av.getByRole('dialog',{name:'分身来源图谱'});
+  await graph.getByRole('button',{name:'outline.txt',exact:true}).click();
+  await graph.locator('.kg-open').click();
+  await graph.getByText(/第 1 行.*knowledge archive/).waitFor();
+  await button(graph,'关闭分身来源图谱').click();await button(form,'能力配置').click();
   const laptop=await open('我的分身');
   await laptop.getByText('云端分身',{exact:true}).first().waitFor();
   const face=laptop.getByAltText('云端分身头像',{exact:true});
@@ -230,6 +246,24 @@ test('original pages use private notes, resumable files, skill packages and exac
   assert.equal(drops.size,0);
   assert.equal(recovered.length,5);
   assert.equal(posts.filter(([p])=>p.endsWith('/resources')).length,4);
+  // Keep a scan's original and never report a model transcript or a searchable hit.
+  // Append after the original command recovery/POST counts above remain verified.
+  await button(kb,'＋ 添加资料').click();
+  await kb.setViewportSize({width:390,height:844});
+  const scan=pdfFile('');
+  await add.getByLabel('上传知识库文件').setInputFiles({name:'own-scan.pdf',mimeType:'application/pdf',buffer:scan});
+  await add.getByRole('button',{name:/检查文字层.*own-scan/}).click();
+  await add.getByText(/未读到文字的页码：1。/).waitFor();
+  await button(add,'确认添加').click();
+  const pending=kb.getByRole('row').filter({hasText:'own-scan.pdf'});
+  await pending.getByText('待 OCR',{exact:true}).waitFor();
+  const inventory=await list('/resources'),originScan=inventory.find(r=>r.title==='own-scan.pdf');
+  assert.ok(originScan);assert.equal(originScan.status,'ocr');assert.equal(originScan.indexed,false);
+  assert.equal(originScan.fragmentCount,0);
+  assert.deepEqual((await api.request('S001','/resources/'+originScan.resourceId+'/content?revision='+originScan.revision,{binary:true})).data,scan);
+  assert.equal((await list('/resources','S002')).some(r=>r.resourceId===originScan.resourceId),false);
+  await button(pending,'查看').click();
+  await kb.getByText('原件已保存，尚无 OCR 正文或可检索分段。').waitFor();
   assert.deepEqual(errors,[]);
  }catch(error){
   t.diagnostic(JSON.stringify({posts,errors,recovered}));

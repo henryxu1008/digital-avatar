@@ -213,6 +213,18 @@ export async function promoteNoticeUpload(c:PoolClient,actor:Actor,id:string){
  await c.query("UPDATE teaching.resource_files SET status='ready',expires_at=NULL WHERE iss=$1 AND id=$2",[actor.iss,id]);
 }
 
+// A generated image awaiting an original settlement is pinned but still
+// unreadable. In a known rejection the ordinary upload reaper may reclaim
+// it; an unknown debit retains the same original until reconciliation.
+export async function generatedUpload(c:PoolClient,actor:Actor,pin:Pick<FileInfo,'fileId'|'name'|'size'|'sha256'>,op:'pin'|'release'|'deliver'){
+ const f=await ownedFile(c,actor,pin.fileId);
+ if(f.purpose!=='workspace'||f.status!=='uploading'||f.name!==pin.name||f.sha256!==pin.sha256||f.size!==pin.size)return incomplete();
+ if(op!=='release')for await(const _ of parts(c,actor.iss,f)){/* verify all slices and actual SHA */ }
+ const update=op==='pin'?"expires_at='infinity'":op==='release'?"expires_at=now()":"status='ready',expires_at=NULL";
+ const sealed=op==='pin'?'':" AND expires_at='infinity'";
+ const u=await c.query('UPDATE teaching.resource_files SET '+update+' WHERE iss=$1 AND id=$2'+sealed,[actor.iss,pin.fileId]);
+ if(u.rowCount!==1)return incomplete();
+}
 export async function requireResourceFile(c:PoolClient,actor:Actor,fileId:string):Promise<FileInfo>{
  await authorize(c,actor);
  const {rows:[f]}=await c.query<Upload>(`SELECT ${projection} FROM teaching.resource_files

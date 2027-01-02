@@ -230,6 +230,15 @@ if previous then return {2,previous} end
 -- Vision rechecks the authoritative published model and grant at the same
 -- Redis boundary as the debit. Remove these optional condition keys before
 -- legacy outbox/cancellation processing; an original receipt remains replayable.
+if ARGV[#ARGV-2]=='school-image-route-v1' then
+ local credential=table.remove(ARGV)
+ local publication=table.remove(ARGV)
+ table.remove(ARGV)
+ local provider=table.remove(KEYS)
+ local catalog=table.remove(KEYS)
+ if string.sub(provider or '',1,12)~='provider:v1:' or string.sub(catalog or '',1,19)~='platform-models:v1:' or
+  redis.call('GET',catalog)~=publication or redis.call('GET',provider)~=credential then return {0,'route-changed'} end
+end
 if ARGV[#ARGV-2]=='vision-route-v1' then
  local catalogRaw=table.remove(ARGV)
  local slotRaw=table.remove(ARGV)

@@ -20,7 +20,7 @@ export const roomPreferenceSchema=z.strictObject({
 }).refine(p=>p.favorite!==undefined||p.archived!==undefined||p.title!==undefined);
 export const sendMessageSchema=z.strictObject({
  expectedRevision:id,text:text.trim().min(1).max(4000),attachments:attachments.optional(),
- generate:z.strictObject({modelId:id,revision:id,selection:conversationAgentInputSchema,vision:z.literal(true).optional()}).optional(),
+ generate:z.strictObject({modelId:id,revision:id,selection:conversationAgentInputSchema,vision:z.literal(true).optional(),imageGeneration:z.literal(true).optional()}).refine(p=>!(p.vision&&p.imageGeneration)).optional(),
 });
 export const roomSchema=createRoomSchema.extend({
  conversationId:z.uuid(),ownerId:name,participants:z.array(name).min(1).max(21),isGroup:z.boolean(),
@@ -41,6 +41,10 @@ export const conversationSchema=z.strictObject({room:roomSchema,messages:z.array
 export const conversationModelsSchema=z.strictObject({items:z.array(z.strictObject({
  modelId:id,model:z.string(),revision:id,inputRate:z.string(),outputRate:z.string(),
 }))});
+export const conversationImageModelsSchema=z.strictObject({items:z.array(z.strictObject({
+ modelId:id,model:z.string(),revision:id,imageRate:z.string(),
+}))});
+export type ConversationImageModels=z.infer<typeof conversationImageModelsSchema>;
 export const conversationReceiptSchema=z.strictObject({
  requestId:z.uuid(),conversationId:z.uuid(),revision:id,taskId:z.uuid().optional(),
 });

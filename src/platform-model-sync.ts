@@ -1,3 +1,4 @@
+import {schoolImageEntry} from '../shared/school-image-catalog.ts';
 import type {Model,Store} from './identity';
 import {providerFor,stored,serverAvailable,providers,workspaceFor} from './provider-catalog';
 import {automaticTextModels} from './smart-model-routing';
@@ -13,6 +14,14 @@ export function platformModelSnapshot(store:Store,owner:string){
  return automaticTextModels(store,'general',false,true,store.modelRouting?.smartRouting?.preferLowCost??true)
   .filter(m=>{const p=providerFor(m);return !!p&&stored(owner,p)})
   .map(m=>({id:m.id,provider:m.provider,name:m.name,inputRate:m.pointRates!.inputRate,outputRate:m.pointRates!.outputRate}));
+}
+export function schoolImageModelSnapshot(store:Store,owner:string){
+ return store.models.filter(m=>m.enabled).flatMap(m=>{
+  const row=schoolImageEntry(m,providers);
+  if(!row)return [];
+  const p=providers.find(p=>p.name===row.provider);
+  return p&&stored(owner,p)&&workspaceFor(owner,p)?[row]:[];
+ });
 }
 export function platformProviderState(owner:string){
  return serverAvailable(owner)?providers.filter(p=>stored(owner,p)).map(p=>p.name).join('|'):'unavailable';

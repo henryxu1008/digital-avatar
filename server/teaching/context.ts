@@ -43,6 +43,11 @@ export class PersonalStudioOutputRejected extends Error{
  }
 }
 
+// Only a definite, local pre-debit rejection (never a transport/unknown).
+export class ImageOutputRejected extends Error{
+ readonly taskId:string;readonly digest:string;
+ constructor(taskId:string,digest:string){super('原图或授权未通过校验，未扣平台积分。');this.taskId=taskId;this.digest=digest}
+}
 // Only emitted by the trusted gateway before a settlement/outbox write.
 export class PersonaOutputRejected extends Error{
  readonly status=502;

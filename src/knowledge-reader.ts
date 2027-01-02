@@ -1,7 +1,7 @@
 import type {Store,User} from './identity.ts';
 import {activeUser} from './identity.ts';
 import {canManageAdminPage} from './admin-roles.ts';
-import {knowledgeFor,knowledgeSourceIssue,knowledgeSegments,type KnowledgeEntry} from './personal-knowledge.ts';
+import {knowledgeFor,knowledgeEntryAllowed,knowledgeSourceIssue,knowledgeSegments,type KnowledgeEntry} from './personal-knowledge.ts';
 import {officialDocuments,officialTerms} from './official-knowledge.ts';
 import {productDocuments,productTerms} from './product-knowledge.ts';
 import {rankDocument,type KnowledgeDocument,type KnowledgeMatch} from './knowledge-rank.ts';
@@ -67,4 +67,24 @@ export async function readAvatarKnowledge(store:Store,user:User,id:number,query:
  const official=await readOfficialMatches(store,avatar.officialKnowledgeIds??[],query,undefined,signal);
  hits.push(...official.map(h=>({name:'官方知识库',title:h.label,label:'检索片段',content:h.text.slice(0,500)})));
  return hits;
+}
+
+
+// Local-only fallback for a personal avatar in the demo. Never send a mounted
+// library to a provider to rank it. Preserve target-avatar and original grants,
+// including independent body reads for compacted IndexedDB resources.
+export async function readLocalAvatarRelated(store:Store,user:User,id:number,query:string,signal?:AbortSignal){
+ if(store.school||!ownAvatar(store,user,id))return [];
+ const filler=new Set(['请问','如何','怎么','什么','哪些','怎样','一下','可以','是否','有关','这个','那个','帮我','告诉','诉我','问题']);
+ const terms=productTerms(query).filter(t=>!filler.has(t));
+ if(!terms.length)return [];
+ const docs=mountedKnowledge(store,user,id).flatMap(base=>base.entries.filter(entry=>
+  entry.enabled&&(entry.targetAvatarId===undefined||entry.targetAvatarId===id)&&knowledgeEntryAllowed(store,user,base.id,entry.id)
+ ).map(entry=>({baseId:base.id,name:base.name,entry})));
+ const hits=await rankMatches(store,docs,terms,signal,query);
+ return hits.filter(h=>{
+  const text=h.text.normalize('NFKC').toLowerCase();
+  const matched=terms.filter(term=>text.includes(term));
+  return matched.length>=Math.min(2,terms.length);
+ }).map(h=>({name:'已挂载知识库',title:h.label,label:'本地相关片段',content:h.text.slice(0,500)}));
 }

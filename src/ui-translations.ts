@@ -2150,6 +2150,9 @@ JPG、PNG、WebP，最大 5 MB，自动居中裁剪。|JPG, PNG or WebP, up to 5
 请选择|Please Select
 请选择课程|Select a course
 请选择班级|Select a class
+先选择课程|Select a course first
+选择课程|Select course
+按班级筛选|Filter by class
 请选择文件|Select a file
 请选择聊天对象|Select a chat target
 搜索课程|Search Courses
@@ -4375,4 +4378,194 @@ STUDIO 创作|Studio Creation
 校园图片理解当前仅限本人普通私聊，不支持课程、小组、服务或分身会话。|School image understanding is currently available only in your private regular chat, not in courses, groups, services or avatar chats.
 图片原件由学校保存，仅本轮发送给已授权的图片理解模型；不自动带入后续对话。|The school stores the original image; it is sent to the authorized vision model only for this turn and is not automatically included in later conversations.
 暂无匹配的已发布图片理解模型，请核对能力和积分费率。|No published image-understanding model matches. Check its capabilities and point rates.
+关闭图片预览|Close image preview
+点击放大|Click to enlarge
+准备生成学习图片|Preparing to generate study image
+图片生成失败|Image generation failed
+正在生成学习图片…|Generating study image…
+· 学生任务人次|· student task instances
+当前课程与班级范围|Current course and class scope
+当前课程范围|Current course scope
+所选班级暂无关联项目|No projects are linked to the selected class.
+所选班级暂无实验安排|No experiment assignments for the selected class.
+所选班级暂无实验成果|No experiment results for the selected class.
+暂无实验记录|No experiment records yet.
+没有匹配的成果记录|No matching result records.
+生成图片|Generate image
+OCR 识别模型|OCR model
+PDF 扫描页识别|Scanned PDF page recognition
+· 本次预估|· estimated for this request
+。添加后会保留来源记录。|Source information will be retained after adding.
+原始 PDF 保留在本机浏览器；只有需要识别的页面图片会发送给管理端配置的模型，密钥由平台服务端保管。识别文本暂存在本页，确认添加后才进入知识库。|The original PDF stays in your browser. Only scanned page images that need recognition are sent to the model configured by the administrator; the platform server keeps the API key. Recognized text stays on this page until you confirm adding it to the knowledge base.
+已识别|Recognized
+当前没有已启用、支持图片输入且已设置积分费率的视觉模型。请先在模型管理中配置。|No enabled vision model with image input and a credit rate is available. Configure one in Model Management first.
+我确认将扫描页图片发送给管理端配置的模型进行识别。|I confirm that scanned page images will be sent to the model configured by the administrator for recognition.
+扫描 PDF 文字识别|Scanned PDF text recognition
+扫描 PDF 识别|Scanned PDF recognition
+扫描页识别完成，请确认识别文本后再添加资料。|Scanned page recognition is complete. Review the recognized text before adding the material.
+按标题或相似短语命中。|Matched by title or similar phrase.
+按模型实际 Token 用量扣积分：输入|Credits are charged by actual model token usage: input
+查看并校正识别文本（|Review and correct recognized text (
+正在检查页面文字…|Checking page text…
+此处展示本地文本与近似短语匹配；个人分身对话在本地未命中时，还会尝试管理员配置的语义向量检索。|This shows local text and similar-phrase matches. If a personal avatar conversation has no local match, it also tries semantic vector search configured by the administrator.
+积分 / 1000 Token。|credits per 1,000 tokens.
+积分，实际按用量结算|credits, charged by actual usage
+纯图片 PDF 可逐页识别。结果会先展示供你校正，再随资料加入知识库。|Image-only PDFs can be recognized page by page. Review and correct the results before adding them to the knowledge base with the material.
+续识别|Continue recognition
+识别中…|Recognizing…
+识别扫描页|Recognize scanned pages
+识别模型|Recognition model
+选择可用的学习资料，添加到当前知识库。|Select available learning materials to add to this knowledge base.
+页）| pages)
+图片已生成并结算，但课程资料版本或会话授权已变化，图片没有加入课程会话。|The image was generated and charged, but the course material version or session authorization changed. The image was not added to the course conversation.
+图片要求未通过当前安全规则，请调整后重试。|The image request did not pass the current safety checks. Please revise it and try again.
+课程图片已加入当前会话。|The course image was added to the current conversation.
+课程模式只允许生成与当前课程资料相关的图片。所选资料没有找到这项图片内容的依据；请改成课程内主题，或切换到“自由对话”生成其他主题。|Course mode only allows images related to the current course materials. The selected materials do not support this image request. Choose a course-related topic or switch to “Free conversation” to generate another topic.
+课程模式生成图片需要选择有效的课程资料，并填写图片要求。|To generate an image in course mode, select valid course materials and describe the image.
+课程资料已匹配，正在生成图片…|Course materials matched. Generating image…
+重新尝试生成图片|Try generating the image again
+互动对象|Interaction participant
+互动次数|Interactions
+关闭记忆正文|Close memory content
+分身|Avatar
+删除原因|Reason for deletion
+删除后该记忆不再召回，原始会话记录不受影响；本次操作会写入治理审计。|After deletion, this memory will no longer be recalled. Original conversation records are unaffected. This action will be recorded in the governance audit.
+删除记忆|Delete memory
+发布者与智能体|Publisher and agent
+学生分身记忆|Student avatar memory
+完整记忆内容|Full memory content
+官方分身记忆|Official avatar memory
+对象：「|Participant: “
+搜索标题、对象或内容|Search titles, participants, or content
+教师分身记忆|Teacher avatar memory
+无法打开该记忆，请确认管理权限和发布状态|Unable to open this memory. Check your management access and publication status.
+暂无互动记忆|No interaction memories yet.
+暂无官方互动记忆|No official interaction memories yet.
+更正原因|Correction reason
+查看已自动记录审计。只有更正内容时才需要填写更正原因。|View the automatically recorded audit. Enter a correction reason only when changing the content.
+治理官方分身|Manage official avatar memories
+治理资源广场分身|Manage Resource Plaza avatar memories
+点击“查看”直接打开正文；更正或删除会记录治理原因和审计。|Select “View” to open the full content. Corrections and deletions record the reason and an audit entry.
+记忆正文|Memory content
+该分身已不再发布到资源广场|This avatar is no longer published in the Resource Plaza.
+该官方分身服务已不存在|This official avatar service no longer exists.
+请先选择已发布分身|Select a published avatar first.
+请先选择已发布官方分身|Select a published official avatar first.
+资源广场智能体类型|Resource Plaza agent type
+资源广场智能体记忆治理|Resource Plaza agent memory governance
+选择已发布|Select published
+选择已发布官方分身|Select a published official avatar
+1 元 =|CNY 1 =
+50% 表示在供应商成本上加价 50%。平台兑换比例：|50% means a 50% markup on provider cost. Platform conversion rate:
+例如 50|For example, 50
+供应商成本（元 /|Provider cost (CNY / 
+填写供应商单价|Enter the provider's unit price
+填写供应商的人民币单价，平台按兑换比例和溢价自动计算扣分；也可以只填写手动积分费率。|Enter the provider price in CNY. The platform calculates credits using the conversion rate and markup, or you can enter a credit rate manually.
+媒体成本与积分定价|Media cost and credit pricing
+平台兑换比例尚未读取，请稍后再填。|The platform conversion rate has not loaded yet. Please try again shortly.
+平台溢价（%）|Platform markup (%)
+平台积分费率（积分 /|Platform credit rate (credits / 
+成本 ×（1 + 溢价）× 平台兑换比例|Cost × (1 + markup) × platform conversion rate
+成本或溢价格式无效，请检查后自动计算。|The cost or markup format is invalid. Check the values to calculate automatically.
+自动扣费|Automatic billing
+读取中…|Loading…
+查看记忆|View memory
+启用官方分身互动记忆|Enable official avatar interaction memories
+开启后自动整理该官方分身与各互动对象的交流摘要，并在同一对象的后续会话中召回；不同对象的记忆相互隔离。关闭后停止新增与召回，已有记录仍可在记忆治理中查看和删除。|When enabled, interaction summaries are automatically organized and recalled in future conversations with the same person. Memories are isolated by participant. Turning this off stops new memories and recall; existing records remain available in memory governance for review and deletion.
+个请求| requests
+个请求，范围 1–500。| requests, from 1 to 500.
+供应商最大并发数|Maximum provider concurrency
+保存设置|Save settings
+同一个供应商服务地址最多同时处理|Maximum concurrent requests to the same provider endpoint
+平台运行|Platform operations
+最长排队时间|Maximum queue time
+服务并发控制|Service concurrency control
+设置同一模型服务地址同时处理的请求数；超出上限的请求会进入队列等待。|Set how many requests the same model endpoint can process at once. Additional requests wait in a queue.
+读取设置中|Loading settings
+超过此时间仍未获得并发名额时，系统会提示稍后重试。|If no concurrency slot becomes available within this time, the system will ask the user to try again later.
+适用于该平台所有模型实例；多个服务地址分别计数。|Applies to all model instances on this platform. Each service endpoint is counted separately.
+配置不可用|Configuration unavailable
+资料附件|Material attachment
+下载 PNG 图片|Download PNG image
+下载 SVG 矢量图|Download SVG image
+知识信息图|Knowledge infographic
+编辑图中文字|Edit infographic text
+要点标题|Key point title
+要点说明|Key point description
+全部班级|All classes
+干预记录分页|Intervention record pagination
+按课程筛选干预记录|Filter intervention records by course
+未命名班级|Unnamed class
+条 · 第| items · Page 
+学习资料来源|Learning material sources
+Studio 后台生成中|Studio is generating in the background
+Studio 生成失败|Studio generation failed
+Studio 生成完成|Studio generation complete
+发布到当前选择的班级，学生可在学习来源中预览图片。|Publish to the selected classes so students can preview the image in Learning Sources.
+已转发给学生|Forwarded to students
+查看生成结果|View generated result
+转发失败，请检查课程与班级权限后重试。|Forwarding failed. Check course and class permissions, then try again.
+返回设置重试|Return to settings and retry
+这张图片已经转发给学生。|This image has already been forwarded to students.
+按分支从左向右查看；拖动节点调整布局。|Follow branches from left to right; drag nodes to adjust the layout.
+课堂生图尚未接入学校授权和课程产物记录。请使用普通私聊中的「生成图片」。|Classroom image generation is not yet connected to school authorization and course artifacts. Use Generate Image in ordinary private chat.
+请先选择一门课程及一个教学班，再新增实验项目。|Select one course and one class before adding an experiment.
+可添加有文字层的 PDF。扫描件请在本机完成 OCR 后再上传。|PDFs with a text layer can be added. Run OCR on scanned documents locally before uploading them.
+后续页未检查。|Later pages were not checked.
+当前未启用已授权、可核账的云端 OCR，不会发送页面图片或扣费。|Authorized cloud OCR with accountable billing is not enabled. No page images will be sent or charged.
+当前资料不可用。|This material is currently unavailable.
+按本知识库当前授权的原文检索。|Search currently authorized source text in this knowledge base.
+有文字层的 PDF 由学校服务端解析；纯扫描件只保存原件，标为待 OCR，不进入检索。|The school server parses PDF text layers. Image-only scans retain the original, are marked as awaiting OCR, and are excluded from search.
+未读到文字的页码：|Pages where no text was found:
+本次向量模型不可用，已降级检索。|The vector model was unavailable; fallback search was used.
+检查文字层|Check text layer
+检查范围内每页均有可提取文字。|Every checked page contains extractable text.
+正在本机检查…|Checking locally…
+页。| pages.
+页，已检查| pages; checked
+原课程答疑尚未确认，请重新打开后核对。|The original course answer has not been confirmed. Reopen it to verify.
+图片已加入会话|Image added to conversation
+已保存学习笔记。|Learning note saved.
+当前无法保存学习笔记，请重新打开原答疑。|The learning note cannot be saved now. Reopen the original answer.
+放弃尚未保存的笔记编辑？|Discard unsaved note edits?
+校园课程图片生成尚未开放。|Image generation is not yet available for school courses.
+笔记内容不能为空或超过 20000 字。|The note cannot be empty or exceed 20,000 characters.
+编辑并保存学习笔记|Edit and save learning note
+请先完成当前操作。|Finish the current operation first.
+未向运营人员开放访客私人对话或记忆。此处没有可治理的官方分身互动记录。|Operators do not have access to visitors' private conversations or memories. There are no official-avatar interaction records available for governance here.
+只允许选中的身份；还需在模型分配中启用图片生成。|Only selected roles are allowed. Image generation must also be enabled in model assignment.
+校园私聊使用身份|Roles for school private chat
+官方分身不读取或保存访客的私人问答。发布分身不等同于互动对象同意共享记忆。|Official avatars do not read or save visitors' private questions and answers. Publishing an avatar does not imply consent to share memories.
+未开启|Not enabled
+只在本人同意后关联自己的普通会话；不整理访客、课程、小组或市场会话。撤回同意后不再召回旧记录。|Link only your own ordinary conversations after your consent; visitor, course, group, and marketplace conversations are excluded. Earlier records are no longer recalled after withdrawal.
+在记忆管理中可开启或撤回本人授权。只记录自己与本人分身已结算的普通会话，使用挂载知识时只记来源；不收录课程、小组、市场或访客对话。|Enable or withdraw your consent in Memory Management. Only settled ordinary conversations with your own avatar are recorded; conversations using mounted knowledge retain source references only. Course, group, marketplace, and visitor conversations are excluded.
+校园个人记忆|School personal memory
+正在读取分身图谱…|Loading avatar graph…
+请先在记忆管理中启用互动记忆|Enable interaction memory in Memory Management first
+分身知识图谱|Avatar knowledge graph
+当前没有可展示的原文片段。|There are no source excerpts available to display.
+查看来源图谱|View source graph
+查看此分身已挂载的资料及原文片段。这里只展示已核实的挂载关系，不会调用模型推断知识点。|View materials mounted to this avatar and their original excerpts. Only verified mount relationships are shown; no model is called to infer knowledge points.
+正在核对当前挂载及原件版本…|Verifying current mounts and original versions…
+管理知识库|Manage knowledge base
+资料来源|Material source
+返回来源图谱|Back to source graph
+原件已保存，尚无 OCR 正文或可检索分段。|The original is saved, but no OCR text or searchable excerpts are available yet.
+原文分段|Source text segments
+当前没有可读取的原文分段。|There are no source text segments currently available.
+正在读取原件的分段…|Loading original text segments…
+没有可展示的原文分段。|No source text segments to display.
+未能核对原信息图及来源，未下载。|The original infographic and source could not be verified. Nothing was downloaded.
+Studio 已提交|Studio task submitted
+查看生成进度|View generation progress
+校园课程尚未开放图片转发。|Image forwarding is not yet available for school courses.
+课程或会话已变化，图片未转发。|The course or conversation changed; the image was not forwarded.
+当前身份没有可用的校园生图模型，请管理员核对发布状态、开放角色和每张图的积分费率。|No school image-generation model is available to this role. Ask the administrator to verify publication, allowed roles, and credit rates per image.
+校园生图当前仅支持本人的普通私聊。|School image generation currently supports only your own ordinary private chats.
+请使用本人普通私聊生成图片，已有会话请重新打开后再试。|Generate images in your own ordinary private chat. Reopen an existing conversation before retrying.
+生图模型或费率已变更，请重新核对。|The image model or rate has changed. Verify it again.
+正在核对校园身份，请稍后再试。|Verifying school identity. Try again shortly.
+请明确选择可在校园私聊使用此图片模型的身份。|Explicitly select which roles may use this image model in school private chat.
+学校服务端从原件提取文字，图中缺失的文字不补写；纯扫描件保留原件、标为待 OCR，不进入检索。|The school server extracts text from originals without inventing missing text. Image-only scans retain the original, are marked as awaiting OCR, and are excluded from search.
+网关对话与托管生图、视频按服务地址分别计数。|Gateway chat and managed image and video generation are counted per service endpoint.
 `;

@@ -10,6 +10,8 @@ import {inTransaction,lockSchool,authorizedCourses,authorizeCourse} from './db.t
 import {questionsFor} from './learning-read.ts';
 import {taskSession} from './school-sessions.ts';
 import {visible} from './resource-read.ts';
+import {privateImageRoom,type StagedImage} from './conversation-generated-image.ts';
+import type {ResourcePin} from '../../shared/resource-api.ts';
 import {visionPin,visionRoomAllowed} from './conversation-vision.ts';
 import {looksLikeImage,type VisionDescriptor} from '../../shared/conversation-vision.ts';
 import {authorizeConversationAgent} from './agent-runtime.ts';
@@ -18,7 +20,7 @@ import type {PublicationPolicy} from './library-graph.ts';
 import {isPersonalStudioRole,type PersonalCommand} from '../../shared/personal-studio.ts';
 export type Write={kind:'personalStudio';body:PersonalCommand}|{kind:'create';body:CreateRoom}|{kind:'send';id:string;body:SendMessage}|
  {kind:'participants';id:string;body:ChangeParticipants}|{kind:'preferences';id:string;body:RoomPreference};
-export type Proof={visionInput?:VisionDescriptor;outcome?:'no_knowledge';groundedHashes?:string[];voice?:AgentContext['voice'];citations:Omit<AgentContext['citations'][number],'text'>[]};
+export type Proof={stagedImage?:StagedImage;generatedImage?:ResourcePin;visionInput?:VisionDescriptor;outcome?:'no_knowledge';groundedHashes?:string[];voice?:AgentContext['voice'];citations:Omit<AgentContext['citations'][number],'text'>[]};
 const absent=()=>fail(404,'会话不存在或已无权访问。');
 const conflict=()=>fail(409,'会话已更新，请保留草稿并核对最新消息。');
 export const permissionError=(e:unknown)=>e instanceof TeachingError&&[401,403,404,409].includes(e.status);
@@ -147,6 +149,16 @@ export function readRoom(pool:Pool,a:Actor,id:string,policy?:PublicationPolicy,b
      if(row.role==='user')image=pin;
     }catch(e){if(!permissionError(e)&&!(e instanceof TeachingError&&e.status===400))throw e;redacted=true}
    }
+   if(!redacted&&row.plan?.imageGeneration){
+    try{
+     privateImageRoom(a,current.room,row.plan.selection,!!taskSession(a));
+     if(row.role==='assistant'){
+      const pin=row.references_used?.generatedImage;
+      if(!pin)absent();
+      image=await visionPin(c,a,[pin!],policy);
+     }
+    }catch(e){if(!permissionError(e)&&!(e instanceof TeachingError&&e.status===400))throw e;redacted=true}
+   }
    const proof=row.role==='assistant'&&!redacted?row.references_used:undefined;
    messages.push({seq:row.seq,role:row.role,authorId:row.author_id,createdAt:row.created_at.toISOString(),
     text:redacted?'':row.body,taskId:redacted?undefined:row.task_id??undefined,redacted,
@@ -272,6 +284,10 @@ export function writeRoom(pool:Pool,a:Actor,key:string,cmd:Write,policy?:Publica
     fail(403,'群聊不能使用私人挂载和附件。');
    const originals=await authorizeMessageFiles(c,a,attachments,policy);
    const vision=cmd.kind==='send'&&cmd.body.generate?.vision===true;
+   if(cmd.kind==='send'&&cmd.body.generate?.imageGeneration){
+    privateImageRoom(a,room,cmd.body.generate.selection,!!taskSession(a));
+    if(attachments.length||vision||text.length>2000)fail(400,'校园生图仅支持 1–2000 字的文字提示，不接收附件。');
+   }
    if(vision){
     visionRoomAllowed(a,room,cmd.body.generate!.selection,!!taskSession(a));
     await visionPin(c,a,attachments,policy);

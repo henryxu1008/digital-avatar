@@ -1,6 +1,6 @@
 import {useEffect,type Dispatch,type SetStateAction} from 'react';
 import {update} from 'idb-keyval';
-import {conversationSchema,conversationModelsSchema,roomsSchema,roomsPath,conversationReceiptSchema,conversationTaskSchema,
+import {conversationSchema,conversationModelsSchema,conversationImageModelsSchema,roomsSchema,roomsPath,conversationReceiptSchema,conversationTaskSchema,
  tasksPath,sendMessageSchema,createRoomSchema,type Room,type Conversation,type ConversationCommandBody,type RoomPreference,
  type ConversationReceipt,type SendMessage,type ConversationModels,type Message} from '../shared/conversation-api.ts';
 import {actorKey,request,TeachingError} from './remote-teaching/client.ts';
@@ -12,7 +12,7 @@ import type {RoomMessage} from './discussion-rooms.ts';
 import {visionMime} from '../shared/conversation-vision.ts';
 
 type SetStore=Dispatch<SetStateAction<Store>>;
-type Intent={key:string;digest:string;creation:string;done?:number};
+type Intent={key:string;digest:string;creation:string;imageModel?:{modelId:number;revision:number};done?:number};
 const notify=()=>window.dispatchEvent(new Event('school-conversations'));
 const lost=()=>Error('上次发送结果待核对，请恢复连接后核对原会话。');
 const rejected=(e:unknown)=>e instanceof TeachingError&&[400,403,404,409,413,415,422,429].includes(e.status);
@@ -34,7 +34,7 @@ async function receipt(me:Me,path:string,key:string,body:ConversationCommandBody
 }
 // One browser operation covers both opening the room and dispatching a
 // paid message. Keep only opaque keys and a digest, never the prompt itself.
-export async function schoolCommand(me:Me,scope:string,data:unknown,run:(intent:Intent)=>Promise<ConversationReceipt>,signal?:AbortSignal){
+export async function schoolCommand(me:Me,scope:string,data:unknown,run:(intent:Intent,pinImage:(model:NonNullable<Intent['imageModel']>)=>Promise<NonNullable<Intent['imageModel']>>)=>Promise<ConversationReceipt>,signal?:AbortSignal){
  const started=Date.now();
  const path=JSON.stringify(['conversation-v1',actorKey(me),scope]);
  const bytes=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(JSON.stringify(data)));
@@ -64,7 +64,17 @@ export async function schoolCommand(me:Me,scope:string,data:unknown,run:(intent:
     },teachingDrafts);
    }
   }
-  const result=await run(attempt);
+  const result=await run(attempt,async(model)=>{
+   // Pin the first published per-image price/model revision, before dispatch.
+   // A reconnect, second tab or newly published price must not switch slots.
+   let pinned:Intent['imageModel'];
+   await update<Intent>(path,old=>{
+    if(!old||old.key!==attempt.key||old.digest!==attempt.digest)throw lost();
+    pinned=old.imageModel??model;
+    return {...old,imageModel:pinned};
+   },teachingDrafts);
+   return pinned!;
+  });
   if(result.requestId!==attempt.key)throw lost();
   await clear(true);
   return result;
@@ -101,6 +111,27 @@ export async function sendSchoolTurn(me:Me,text:string,signal:AbortSignal,option
   const id=room?.conversationId??(await receipt(me,'',creation,start!,signal)).conversationId;
   const r=await receipt(me,'/'+id+'/messages',key,body,signal);
   if(r.conversationId!==id||r.revision!==body.expectedRevision+1||!!r.taskId!==!!generate)throw lost();
+  return r;
+ },signal);
+}
+// An ordinary private image turn reuses conversation receipts, task recovery and
+// authorized resource downloads; it never calls the browser media ledger.
+export async function sendSchoolChatImage(me:Me,prompt:string,signal:AbortSignal,{room}:{room?:Room}={}){
+ const text=prompt.trim();
+ if(!['教师端','学生端'].includes(me.role)||!text||Array.from(text).length>2000)throw Error('请输入 1 至 2000 字的图片要求。');
+ if(room&&(room.ownerId!==me.userId||room.isGroup||room.archivedAt||room.courseId!==undefined||room.discussionId||room.personalAvatarId||
+  room.participants.length!==1||room.participants[0]!==me.userId))throw Error('校园生图当前仅支持本人的普通私聊。');
+ const start=!room?createRoomSchema.parse({title:Array.from(text).slice(0,50).join(''),participants:[]}):undefined;
+ return schoolCommand(me,'image:'+(room?.conversationId??'new'),{start,text,revision:room?.revision},async(intent,pin)=>{
+  const {items}=await request(roomsPath+'/image-models',conversationImageModelsSchema,me,signal);
+  const selected=intent.imageModel??items[0];
+  if(!selected)throw Error('当前身份没有可用的校园生图模型，请管理员核对发布状态、开放角色和每张图的积分费率。');
+  const model=await pin({modelId:selected.modelId,revision:selected.revision});
+  if(!items.some(item=>item.modelId===model.modelId&&item.revision===model.revision))throw new TeachingError(409,'生图模型或费率已变更，请重新核对。');
+  const body=sendMessageSchema.parse({expectedRevision:room?.revision??1,text,generate:{...model,selection:{},imageGeneration:true}});
+  const id=room?.conversationId??(await receipt(me,'',intent.creation,start!,signal)).conversationId;
+  const r=await receipt(me,'/'+id+'/messages',intent.key,body,signal);
+  if(r.conversationId!==id||r.revision!==body.expectedRevision+1||!r.taskId)throw lost();
   return r;
  },signal);
 }
