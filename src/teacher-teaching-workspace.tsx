@@ -10,7 +10,7 @@ import {teachingQuestionLimit,teachingQuestionTooLong} from '../shared/teaching-
 import {courseDisplayLabel} from './course-display';
 import {commitTeachingTurn,isTeachingTurnCommitted} from './teaching-intelligence';
 import {saveSchoolQuizDrafts} from './school-teacher-quiz-drafts';
-import {forgetCourseTurn} from './school-course-pending';
+import {forgetCourseTurn,stopCourseObservation} from './school-course-pending';
 import {SchoolTeacherReceipts} from './school-teacher-receipts';
 import {readTeacherReceipt,readTeacherTasks} from './school-teacher-tasks';
 import {courseAIConfig} from './course-ai-gateway';
@@ -599,7 +599,7 @@ export function TeacherTeachingWorkspace({initialFreeAvatarId,initialFreeConvers
   }catch(error){if(operation.current===token&&mounted.current){const message=error instanceof Error?error.message:'生成失败，请检查资料后重试。';setStudioBackground({kind,mode,status:'failed',message});setFeedback(message)}}
   finally{window.dispatchEvent(new Event('school-teacher-studio-changed'));if(abortRef.current===controller)abortRef.current=null;if(operation.current===token){keepTurnRunning.current=false;activeOperation.current=false;if(mounted.current){setBusy(false);setPendingTurn(null);setProgress(null)}}}
  }
- function cancelReading(){if(quizBatchRunningRef.current)quizBatchStopRef.current=true;operation.current++;keepTurnRunning.current=false;abortRef.current?.abort();activeOperation.current=false;setBusy(false);setBackgroundGenerating(false);setPendingTurn(null);setProgress(null);recovery.refresh();setFeedback('已停止等待。模型服务可能已处理请求，请核对上次请求。')}
+ function cancelReading(){stopCourseObservation(store.school,course.id,abortRef.current?.signal);if(quizBatchRunningRef.current)quizBatchStopRef.current=true;operation.current++;keepTurnRunning.current=false;abortRef.current?.abort();activeOperation.current=false;setBusy(false);setBackgroundGenerating(false);setPendingTurn(null);setProgress(null);recovery.refresh();setFeedback('已停止等待。模型服务可能已处理请求，请核对上次请求。')}
  function citeSection(name:string,section?:{label:string;text:string}){
   const asset=course.materialAssets?.[name];if(!asset||!section?.text.trim())return;
   setCitation({material:name,assetId:asset.id,label:section.label,excerpt:section.text.trim().slice(0,800)});

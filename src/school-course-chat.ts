@@ -84,7 +84,7 @@ export async function schoolStudyTurn(me:Me,body:{courseId:number;modelId:number
   throw Error('班级、题库或发布版本已更新，请重新核对。');
  const key=operationKey(me,'course-ai-chat',body);
  const id=await reserveAction(key,crypto.randomUUID());
- rememberCourseTurn(me,body.courseId,id,key);
+ rememberCourseTurn(me,body.courseId,id,key,signal);
  try{
   const result=await courseAIChat<{text:string}>('course-ai-chat',{...body,id},signal,onDelta);
   if(!JSON.parse(result.text).answer?.trim())throw Error('请从课程答疑核对回复。');

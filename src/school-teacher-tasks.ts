@@ -48,7 +48,7 @@ export async function schoolTeacherTurn(store:Store,work:TeachingRequest,revisio
  const record=await request(path(course.id),teacherTaskRow,me,signal,{id:work.id,command:{kind:'teacherTask',body}});
  if(record.businessDigest!==businessDigest||record.revision!==revision||record.modelId!==work.modelId||record.mode!==mode||record.prepStage!==work.prepStage)
   throw Error('教学任务登记与本次操作不匹配。');
- rememberCourseTurn(me,course.id,record.id);
+ rememberCourseTurn(me,course.id,record.id,undefined,signal);
  updated();
  const original=scope(me,course.id,record);
  // Registration is durable. A second browser never retries an UNKNOWN
