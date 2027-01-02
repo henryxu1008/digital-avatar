@@ -170,8 +170,8 @@ test('original experiment submission and feedback pages recover a lost write on 
   await logs.getByRole('heading',{name:'学校工单审计'}).waitFor();
   await logs.getByRole('cell',{name:'关闭',exact:true}).first().waitFor();
   const officialNotices=await workspace('A001','版本公告');
-  await officialNotices.getByText('本校尚未接入版本公告发布和已读回执；本机演示公告不会向师生发布。').waitFor();
-  assert.equal(await officialNotices.getByRole('button',{name:'＋ 新增公告'}).isDisabled(),true);
+  await officialNotices.getByText('发布本校文字公告。受众按当前学校身份核对，停用后不再推送。').waitFor();
+  assert.equal(await officialNotices.getByRole('button',{name:'＋ 新增公告'}).isEnabled(),true);
   // The original header switch on device A persists server-side; B reloads it,
   // while another active school identity on the same school stays independent.
   const lang=applicant.locator('.workspace-header-tools .language-switch');
@@ -183,6 +183,9 @@ test('original experiment submission and feedback pages recover a lost write on 
   assert.equal((await backend.request('T001','/me/preferences')).data.language,null);
   assert.equal(await teacher.locator('.workspace-header-tools button[lang="zh-CN"]').getAttribute('aria-pressed'),'true');
   assert.equal(await applicant.evaluate(()=>localStorage.getItem('digital-avatar-ui-language')),null);
+  await dashboard.locator('.workspace-header-tools .language-switch').getByRole('button',{name:'English',exact:true}).click();
+  await dashboard.getByRole('heading',{name:'School service queue',exact:true}).waitFor();
+  await dashboard.getByRole('button',{name:'Refresh queue',exact:true}).waitFor();
   assert.deepEqual(errors,[]);
  }catch(e){
   for(const page of devices)t.diagnostic((await page.locator('body').innerText()).slice(-390));

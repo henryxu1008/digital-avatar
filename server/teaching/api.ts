@@ -1,3 +1,5 @@
+import {listNotices,saveNotice,acknowledgeNotices} from './school-announcements.ts';
+import {noticesPath,publication,markReadInput,publicationReceipt,readReceipt,noticePage,pageInput} from '../../shared/school-announcements.ts';
 import {preferencesPath,preferenceInput,preferenceView} from '../../shared/school-preferences.ts';
 import {ownLanguage} from './personal-preferences.ts';
 import {rosterProposalInput,rosterProposalList,rosterProposalReceipt} from '../../shared/roster-proposals.ts';
@@ -114,6 +116,7 @@ export function createTeachingApp(pool:Pool,authenticate:Auth,publicOrigin:strin
   }
   const actor=authenticate(c.req.raw);
   const profile=c.req.method==='GET'&&c.req.path===prefix+'/me'&&c.req.query('workspace')==='upstream'&&workspaceAdmin(actor);
+  const campusNotice=['GET','POST'].includes(c.req.method)&&[prefix+noticesPath,prefix+noticesPath+'/read'].includes(c.req.path);
   const ownPreference=c.req.path===prefix+preferencesPath&&['GET','POST'].includes(c.req.method);
   const directory=c.req.method==='GET'&&(c.req.path===prefix+'/directory'&&directoryReader(actor)||
    c.req.path===prefix+'/directory/classes'&&coursesReader(actor));
@@ -123,7 +126,7 @@ export function createTeachingApp(pool:Pool,authenticate:Auth,publicOrigin:strin
    actor.permissions?.includes('mcp:manage')&&c.req.path===prefix+schoolMcpPath||
    actor.permissions?.includes('sandbox:manage')&&c.req.path.startsWith(prefix+'/school-sandbox/')||
    actor.permissions?.includes('skills:manage')&&/^\/resource-files(?:\/|$)/.test(c.req.path.slice(prefix.length)));
-  if(!ownPreference&&!rosterReview&&!toolManager&&!directory&&!profile&&!['教师端','学生端'].includes(actor.role)&&!experimentAdmin(actor)&&!knowledgeAdmin(actor)&&!creditAdmin(actor)&&!marketAdmin(actor)||!Array.isArray(actor.courseIds)||
+  if(!campusNotice&&!ownPreference&&!rosterReview&&!toolManager&&!directory&&!profile&&!['教师端','学生端'].includes(actor.role)&&!experimentAdmin(actor)&&!knowledgeAdmin(actor)&&!creditAdmin(actor)&&!marketAdmin(actor)||!Array.isArray(actor.courseIds)||
     !actor.courseIds.every(n=>Number.isSafeInteger(n)&&n>=1&&n<=2147483647))
    fail(403,'缺少教学授权。');
   if(actor.role==='管理端'){
@@ -132,7 +135,7 @@ export function createTeachingApp(pool:Pool,authenticate:Auth,publicOrigin:strin
    const library=knowledgeAdmin(actor)&&(path===libraryPath||path.startsWith(libraryPath+'/')||
     /^\/(?:resources|resource-files)(?:\/|$)/.test(path));
    const experiments=experimentAdmin(actor)&&(path===selfPath||/^\/(?:receipts\/[^/]+|courses\/\d+\/experiments(?:\/.*)?)$/.test(path));
-   if(path!=='/me'&&path!=='/capabilities'&&path!=='/openapi.json'&&!library&&!experiments&&!directory&&!toolManager&&!rosterReview&&!ownPreference)fail(403,'没有此项教学操作的授权。');
+   if(path!=='/me'&&path!=='/capabilities'&&path!=='/openapi.json'&&!library&&!experiments&&!directory&&!toolManager&&!rosterReview&&!ownPreference&&!campusNotice)fail(403,'没有此项教学操作的授权。');
   }
   if(c.req.path!==prefix+'/me'&&c.req.header('x-teaching-actor')!==encodeURIComponent(JSON.stringify([actor.iss,actor.sub,actor.role])))
    fail(403,'登录身份已变化，请重新打开教学页面。');
@@ -155,6 +158,12 @@ export function createTeachingApp(pool:Pool,authenticate:Auth,publicOrigin:strin
  app.use('*',(c,next)=>(limits.get(requestBytes(c.req.path))??workLimit)(c,next));
  app.all('/school-sandbox/*',c=>schoolSandbox(pool,c.get('actor'),new URL(c.req.url),c.req.method,c.req.raw,schoolRunner));
  registerResourceFiles(app,pool);
+ app.openapi(createRoute({method:'get',path:noticesPath,request:{headers,query:pageInput},responses:response(noticePage)}),
+  async c=>c.json(await listNotices(pool,c.get('actor'),c.req.valid('query').page),200));
+ app.openapi(createRoute({method:'post',path:noticesPath,request:{headers:write,body:payload(publication)},responses:response(publicationReceipt)}),
+  async c=>c.json(await saveNotice(pool,c.get('actor'),c.req.valid('header')['idempotency-key'],c.req.valid('json')),200));
+ app.openapi(createRoute({method:'post',path:noticesPath+'/read',request:{headers:write,body:payload(markReadInput)},responses:response(readReceipt)}),
+  async c=>c.json(await acknowledgeNotices(pool,c.get('actor'),c.req.valid('json')),200));
  app.openapi(createRoute({method:'get',path:preferencesPath,request:{headers},responses:response(preferenceView)}),
   async c=>c.json(await ownLanguage(pool,c.get('actor')),200));
  app.openapi(createRoute({method:'post',path:preferencesPath,request:{headers:write,body:payload(preferenceInput)},responses:response(preferenceView)}),
@@ -196,7 +205,7 @@ export function createTeachingApp(pool:Pool,authenticate:Auth,publicOrigin:strin
     const published=new Set(rows.map(row=>row.course_id));
     for(const s of data.courses)if(published.has(s.id))s.hasCourseFiles=true;
    }
-   return c.json(meSchema.parse(workspace?{...data,personalLanguage:true}:data),200);
+   return c.json(meSchema.parse(workspace?{...data,personalLanguage:true,campusAnnouncements:true}:data),200);
   });
  app.openapi(createRoute({method:'get',path:'/directory',request:{headers,query:directoryQuery},responses:response(schoolDirectoryPageSchema)}),
   async c=>c.json(schoolDirectoryPageSchema.parse(await schoolDirectoryPage(pool,c.get('actor'),c.req.valid('query'))),200));
