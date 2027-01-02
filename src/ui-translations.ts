@@ -2792,13 +2792,13 @@ PDF 扫描页识别|Scanned PDF page recognition
 1 元 =|CNY 1 =
 50% 表示在供应商成本上加价 50%。平台兑换比例：|50% means a 50% markup on provider cost. Platform conversion rate:
 例如 50|For example, 50
-供应商成本（元 /|Provider cost (CNY / 
+供应商成本（元 /|Provider cost (CNY / 
 填写供应商单价|Enter the provider's unit price
 填写供应商的人民币单价，平台按兑换比例和溢价自动计算扣分；也可以只填写手动积分费率。|Enter the provider price in CNY. The platform calculates credits using the conversion rate and markup, or you can enter a credit rate manually.
 媒体成本与积分定价|Media cost and credit pricing
 平台兑换比例尚未读取，请稍后再填。|The platform conversion rate has not loaded yet. Please try again shortly.
 平台溢价（%）|Platform markup (%)
-平台积分费率（积分 /|Platform credit rate (credits / 
+平台积分费率（积分 /|Platform credit rate (credits / 
 成本 ×（1 + 溢价）× 平台兑换比例|Cost × (1 + markup) × platform conversion rate
 成本或溢价格式无效，请检查后自动计算。|The cost or markup format is invalid. Check the values to calculate automatically.
 自动扣费|Automatic billing
@@ -2830,7 +2830,7 @@ PDF 扫描页识别|Scanned PDF page recognition
 干预记录分页|Intervention record pagination
 按课程筛选干预记录|Filter intervention records by course
 未命名班级|Unnamed class
-条 · 第| items · Page 
+条 · 第| items · Page 
 学习资料来源|Learning material sources
 Studio 后台生成中|Studio is generating in the background
 Studio 生成失败|Studio generation failed
