@@ -24,7 +24,7 @@ export function StudyFeedback({store,user,saveStore,notify,onReview,initialCours
  // A concrete class/course keeps its identity when another tab unlinks or relinks its teaching plan.
  // Whole-group selections stay on that group/term; a missing concrete course never falls back to “all”.
  const courseScope=(c:Course)=>({id:c.id,classId:c.classId,year:c.academicYear,term:c.semester});
- const [interventionSelection,setInterventionSelection]=useState<{group:string;course?:ReturnType<typeof courseScope>}>(()=>({group:initialInterventionCourse?interventionGroupKey(initialInterventionCourse):'全部',course:initialInterventionCourse&&courseScope(initialInterventionCourse)}));
+ const [interventionSelection,setInterventionSelection]=useState<{group:string;course?:ReturnType<typeof courseScope>}>(()=>({group:initialInterventionCourse?interventionGroupKey(initialInterventionCourse):initialCourse===undefined?'全部':'',course:initialInterventionCourse&&courseScope(initialInterventionCourse)}));
  const anchor=interventionSelection.course;
  const currentAnchor=anchor&&data.courses.find(c=>c.id===anchor.id&&c.classId===anchor.classId&&c.academicYear===anchor.year&&c.semester===anchor.term);
  const interventionGroup=anchor?(currentAnchor?interventionGroupKey(currentAnchor):''):interventionSelection.group;

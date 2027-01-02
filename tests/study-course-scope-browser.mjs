@@ -27,6 +27,12 @@ test('a course unlinked in another tab cannot receive an open draft or follow-up
  });
  const page=await context.newPage(),other=await context.newPage(),errors=[];
  page.on('pageerror',e=>errors.push(e.message));
+ other.on('pageerror',e=>errors.push(e.message));
+ const reactModules={};
+ page.on('request',req=>{
+  const u=new URL(req.url()),file=u.pathname.split('/').at(-1);
+  if(u.origin===origin&&(file==='react.js'||file==='react-dom_client.js'))reactModules[file]=u.href;
+ });
  page.setDefaultTimeout(15000);
  page.setDefaultNavigationTimeout(90000);
  let s=legacySeedStore();
@@ -111,5 +117,27 @@ test('a course unlinked in another tab cannot receive an open draft or follow-up
  assert.equal(await compose.isVisible(),true);
  assert.deepEqual((await read()).studyInterventions,saved.studyInterventions);
  assert.equal((await read()).courses.find(c=>c.id===1).courseGroupId,undefined);
+ // A stale link to a course revoked before first mount must not open all other classes.
+ // Mount the real screen with that navigation input and an already-updated roster.
+ const revoked={...saved,courses:saved.courses.filter(c=>c.id!==1)};
+ assert.ok(reactModules['react.js']&&reactModules['react-dom_client.js']);
+ await other.evaluate(async ({modules,store,teacher})=>{
+  const React=(await import(modules['react.js'])).default;
+  const {createRoot}=(await import(modules['react-dom_client.js'])).default;
+  const {StudyFeedback}=await import('/src/study-feedback.tsx');
+  createRoot(document.body.appendChild(document.createElement('main'))).render(React.createElement(StudyFeedback,{
+   store,user:teacher,initialCourse:1,teacherMode:'intervention',onReview:()=>{},notify:()=>{},
+   saveStore:()=>{throw Error('a stale course link must not write')}
+  }));
+ },{modules:reactModules,store:revoked,teacher});
+ const initialFilter=other.getByRole('combobox',{name:'按课程筛选干预记录'}),initialStart=other.getByRole('button',{name:/发起干预/});
+ await initialFilter.waitFor();
+ assert.equal(await initialFilter.inputValue(),'');
+ assert.equal(await initialStart.isDisabled(),true);
+ for(const message of controls)assert.equal(await other.getByText(message,{exact:true}).count(),0);
+ // The data and user's other permissions still exist: only an explicit selection may widen the view.
+ await initialFilter.selectOption('全部');
+ assert.equal(await initialStart.isEnabled(),true);
+ for(const message of controls)await other.getByText(message,{exact:true}).waitFor();
  assert.deepEqual(errors,[]);
 });
