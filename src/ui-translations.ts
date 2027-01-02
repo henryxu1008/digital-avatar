@@ -1,4 +1,164 @@
 export const extraTranslations=`
+保存后该分身即可检索这条内容|The avatar can retrieve this content after it is saved
+目标知识库|Target knowledge base
+确认后的回复会成为该分身可检索的知识，不会改动模型参数。|The confirmed reply will become searchable knowledge for this avatar. Model parameters will not be changed.
+确认答案|Confirm answer
+补充到分身知识库|Add to avatar knowledge base
+保存到学习笔记|Save to study notes
+保存学习笔记|Save study note
+保存到教学笔记|Save to teaching notes
+问题和回复可先编辑；保存后加入个人笔记，并同步更新会话回复。|Edit the question and reply before saving. The result is added to your notes and the conversation reply is updated.
+为控制记录体积，这里展示最近|To keep records concise, showing the most recent
+分身互动记忆|Avatar interaction memories
+分身回复：|Avatar reply:
+分身：|Avatar:
+删除互动记忆|Delete interaction memory
+删除后，该分身在这位互动对象（或该小组）的后续会话中不再召回这些内容。其他对象的记忆不受影响。|After deletion, the avatar will no longer recall this content in future conversations with this person or group. Memories for other people are unaffected.
+原分身已删除|The original avatar has been deleted
+小组会话|Group conversation
+已语义蒸馏|Semantically distilled
+所有互动对象|All people
+所有会话类型|All conversation types
+按互动对象筛选|Filter by person
+按会话类型筛选|Filter by conversation type
+提问 / 发言：|Question / message:
+搜索互动记忆|Search interaction memories
+搜索对象、课程或记忆|Search people, courses, or memories
+操作未保存，请刷新后重试|Your changes were not saved. Refresh and try again.
+无稳定信息|No stable information
+旧记录没有保存来源摘录；后续新互动会显示原始提问和回复片段。|Older records have no saved source excerpts. New interactions will show excerpts of the original question and reply.
+普通会话|Regular conversation
+暂无主题|No topic yet
+最近聊过|Recent interactions
+条。|items.
+条互动记忆|interaction memories
+查看来源会话 ·|View source conversation ·
+查看蒸馏记忆|View distilled memory
+次互动 · 更新于|interactions · Updated
+次对话摘录；累计来源|conversation excerpts; total sources
+没有符合筛选条件的互动记忆。|No interaction memories match these filters.
+等待语义整理|Waiting for semantic distillation
+编辑互动记忆|Edit interaction memory
+自动整理近期主题与回复摘要；按对象隔离记忆，小组同时保留成员记录和全组脉络。|Automatically organize recent topics and reply summaries. Memories are separated by person; groups retain both member records and shared context.
+蒸馏内容|Distilled content
+蒸馏失败|Distillation failed
+课程：|Course:
+还没有互动记忆。开启分身互动记忆后，普通会话、课程辅导和小组服务中的互动会自动沉淀。|There are no interaction memories yet. Enable avatar interaction memory to automatically capture activity from regular chats, course help, and group services.
+这条记录只属于列出的全组或成员对象；修改不会影响其他记录。|This record belongs only to the listed group or members. Changes will not affect other records.
+重试蒸馏|Retry distillation
+个人成果 (|Personal work (
+保存失败，请检查闪卡内容。|Could not save. Check the flashcard content.
+保存闪卡|Save flashcards
+关闭发布设置|Close publishing settings
+关闭教师分享|Close teacher shares
+分享内容|Shared content
+分享教师|Sharing teacher
+分享教师：|Sharing teacher:
+删除闪卡|Delete flashcards
+发布到班级|Publish to class
+发布失败，请确认班级授权及资料版本。|Publishing failed. Check class access and material versions.
+发布时间|Published
+发布给学生|Publish for students
+发布闪卡给学生|Share flashcards with students
+取消发布|Unpublish
+取消发布后，学生将无法继续查看这组闪卡。确定取消发布吗？|Students will no longer be able to view these flashcards after unpublishing. Continue?
+取消编辑|Cancel editing
+已取消发布。|Unpublished.
+当前教师账号没有可发布的授权班级。|Your teacher account has no authorized classes to publish to.
+成果已删除。|Work deleted.
+成果已无法访问，请刷新后重试。|This work is no longer available. Refresh and try again.
+搜索教师分享|Search teacher shares
+搜索闪卡名称或分享教师|Search flashcard titles or teachers
+教师分享 (|Teacher shares (
+教师分享 · 记忆闪卡|Teacher share · Flashcards
+教师分享闪卡|Teacher-shared flashcards
+暂无课程教学产物。|No course teaching artifacts yet.
+暂时没有个人创作成果。|No personal work yet.
+更多操作|More actions
+更新发布|Update publishing
+查看与复习|View and review
+没有匹配的教师分享。|No matching teacher shares.
+独立创作 · 学生将在「学习产物 → 教师分享」中查看|Independently created · Students can find it under Learning Artifacts → Teacher Shares
+管理发布|Manage publishing
+编辑闪卡|Edit flashcards
+老师分享给你的独立学习内容会显示在这里。|Independent study content shared by your teacher will appear here.
+记忆闪卡|Flashcards
+课程教学产物|Course teaching artifacts
+这组闪卡由教师分享给你，可在这里翻看复习。|These flashcards were shared by your teacher. Review them here.
+学习笔记已保存|Study note saved
+开启后，新互动会额外调用已配置的记忆提取模型，合并主题、偏好和进展；按供应商计费。未配置模型时会显示失败，可重试。|When enabled, new interactions use the configured memory extraction model to combine topics, preferences, and progress. Provider charges apply. If no model is configured, the operation fails and can be retried.
+开启语义蒸馏|Enable semantic distillation
+编辑学习笔记|Edit study note
+语义蒸馏已开启|Semantic distillation enabled
+互动记忆|Interaction memories
+启用互动记忆|Enable interaction memory
+已开启|Enabled
+开启后自动整理这个分身与访客、学生和小组成员的互动主题与回复摘要；课程保留为来源背景。来源摘录在记忆管理中查看，单条记忆最多展示最近 20 次互动。关闭后停止新增与召回，已有记录仍可查看和删除。|When enabled, this avatar organizes topics and reply summaries from interactions with visitors, students, and group members; courses remain as source context. View excerpts in Memory Management. Each memory shows up to 20 recent interactions. Turning this off stops new memories and recall; existing records remain viewable and can be deleted.
+展开查看资料出处与原文依据|Expand to view sources and supporting text
+保存失败，请检查笔记内容后重试。|Could not save. Check the note and try again.
+回复已同步更新，并保存到学习笔记。|Reply updated and saved to study notes.
+STUDIO · 学习创作|STUDIO · Study Creation
+个人成果|Personal work
+个人空间|Personal space
+仅根据当前课程已选资料创作，按模型实际用量扣除积分。|Create using selected materials for the current course. Credits are charged based on actual model usage.
+依据已选原文生成|Generate from selected source text
+依据已选原文生成并附资料出处。成果自动保存到学习产物，可继续查看和下载。|Generate from selected source text with citations. Work is saved automatically to Learning Artifacts, where you can view and download it.
+已选学习来源|Selected study sources
+当前课程|Current course
+成果归属|Work ownership
+按模型实际用量扣除积分|Credits are charged based on actual model usage
+支持|Supports
+支持 1–20 张|Supports 1–20 cards
+教师闪卡预览|Teacher flashcard preview
+点击文字可直接修改|Click text to edit
+生成后会自动保存；可在学习产物中查看、继续学习或下载。|Work is saved automatically after generation. View, continue studying, or download it in Learning Artifacts.
+编辑记忆闪卡|Edit flashcards
+至少 4 个字符，最多 12000 个字符。|Enter 4 to 12,000 characters.
+设置本次内容范围与数量，成果会自动保存到学习产物。|Set the content scope and quantity. Work is saved automatically to Learning Artifacts.
+请输入 1–20 的整数|Enter a whole number from 1 to 20
+请选择已上传原文的课程资料后再生成。|Select course materials with uploaded source text before generating.
+输入个人主题或材料独立创作，不会引用课程资料；按模型实际用量扣除积分。|Create independently from a personal topic or material without referencing course materials. Credits are charged based on actual model usage.
+输入想学习的主题，或粘贴自己的学习材料。独立创作不会引用课程资料。|Enter a topic you want to study or paste your own study material. Independent creation does not reference course materials.
+针对知识点|For a knowledge point
+闪卡预览|Flashcard preview
+，包含标准答案、解析和资料出处。|, including the correct answer, explanation, and source.
+STUDIO · 教学创作|STUDIO · Teaching Creation
+Studio 成果内容为空，请重新生成后再保存。|Studio work is empty. Generate it again before saving.
+Studio 成果已保存到教学产物，并同步更新会话。|Studio work saved to Teaching Artifacts and synced to the conversation.
+仅核查本轮实际发送的资料，不会自动补齐|Check only the materials sent in this turn; missing materials are not added automatically
+使用已选课程资料生成，结果会直接加入当前会话。|Generate using selected course materials. Results are added to the current conversation.
+例如：面向初学者，突出概念之间的区别。|For example: Explain for beginners and highlight differences between concepts.
+保存修改到教学产物|Save changes to Teaching Artifacts
+保存失败，请检查笔记内容后重试。|Could not save. Check the note and try again.
+全部模式|All modes
+关闭生成|Close generation
+内容已在上方学生资料正文中直接编辑|Content was edited directly in the student material above
+历史对话|Conversation history
+发现待完善项|Items to improve found
+只看当前模式|Current mode only
+可直接编辑的备课核查详细回答|Editable detailed lesson-preparation review
+回复已同步更新，并保存到教学笔记。|Reply updated and saved to teaching notes.
+尚未选择资料|No materials selected
+已选学习来源|Selected study sources
+当前课程还没有可显示的会话。|There are no conversations to show for this course yet.
+成果归属|Work ownership
+成果未能同步到教学产物，请检查课程资料后重试。|Could not sync work to Teaching Artifacts. Check course materials and try again.
+按模型实际用量扣除积分 · 生成后可在会话中查看|Credits are charged based on actual model usage · View it in the conversation after generation
+支持 1–20 张；按已选资料生成并附出处。|Supports 1–20 cards; generated from selected materials with citations.
+教师笔记仅自己可见；转发会发送给当前班级，请先核对内容。|Teacher notes are private. Forwarding sends content to the current class; review it first.
+查看全部模式|View all modes
+查看更多|View more
+查看详细回答与资料依据|View detailed answer and supporting sources
+核查完成|Review complete
+正在编辑成果|Editing work
+清空页面|Clear page
+生成|Generate
+生成学习资源|Generate study resources
+编辑 Studio 成果|Edit Studio work
+编辑并保存学生学习资料|Edit and save student materials
+编辑详细回答|Edit detailed answer
+编辑详细核查回答|Edit detailed review answer
+自由模式 Studio 创作|Free-mode Studio creation
 官方声音库|Official Voice Library
 正在加载官方音色…|Loading official voices…
 暂无可用官方音色，请联系管理员。|No official voices are available. Contact your administrator.
@@ -2510,7 +2670,7 @@ AI 服务未连接|AI service is not connected
 当前目标分身|Current target avatar
 新对话|New chat
 目标分身|Target avatar
-直接与平台模型交流。每条回复可保存到分身知识库供服务检索，或保存到个人记忆仅供自己使用。|Chat directly with a platform model. Save replies to the avatar knowledge base for service retrieval, or to personal memories for your own use.
+直接与平台模型交流；要让分身检索回复内容，可保存到已关联的知识库。|Chat directly with a platform model. Save replies to a linked knowledge base for avatar retrieval.
 编辑保存后，修改会同步到本次对话，并新增为分身知识库条目。平台模型和积分规则沿用普通对话。|Saving edits updates this conversation and adds a new avatar knowledge base entry. Platform models and credit rules are the same as regular chat.
 自由对话|Free chat
 记忆未保存，请检查内容是否重复或无效。|Memory not saved. Check whether the content is a duplicate or invalid.
@@ -2543,7 +2703,7 @@ STUDIO 创作|Studio Creation
 暂停|Pause
 暂无待批阅作业|No assignments awaiting review
 查看待批阅作业，生成建议后由教师审核并发布。|View assignments awaiting review. Generate suggestions for the teacher to review and publish.
-直接与平台模型交流。每条回复可保存到分身知识库供服务检索，或保存到个人记忆仅供自己使用。|Chat directly with a platform model. Save replies to the avatar knowledge base for service retrieval, or to personal memories for your own use.
+直接与平台模型交流；要让分身检索回复内容，可保存到已关联的知识库。|Chat directly with a platform model. Save replies to a linked knowledge base for avatar retrieval.
 内容可能包含敏感信息，请先在原回复中移除密码、验证码等内容。|The reply may contain sensitive information. Remove passwords, verification codes and similar content before saving.
 等待批阅|Awaiting review
 继续批阅|Continue reviewing

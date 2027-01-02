@@ -69,7 +69,7 @@ export function RoomComposer({store,user,platform,setStore,roomId,drafts,preferr
  const modelPricing=usesModelRates(entry?.products[0]?.policy);
  const policy=entry?.products[0]?.policy,baseRates=policy?effectivePointRates(store,policy,model?.id):undefined;
  const rates=policy&&baseRates?retailPointRates(policy,baseRates):undefined;
- const quote=entry&&text.trim()?serviceTurnEstimate(store,entry,user.id,serviceInput,undefined,'课堂答疑',undefined,realMode?model?.id:undefined,undefined,modelPricing,agentQuestion):undefined;
+ const quote=entry&&text.trim()?serviceTurnEstimate(store,entry,user.id,serviceInput,undefined,'课堂答疑',undefined,realMode?model?.id:undefined,undefined,modelPricing,agentQuestion,roomId):undefined;
  const available=Math.min(store.personal[user.id]?.points||0,spendablePoints(store.personal[user.id]?.ledger||[]));
  function insertMention(person:{id:string;name:string}){
   const area=textareaRef.current,cursor=area?.selectionStart??text.length,before=text.slice(0,cursor),at=before.lastIndexOf('@');if(at<0)return;
@@ -96,14 +96,14 @@ export function RoomComposer({store,user,platform,setStore,roomId,drafts,preferr
    if(!mentionedAgent.serviceKey||!sendKey||!entry){setError('消息已发送，但该智能体没有可调用的已发布服务。');return}
    if(!realMode||!model||!connection){setError('消息已发送，但智能体没有可用的真实模型，请管理员检查模型配置。');return}
    if(serviceInput.length>2000){setError('消息已发送，但讨论上下文过长，请缩短问题后再@智能体。');return}
-   const issue=serviceSendIssue(latestStore.current,{userId:user.id},platform,sendKey,serviceInput,undefined,'课堂答疑',undefined,model.id,modelPricing);
+   const issue=serviceSendIssue(latestStore.current,{userId:user.id},platform,sendKey,serviceInput,undefined,'课堂答疑',undefined,model.id,modelPricing,roomId);
    if(issue){setError('消息已发送，智能体未回复：'+issue);return}
    if(!publishedService&&!isLocalConnection(connection)&&!apiKey.trim()&&!remoteModel){setError('消息已发送，但平台模型凭据不可用，请管理员检查模型接入配置。');return}
    setReplyingName(mentionedAgent.name);
    let external;
    if(sendKey&&realMode&&entry&&model&&connection){
     const knowledgeQuery=message.replace('@'+mentionedAgent.name,'').trim();
-    const messages=grsaiMarketMessages(store,entry,user.id,serviceInput,'课堂答疑',undefined,undefined,undefined,model.id,knowledgeQuery||agentQuestion);
+    const messages=grsaiMarketMessages(store,entry,user.id,serviceInput,'课堂答疑',undefined,undefined,undefined,model.id,knowledgeQuery||agentQuestion,roomId);
     const result=publishedService?await requestPublishedMarketChat(model,publishedService,{accountId:user.id},messages,controller.signal,store):remoteModel?await serverChat(user.id,model,messages.find(m=>m.role==='system')?.content||'',messages.filter(m=>m.role!=='system').map(m=>`${m.role==='assistant'?'助手':'用户'}：${m.content}`).join('\n\n'),controller.signal):await requestModelConnection(connection,model.name,apiKey,messages,controller.signal,true);
     external={...result,provider:model.provider,pricingModelId:model.id,...(modelPricing?{pointRates:modelPointRates(store,model.id)}:{})};
     const latest=latestStore.current,updated=marketEntries(latest,platform).find(e=>e.key===sendKey),allowed=updated&&grsaiMarketModels(latest,{userId:user.id},updated,'课堂答疑',{text:serviceInput,hasImage:false},preferredModelId)[0];

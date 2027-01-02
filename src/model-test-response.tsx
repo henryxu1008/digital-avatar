@@ -8,7 +8,7 @@ function CitationMark({code}:{code:string}){
  if(!context)return <>[{code}]</>;
  const index=context.keys.indexOf(code);
  if(index<0||!context.onCitation)return null;
- return <button type="button" className="response-citation" onClick={()=>context.onCitation?.(code)}>资料 {index+1}</button>;
+ return <button type="button" className="response-citation" data-citation-code={code} onClick={()=>context.onCitation?.(code)}>资料 {index+1}</button>;
 }
 
 // Render model text as React nodes. Raw HTML is always displayed as text.
@@ -87,7 +87,13 @@ function renderList(lines:string[],start:number):{node:ReactNode;next:number}{
 }
 
 export function ModelTestResponse({text,study=false,studyHeadings=false,organize=false,citationKeys,onCitation,editable=false,className='',onEdit,editorElement}:{text:string;study?:boolean;studyHeadings?:boolean;organize?:boolean;citationKeys?:string[];onCitation?:(key:string)=>void;editable?:boolean;className?:string;onEdit?:(element:HTMLDivElement)=>void;editorElement?:(element:HTMLDivElement|null)=>void}){
- const normalized=displayText(text),lines=((organize||study||studyHeadings)?formatTeachingResponse(normalized):normalized).split('\n'),blocks:ReactNode[]=[];
+ const normalized=displayText(text),sourceLines=((organize||study||studyHeadings)?formatTeachingResponse(normalized):normalized).split('\n');
+ const lines=sourceLines.filter((line,index)=>{
+  if(/^\s*[·•。．.]\s*$/.test(line))return false;
+  if(!heading.test(line))return true;
+  let next=index+1;while(next<sourceLines.length&&!sourceLines[next].trim())next++;
+  return next<sourceLines.length&&!heading.test(sourceLines[next]);
+ }),blocks:ReactNode[]=[];
  const begins=(i:number)=>heading.test(lines[i]||'')||((study||studyHeadings)&&studyHeading.test(lines[i]||''))||list.test(lines[i]||'')||fence.test(lines[i]||'')||divider.test(lines[i]||'')||/^\s*>/.test(lines[i]||'')||!!(lines[i]?.includes('|')&&tableRule.test(lines[i+1]||''));
  for(let i=0;i<lines.length;){
   const line=lines[i],key=i;if(!line.trim()){i++;continue}
@@ -96,7 +102,12 @@ export function ModelTestResponse({text,study=false,studyHeadings=false,organize
    if(i<lines.length)i++;blocks.push(<pre key={key}><code>{code.join('\n')}</code></pre>);continue;
   }
   const h=line.match(heading);
-  if(h){blocks.push(<h4 key={key} className={'response-heading-'+Math.min(h[1].length,4)}>{inline(h[2])}</h4>);i++;continue}
+  if(h){
+   const title=h[2].replace(/\*\*|__/g,'').trim();
+   if(/^资料\s*D\d+$/i.test(title))blocks.push(<p key={key} className="response-source-label">来源 · {inline(title)}</p>);
+   else blocks.push(<h4 key={key} className={'response-heading-'+Math.min(h[1].length,4)+(title==='AI 拓展'||title==='AI拓展'?' response-heading-ai':'')}>{inline(h[2])}</h4>);
+   i++;continue;
+  }
   const sh=(study||studyHeadings)&&line.match(studyHeading);
   if(sh){blocks.push(<Fragment key={key}><h4 className="response-heading-2">{inline(sh[1]+sh[2])}</h4>{sh[3]&&<p>{inline(sh[3])}</p>}</Fragment>);i++;continue}
   if(divider.test(line)){blocks.push(<hr key={key}/>);i++;continue}

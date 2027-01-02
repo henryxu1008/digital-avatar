@@ -184,3 +184,17 @@
 .wb-prep-document-secondary summary::-webkit-details-marker{display:none}
 .wb-prep-document-secondary summary b{overflow:hidden;color:#4b4760;font-size:12px;text-overflow:ellipsis;white-space:nowrap}
 .wb-prep-document-secondary>.model-test-response{padding:10px 0 14px;border-top:1px solid #eeeaf6}
+
+/* Keep course avatar and AI connection state aligned as one secondary metadata row. */
+.student-workbench .wb-assistant-heading>.wb-assistant-title-copy{display:flex;flex:1;flex-direction:column;align-items:flex-start;gap:0;min-width:0}
+.student-workbench .wb-assistant-meta{display:flex;align-items:center;gap:14px;flex-wrap:wrap;margin-top:10px;min-width:0}
+.student-workbench .wb-assistant-heading .course-avatar-badge{margin:0}
+.student-workbench .wb-assistant-heading .study-ai-connection{margin:0}
+@media(max-width:560px){.student-workbench .wb-assistant-meta{gap:10px;margin-top:8px}}
+.wb-note-editor{display:grid;gap:10px;margin:0 0 12px}
+.wb-note-editor-content{min-height:clamp(220px,38vh,480px);padding:14px;border:1px solid #d8d1f2;border-radius:12px;background:#fff;cursor:text}
+.wb-note-editor-content:focus{outline:2px solid #8f7bea;outline-offset:2px}
+.wb-note-editor-content:focus-visible{outline:2px solid #8f7bea;outline-offset:2px}
+.wb-note-editor-content .response-citation{cursor:text}
+.wb-note-editor-actions{display:flex;justify-content:flex-end;gap:8px;flex-wrap:wrap}
+@media(max-width:720px){.wb-note-editor-actions button{flex:1}}

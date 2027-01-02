@@ -67,6 +67,14 @@ export function completeGeneralTurn(s:Store,u:User,id:string|undefined,modelId:n
  return {id:chat.id,store:{...next,personal:{...next.personal,[u.id]:{...next.personal[u.id],generalChats:[chat,...chats.filter(c=>c.id!==chat.id)]}}}};
 }
 
+export function appendGeneralLocalTurn(s:Store,u:User,id:string|undefined,text:string,answer:string,avatarId?:number,attachment?:ChatAttachment){
+ const actor=activeUser(s,u.id),chats=generalChats(s,u),old=id?chats.find(c=>c.id===id):undefined;
+ if(!actor||!['学生端','教师端'].includes(actor.role)||!text.trim()||!answer.trim()||id&&(!old||old.archivedAt))return;
+ const time=new Date().toISOString(),chat:GeneralChat={id:old?.id||crypto.randomUUID(),title:old?.title||text.slice(0,36),avatarId:old?.avatarId??avatarId,updatedAt:time,
+  messages:[...(old?.messages||[]),{id:crypto.randomUUID(),role:'user',text,attachment},{id:crypto.randomUUID(),role:'assistant',text:answer}]};
+ return {id:chat.id,store:{...s,personal:{...s.personal,[u.id]:{...s.personal[u.id],generalChats:[chat,...chats.filter(c=>c.id!==chat.id)]}}}};
+}
+
 export function updateGeneralChat(s:Store,u:User,id:string,change:{title?:string;archived?:boolean}):Store{
  const chats=generalChats(s,u),old=chats.find(c=>c.id===id);
  if(!old||change.title!==undefined&&(!change.title.trim()||change.title.trim().length>60))return s;

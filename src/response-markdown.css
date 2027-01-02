@@ -13,15 +13,17 @@
 .response-markdown blockquote{margin:.7em 0;padding:2px 12px;border-left:3px solid #8b7cda;color:#515774}
 .response-markdown hr{border:0;border-top:1px solid #d8d8e7;margin:1em 0}
 .response-markdown a{color:#5142b8;text-decoration:underline}
-.learning-document-content .response-markdown{color:#29283f;font-size:15px;line-height:1.8}
-.learning-document-content .response-markdown>p:first-child{margin:0 0 14px;color:#292342;font-size:19px;font-weight:750;line-height:1.5}
-.learning-document-content .response-markdown h4{margin:18px 0 7px;color:#30294f;font-size:16px;line-height:1.45}
-.learning-document-content .response-markdown h4.response-heading-2{margin:22px 0 10px;padding:8px 12px;border-left:4px solid #6552cf;border-radius:0 8px 8px 0;background:#f4f1ff;color:#392d83;font-size:18px}
-.learning-document-content .response-markdown h4.response-heading-3,.learning-document-content .response-markdown h4.response-heading-4{margin:15px 0 6px;color:#433772;font-size:16px}
-.learning-document-content .response-markdown p{margin:9px 0;color:#303047;line-height:1.8}
+.learning-document-content .response-markdown{max-width:1120px;color:#29283f;font-size:14px;line-height:1.68}
+.learning-document-content .response-markdown>p:first-child{margin:0 0 10px;color:#292342;font-size:18px;font-weight:750;line-height:1.45;letter-spacing:-.01em}
+.learning-document-content .response-markdown h4{margin:13px 0 5px;color:#30294f;font-size:14px;line-height:1.4}
+.learning-document-content .response-markdown h4.response-heading-2{display:table;width:max-content;max-width:100%;margin:14px 0 5px;padding:4px 10px;border:1px solid #e9e4f8;border-left:3px solid #7060cc;border-radius:5px;background:#f7f5ff;color:#392d83;font-size:15px;line-height:1.4}
+.learning-document-content .response-markdown h4.response-heading-2.response-heading-ai{display:table;width:max-content;max-width:100%;margin:7px 0 4px;padding:2px 8px;border:1px solid #e4def7;border-radius:999px;background:#faf8ff;color:#5946a7;font-size:11px;line-height:1.5}
+.learning-document-content .response-markdown .response-source-label{display:table;margin:5px 0 2px;padding:2px 8px;border:1px solid #e8e5f0;border-radius:999px;background:#faf9fd;color:#77738e;font-size:11px;line-height:1.45}
+.learning-document-content .response-markdown h4.response-heading-3,.learning-document-content .response-markdown h4.response-heading-4{margin:9px 0 3px;color:#51477a;font-size:13px;font-weight:650}
+.learning-document-content .response-markdown p{margin:6px 0;color:#303047;line-height:1.68}
 .learning-document-content .response-markdown strong{color:#25213b;font-weight:750}
-.learning-document-content .response-markdown ul,.learning-document-content .response-markdown ol{margin:9px 0;padding-left:1.5em;color:#303047}
-.learning-document-content .response-markdown li{margin:5px 0;padding-left:2px;line-height:1.75}
+.learning-document-content .response-markdown ul,.learning-document-content .response-markdown ol{margin:6px 0;padding-left:1.4em;color:#303047}
+.learning-document-content .response-markdown li{margin:3px 0;padding-left:2px;line-height:1.62}
 .learning-document-content .response-markdown li::marker{color:#5c49bd;font-weight:700}
 .learning-document-content .response-markdown blockquote{margin:12px 0;padding:8px 12px;border:1px solid #ded7f6;border-left:4px solid #6552cf;border-radius:8px;background:#f7f5ff;color:#3e3765}
 .learning-document-content .response-markdown hr{margin:18px 0;border-color:#dcd8ed}

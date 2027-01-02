@@ -139,6 +139,14 @@ export function normalizeTeachingOutput(raw,sourceCount,mode,requestQuestion='',
   // published. Keep a useful plain-text model answer instead of spending a
   // second long model call trying to wrap it in JSON.
   if(!data&&mode==='批阅')return JSON.stringify({answer:source,sources:[]});
+  // When the provider returns a complete lesson as ordinary Markdown instead
+  // of JSON, preserve it locally. A second model call should not be required
+  // just to wrap an already useful student document in the response schema.
+  const rawIntent=teachingIntent(mode,requestQuestion),looksLikeJson=/^\s*(?:```(?:json)?\s*)?[\[{]/i.test(source);
+  if(!data&&mode==='备课'&&['lesson','material-revision'].includes(rawIntent)&&!looksLikeJson&&source.replace(/\s/g,'').length>=80){
+   return JSON.stringify({answer:'学生学习资料已生成；请教师发布前核对课程事实与资料依据。',lesson:source,review:'请核对资料依据、课程事实与补充内容后再发布。',sources:[]});
+  }
+  if(!data&&mode==='备课'&&rawIntent==='direct'&&!looksLikeJson)return JSON.stringify({answer:source,sources:[]});
   if(!data)return null;
  }
  if(Array.isArray(data)&&teachingIntent(mode,requestQuestion)==='prompts')data={studentPrompts:data};

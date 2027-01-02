@@ -57,3 +57,4 @@
 .quiz-count-field small {display:block;margin-top:6px;color:#68738a;font-size:12px}
 .quiz-count-field small[role=alert] {color:#b33a35}
 .quiz-footer>.quiz-footer-actions{display:flex;flex-direction:row;align-items:center;justify-content:flex-end;gap:8px;flex-wrap:nowrap;min-width:max-content}.quiz-footer>.quiz-footer-actions>button{white-space:nowrap;flex:none}@media(max-width:420px){.quiz-footer>.quiz-footer-actions{gap:6px}.quiz-footer>.quiz-footer-actions>button{padding:7px 10px;font-size:12px}}
+.studio-task-artifact-overlay{z-index:1200}
