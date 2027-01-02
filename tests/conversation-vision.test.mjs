@@ -91,5 +91,19 @@ test('formal campus private chat: true image wire, paid receipt, cross-device re
    assert.equal((await call(owner,'/conversations/'+chat)).messages[1].text,answer);
   }
   assert.equal(state.calls,6);
+  // This same non-owner Web role must still save an eligible ordinary text
+  // reply as a private note: immutable source messages do not need write ACL.
+  const textRoom=await create();
+  const textTurn=await call(owner,'/conversations/'+textRoom+'/messages',200,{expectedRevision:1,text:'普通问题',
+   generate:{modelId:18,revision:1,selection:{}}});
+  assert.equal((await f.awaitStatus(owner,textTurn.taskId)).status,'completed');
+  const textHistory=await call(owner,'/conversations/'+textRoom);
+  const noteReply={roomId:textRoom,seq:textHistory.messages[1].seq};
+  const saved=await call(owner,'/resources',200,{kind:'note',title:'私人笔记',text:answer,indexed:false,published:false,links:[],
+   expectedRevision:0,privateMeta:{kind:'note'},noteReply});
+  const savedNote=await call('S001b','/resources/'+saved.resourceId+'?revision='+saved.revision);
+  assert.deepEqual(savedNote.privateMeta.conversation,noteReply);
+  await call('S002','/resources/'+saved.resourceId,404);
+  assert.equal(state.calls,7);
  }finally{await f.close()}
 });

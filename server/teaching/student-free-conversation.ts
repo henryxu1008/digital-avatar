@@ -24,6 +24,9 @@ export async function confirmFreeReply(c:PoolClient,actor:Actor,raw:unknown){
 export async function originalFreeTurn(c:PoolClient,actor:Actor,source:{roomId:string;seq:number}){
  if(!['学生端','教师端'].includes(actor.role))return denied();
  await lockSchool(c,actor);
+ // Message rows are immutable (041); the Web role correctly has no UPDATE
+ // grant on them. Lock only the room, member and task state that can change
+ // authorization or the settled receipt, never request row locks on messages.
  const {rows:[row]}=await c.query<{prompt:string}>(`
  SELECT q.body AS prompt FROM teaching.conversations r
  JOIN teaching.conversation_members m ON m.iss=r.iss AND m.room_id=r.id AND m.account_id=$2 AND m.role=$3
@@ -40,7 +43,7 @@ export async function originalFreeTurn(c:PoolClient,actor:Actor,source:{roomId:s
  AND (prior.plan ? 'personalStudio' OR coalesce(prior.plan->'selection','{}'::jsonb)<>'{}'::jsonb))
  AND NOT EXISTS(SELECT 1 FROM teaching.conversation_messages old WHERE old.iss=r.iss AND old.room_id=r.id
  AND old.seq<=a.seq AND old.attachments<>'[]'::jsonb)
- FOR SHARE OF r,m,a,q,t`,[actor.iss,actor.sub,actor.role,source.roomId,source.seq]);
+ FOR SHARE OF r,m,t`,[actor.iss,actor.sub,actor.role,source.roomId,source.seq]);
  if(!row)return denied();
  return row;
 }
