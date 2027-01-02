@@ -9,6 +9,7 @@ import {teachingDatabase} from './teaching-postgres.mjs';
 import {experimentSnapshot} from './teaching-test-server.mjs';
 import {pilotRuntime} from './pilot-runtime.mjs';
 import {initializePilotDatabase} from '../server/pilot-isolation.mjs';
+import {openMemory} from '../server/memory-service.mjs';
 import {createSkillGateway} from '../server/skill-gateway.mjs';
 import {migrate} from '../server/teaching/db.ts';
 import {replaceRoster} from '../server/teaching/roster.ts';
@@ -29,10 +30,17 @@ test('private avatar knowledge-only: verified excerpts, explicit no-model outcom
  const rt=new Pool({connectionString:await pilotRuntime(pool,connectionString)});cleanup.push(()=>rt.end());
  const roster={...experimentSnapshot(),iss};
  Object.assign(roster.accounts.find(a=>a.id==='S001'),{oidcSubject:'student',oidcPermissions:['memory:use']});
+ Object.assign(roster.accounts.find(a=>a.id==='S002'),{oidcSubject:'peer',oidcPermissions:['memory:use']});
  await replaceRoster(pool,roster);
  const {actor:a}=await createSchoolSession(rt,iss,'student',600);
+ const {actor:otherDevice}=await createSchoolSession(rt,iss,'student',600),{actor:peer}=await createSchoolSession(rt,iss,'peer',600);
+ const mem=openMemory(undefined,iss,env.SKILL_SESSION_AUDIENCE,rt,true);
+ const op=(actor,op,body={})=>mem(actor,{op,owner:actor.sub,role:actor.role,...body},()=>assert.fail('no additional model'),true);
+ await op(a,'interaction-consent',{enabled:true,version:0});
+ const pointers=(reader=otherDevice)=>op(reader,'interaction-list');
  const m={iss,sub:'A001',role:'管理端',permissions:['knowledge:manage'],courseIds:[]};
- const {libraryId}=await executeLibrary(rt,m,randomUUID(),{kind:'create',body:{scope:'official',name:'物理知识库',intro:'',enabled:true,visibility:'public',entries:[],entities:[],relations:[],expectedRevision:0}});
+ const libraryBody={scope:'official',name:'物理知识库',intro:'',enabled:true,visibility:'public',entries:[],entities:[],relations:[],expectedRevision:0};
+ const {libraryId}=await executeLibrary(rt,m,randomUUID(),{kind:'create',body:libraryBody});
  const original='光合作用通过叶绿素吸收光能产生有机物。',bytes=Buffer.from(original),sha256=createHash('sha256').update(bytes).digest('hex');
  const {fileId}=await beginResourceFile(rt,m,randomUUID(),{size:bytes.length,name:'知识.txt',purpose:'knowledge',sha256});
  await putResourcePart(rt,m,fileId,0,sha256,bytes);await completeResourceFile(rt,m,fileId);
@@ -47,11 +55,12 @@ test('private avatar knowledge-only: verified excerpts, explicit no-model outcom
   const {exitCode,output}=await redisHost.exec(['redis-cli','--json',...cmd.map(String)]);
   assert.equal(exitCode,0);return JSON.parse(output);
  }
- let calls=0,malformed=false,drop=false;
+ let calls=0,malformed=false,drop=false,during;
  const gateway=createSkillGateway({env:{...env,TEACHING_DATABASE_URL:connectionString},teachingPool:()=>rt,redis,fetcher:async (_url,opts)=>{
   ++calls;const body=JSON.parse(opts.body);const input=JSON.parse(body.messages.at(-1).content);
   const strict=input.knowledgeOnly;
   if(strict){assert.ok(!('history' in input));assert.deepEqual(input.sources.map(s=>s.text),[original]);}
+  await during?.();
   const text=JSON.stringify({answer:strict?(malformed?'网上说别的事情':original):'一般回复',insufficient:false,basis:strict?'materials':'general',citations:strict?['D1']:[]});
   const frame=data=>'data: '+JSON.stringify({id:'chatcmpl-isolated',model:'gpt-5.4-mini-2026-03-17',...data})+'\n\n';
   return new Response([frame({choices:[{index:0,delta:{content:text},finish_reason:null}]}),frame({choices:[{index:0,delta:{},finish_reason:'stop'}]}),frame({choices:[],usage:{prompt_tokens:1000,completion_tokens:500,total_tokens:1500}}),'data: [DONE]\n\n'].join(''),{headers:{'Content-Type':'text/event-stream'}});
@@ -80,18 +89,38 @@ test('private avatar knowledge-only: verified excerpts, explicit no-model outcom
  for(const q of ['松鼠','光合作用和松鼠是什么','这个是什么？']){
   const j=await turn(q,pick(1));await j.next();assert.equal((await j.status()).outcome,'no_knowledge');
  }
- assert.equal(calls,0);assert.equal(await funds(),'500000');
+ assert.equal(calls,0);assert.equal(await funds(),'500000');assert.equal((await pointers()).total,0);
  const good=await turn('光合作用是什么？',pick(1));drop=true;await good.next();
  assert.equal((await good.status()).status,'uncertain');const paid=await funds();assert.notEqual(paid,'500000');
  await pool.query("UPDATE teaching.conversation_tasks SET lease_until=now()-interval '1 minute' WHERE id=$1",[good.taskId]);
  await good.next();assert.equal(calls,1);assert.equal(await funds(),paid);
  const state=await good.status();assert.equal(state.status,'completed');assert.equal(state.events.some(e=>e.kind==='delta'),false);
  const msg=(await good.history()).messages[1];assert.equal(msg.text,original);assert.equal(msg.citations.length,1);
+ const {rows:[pointer],total}=await pointers();
+ assert.equal(total,1);assert.equal(pointer.id,good.taskId);assert.equal(pointer.sourceOnly,true);
+ assert.deepEqual(pointer.sourceTurns,[]);assert.equal(pointer.sourceRef,good.id+':3');assert.ok(!JSON.stringify(pointer).includes('光合作用'));
+ const pointerRow=(await rt.query('SELECT to_jsonb(e) AS row FROM teaching.interaction_records e WHERE task_id=$1',[good.taskId])).rows[0].row;
+ assert.equal(pointerRow.edited,null);assert.ok(!JSON.stringify(pointerRow).includes('光合作用'));assert.equal((await pointers(peer)).total,0);
+ await assert.rejects(op(otherDevice,'interaction-edit',{id:good.taskId,version:1,content:'不复制原文'}),{status:400});
  const bad=await turn('光合作用',pick(1));malformed=true;await bad.next();malformed=false;
  assert.equal((await bad.status()).status,'failed');assert.equal((await bad.status()).points,0);
  assert.ok(!(await bad.status()).events.some(e=>e.kind==='delta'||e.text.includes('别的事情')));assert.equal((await bad.history()).messages.length,1);assert.equal(await funds(),paid);
  const generic=await turn('太阳',{});await generic.next();assert.equal((await generic.history()).messages[1].text,'一般回复');
  const old=await turn('光合作用',pick(1));await mount(1,[]);await old.next();
  assert.equal((await stored(old)).status,'revoked');assert.equal(calls,3);assert.equal((await good.history()).messages[1].redacted,true);
+ assert.equal((await pointers()).total,0);
+ await assert.rejects(op(otherDevice,'interaction-delete',{id:good.taskId,version:1}),{status:409});
+ await mount(2,[{resourceId,revision}]);
+ const latest=await turn('光合作用',pick(3));await latest.next();
+ assert.deepEqual((await pointers()).rows.map(r=>r.id),[latest.taskId]);
+ await op(otherDevice,'interaction-delete',{id:latest.taskId,version:1});assert.equal((await pointers()).total,0);
+ const last=await turn('光合作用',pick(3));await last.next();assert.equal((await pointers()).total,1);
+ const inFlight=await turn('光合作用',pick(3)),beforeWithdrawal=await funds();
+ during=()=>executeLibrary(rt,m,randomUUID(),{kind:'save',libraryId,body:{...libraryBody,expectedRevision:1,enabled:false}});
+ await inFlight.next();during=undefined;
+ assert.equal((await stored(inFlight)).status,'revoked');assert.equal(await funds(),beforeWithdrawal);
+ assert.equal((await inFlight.history()).messages.length,1);
+ assert.equal((await pointers()).total,0,'library grant revoked without a mount revision change');
+ await assert.rejects(op(a,'interaction-delete',{id:last.taskId,version:1}),{status:409});
  assert.equal(await runNextConversation(rt,cfg),false);
 });

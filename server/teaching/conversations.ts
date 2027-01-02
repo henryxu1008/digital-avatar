@@ -253,7 +253,7 @@ export function writeRoom(pool:Pool,a:Actor,key:string,cmd:Write,policy?:Publica
    const {text,attachments=[],generate}=cmd.kind==='personalStudio'?{
     text:cmd.body.spec.content,attachments:[],generate:{modelId:cmd.body.modelId,revision:cmd.body.revision,selection:{},personalStudio:{kind:cmd.body.spec.kind,count:cmd.body.spec.count,...(cmd.body.spec.quizType?{quizType:cmd.body.spec.quizType}:{})}}
    }:cmd.body;
-   if(generate?.selection.knowledgeOnly&&(!generate.selection.avatar||room.isGroup||room.ownerId!==a.sub||room.participants.length!==1||
+   if(generate?.selection.knowledgeOnly&&(!taskSession(a)||!generate.selection.avatar||room.isGroup||room.ownerId!==a.sub||room.participants.length!==1||
     room.courseId!=null||room.discussionId||attachments.length||(room.personalAvatarId&&room.personalAvatarId!==generate.selection.avatar.avatarId)))
     fail(403,'仅知识分身对话只支持本人独立会话与当前分身挂载，不接收附件。');
    if(room.isGroup&&(attachments.length||generate&&!empty(generate.selection)))

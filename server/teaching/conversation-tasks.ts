@@ -53,7 +53,7 @@ async function authorize(c:PoolClient,j:Job,config:ConversationConfig,policy?:Pu
   return {grant:await config.market(c,j.id),discussion:undefined};
  }
  const current=await accessRoom(c,actor,j.room_id,true,!!j.plan.personalStudio);
- if(j.plan.selection.knowledgeOnly&&(!j.plan.selection.avatar||j.course_id!=null||current.discussion||current.room.isGroup||current.room.ownerId!==actor.sub||
+ if(j.plan.selection.knowledgeOnly&&(!j.session_ref||!j.plan.selection.avatar||j.course_id!=null||current.discussion||current.room.isGroup||current.room.ownerId!==actor.sub||
   current.room.participants.length!==1||j.attachments?.length||current.room.personalAvatarId&&current.room.personalAvatarId!==j.plan.selection.avatar.avatarId))return missing();
  if(j.plan.personalStudio&&(!isPersonalStudioRole(actor.role)||j.course_id!==null||current.room.isGroup||current.room.ownerId!==j.author_id||current.room.participants.length!==1||j.attachments?.length||Object.keys(j.plan.selection).length))return missing();
  await verifyTaskSession(c,actor,j.session_ref);

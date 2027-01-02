@@ -1,4 +1,5 @@
 import {authorizedRouting,enforceRoute,nextRuntime,publishCatalog,verifyRouting,validateEditor} from './workspace-settings.mjs';
+import {publicationPolicy as memoryPublicationPolicy} from './conversation-runtime.mjs';
 import {verifiedExcerpt} from './teaching/grounded-answer.ts';
 import {digest as originalDigest} from './teaching/digest.ts';
 import {PersonalStudioOutputRejected,PersonaOutputRejected} from './teaching/context.ts';
@@ -678,6 +679,11 @@ async function courseAIAction(b,actor,env,db,fetcher,{deadline=Date.now()+gatewa
       await checkTeacherRoute();check();const response=send();response.catch(()=>{});return {response};
      });
      return proof.response;
+    }:strictPersona?async send=>{
+     // Acquire the same current school/asset grants immediately around handing
+     // the bytes to fetch, not throughout provider I/O.
+     const bound=await conversation.commit(async()=>{const response=send();response.catch(()=>{});return {response}});
+     return bound.response;
     }:deckWorker?async send=>{
      const proof=await studioContext.deckAuthority(async()=>{
       await checkDeckRoute();const response=send();response.catch(()=>{});return {response};
@@ -881,7 +887,12 @@ async function courseAIAction(b,actor,env,db,fetcher,{deadline=Date.now()+gatewa
   let answer;try{
    answer=JSON.parse(result.text.trim().replace(/^```(?:json)?\s*/i,'').replace(/\s*```$/,''));
   }catch{}
-  if(strictPersona&&!verifiedExcerpt(answer,input.sources.map(source=>originalDigest(source.text))))throw new PersonaOutputRejected(b.id,digest);
+  if(strictPersona){
+   if(!verifiedExcerpt(answer,input.sources.map(source=>originalDigest(source.text))))throw new PersonaOutputRejected(b.id,digest);
+   // Persist only the validated observation; do not save code fences, arbitrary
+   // additional model fields or raw streaming content in a recoverable receipt.
+   result={...result,text:JSON.stringify({answer:answer.answer,citations:answer.citations,basis:'materials',insufficient:false})};
+  }
   if(!quiz&&!studio&&!teaching&&!graph&&(!answer||typeof answer.answer!=='string'||!answer.answer.trim()||typeof answer.insufficient!=='boolean'||!Array.isArray(answer.citations)||
    chat&&/[\u0000\ud800-\udfff]/u.test(answer.answer)||
    !sourceIds||answer.citations.some(x=>typeof x!=='string'||!sourceIds.has(x))||
@@ -1848,7 +1859,7 @@ export function createSkillGateway({env=process.env,fetcher=fetch,redis,teaching
     const shared=sharedState(env);
     if(!shared&&!env.MEMORY_DB)throw fail(503,'未设置 MEMORY_DB，记忆服务未启用');
     const {openMemory}=await import('./memory-service.mjs');
-    memory??=openMemory(env.MEMORY_DB,env.SKILL_SESSION_ISSUER,env.SKILL_SESSION_AUDIENCE,shared?sharedPool(env):undefined,!!env.SCHOOL_OIDC_ISSUER);
+    memory??=openMemory(env.MEMORY_DB,env.SKILL_SESSION_ISSUER,env.SKILL_SESSION_AUDIENCE,shared?sharedPool(env):undefined,!!env.SCHOOL_OIDC_ISSUER,memoryPublicationPolicy(env));
     const timeoutMs=limit=>modelTimeout(deadline,limit);
     const credential=async(sub,p)=>{
      const id=providerSlot({iss:actor.iss,sub},p),raw=await db(['GET',id],timeoutMs(10000));
@@ -2040,7 +2051,7 @@ export function createSkillGateway({env=process.env,fetcher=fetch,redis,teaching
     const result=await courseAIAction(b,actor,env,db,fetcher,{
      // Only managed conversation slots explicitly configured for SSE
      // opt into strict streaming (including terminal usage and [DONE]).
-     stream:{start(){},onDelta:callbacks.delta,signal:callbacks.signal,
+     stream:{start(){},onDelta:knowledgeOnly?async()=>{}:callbacks.delta,signal:callbacks.signal,
       localCompatible:env.TEACHING_LOCAL_STREAM_MODELS?.split(',').some(id=>id.trim()===String(request.modelId))},
      conversation:{...callbacks,personalStudio,knowledgeOnly,service:request.service,outbox:conversationBox(actor)}
     });

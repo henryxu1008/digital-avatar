@@ -25,8 +25,8 @@ const validInt=(n,min,max)=>Number.isInteger(n)&&n>=min&&n<=max;
 const dot=(a,b)=>a.length===b.length?a.reduce((s,x,i)=>s+x*b[i],0):-1;
 const day=86400000;
 
-export function openMemory(file,issuer,audience,pool,formalSchool=false){
- if(pool)return Object.assign(memoryService(null,issuer,audience,pool,formalSchool),{close(){}});
+export function openMemory(file,issuer,audience,pool,formalSchool=false,publicationPolicy){
+ if(pool)return Object.assign(memoryService(null,issuer,audience,pool,formalSchool,publicationPolicy),{close(){}});
  if(file!==':memory:')mkdirSync(dirname(file),{recursive:true,mode:0o700});
  const db=new DatabaseSync(file);
  try{
@@ -38,7 +38,7 @@ export function openMemory(file,issuer,audience,pool,formalSchool=false){
  }
 }
 
-function memoryService(db,issuer,audience,pool,formalSchool=false){
+function memoryService(db,issuer,audience,pool,formalSchool=false,publicationPolicy){
  const realm=JSON.stringify([issuer,audience]);
  if(db){
  db.exec(`
@@ -69,7 +69,7 @@ function memoryService(db,issuer,audience,pool,formalSchool=false){
   if(typeof op==='string'&&op.startsWith('interaction-')){
    if(!pool||actor.iss!==issuer||!requireRevision)fail(403,'互动记忆需要正式学校身份和共享数据库');
    const {interactionMemory}=await import('./teaching/interaction-memory.ts');
-   return tx(c=>interactionMemory(c,realm,actor,b));
+   return tx(c=>interactionMemory(c,realm,actor,b,publicationPolicy));
   }
   await store.expire(Date.now());
   await store.prune(Date.now()-90*day);

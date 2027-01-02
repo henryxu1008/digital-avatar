@@ -2,7 +2,10 @@ import type {PoolClient} from 'pg';
 import {z} from 'zod';
 import {lockSchool} from './db.ts';
 import {taskSession} from './school-sessions.ts';
-import {fail,type Actor} from './context.ts';
+import type {AgentInput} from '../../shared/agent-api.ts';
+import type {PublicationPolicy} from './library-graph.ts';
+import {resolveMaterials} from './agent-materials.ts';
+import {fail,TeachingError,type Actor} from './context.ts';
 
 // The regular conversation worker already verifies dispatch, settlement, session
 // and materials. We additionally require an explicit *private* avatar and an
@@ -22,6 +25,7 @@ const verified=`
  JOIN teaching.interaction_consent s ON s.realm=$1 AND s.iss=r.iss AND s.owner_id=u.id AND s.owner_role=u.role
  LEFT JOIN teaching.memory_settings p ON p.realm=s.realm AND p.k='policy'
  LEFT JOIN teaching.memory_settings pref ON pref.realm=s.realm AND pref.k='user:'||s.owner_id`;
+const strict="COALESCE(t.plan#>'{selection,knowledgeOnly}'='true'::jsonb,false)";
 const eligible=`
  s.iss=$2 AND s.owner_id=$3 AND s.owner_role=$4 AND s.since IS NOT NULL AND t.created_at>=s.since
  AND COALESCE((p.value::jsonb->>'auto')::boolean,true) AND COALESCE((p.value::jsonb->>'read')::boolean,true)
@@ -33,9 +37,13 @@ const eligible=`
  AND NOT EXISTS (SELECT FROM teaching.conversation_members other WHERE other.iss=r.iss AND other.room_id=r.id AND other.account_id<>u.id)
  AND NOT EXISTS (SELECT FROM teaching.conversation_tasks studio WHERE studio.iss=r.iss AND studio.room_id=r.id AND studio.plan ? 'personalStudio')
  AND NOT (t.plan ? 'market') AND t.status='completed' AND t.points IS NOT NULL AND t.dispatched_at IS NOT NULL AND t.request_digest IS NOT NULL
- AND ((t.plan->'selection')-'avatar'-'resources'-'memory')='{}'::jsonb AND COALESCE(t.plan#>'{selection,resources}','[]')='[]'
- AND COALESCE(t.plan#>'{selection,memory}','false')='false' AND t.references_used->'citations'='[]' AND NOT(t.references_used ? 'voice')
- AND t.plan#>>'{selection,avatar,mountRevision}'=COALESCE(mounts.revision,0)::text AND COALESCE(mounts.links,'[]')='[]'
+ AND t.plan#>>'{selection,avatar,mountRevision}'=COALESCE(mounts.revision,0)::text
+ AND ((((t.plan->'selection')-'avatar'-'resources'-'memory')='{}'::jsonb AND COALESCE(t.plan#>'{selection,resources}','[]')='[]'
+  AND COALESCE(t.plan#>'{selection,memory}','false')='false' AND t.references_used->'citations'='[]' AND NOT(t.references_used ? 'voice')
+  AND COALESCE(mounts.links,'[]')='[]')
+  OR (${strict} AND ((t.plan->'selection')-'avatar'-'knowledgeOnly')='{}'::jsonb
+   AND t.references_used ? 'groundedHashes' AND jsonb_array_length(t.references_used->'citations')=1
+   AND mounts.links @> jsonb_build_array(jsonb_build_object('resourceId',t.references_used#>'{citations,0,resourceId}','revision',t.references_used#>'{citations,0,revision}'))))
  AND COALESCE(mounts.mcp,'[]')='[]' AND q.attachments='[]' AND a.attachments='[]'
  AND btrim(q.body)<>'' AND btrim(a.body)<>'' AND (q.body||' '||a.body) !~* '(密码|口令|身份证|银行卡|验证码|密钥|secret|password|token|api.?key|[0-9]{7,})'`;
 const scope='realm=$1 AND iss=$2 AND owner_id=$3 AND owner_role=$4';
@@ -86,7 +94,24 @@ export async function clearInteractions(c:PoolClient,realm:string,a:Actor){
  await c.query('DELETE FROM teaching.interaction_records WHERE '+scope,params);
 }
 
-export async function interactionMemory(c:PoolClient,realm:string,a:Actor&{exp?:number},raw:unknown){
+// A pointer may not disclose even its existence after source withdrawal.
+ // Check original private avatar, entire pinned mount and formal publication rules.
+async function authorizedStrict(c:PoolClient,a:Actor,params:string[],policy?:PublicationPolicy,task?:string){
+ const {rows}=await c.query<{selection:AgentInput}>(`SELECT DISTINCT t.plan->'selection' AS selection `+from+' AND '+strict+
+  (task?' AND e.task_id=$5':'')+' ORDER BY selection',task?[...params,task]:params);
+ const ids:string[]=[];
+ for(const {selection} of rows){
+  try{
+   const {sources}=await resolveMaterials(c,a,selection,policy);
+   if(selection.avatar&&sources.some(s=>s.kind==='knowledge'))ids.push(selection.avatar.avatarId);
+  }catch(error){
+   if(!(error instanceof TeachingError&&[400,403,404,409].includes(error.status)))throw error;
+  }
+ }
+ return ids;
+}
+const inScope=' AND (NOT '+strict+' OR v.id=ANY($7::uuid[]))';
+export async function interactionMemory(c:PoolClient,realm:string,a:Actor&{exp?:number},raw:unknown,policy?:PublicationPolicy){
  if(!taskSession(a))fail(403,'互动记忆需要正式学校登录。');
  if(!['教师端','学生端'].includes(a.role)||!a.permissions?.includes('memory:use'))fail(403,'仅本人可管理互动记忆。');
  const parsed=command.safeParse(raw);
@@ -113,24 +138,28 @@ export async function interactionMemory(c:PoolClient,realm:string,a:Actor&{exp?:
   const base={page,pageSize,enabledSince:current?.since?.toISOString()??null,version:current?.version??0,
    supportedKinds:['普通会话'],semanticAvailable:false,policyEnabled:allowed};
   if(!current?.since||!allowed)return {...base,rows:[],total:0};
+  const granted=await authorizedStrict(c,a,params,policy);
   const {rows:[result]}=await c.query(`WITH matched AS MATERIALIZED (SELECT e.task_id AS id,v.id AS "avatarId",vr.name AS "avatarName",
    u.name AS "participantName",u.id AS "participantId",r.id AS room,a.seq,e.version,e.edited,e.created,e.changed,a.created_at AS answered,
-   left(q.body,240) AS question,left(a.body,500) AS answer `+from+`)
+   ${strict} AS "sourceOnly",CASE WHEN NOT ${strict} THEN left(q.body,240) END AS question,
+   CASE WHEN NOT ${strict} THEN left(a.body,500) END AS answer `+from+inScope+`)
    SELECT (SELECT count(*)::int FROM matched) AS total,ARRAY(SELECT to_jsonb(x) FROM matched x ORDER BY created DESC,id LIMIT $5 OFFSET $6) AS rows`,
-   [...params,pageSize,(page-1)*pageSize]);
+   [...params,pageSize,(page-1)*pageSize,granted]);
   const rows=result.rows.map((r:{id:string;avatarId:string;avatarName:string;participantId:string;participantName:string;room:string;seq:number;
-   version:number;edited:string|null;created:string;changed:string;answered:string;question:string;answer:string})=>{
+   sourceOnly:boolean;version:number;edited:string|null;created:string;changed:string;answered:string;question:string;answer:string})=>{
    const ref=r.room+':'+r.seq,kind='普通会话';
    return {id:r.id,avatarId:r.avatarId,avatarName:r.avatarName,participantId:r.participantId,participantName:r.participantName,
-    kind,kinds:[kind],title:r.avatarName+' · 互动记忆',content:r.edited??'提问：'+r.question+'\n回复：'+r.answer,
-    sourceRef:ref,sourceRefs:[ref],sourceTurns:[{ref,kind,question:r.question,answer:r.answer,time:r.answered}],
+    kind,kinds:[kind],sourceOnly:r.sourceOnly,title:r.avatarName+' · 互动记忆',content:r.sourceOnly?'来自该分身一条已核验的知识问答；请在原会话查看。':r.edited??'提问：'+r.question+'\n回复：'+r.answer,
+    sourceRef:ref,sourceRefs:[ref],sourceTurns:r.sourceOnly?[]:[{ref,kind,question:r.question,answer:r.answer,time:r.answered}],
     turns:1,createdAt:r.created,updatedAt:r.changed,enabled:true,version:r.version};
   });
   return {...base,total:result.total,rows};
  }
  if(!allowed||!current?.since)return changed();
- const checked=await c.query('SELECT e.task_id '+from+' AND e.task_id=$5 AND e.version=$6 FOR UPDATE OF e FOR SHARE OF v,m,t,r', [...params,b.id,b.version]);
+ const granted=await authorizedStrict(c,a,params,policy,b.id);
+ const checked=await c.query('SELECT e.task_id,'+strict+' AS strict '+from+inScope+' AND e.task_id=$5 AND e.version=$6 FOR UPDATE OF e FOR SHARE OF v,m,t,r', [...params,b.id,b.version,granted]);
  if(!checked.rowCount)return changed();
+ if(checked.rows[0].strict&&b.op==='interaction-edit')fail(400,'知识问答只保存原会话引用，不能编辑或复制成记忆正文。');
  if(b.op==='interaction-delete')await c.query('DELETE FROM teaching.interaction_records WHERE '+scope+' AND task_id=$5',[...params,b.id]);
  else await c.query('UPDATE teaching.interaction_records SET edited=$6,version=version+1,changed=clock_timestamp() WHERE '+scope+' AND task_id=$5',[...params,b.id,b.content]);
  return {ok:true};
