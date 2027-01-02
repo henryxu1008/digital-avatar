@@ -307,10 +307,19 @@ export async function runStudioBatch(ctx:BatchControl,files:Parameters<typeof qu
  if(task.kind!=='自测题'&&task.kind!=='记忆闪卡')throw Error('不支持的批量资源。');
  const sources=quizSources(files,task.goal);
  if(!sources.length)throw Error('所选资料没有可用文本。');
+ const sourceRefs=task.kind==='记忆闪卡'?task.sourceRefs:undefined;
+ if(sourceRefs){
+  const live=ctx.current(),course=live.store.courses.find(c=>c.id===live.task.courseId);
+  if(new Set(sources.map(s=>s.material)).size!==sourceRefs.length||!sourceRefs.every(ref=>{
+   const asset=course?.materialAssets?.[ref.material],meta=asset?.school;
+   return sources.some(s=>s.material===ref.material)&&asset?.id===ref.fileId&&live.task.versions[ref.material]===ref.fileId&&
+    meta?.courseId===task.courseId&&meta.resourceId===ref.edition&&meta.revision===ref.revision&&meta.file?.fileId===ref.fileId;
+  }))throw Error('课程原件版本已变更或部分资料没有可用原文，请核对原资料。');
+ }
  const run=task.run??await configure(ctx);
  if(ctx.current().store.school&&(run.backend!=='queue'||!run.library))throw Error('当前任务需要平台生成队列和作品归档。');
  const plan:StudioPlan={id:task.id,courseId:task.courseId,kind:task.kind,count:batchSize(task),
-  goal:task.goal,avoidQuestion:task.avoidQuestion||'',...(task.quizType?{quizType:task.quizType}:{}),sources,modelId:run.modelId,revision:run.revision};
+  goal:task.goal,avoidQuestion:task.avoidQuestion||'',...(task.quizType?{quizType:task.quizType}:{}),sources,modelId:run.modelId,revision:run.revision,...(sourceRefs?{sourceRefs}:{})};
  const digest=await hash(studioPlanInput(plan));
  if(task.run&&run.digest!==digest)throw Error('任务配置或课程资料已变化，无法恢复本次生成。');
  if(!task.run)await updateRun(ctx,runEvent({...run,digest},'queued',0));

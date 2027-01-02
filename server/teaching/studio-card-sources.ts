@@ -1,5 +1,5 @@
 import type {PoolClient} from 'pg';
-import {isCardDeckPlan,type StudioPlan} from '../../shared/studio-batch.mjs';
+import {hasStudioSourceRefs,type StudioPlan} from '../../shared/studio-batch.mjs';
 import {fail,type Actor} from './context.ts';
 import type {CourseRow} from './db.ts';
 import {editions as currentMaterialEditions} from './teacher-tasks.ts';
@@ -10,7 +10,7 @@ const normalized=(text:string)=>text.normalize('NFKC').replace(/\s+/gu,'');
 // or uses a single authorized read snapshot. Never use browser excerpts as
 // authority. A card's full receipt remains on its original immutable edition.
 export async function requireStudioCardSources(client:PoolClient,actor:Actor,course:CourseRow,plan:StudioPlan,verifyText=true){
- if(!isCardDeckPlan(plan)||course.course_id!==plan.courseId||course.iss!==actor.iss||
+ if(!hasStudioSourceRefs(plan)||course.course_id!==plan.courseId||course.iss!==actor.iss||
   !Array.isArray(plan.sourceRefs)||!plan.sourceRefs.length||plan.sourceRefs.length>12)
   fail(409,'缺少知识卡片原件版本。');
  if(plan.teacherConversation&&actor.role!=='教师端')fail(403,'需要本课程的教师授权。');

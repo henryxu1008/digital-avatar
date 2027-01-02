@@ -11,7 +11,7 @@ import {creditsChanged,remoteAccountCredits} from './account-credits-client';
 import {studioTasksFor,startStudioTask,failStudioTask,completeAIStudioCards,type StudioTask} from './studio-tasks';
 import {runningTask,runEvent,setStudioRun,batchTitles} from './studio-batch-state';
 import {runStudioBatch,runStudioDocument,runStudioCardDeck} from './studio-batch-client';
-import {isCardDeckPlan} from '../shared/studio-batch.mjs';
+import {isCardDeckPlan,hasStudioSourceRefs} from '../shared/studio-batch.mjs';
 import {listStudioRecords} from './studio-library';
 
 type Props={store:Store;user:User;setStore:Dispatch<SetStateAction<Store>>;notify:(s:string)=>void};
@@ -23,16 +23,16 @@ export function StudioTaskRunner({store,user,setStore,notify}:Props){
  // A hold can change without advancing the roster or the material bank.
  // Reuse the existing successful school authorization heartbeat. The list
  // checks original-file pins before pagination, so one scoped query can
- // invalidate cached decks without requesting their receipt bodies.
+ // invalidate cached pinned artifacts without requesting their receipt bodies.
  useEffect(()=>{
   if(!store.school)return;
   let pending:AbortController|undefined;
-  async function verifyDecks(){
+  async function verifyPinnedArtifacts(){
    const me=latest.current.store.school;
    if(!me||me.userId!==user.id||me.role!==user.role||pending)return;
    const groups=new Map<number,Map<string,string>>();
    for(const task of studioTasksFor(latest.current.store,user)){
-    if(!isCardDeckPlan(task)||task.run?.backend!=='queue'||!task.run.queued||task.status!=='已完成')continue;
+    if(!hasStudioSourceRefs(task)||task.run?.backend!=='queue'||!task.run.queued||task.status!=='已完成')continue;
     if(!groups.has(task.courseId))groups.set(task.courseId,new Map());
     groups.get(task.courseId)!.set(task.id,task.run.digest);
    }
@@ -52,7 +52,7 @@ export function StudioTaskRunner({store,user,setStore,notify}:Props){
       }while(before&&unseen.size);
      }catch{
       // A failed authority recheck cannot keep showing a previously cached
-      // original indefinitely. Hide only this course's formal deck projection;
+      // original indefinitely. Hide only this course's formal pinned projection;
       // the server still owns every original result and paid receipt.
       if(signal.aborted)continue;
       unseen.clear();for(const [id,digest] of original)unseen.set(id,digest);
@@ -62,7 +62,7 @@ export function StudioTaskRunner({store,user,setStore,notify}:Props){
       const session=current.school,p=current.personal[user.id];
       if(signal.aborted||!session||session.school!==me.school||session.userId!==me.userId||session.role!==me.role||!p)return current;
       const removed=new Set(p.studioTasks?.filter(t=>t.courseId===courseId&&t.status==='已完成'&&
-       isCardDeckPlan(t)&&unseen.has(t.id)&&t.run?.digest===unseen.get(t.id)).map(t=>t.id)??[]);
+       hasStudioSourceRefs(t)&&unseen.has(t.id)&&t.run?.digest===unseen.get(t.id)).map(t=>t.id)??[]);
       if(!removed.size)return current;
       return {...current,personal:{...current.personal,[user.id]:{...p,
        studioTasks:p.studioTasks?.filter(t=>!removed.has(t.id)),
@@ -71,7 +71,7 @@ export function StudioTaskRunner({store,user,setStore,notify}:Props){
     }
    }finally{if(pending===controller)pending=undefined}
   }
-  const checked=()=>{void verifyDecks()};
+  const checked=()=>{void verifyPinnedArtifacts()};
   window.addEventListener('school-authority-checked',checked);
   return ()=>{pending?.abort();window.removeEventListener('school-authority-checked',checked)};
  },[store.school?.school,user.id,user.role,setStore]);

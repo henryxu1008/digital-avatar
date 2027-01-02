@@ -4,7 +4,7 @@ import {settleToken} from './token-accounting';
 import {isPersonalStudioRole,personalSpec} from '../shared/personal-studio.ts';
 import {studioKindLabel} from './studio-tasks';
 import {reserveAction,operationKey} from './school-paid-action';
-import {isCardDeckPlan,type StudentQuizType,type StudioSourceRef} from '../shared/studio-batch.mjs';
+import {isCardDeckPlan,hasStudioSourceRefs,type StudentQuizType,type StudioSourceRef} from '../shared/studio-batch.mjs';
 import {loadStudioRecord} from './studio-library';
 import {isOutlineKind,outlineText} from './studio-outline';
 import {StudioMap} from './studio-map';
@@ -26,9 +26,7 @@ import {validQuizCount} from './quiz-counts';
 import './studio-flashcards.css';
 import {exportFlashcardsPdf} from './studio-flashcard-export';
 import {SchoolFlashcardDownload} from './school-flashcard-download';
-import {actorKey,request} from './remote-teaching/client';
-import {meSchema} from '../shared/teaching-api.ts';
-import {listEditions} from './school-editions';
+import {actorKey} from './remote-teaching/client';
 import equal from 'fast-deep-equal';
 import {studioInfographicDataUrl,downloadStudioInfographic,downloadStudioInfographicPng} from './studio-infographic';
 import {MIN_QUIZ_COUNT,MAX_QUIZ_COUNT} from './quiz-counts';
@@ -78,29 +76,10 @@ export function ArtifactDownload({item,store,user,notify}:Pick<Props,'store'|'us
   const record=await loadStudioRecord(user.id,a.courseId,a.taskId,signal);
   if(record.plan.teacherConversation||record.state!=='completed'||record.plan.kind!=='记忆闪卡'||record.artifact?.id!==a.id||
    record.digest!==cardTask.run.digest||!equal(record.artifact.output,a.studio))throw Error('原闪卡版本已变化，请重新打开成果。');
-  // Old batches predate edition pins. Use only the original immutable file
-  // IDs recorded on the generating device, not a same-named replacement or
-  // a source guessed from a restored browser cache.
-  const names=[...new Set(record.plan.sources.map(s=>s.material))];
-  const pins=record.plan.sourceRefs??names.map(material=>{
-   const asset=store.courses.find(c=>c.id===a.courseId)?.materialAssets?.[material],ref=asset?.school;
-   if(!a.sourceVersions?.[material]||a.sourceVersions[material]!==cardTask.versions[material]||
-    a.sourceVersions[material]!==asset?.id||!ref||ref.courseId!==a.courseId||ref.file?.fileId!==asset.id)
-    throw Error('旧闪卡缺少可核验的原件版本，请依据当前课程资料重新创作。');
-   return {material,edition:ref.resourceId,revision:ref.revision,fileId:asset.id};
-  });
-  const fresh=await request('/me?workspace=upstream',meSchema,me,signal);
-  if(actorKey(fresh)!==actorKey(me)||!fresh.courses.some(c=>c.id===a.courseId))throw Error('课程访问授权已失效。');
-  const rows=await listEditions(fresh,a.courseId,'material',signal);
-  const normalized=(s:string)=>s.normalize('NFKC').replace(/\s+/gu,'');
-  if(pins.length!==names.length||!pins.every(pin=>names.includes(pin.material)&&rows.some(row=>row.id===pin.edition&&row.version===pin.revision&&
-   row.content.kind==='material'&&row.content.name===pin.material&&row.content.fileId===pin.fileId&&row.file?.fileId===pin.fileId&&row.targets.includes(a.courseId!)&&
-   record.plan.sources.filter(s=>s.material===pin.material).every(s=>row.content.kind==='material'&&!!normalized(s.text)&&normalized(row.content.text).includes(normalized(s.text))))))
-   throw Error('课程原件已变更或撤回，已停止下载。');
-  // Confirm the original task again after the independent material reads,
-  // so a deletion or loss of course access cannot release the cached cards.
-  const latest=await loadStudioRecord(user.id,a.courseId,a.taskId,signal);
-  if(!current()||latest.digest!==record.digest||!equal(latest.artifact,record.artifact))throw Error('原闪卡版本已变化，请重新打开成果。');
+  // New school batches pin the authoritative edition and immutable file at
+  // admission; restore verifies that exact version on every download read.
+  if(!hasStudioSourceRefs(record.plan))throw Error('旧闪卡缺少可核验的原件版本，请依据当前课程资料重新创作。');
+  if(!current()||!equal(record.plan.sourceRefs,cardTask.sourceRefs))throw Error('原闪卡版本已变化，请重新打开成果。');
   return {id:a.id,sourceId:a.sourceId,taskId:a.taskId,kind:a.kind,courseId:a.courseId,courseName:a.courseName,title:a.title,createdAt:a.createdAt,
    materials:a.materials,content:a.content,sourceVersions:a.sourceVersions,studio:record.artifact.output};
  }
@@ -333,7 +312,8 @@ export function StudioWorkbench({store,user,setStore,notify,course,sources=[],mo
   let schoolIntent:string|undefined,selectedDeckRefs:StudioSourceRef[]|undefined;
   if(me){
    if(!schoolStudioKind(draft)){notify('当前任务需要平台生成队列和作品归档。');return}
-   if(isCardDeckPlan({kind:draft})){
+   if(isCardDeckPlan({kind:draft})||draft==='记忆闪卡'){
+    if(selected.length>12){notify('每次最多选择 12 份课程原件，请减少已选资料。');return}
     selectedDeckRefs=[];
     for(const material of selected){
      const asset=course.materialAssets![material],source=asset.school;
@@ -343,7 +323,10 @@ export function StudioWorkbench({store,user,setStore,notify,course,sources=[],mo
      selectedDeckRefs.push({material,edition:source.resourceId,revision:source.revision,fileId:asset.id});
     }
    }
-   const versions=selectedDeckRefs?selectedDeckRefs.map(r=>[r.edition,r.revision,r.fileId]):selected.map(name=>course.materialAssets![name].id);
+   // Keep the ordinary flashcard claim identity across upgrades. Exact
+   // edition pins live in its server plan digest; an old pending request ID
+   // must be recovered, not replaced by a new paid request after upgrade.
+   const versions=selectedDeckRefs&&isCardDeckPlan({kind:draft})?selectedDeckRefs.map(r=>[r.edition,r.revision,r.fileId]):selected.map(name=>course.materialAssets![name].id);
    schoolIntent=operationKey(me,'studio',{...input,batchId:undefined,versions});
    try{Object.assign(input,{batchId:await reserveAction(schoolIntent,input.batchId),schoolIntent})}
    catch{notify('无法保留原请求编号，请检查浏览器存储设置后重试。');return}

@@ -2,7 +2,7 @@ import {update} from 'idb-keyval';
 import {sha256} from '@noble/hashes/sha2.js';
 import {bytesToHex} from '@noble/hashes/utils.js';
 import type {Me} from '../shared/teaching-api.ts';
-import {isCardDeckPlan,type StudioPlan,type StudioRecord} from '../shared/studio-batch.mjs';
+import {isCardDeckPlan,hasStudioSourceRefs,type StudioPlan,type StudioRecord} from '../shared/studio-batch.mjs';
 import {teachingDrafts} from './remote-teaching/draft-store.ts';
 
 type Claim={id:string;done?:number};
@@ -14,7 +14,9 @@ export function operationKey(me:Me,kind:string,payload:unknown){
 // Reconstruct the original Studio button claim after a browser reload. The
 // server verifies the plan and its receipt before callers use this key.
 export function studioDeckActionKey(me:Me,plan:StudioPlan,context:StudioRecord['context']){
- if(!isCardDeckPlan(plan)||context?.batchId!==plan.id)return;
+ if(!hasStudioSourceRefs(plan)||context?.batchId!==plan.id)return;
+ if(!isCardDeckPlan(plan))return operationKey(me,'studio',{courseId:plan.courseId,kinds:[plan.kind],materials:plan.sourceRefs.map(r=>r.material),
+  mode:context.mode,goal:plan.goal,difficulty:context.difficulty,cardCount:plan.count,versions:plan.sourceRefs.map(r=>r.fileId)});
  return operationKey(me,'studio',{courseId:plan.courseId,kinds:[plan.kind],materials:plan.sourceRefs.map(r=>r.material),
   mode:plan.deckMode,goal:plan.goal,difficulty:context.difficulty,versions:plan.sourceRefs.map(r=>[r.edition,r.revision,r.fileId])});
 }
