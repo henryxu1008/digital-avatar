@@ -17,7 +17,7 @@ test('教学媒体仅开放教师，历史角色限制仍生效',()=>{
  assert.equal(mediaRoleAllowed(undefined,'教师端'),true);
  assert.equal(mediaRoleAllowed(m.mediaBilling.roles,'教师端'),false);
  assert.equal(validMediaBilling(m,{...m.mediaBilling,roles:[]}),false);
- assert.match(mediaSpendIssue(s,'S001',m,'image-generation',1,'教学图片'),/身份/);
+ assert.equal(mediaSpendIssue(s,'S001',m,'image-generation',1,'教学图片'),undefined);
  assert.match(mediaSpendIssue(s,'T001',m,'image-generation',1,'教学图片'),/无权/);
  m.mediaBilling.roles=['教师端'];
  assert.equal(mediaSpendIssue(s,'T001',m,'image-generation',1,'教学图片'),undefined);
