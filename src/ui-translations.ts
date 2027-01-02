@@ -5,6 +5,7 @@ export const extraTranslations=`
 确认答案|Confirm answer
 补充到分身知识库|Add to avatar knowledge base
 保存到学习笔记|Save to study notes
+保存学习笔记|Save study note
 保存到教学笔记|Save to teaching notes
 问题和回复可先编辑；保存后加入个人笔记，并同步更新会话回复。|Edit the question and reply before saving. The result is added to your notes and the conversation reply is updated.
 为控制记录体积，这里展示最近|To keep records concise, showing the most recent
