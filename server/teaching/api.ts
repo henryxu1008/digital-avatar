@@ -11,6 +11,7 @@ import {editionBody,editionPage,editionReceipt,reviews as reviewProgressSchema,r
 import {readEditions,writeEdition,findEdition,editionFile} from './teaching-editions.ts';
 import {registerResourceFiles,downloadResourceFile} from './resource-files.ts';
 import {registerResources} from './resource-routes.ts';
+import {registerFlashcardPublications} from './flashcard-publication-routes.ts';
 import {toolsPath,toolInput,toolAck,toolsData} from '../../shared/school-tools.ts';
 import {schoolSandbox,type SandboxChannel} from './school-sandbox.ts';
 import {schoolMcpPath,mcpCallInput,mcpCallReceipt} from '../../shared/school-mcp-call.ts';
@@ -162,6 +163,7 @@ export function createTeachingApp(pool:Pool,authenticate:Auth,publicOrigin:strin
  app.openapi(createRoute({method:'post',path:'/courses/{courseId}/roster-proposals',request:{headers:write,params:courseParams,body:payload(rosterProposalInput)},responses:response(rosterProposalReceipt)}),
   async c=>c.json(await saveRosterProposal(pool,c.get('actor'),c.req.valid('param'),c.req.valid('header')['idempotency-key'],c.req.valid('json')),200));
  registerResources(app,pool,publicationCheck);
+ registerFlashcardPublications(app,pool);
  registerStudioArchive(app,pool,publicationCheck);
  registerConversations(app,pool,publicationCheck,conversations);
  registerResourceReview(app,pool);

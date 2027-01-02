@@ -8,6 +8,7 @@ import {schoolCommand} from './school-conversations';
 import type {Store,User} from './identity';
 import {StudioArtifactView} from './studio-workbench';
 import {studioKindLabel} from './studio-tasks';
+import {SchoolFlashcardEditor} from './school-flashcards';
 
 const changed=()=>window.dispatchEvent(new Event('personal-studio-changed'));
 type PersonalModel=z.infer<typeof conversationModelsSchema>['items'][number];
@@ -108,5 +109,6 @@ function PersonalHistory({me,allowCreate=true,viewer}:Props){
  {detail?.output&&<div className="overlay" onClick={()=>setDetail(undefined)}><section className="modal experiment-modal" role="dialog" aria-label="个人学习成果" onClick={e=>e.stopPropagation()}><div className="modal-head"><h2>{detail.title}</h2><button onClick={()=>setDetail(undefined)} aria-label="关闭个人成果">×</button></div>
  <p>个人使用 · {studioKindLabel(detail.kind)} · 不关联课程</p>
  {viewer?<StudioArtifactView key={detail.id} {...viewer} preview publicView item={{id:detail.id,sourceId:detail.id,kind:detail.kind,title:detail.title,materials:[],content:detail.title,createdAt:detail.createdAt,studio:detail.output}}/>:detail.output.quiz?detail.output.quiz.map((q,i)=><details key={i}><summary>{q.question}</summary><p>{q.options.join(' / ')}</p><b>{q.answer}</b><p>{q.explanation}</p><small>个人输入：{q.evidence}</small></details>):detail.output.cards.map((c,i)=><article className="notice" key={i}><b>{c.heading}</b><p>{c.text}</p>{c.evidence&&<small>个人输入：{c.evidence}</small>}</article>)}
+ {me.role==='教师端'&&detail.kind==='记忆闪卡'&&<SchoolFlashcardEditor me={me} taskId={detail.id} source={{kind:'personal'}} notify={viewer?.notify??(()=>{})}/>}
  </section></div>}</section>;
 }
