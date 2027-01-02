@@ -4568,4 +4568,6 @@ Studio 已提交|Studio task submitted
 请明确选择可在校园私聊使用此图片模型的身份。|Explicitly select which roles may use this image model in school private chat.
 学校服务端从原件提取文字，图中缺失的文字不补写；纯扫描件保留原件、标为待 OCR，不进入检索。|The school server extracts text from originals without inventing missing text. Image-only scans retain the original, are marked as awaiting OCR, and are excluded from search.
 网关对话与托管生图、视频按服务地址分别计数。|Gateway chat and managed image and video generation are counted per service endpoint.
+此官方分身的正式访客互动记忆尚未开放，不展示全校或其他分身的记忆数据。|Formal visitor interaction memory is not yet available for this official avatar. School-wide or other avatar memory data is not displayed.
+返回商品管理|Back to product management
 `;
