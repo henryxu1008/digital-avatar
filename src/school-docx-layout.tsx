@@ -5,7 +5,8 @@ import {readSchoolOriginal} from './remote-teaching/resource-transfers';
 import {schoolSession} from './school-session';
 import {checkDocxLayoutPackage} from './school-docx-package';
 
-export function SchoolDocxLayout({asset,source,zoom}:{asset:MaterialAsset;source:SchoolOriginal;zoom:number}){
+export function SchoolDocxLayout({asset,source,zoom,onClose}:{asset:MaterialAsset;source:SchoolOriginal;zoom:number;onClose:()=>void}){
+ const dismiss=useRef(onClose);dismiss.current=onClose;
  const frame=useRef<HTMLIFrameElement>(null),port=useRef<MessagePort|null>(null),lastZoom=useRef(zoom);
  const [html,setHtml]=useState(''),[state,setState]=useState<'loading'|'ready'|'error'>('loading');
  const start=useRef<(()=>void)|null>(null);
@@ -28,6 +29,7 @@ export function SchoolDocxLayout({asset,source,zoom}:{asset:MaterialAsset;source
      const ch=new MessageChannel();port.current=ch.port1;
      ch.port1.onmessage=({data})=>{
       if(signal.aborted)return;
+      if(data?.close===true){dismiss.current();return}
       if(data?.ready===true){ch.port1.postMessage({bytes,zoom:lastZoom.current},[bytes]);return}
       if(data?.ok===true){clearTimeout(timeout);setState('ready')}
       else fail();

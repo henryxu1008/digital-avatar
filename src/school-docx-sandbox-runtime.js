@@ -12,6 +12,7 @@ window.addEventListener('message',async function receive(e){
  document.addEventListener('click',e=>{if(e.target.closest?.('a,form'))e.preventDefault()},true);
  document.addEventListener('submit',e=>e.preventDefault(),true);
  window.addEventListener('resize',fit);
+ document.addEventListener('keydown',e=>{if(e.key==='Escape'){e.preventDefault();port.postMessage({close:true})}});
  port.onmessage=async({data})=>{
   if(data?.zoom>=0.5&&data.zoom<=2){factor=data.zoom;fit()}
   if(started||!(data?.bytes instanceof ArrayBuffer))return;
@@ -21,7 +22,7 @@ window.addEventListener('message',async function receive(e){
     useBase64URL:true,breakPages:true,ignoreLastRenderedPageBreak:false,experimental:false,debug:false});
    if(!paper.querySelector('section.docx'))throw Error('layout unavailable');
    for(const a of paper.querySelectorAll('a')){a.removeAttribute('href');a.removeAttribute('target')}
-   for(const img of paper.querySelectorAll('img'))if(img.src.startsWith('data:'))await img.decode();
+   for(const img of paper.querySelectorAll('img')){if(!img.src.startsWith('data:'))throw Error('missing image');await img.decode()}
    fit();rendered=true;port.postMessage({ok:true});
   }catch{if(!rendered){paper.replaceChildren();port.postMessage({ok:false})}}
  };
