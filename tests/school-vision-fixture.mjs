@@ -20,7 +20,8 @@ import {createSchoolSession} from '../server/teaching/school-sessions.ts';
 import {beginResourceFile,completeResourceFile,putResourcePart} from '../server/teaching/resource-uploads.ts';
 import {executeResource} from '../server/teaching/resource-write.ts';
 
-export const png=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jKy0AAAAASUVORK5CYII=','base64');
+import {png} from './vision-images-fixture.mjs';
+export {png};
 export const answer='已收到本轮原始图片。';
 const modelName='gpt-5.4-mini-2026-03-17';
 export async function schoolVisionFixture(t,{allProviders=false}={}){
@@ -35,10 +36,16 @@ export async function schoolVisionFixture(t,{allProviders=false}={}){
  }
  await replaceRoster(pool,roster);
  const redisHost=await new GenericContainer('redis:7-alpine').withWaitStrategy(Wait.forLogMessage('Ready to accept connections')).start();
- async function redis(cmd){const result=await redisHost.exec(['redis-cli','--json',...cmd.map(String)]);
+ async function rawRedis(cmd){const result=await redisHost.exec(['redis-cli','--json',...cmd.map(String)]);
   assert.equal(result.exitCode,0);return JSON.parse(result.output);}
  let runtime,teaching,server,login;
- const state={calls:0,payloads:[],enabled:true,during:undefined,drop:false,expected:png};
+ const state={calls:0,payloads:[],enabled:true,during:undefined,drop:false,expected:png,expectedMime:'image/png',beforeSettle:undefined};
+ async function redis(cmd){
+  if(cmd[0]==='EVAL'&&cmd.includes('vision-route-v1')&&state.beforeSettle){
+   const mutate=state.beforeSettle;state.beforeSettle=undefined;await mutate(rawRedis);
+  }
+  return rawRedis(cmd);
+ }
  // Deliberately no live provider: HTTP adapters still must send the exact registered
  // protocol with the original PNG bytes, provider credential, and measured usage.
  const provider=async (url,opts)=>{
@@ -48,14 +55,14 @@ export async function schoolVisionFixture(t,{allProviders=false}={}){
   if(endpoint==='https://api.anthropic.com/v1/messages'){
    assert.equal(headers.get('x-api-key'),'local-anthropic');assert.equal(headers.get('anthropic-version'),'2023-06-01');
    const last=payload.messages.at(-1);assert.equal(last.role,'user');
-   assert.deepEqual(last.content[1],{type:'image',source:{type:'base64',media_type:'image/png',data:localData}});
+   assert.deepEqual(last.content[1],{type:'image',source:{type:'base64',media_type:state.expectedMime,data:localData}});
    const data=JSON.parse(last.content[0].text);assert.ok(!('visionInput' in data));assert.deepEqual(data.sources,[]);
    state.payloads.push(data);state.calls++;
    return Response.json({model:payload.model,content:[{type:'text',text}],stop_reason:'end_turn',usage:{input_tokens:1000,output_tokens:500}});
   }
   if(endpoint==='https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent'){
    assert.equal(headers.get('x-goog-api-key'),'local-gemini');const last=payload.contents.at(-1);assert.equal(last.role,'user');
-   assert.deepEqual(last.parts[1],{inlineData:{mimeType:'image/png',data:localData}});
+   assert.deepEqual(last.parts[1],{inlineData:{mimeType:state.expectedMime,data:localData}});
    const data=JSON.parse(last.parts[0].text);assert.ok(!('visionInput' in data));assert.deepEqual(data.sources,[]);
    state.payloads.push(data);state.calls++;
    return Response.json({candidates:[{content:{parts:[{text}]},finishReason:'STOP'}],usageMetadata:{promptTokenCount:1000,candidatesTokenCount:500}});
@@ -65,7 +72,7 @@ export async function schoolVisionFixture(t,{allProviders=false}={}){
   const last=payload.messages.at(-1);
   if(Array.isArray(last.content)){
    assert.equal(last.role,'user');assert.equal(last.content.length,2);
-   assert.deepEqual(last.content[1],{type:'image_url',image_url:{url:'data:image/png;base64,'+state.expected.toString('base64')}});
+   assert.deepEqual(last.content[1],{type:'image_url',image_url:{url:'data:'+state.expectedMime+';base64,'+state.expected.toString('base64')}});
    const data=JSON.parse(last.content[0].text);
    assert.ok(!('visionInput' in data));assert.deepEqual(data.sources,[]);
    state.payloads.push(data);

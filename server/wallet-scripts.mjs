@@ -227,6 +227,18 @@ export const settleScript=`
 ${proofArguments}
 local previous=redis.call('GET',KEYS[2])
 if previous then return {2,previous} end
+-- Vision rechecks the authoritative published model and grant at the same
+-- Redis boundary as the debit. Remove these optional condition keys before
+-- legacy outbox/cancellation processing; an original receipt remains replayable.
+if ARGV[#ARGV-2]=='vision-route-v1' then
+ local catalogRaw=table.remove(ARGV)
+ local slotRaw=table.remove(ARGV)
+ table.remove(ARGV)
+ local catalog=table.remove(KEYS)
+ local slot=table.remove(KEYS)
+ if string.sub(slot or '',1,17)~='course-ai:config:' or string.sub(catalog or '',1,19)~='platform-models:v1:' or
+  redis.call('GET',slot)~=slotRaw or redis.call('GET',catalog)~=catalogRaw then return {0,'route-changed'} end
+end
 ${admission(2)}
 -- A stop and a final debit are ordered by Redis, even on different workers.
 local cancel=string.sub(KEYS[#KEYS],1,12)=='chat:cancel:' and KEYS[#KEYS]

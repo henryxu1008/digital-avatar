@@ -1,6 +1,6 @@
 import {authorizedRouting,enforceRoute,nextRuntime,publishCatalog,verifyRouting,validateEditor} from './workspace-settings.mjs';
 import {availableVisionModels,authorizeVisionRoute} from './vision-routing.mjs';
-import {verifyVisionTransport} from './vision-input.ts';
+import {estimateVisionInputTokens,verifyVisionTransport} from './vision-input.ts';
 import {publicationPolicy as memoryPublicationPolicy} from './conversation-runtime.mjs';
 import {verifiedExcerpt} from './teaching/grounded-answer.ts';
 import {digest as originalDigest} from './teaching/digest.ts';
@@ -449,7 +449,7 @@ async function courseAIAction(b,actor,env,db,fetcher,{deadline=Date.now()+gatewa
   if(!isChat||retail||conversation.personalStudio||conversation.knowledgeOnly||b.courseId!==undefined||
    input.mode!=='校园会话'||input.sources.length||!conversation.commit)
    throw fail(403,'图片输入仅限正式校园普通私聊。');
-  verifyVisionTransport(visionImage,input.visionInput);
+  await verifyVisionTransport(visionImage,input.visionInput);
   routingEvidence=authorizeVisionRoute(index,actor,b,config);
   // Bind the original descriptor into courseDigest, but send no file hash,
   // resource ID, browser path or attachment text to the provider.
@@ -567,6 +567,7 @@ async function courseAIAction(b,actor,env,db,fetcher,{deadline=Date.now()+gatewa
     throw fail(409,'图片理解模型配置已更新，请重新核对。');
   const evidence=authorizeVisionRoute(published,actor,b,current);
   if(atDispatch)routingEvidence=evidence;
+  return {slotRaw:latest,catalogRaw:catalog};
  }
  async function checkDeckRoute(){
   const [latest,catalog]=await db(['MGET',slot,'platform-models:v1:'+hash(actor.iss).toString('hex')]);
@@ -654,7 +655,7 @@ async function courseAIAction(b,actor,env,db,fetcher,{deadline=Date.now()+gatewa
   // The provider counts the response schema as part of its input. A
   // document schema can be larger than the excerpts themselves.
   const schemaBytes=documentStep&&structured?Buffer.byteLength(JSON.stringify(structured.responseFormat)):0;
-  const imageEstimate=visionImage?Math.max(visionImage.base64.length,Math.ceil(visionImage.width/16)*Math.ceil(visionImage.height/16)):0;
+  const imageEstimate=visionImage?estimateVisionInputTokens(visionImage):0;
   const estimate=courseUnits(Buffer.byteLength(modelInput+system,'utf8')+schemaBytes+256+imageEstimate,maxTokens),now=Date.now();
   const held=Number(await db(['EVAL',reserveScript,2,wallet,holdKey,now,estimate,JSON.stringify({id:holdId,units:estimate,expires:now+180000})]));
   if(held===-1)throw fail(423,'当前账户已有模型任务，请稍后重试。');
@@ -966,8 +967,13 @@ async function courseAIAction(b,actor,env,db,fetcher,{deadline=Date.now()+gatewa
   await verifyStudio?.();
   stream?.signal.throwIfAborted();
   if(stream)keys.push('chat:cancel:'+holdId);
-  const settle=()=>db(['EVAL',settleScript,keys.length,...keys,...args]);
-  const settled=await (b.teacherTask?verifyReview(undefined,undefined,async()=>{const prior=await teacherPrepContext(db,actor,b.courseId,teacherProof?.prepRef);if(JSON.stringify(prior)!==JSON.stringify(prepContext))throw fail(409,'前序备课回执已变化，请重新核对。');return settle()}):deckWorker?studioContext.deckAuthority(settle):conversation?.commit?conversation.commit(async()=>{if(visionImage)await checkVisionRoute();return settle()}):settle());
+  const settle=route=>{
+   if(!route)return db(['EVAL',settleScript,keys.length,...keys,...args]);
+   const guarded=[...keys,slot,'platform-models:v1:'+hash(actor.iss).toString('hex')];
+   return db(['EVAL',settleScript,guarded.length,...guarded,...args,'vision-route-v1',route.slotRaw,route.catalogRaw]);
+  };
+  const settled=await (b.teacherTask?verifyReview(undefined,undefined,async()=>{const prior=await teacherPrepContext(db,actor,b.courseId,teacherProof?.prepRef);if(JSON.stringify(prior)!==JSON.stringify(prepContext))throw fail(409,'前序备课回执已变化，请重新核对。');return settle()}):deckWorker?studioContext.deckAuthority(()=>settle()):conversation?.commit?conversation.commit(async()=>settle(visionImage?await checkVisionRoute():undefined)):settle());
+  if(Number(settled[0])===0&&settled[1]==='route-changed')throw fail(409,'图片理解模型路由已撤回，暂不扣平台积分，请核对原任务。');
   if(settled[1]==='cancelled')throw fail(409,'生成已停止，本次不扣平台积分。');
   if(Number(settled[0])===0&&settled[1]==='changed')throw fail(409,'考点记录已更新，请核对原任务。本次不扣积分。');
   if(Number(settled[0])===0)throw fail(402,'结算时积分不足，请核对用量。');
@@ -1727,7 +1733,7 @@ async function callModel(c,request,env,fetcher,provider,systemOverride,turns,opt
   const remote=['local-compatible','ollama'].includes(c.kind)&&!['localhost','127.0.0.1','[::1]'].includes(host);
   const callId=await meter.start({model:c.model,provider:remote?'remote-compatible':isOpenAI(c)?'openai':known?.name||c.kind,
    phase:options.stage?.endsWith('-repair')?'repair':options.stage?.endsWith('-continuation')?'continuation':'generation',
-   payloadBytes:Math.max(Buffer.byteLength(payload),options.visionImage?Math.ceil(options.visionImage.width/16)*Math.ceil(options.visionImage.height/16):0),maxOutputTokens,timeoutMs,...(projectId?{projectId}:{})});
+   payloadBytes:Buffer.byteLength(payload)+(options.visionImage?estimateVisionInputTokens(options.visionImage)-options.visionImage.base64.length:0),maxOutputTokens,timeoutMs,...(projectId?{projectId}:{})});
   // OpenAI can use this random per-call ID to investigate missing replies.
   if(isOpenAI(c))headers['X-Client-Request-Id']=callId;
  }

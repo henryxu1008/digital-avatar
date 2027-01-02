@@ -3,6 +3,7 @@ import test from 'node:test';
 import {randomUUID,createHash} from 'node:crypto';
 import {setTimeout as delay} from 'node:timers/promises';
 import {schoolVisionFixture,png,answer} from './school-vision-fixture.mjs';
+import {jpeg,webp,badCrcPng,badPixelsPng,animatedPng,animatedWebp} from './vision-images-fixture.mjs';
 test('formal campus private chat: true image wire, paid receipt, cross-device recovery, ACL and text fallback rejection', {timeout:180000},async t=>{
  const f=await schoolVisionFixture(t,{allProviders:true}),{call,state}=f;
  try{
@@ -83,14 +84,43 @@ test('formal campus private chat: true image wire, paid receipt, cross-device re
   }finally{release();state.during=undefined}
   // Verify the other registered protocol adapters with real gateway requests,
   // actual provider-shaped usage receipts and the same formal wallet rules.
-  for(const modelId of [19,20]){
-   const image=await f.asset(owner),chat=await create(),balance=await f.funds(owner);
+  for(const [modelId,name,mime,bytes] of [[19,'original.jpg','image/jpeg',jpeg],[20,'original.webp','image/webp',webp]]){
+   state.expected=bytes;state.expectedMime=mime;
+   const image=await f.asset(owner,name,bytes),chat=await create(),balance=await f.funds(owner);
    const r=await call(owner,'/conversations/'+chat+'/messages',200,{...command,attachments:[image],generate:{...generate,modelId}});
    const completed=await f.awaitStatus(owner,r.taskId);assert.equal(completed.status,'completed',JSON.stringify(completed));
    assert.equal(completed.points,4);assert.equal(balance-await f.funds(owner),40000);
    assert.equal((await call(owner,'/conversations/'+chat)).messages[1].text,answer);
   }
-  assert.equal(state.calls,6);
+  assert.equal(state.calls,6);state.expected=png;state.expectedMime='image/png';
+  const beforeInvalid=await f.funds(owner);
+  for(const [file,bytes] of [['crc.png',badCrcPng],['pixels.png',badPixelsPng],['animated.png',animatedPng],['animated.webp',animatedWebp]]){
+   const invalidPin=await f.asset(owner,file,bytes),invalidRoom=await create();
+   const r=await call(owner,'/conversations/'+invalidRoom+'/messages',200,{...command,attachments:[invalidPin]});
+   assert.equal((await f.awaitStatus(owner,r.taskId)).status,'failed');
+   const {rows:[job]}=await f.api.pool.query('SELECT dispatched_at,request_digest FROM teaching.conversation_tasks WHERE id=$1',[r.taskId]);
+   assert.deepEqual(job,{dispatched_at:null,request_digest:null});
+  }
+  assert.equal(state.calls,6);assert.equal(await f.funds(owner),beforeInvalid);
+  // Revoke the model route precisely after the last validated MGET but before
+  // the real Lua debit. The native CAS must decline with no outbox or charge.
+  const routePin=await f.asset(owner),routeRoom=await create();
+  const catalogKey='platform-models:v1:'+createHash('sha256').update(f.api.env.SKILL_SESSION_ISSUER).digest('hex');
+  const catalog=await f.redis(['GET',catalogKey]),ledgerBefore=await f.redis(['LLEN','skill:usage:'+owner]);
+  let fenced=false;state.beforeSettle=async raw=>{
+   const next=JSON.parse(catalog);next.revision=(next.revision??0)+1;
+   next.routing={scenes:{},localEndpoints:{},sensitiveCourseIds:[],restrictUsers:true,allowedUserIds:['T001']};
+   await raw(['SET',catalogKey,JSON.stringify(next)]);fenced=true;
+  };
+  const routeTurn=await call(owner,'/conversations/'+routeRoom+'/messages',200,{...command,attachments:[routePin]});
+  const pendingRoute=await f.awaitStatus(owner,routeTurn.taskId,['uncertain']);
+  assert.equal(pendingRoute.status,'uncertain');assert.equal(fenced,true);
+  assert.equal(await f.funds(owner),beforeInvalid);assert.equal(await f.redis(['LLEN','skill:usage:'+owner]),ledgerBefore);
+  assert.equal(state.calls,7);assert.equal((await call(owner,'/conversations/'+routeRoom)).messages.length,1);
+  await f.redis(['SET',catalogKey,catalog]);
+  await f.api.pool.query("UPDATE teaching.conversation_tasks SET lease_until=now()-interval '1 minute' WHERE id=$1",[routeTurn.taskId]);
+  f.teaching.recoverConversations();await delay(250);
+  assert.equal(state.calls,7);assert.equal(await f.funds(owner),beforeInvalid);
   // This same non-owner Web role must still save an eligible ordinary text
   // reply as a private note: immutable source messages do not need write ACL.
   const textRoom=await create();
@@ -104,6 +134,6 @@ test('formal campus private chat: true image wire, paid receipt, cross-device re
   const savedNote=await call('S001b','/resources/'+saved.resourceId+'?revision='+saved.revision);
   assert.deepEqual(savedNote.privateMeta.conversation,noteReply);
   await call('S002','/resources/'+saved.resourceId,404);
-  assert.equal(state.calls,7);
+  assert.equal(state.calls,8);
  }finally{await f.close()}
 });

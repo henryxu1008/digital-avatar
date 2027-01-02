@@ -46,7 +46,7 @@ export async function readVisionOriginal(c:PoolClient,actor:Actor,links:Resource
   parts.push(part);
  }
  const bytes=Buffer.concat(parts,size);
- const descriptor=describeVisionImage(bytes,visionMime(file.name)!);
+ const descriptor=await describeVisionImage(bytes,visionMime(file.name)!);
  if(descriptor.sha256!==file.sha256||descriptor.size!==file.size)fail(409,'图片原件摘要不匹配。');
  return {...descriptor,base64:bytes.toString('base64')};
 }

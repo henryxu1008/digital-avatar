@@ -1,33 +1,37 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
-import {describeVisionImage,verifyVisionTransport} from '../server/vision-input.ts';
+import {describeVisionImage,verifyVisionTransport,estimateVisionInputTokens} from '../server/vision-input.ts';
 import {authorizeVisionRoute,availableVisionModels} from '../server/vision-routing.mjs';
 import {sendMessageSchema} from '../shared/conversation-api.ts';
+import {png,jpeg,webp,badCrcPng,badPixelsPng,animatedPng,animatedWebp} from './vision-images-fixture.mjs';
 
-const bytes=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jKy0AAAAASUVORK5CYII=','base64');
-test('vision transport checks the actual image and binds its hash and dimensions',()=>{
- const expected={sha256:createHash('sha256').update(bytes).digest('hex'),size:bytes.length,mime:'image/png',width:1,height:1};
- assert.deepEqual(describeVisionImage(bytes,'image/png'),expected);
- const image={...expected,base64:bytes.toString('base64')};
- assert.deepEqual(verifyVisionTransport(image,expected),image);
- assert.throws(()=>describeVisionImage(bytes,'image/jpeg'),{status:400});
- assert.throws(()=>describeVisionImage(bytes.subarray(0,-12),'image/png'),{status:400});
- assert.throws(()=>describeVisionImage(Buffer.alloc(5*1024*1024+1),'image/png'),{status:400});
- assert.throws(()=>verifyVisionTransport({...image,width:2},expected),{status:400});
- assert.throws(()=>verifyVisionTransport({...image,base64:image.base64+'\n'},expected),{status:400});
- assert.throws(()=>verifyVisionTransport(image,{...expected,sha256:'0'.repeat(64)}),{status:400});
- assert.throws(()=>verifyVisionTransport(image,{...expected,url:'https://untrusted.invalid/'}),{status:400});
+test('vision transport checks the actual image and binds its hash and dimensions',async()=>{
+ const expected={sha256:createHash('sha256').update(png).digest('hex'),size:png.length,mime:'image/png',width:1,height:1};
+ assert.deepEqual(await describeVisionImage(png,'image/png'),expected);
+ const image={...expected,base64:png.toString('base64')};
+ assert.deepEqual(await verifyVisionTransport(image,expected),image);
+ await assert.rejects(describeVisionImage(png,'image/jpeg'),{status:400});
+ await assert.rejects(describeVisionImage(png.subarray(0,-12),'image/png'),{status:400});
+ await assert.rejects(describeVisionImage(Buffer.alloc(5*1024*1024+1),'image/png'),{status:400});
+ await assert.rejects(verifyVisionTransport({...image,width:2},expected),{status:400});
+ await assert.rejects(verifyVisionTransport({...image,base64:image.base64+'\n'},expected),{status:400});
+ await assert.rejects(verifyVisionTransport(image,{...expected,sha256:'0'.repeat(64)}),{status:400});
+ await assert.rejects(verifyVisionTransport(image,{...expected,url:'https://untrusted.invalid/'}),{status:400});
+ // Reservation depends only on decoded dimensions, not file padding/encoding.
+ assert.equal(estimateVisionInputTokens({...expected,size:4*1024*1024}),estimateVisionInputTokens(expected));
+ assert.ok(estimateVisionInputTokens({...expected,width:4096,height:4096})>estimateVisionInputTokens(expected));
 });
-test('JPEG and WebP original MIME and dimensions are decoded rather than guessed from a filename',()=>{
- const jpg=Buffer.from('/9j/4AAQSkZJRgABAQEAYABgAAD/2wBDAAMCAgMCAgMDAwMEAwMEBQgFBQQEBQoHBwYIDAoMDAsKCwsNDhIQDQ4RDgsLEBYQERMUFRUVDA8XGBYUGBIUFRT/2wBDAQMEBAUEBQkFBQkUDQsNFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBT/wAARCAADAAIDASIAAhEBAxEB/8QAHwAAAQUBAQEBAQEAAAAAAAAAAAECAwQFBgcICQoL/8QAtRAAAgEDAwIEAwUFBAQAAAF9AQIDAAQRBRIhMUEGE1FhByJxFDKBkaEII0KxwRVS0fAkM2JyggkKFhcYGRolJicoKSo0NTY3ODk6Q0RFRkdISUpTVFVWV1hZWmNkZWZnaGlqc3R1dnd4eXqDhIWGh4iJipKTlJWWl5iZmqKjpKWmp6ipqrKztLW2t7i5usLDxMXGx8jJytLT1NXW19jZ2uHi4+Tl5ufo6erx8vP09fb3+Pn6/8QAHwEAAwEBAQEBAQEBAQAAAAAAAAECAwQFBgcICQoL/8QAtREAAgECBAQDBAcFBAQAAQJ3AAECAxEEBSExBhJBUQdhcRMiMoEIFEKRobHBCSMzUvAVYnLRChYkNOEl8RcYGRomJygpKjU2Nzg5OkNERUZHSElKU1RVVldYWVpjZGVmZ2hpanN0dXZ3eHl6goOEhYaHiImKkpOUlZaXmJmaoqOkpaanqKmqsrO0tba3uLm6wsPExcbHyMnK0tPU1dbX2Nna4uPk5ebn6Onq8vP09fb3+Pn6/9oADAMBAAIRAxEAPwD8qqKKKAP/2Q==','base64');
- const webp=Buffer.from('UklGRhoAAABXRUJQVlA4TA4AAAAvCcA/AAcQEf0PRET/Aw==','base64');
- for(const [data,mime,width,height] of [[jpg,'image/jpeg',2,3],[webp,'image/webp',10,256]]){
-  const descriptor=describeVisionImage(data,mime);
+test('JPEG and WebP decoding verifies actual pixel data and format; CRC, truncated and animated originals fail closed',async()=>{
+ for(const [data,mime,width,height] of [[jpeg,'image/jpeg',2,3],[webp,'image/webp',10,8]]){
+  const descriptor=await describeVisionImage(data,mime);
   assert.equal(descriptor.width,width);assert.equal(descriptor.height,height);
-  assert.deepEqual(verifyVisionTransport({...descriptor,base64:data.toString('base64')},descriptor),{...descriptor,base64:data.toString('base64')});
-  assert.throws(()=>describeVisionImage(data.subarray(0,-1),mime),{status:400});
+  assert.deepEqual(await verifyVisionTransport({...descriptor,base64:data.toString('base64')},descriptor),{...descriptor,base64:data.toString('base64')});
+  await assert.rejects(describeVisionImage(data.subarray(0,-1),mime),{status:400});
  }
+ await assert.rejects(describeVisionImage(Buffer.concat([jpeg,jpeg]),'image/jpeg'),{status:400});
+ for(const [data,mime] of [[badCrcPng,'image/png'],[badPixelsPng,'image/png'],[animatedPng,'image/png'],[animatedWebp,'image/webp']])
+  await assert.rejects(describeVisionImage(data,mime),{status:400});
 });
 const a={iss:'https://campus.invalid',sub:'S100',role:'学生端'};
 const rates={inputRate:'1',outputRate:'2'};
@@ -58,7 +62,7 @@ test('vision uses explicit authoritative capability/rate route and existing user
 test('public message accepts only a vision intent and authoritative resource pin, never client image bytes or URLs',()=>{
  const basic={expectedRevision:1,text:'observe',generate:{modelId:9,revision:1,selection:{},vision:true}};
  assert.equal(sendMessageSchema.parse(basic).generate.vision,true);
- for(const bad of [{...basic.generate,vision:'data:image/png;base64,anything'},{...basic.generate,base64:bytes.toString('base64')},
+ for(const bad of [{...basic.generate,vision:'data:image/png;base64,anything'},{...basic.generate,base64:png.toString('base64')},
    {...basic.generate,imageUrl:'https://untrusted.invalid/image'}]){
   assert.equal(sendMessageSchema.safeParse({...basic,generate:bad}).success,false);
  }
