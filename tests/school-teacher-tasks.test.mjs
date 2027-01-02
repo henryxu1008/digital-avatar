@@ -50,6 +50,15 @@ test('teacher paperless tasks: shared registration, original gateway debit, inde
  assert.equal((await register(randomUUID(),{},'S001')).status,403);
  assert.equal((await register(randomUUID(),{sources:[{...refs[0],revision:2}]})).status,409);
  assert.equal((await register(record.id,{digest:'1'.repeat(64)})).status,409);
+ // Other devices can create more tasks while the original tab is offline.
+ // A paginated list cannot prove that the original task has been revoked.
+ const otherTasks=Array.from({length:31},()=>randomUUID());
+ await pool.query(`INSERT INTO teaching.teacher_task_refs (iss,teacher_id,course_id,id,mode,model_id,model_revision,digest,sources,created_at)
+  SELECT r.iss,r.teacher_id,r.course_id,x.id,r.mode,r.model_id,r.model_revision,repeat(md5(x.id::text),2),r.sources,r.created_at+interval '1 second'
+  FROM teaching.teacher_task_refs r CROSS JOIN unnest($2::uuid[]) AS x(id) WHERE r.id=$1`,[record.id,otherTasks]);
+ assert.ok(!(await request(owner,path)).data.items.some(row=>row.id===record.id));
+ assert.equal((await request(owner,path+'/'+record.id)).data.id,record.id);
+ await pool.query('DELETE FROM teaching.teacher_task_refs WHERE id=ANY($1::uuid[])',[otherTasks]);
  const wallet='wallet:units:'+owner;
  const issuer=createHash('sha256').update(env.SKILL_SESSION_ISSUER).digest('hex');
  await redis(['SET','platform-models:v1:'+issuer,JSON.stringify({ids:[modelId]})]);
