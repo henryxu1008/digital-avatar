@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {once} from 'node:events';
 import http from 'node:http';
 import {createHash,randomUUID} from 'node:crypto';
+import {openMemory} from '../server/memory-service.mjs';
 import {executeLibrary} from '../server/teaching/library-graph.ts';
 import {beginResourceFile,putResourcePart,completeResourceFile} from '../server/teaching/resource-uploads.ts';
 import {executeResource} from '../server/teaching/resource-write.ts';
@@ -36,6 +37,7 @@ async function authenticSchool(t,strictReply){
  for(const account of roster.accounts)if(['S001','S002'].includes(account.id)){
   account.oidcSubject=account.id;account.oidcPermissions=['memory:use'];
  }
+ if(strictReply)roster.accounts.push({id:'A001',name:'知识管理员',role:'管理端',enabled:true});
  await replaceRoster(pool,roster);
  let supplierCalls=0;
  const unavailable=async()=>{supplierCalls++;throw Error('Fixture must never call a provider')};
@@ -56,6 +58,9 @@ async function authenticSchool(t,strictReply){
    [sub,await createSchoolSession(runtime,iss,sub,600)])));
   const {avatarId}=await executeAvatar(runtime,sessions.S001.actor,randomUUID(),{kind:'create',body:avatarFields});
   if(strictReply){
+   const mem=openMemory(undefined,iss,env.SKILL_SESSION_AUDIENCE,runtime,true);
+   const actor=sessions.S001.actor;
+   await mem(actor,{op:'interaction-consent',owner:actor.sub,role:actor.role,enabled:true,version:0},()=>assert.fail('no memory inference'),true);
    const m={iss,sub:'A001',role:'管理端',permissions:['knowledge:manage'],courseIds:[]};
    const {libraryId}=await executeLibrary(runtime,m,randomUUID(),{kind:'create',body:{scope:'official',name:'课本',intro:'',enabled:true,visibility:'public',entries:[],entities:[],relations:[],expectedRevision:0}});
    const bytes=Buffer.from(strictReply.text),sha256=createHash('sha256').update(bytes).digest('hex');
@@ -110,16 +115,16 @@ test('actual school home: selecting an owned persona and asking an unsupported q
 
 test('school avatar test restores only its original settled turn on refresh, without replay or a local debit',{timeout:180000},async t=>{
  const fixture={text:'光合作用通过叶绿素吸收光能产生有机物。',started:Promise.withResolvers(),release:Promise.withResolvers()};
- const school=await authenticSchool(t,fixture);let page;
+ const school=await authenticSchool(t,fixture);let page,diag;
  try{
-  const {openPage,state}=await freeBrowser(t,school,{schoolTransport:school});
+  const {openPage,state}=await freeBrowser(t,school,{schoolTransport:school});diag=state;
   page=await openPage('S001','学生端/学习驾驶仓',1440);
   const sidebar=page.getByRole('navigation',{name:'学生端导航'});
   await sidebar.getByRole('button',{name:'我的分身',exact:true}).click();
   const list=sidebar.getByRole('button',{name:'分身列表',exact:true});if(await list.isVisible())await list.click();
   const card=page.locator('.personal-avatar-card').filter({hasText:school.avatarFields.name});
   const button=card.getByRole('button',{name:'对话测试',exact:true});await button.waitFor({timeout:50000});await button.click();
-  const dialog=page.getByRole('dialog',{name:'分身对话测试'}),question='课本中的光合作用是什么？';
+  const dialog=page.getByRole('dialog',{name:'分身对话测试'}),question='光合作用是什么？';
   await dialog.getByLabel('测试消息').fill(question);await dialog.getByRole('button',{name:'发送',exact:true}).click();
   await Promise.race([fixture.started.promise,dialog.getByRole('alert').waitFor({timeout:50000}).then(async()=>assert.fail(await dialog.getByRole('alert').textContent()))]);
   const stored=await page.evaluate(()=>Object.fromEntries(Object.entries(sessionStorage).filter(([k])=>k.includes('receipt-v1')&&k.includes('selftest'))));
@@ -128,6 +133,7 @@ test('school avatar test restores only its original settled turn on refresh, wit
   await page.setViewportSize({width:390,height:844});await page.reload({waitUntil:'domcontentloaded'});await dialog.waitFor({timeout:50000});
   fixture.release.resolve();await dialog.getByText(fixture.text,{exact:true}).waitFor({timeout:50000});
   await dialog.getByText(question,{exact:true}).waitFor();await dialog.getByText(/本轮扣除 0.2500 积分/).waitFor();
+  assert.equal(await page.evaluate(()=>Object.keys(sessionStorage).filter(k=>k.includes('receipt-v1')&&k.includes('selftest')).length),0);
   assert.equal(school.supplierCalls(),1);assert.equal(state.submitted,1);
   const {rows:[task]}=await school.api.pool.query('SELECT id,room_id,plan,points FROM teaching.conversation_tasks');
   assert.equal(task.plan.avatarTest,true);assert.equal(Number(task.points),0.25);
@@ -139,5 +145,6 @@ test('school avatar test restores only its original settled turn on refresh, wit
   await assert.rejects(readTask(school.runtime,school.sessions.S001.actor,task.id,0),e=>[403,404,409].includes(e.status));
   const withdrawn=await readRoom(school.runtime,school.sessions.S001.actor,task.room_id);assert.ok(withdrawn.messages.every(m=>m.redacted));
   assert.equal(school.supplierCalls(),1);assert.deepEqual(state.failures,[]);
- }finally{fixture.release.resolve();await page?.close();await school.close()}
+ }catch(e){throw Error(e.message+' // '+JSON.stringify(diag?.network.slice(-16))+' // '+(page?(await page.locator('body').innerText()).slice(-1000):''),{cause:e})}
+ finally{fixture.release.resolve();await page?.close();await school.close()}
 });

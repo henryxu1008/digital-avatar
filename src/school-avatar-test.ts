@@ -3,13 +3,13 @@ import {conversationModelsSchema,conversationReceiptSchema,conversationSchema,co
 import type {Avatar} from './identity';
 import {request} from './remote-teaching/client';
 import {schoolCommand,followSchoolTask} from './school-conversations';
-import {rememberPointer} from './recovery-pointer';
+import {schoolTestModel} from './avatar-test-recovery';
 
 type Pin=NonNullable<Avatar['school']>;
 const stale=()=>Error('原测试记录不匹配或已失效，请重新核对。');
-export async function startSchoolAvatarTest(me:Me,pin:Pin,scope:string,text:string,preferred:number|undefined,room:Room|undefined,signal:AbortSignal){
+export async function startSchoolAvatarTest(me:Me,pin:Pin,scope:string,text:string,preferred:number|undefined,room:Room|undefined,signal:AbortSignal,onReserved:(key:string)=>void){
  const {items}=await request(roomsPath+'/models',conversationModelsSchema,me,signal);
- const model=items.find(m=>m.modelId===preferred)??(items.length===1?items[0]:undefined);
+ const model=schoolTestModel(items,preferred);
  if(!model)throw Error('没有匹配的已授权模型，请核对模型和路由配置。');
  if(room&&(!room.avatarTest||room.personalAvatarId!==pin.avatarId||room.ownerId!==me.userId||room.isGroup||room.archivedAt))throw stale();
  const generate={modelId:model.modelId,revision:model.revision,avatarTest:true as const,selection:{knowledgeOnly:true as const,avatar:{
@@ -20,12 +20,12 @@ export async function startSchoolAvatarTest(me:Me,pin:Pin,scope:string,text:stri
   if(created&&created.requestId!==creation)throw stale();
   const roomId=room?.conversationId??created!.conversationId;
   signal.throwIfAborted();
-  rememberPointer(scope,key); // before dispatch, not after the response
+  onReserved(key); // before dispatch, not after the response
   const r=await request(roomsPath+'/'+roomId+'/messages',conversationReceiptSchema,me,signal,{id:key,command:{kind:'conversation',body}});
   if(r.requestId!==key||r.conversationId!==roomId||!r.taskId||r.revision!==body.expectedRevision+1)throw stale();
   return r;
  },signal);
- rememberPointer(scope,accepted.requestId);
+ signal.throwIfAborted();onReserved(accepted.requestId);
  return accepted.requestId;
 }
 // GETs only, including queued/uncertain tasks. Never resend an inference or settle a local wallet.

@@ -11,7 +11,8 @@ try{
  await p.goto(origin);await button(p,'学生端').click();await button(p,'校园账号').click();
  await p.getByLabel('校园账号',{exact:true}).fill('S001');await p.getByPlaceholder('请输入密码').fill('Student@2026');await button(p,'登录').click();
  await button(p,'退出登录').waitFor();
- const requests=[];let fail=false,releaseFirst;
+ const requests=[];let fail=false,releaseFirst;const held=Promise.withResolvers(),entered=Promise.withResolvers();
+ const pointers=()=>p.evaluate(()=>Object.keys(sessionStorage).filter(k=>k.includes("receipt-v1")&&k.includes("local-test")).length);
  const firstGate=new Promise(resolve=>{releaseFirst=resolve});
  const voiceCalls=[];
  await p.route('**/api/avatar-voice',async route=>{
@@ -27,6 +28,7 @@ try{
   if(body.action==='course-ai-available')return route.fulfill({json:{managed:true,configs:[{modelId:987,model:'test-model',revision:1,enabled:true,inputRate:'1',outputRate:'2'}]}});
   assert.equal(body.action,'avatar-test-chat');assert.match(route.request().headers().accept,/text\/event-stream/);requests.push(body);
   if(requests.length===1)await firstGate;
+  if(body.messages.at(-1).content==="停止测试"){entered.resolve();await held.promise;return route.abort().catch(()=>{})}
   await route.fulfill({status:fail?500:200,json:fail?{error:'模型调用失败'}:{text:'测试回复\n\n1. **核心观点**\n   - 解释内容\n2. **应用案例**',model:'test-model',inputTokens:10,outputTokens:20}});
  });
  const fixture=await p.evaluate(async s=>{
@@ -61,9 +63,9 @@ try{
  assert.equal(await dialog.getByText('核心观点',{exact:true}).count(),1);
  await input.fill('第二问');await button(dialog,'发送').click();await dialog.getByText('测试回复',{exact:true}).nth(1).waitFor();
  assert(requests[0].context.includes('回答必须列出三个要点'));
- assert.equal(requests.length,2);assert(requests[1].messages.some(m=>m.content==='第一问'));
+ assert.equal(await pointers(),0);assert.equal(requests.length,2);assert(requests[1].messages.some(m=>m.content==='第一问'));
  fail=true;await input.fill('失败测试');await button(dialog,'发送').click();await dialog.getByRole('alert').waitFor();
- const account=(await readPersistedStore(p)).personal.S001;
+ assert.equal(await pointers(),1);const account=(await readPersistedStore(p)).personal.S001;
  const result={points:account.points,entries:account.ledger.filter(l=>l.reason.startsWith('分身对话测试'))};
  assert.equal(result.entries.length,2);assert.equal(Math.round((initial-result.points)*10000),1000);assert.equal(result.entries[0].amount,-0.05);
  await dialog.getByText('关联声音 · 清晰声音').waitFor();
@@ -75,6 +77,9 @@ try{
  assert(requests.at(-1).messages.at(-1).content.includes('财政支出资料正文'));
  await p.waitForTimeout(500);
  assert(voiceCalls.some(c=>c.action==='preview'&&c.avatarId&&c.id==='official-1'));
+ await input.fill('停止测试');await button(dialog,'发送').click();await entered.promise;assert.equal(await pointers(),1);
+ await button(dialog,'停止等待').click();held.resolve();assert.equal(await pointers(),0);
  await button(dialog,'关闭对话测试').click();assert.equal(await dialog.count(),0);
+ await p.reload();await button(p.locator('.personal-avatar-card').first(),'对话测试').waitFor();assert.equal(await dialog.count(),0);
  console.log('Avatar test dialogue, context and billing passed');
 }finally{if(browser)await browser.close();await server.close()}
