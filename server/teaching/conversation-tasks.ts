@@ -88,6 +88,10 @@ export function readTask(pool:Pool,a:Actor,id:string,after:number,policy?:Public
   if(!j)return missing();
   const {room}=await accessRoom(c,a,j.room_id,true);
   if(!room.isGroup)await authorizeConversationAgent(c,a,j.plan.selection,policy);
+  if(j.plan.avatarTest){
+   if(!taskSession(a)||!j.session_ref||a.sub!==j.author_id||a.role!==j.author_role||!room.avatarTest||!j.plan.selection.knowledgeOnly)return missing();
+   await verifyTaskSession(c,a,j.session_ref);
+  }
   if(!j.plan.market&&!j.attachments)return missing();
   if(j.attachments)await authorizeMessageFiles(c,a,j.attachments,policy);
   if(j.plan.vision){
@@ -110,7 +114,7 @@ export function readTask(pool:Pool,a:Actor,id:string,after:number,policy?:Public
   // while a final batch is buffered, even if generation has already ended.
   const lastSeq=events.at(-1)?.seq??after;
   const status=events.length===128&&events.at(-1)?.kind!==j.status?'running':j.status;
-  return {taskId:id,status,events,lastSeq,outcome:j.references_used?.outcome,points:j.points===null?undefined:Number(j.points)};
+  return {taskId:id,status,events,lastSeq,...(j.plan.avatarTest?{avatarTest:j.plan.selection.avatar}:{}),outcome:j.references_used?.outcome,points:j.points===null?undefined:Number(j.points)};
  });
 }
 
@@ -319,7 +323,7 @@ async function processJob(pool:Pool,config:ConversationConfig,policy:Publication
   const {points}=result;
   const used=j.references_used!;
   const references={...used,citations:used.citations.filter((_,i)=>citations?.includes('D'+(i+1)))};
-  const memoryRealm=j.iss===config.issuer&&!j.course_id&&!j.plan.market&&!j.plan.personalStudio&&j.plan.selection.avatar?config.interactionRealm:undefined;
+  const memoryRealm=j.iss===config.issuer&&!j.course_id&&!j.plan.market&&!j.plan.personalStudio&&!j.plan.avatarTest&&j.plan.selection.avatar?config.interactionRealm:undefined;
   await inTransaction(pool,async c=>{
    if(memoryRealm)await lockMemoryRealm(c,memoryRealm);
    await authorize(c,j,config,policy);

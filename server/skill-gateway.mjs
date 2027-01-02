@@ -1252,8 +1252,26 @@ async function syncMarketServices(b,actor,db){
  if(await db(['SET',key,JSON.stringify(b.services)])!=='OK')throw fail(503,'发布目录保存失败。');
  return {count:b.services.length};
 }
+async function demoTestReceipt(b,actor,env,db){
+ const missing=()=>fail(404,'没有匹配的已结算测试回执。');
+ if(env.SCHOOL_OIDC_ISSUER||!['avatar-test-chat','review-ai-chat'].includes(b.kind)||
+  (b.kind==='review-ai-chat'?!canReviewServices(actor):!['学生端','教师端'].includes(actor.role)))throw missing();
+ if(typeof b.id!=='string'||!/^[-\w]{16,80}$/.test(b.id)||typeof b.testScope!=='string'||!/^[a-f0-9]{64}$/.test(b.testScope))throw missing();
+ const raw=await db(['GET','general-ai:receipt:'+actor.sub+':'+b.id]);
+ const r=raw&&JSON.parse(raw),binding=r?.testBinding;
+ if(!binding||binding.kind!==b.kind||binding.scope!==b.testScope||binding.actor!==actor.sub||binding.role!==actor.role||binding.issuer!==actor.iss)throw missing();
+ const indexRaw=await db(['GET','platform-models:v1:'+hash(actor.iss).toString('hex')]),index=indexRaw&&JSON.parse(indexRaw);
+ const configRaw=await db(['GET','course-ai:config:'+binding.modelId]),config=configRaw&&JSON.parse(configRaw);
+ const listed=index?.configs?.find(c=>c.modelId===binding.modelId);
+ enforceRoute(index,actor,{action:b.kind,modelId:binding.modelId,revision:binding.revision});
+ if(!listed?.enabled||listed.revision!==binding.revision||!config?.enabled||config.managedFingerprint!==binding.fingerprint||
+  config.managedIssuer!==hash(actor.iss).toString('hex')||config.revision!==binding.revision||!Number.isFinite(r.points))throw missing();
+ // The demo's product/knowledge source is browser-local. Never disclose response text or re-settle on its assertion.
+ return {id:b.id,kind:b.kind,points:r.points};
+}
 async function generalAIChat(b,actor,env,db,fetcher,onModel,stream,deadline){
  const review=b.action==='review-ai-chat';
+ if(env.SCHOOL_OIDC_ISSUER&&(review||b.action==='avatar-test-chat'))throw fail(403,'校园分身测试须使用已授权的个人分身会话。');
  const market=b.action==='market-ai-chat';
  if(review?!canReviewServices(actor):market?!['学生端','教师端','访客端'].includes(actor.role):!['学生端','教师端'].includes(actor.role))throw fail(403,'无权执行此对话。');
  const avatarTest=b.action==='avatar-test-chat'||review||market;
@@ -1296,8 +1314,11 @@ async function generalAIChat(b,actor,env,db,fetcher,onModel,stream,deadline){
     hasRetrievedSources:context.includes('以下 JSON 为本轮检索结果')||context.includes('【本轮检索资料】')}));
   }
  }
- const digest=hash(JSON.stringify([...(review||market?[b.action]:[]),...(market?[b.serviceId,b.serviceVersion]:[]),b.modelId,b.revision,b.messages,...(b.context!==undefined?[b.context]:[])])).toString('hex');
- function saved(raw){const receipt=JSON.parse(raw);if(receipt.digest!==digest)throw fail(409,'请求编号已被使用。');return receipt}
+ const testBinding=(review||b.action==='avatar-test-chat')&&b.testScope!==undefined?{
+  kind:b.action,scope:b.testScope,actor:actor.sub,role:actor.role,issuer:actor.iss,modelId:b.modelId,revision:b.revision,fingerprint:config.managedFingerprint}:undefined;
+ if(testBinding&&(typeof b.testScope!=='string'||!/^[a-f0-9]{64}$/.test(b.testScope)))throw fail(400,'测试范围无效。');
+ const digest=hash(JSON.stringify([...(testBinding?[testBinding]:[]),...(review||market?[b.action]:[]),...(market?[b.serviceId,b.serviceVersion]:[]),b.modelId,b.revision,b.messages,...(b.context!==undefined?[b.context]:[])])).toString('hex');
+ function saved(raw){const {testBinding:_,...receipt}=JSON.parse(raw);if(receipt.digest!==digest)throw fail(409,'请求编号已被使用。');return receipt}
  if(previous)return saved(previous);
  if(stream?.control)return stream.recover(db,receiptKey,lockKey,digest,saved);
  const holdId=id+':'+randomBytes(16).toString('hex'),lease=JSON.stringify({digest,holdId,streaming:!!stream});
@@ -1375,7 +1396,7 @@ async function generalAIChat(b,actor,env,db,fetcher,onModel,stream,deadline){
    const catalog=await db(['GET',serviceKey]);
    if(!(catalog?JSON.parse(catalog):[]).some(s=>JSON.stringify(s)===JSON.stringify(service)))throw fail(409,'发布服务已更新，本次不扣平台积分。');
   }
-  const units=unitsFor(result.inputTokens,result.outputTokens),receipt={...result,...(avatarTest?{requestMs}:{}),digest,points:units/10000,inputRate:serviceRates.inputRate,outputRate:serviceRates.outputRate};
+  const units=unitsFor(result.inputTokens,result.outputTokens),receipt={...result,...(testBinding?{testBinding}:{}),...(avatarTest?{requestMs}:{}),digest,points:units/10000,inputRate:serviceRates.inputRate,outputRate:serviceRates.outputRate};
   const entry=JSON.stringify({id,userId:actor.sub,routingEvidence,model:config.model,...(market?marketEvidence(service,config):{}),kind:market?'market-ai-chat':review?'review-ai-chat':avatarTest?'avatar-test-chat':'general-chat',account:review?'平台':'个人',inputRate:serviceRates.inputRate,outputRate:serviceRates.outputRate,inputTokens:result.inputTokens,outputTokens:result.outputTokens,units,time:new Date().toISOString()});
   stream?.signal.throwIfAborted();
   const keys=[receiptKey,'skill:usage','skill:usage:'+actor.sub];
@@ -1396,7 +1417,7 @@ async function generalAIChat(b,actor,env,db,fetcher,onModel,stream,deadline){
   // Successful settlement already removes the reservation atomically.
   if(Number(settled[0])===1)reserved=false;
   if(!stream&&Number(settled[0])===1)await partial.clear();
-  return Number(settled[0])===2?saved(settled[1]):receipt;
+  return Number(settled[0])===2?saved(settled[1]):testBinding?saved(JSON.stringify(receipt)):receipt;
  }finally{
   if(reserved)await db(['EVAL',releaseScript,2,wallet,holdKey,holdId]).catch(()=>{});
   await db(['EVAL',unlockRequestScript,1,lockKey,lease]).catch(()=>{});
@@ -1901,6 +1922,7 @@ export function createSkillGateway({env=process.env,fetcher=fetch,redis,teaching
     if(req.method==='POST'&&req.body?.image!==undefined&&req.body?.action==='course-ai-knowledge-graph')throw fail(400,'请使用已授权课程资料，不能直接提交浏览器页面图片。');
    if(req.method==='POST'&&req.body?.action==='platform-model-catalog')
     return reply(200,await publishedModelCatalog(actor,db));
+   if(req.method==='POST'&&req.body?.action==='avatar-test-receipt')return reply(200,await demoTestReceipt(req.body,actor,env,db));
    if(['general-ai-chat','avatar-test-chat','review-ai-chat','market-ai-chat','course-ai-chat'].includes(request?.action)){
     const result=await chatStreams(req,headers,stream=>request.action==='course-ai-chat'?
      courseAIAction(request,actor,env,db,fetcher,{deadline,onModel:req.onModel,courseChat:req.courseChat,stream}):

@@ -15,7 +15,13 @@ import {runtimeValues} from './runtime-settings';
 import {skillsFor} from './student-skills';
 import {isInstructionSkill,grsaiSkillInstruction} from './grsai-skill-text';
 import {avatarTestQuote,avatarTestEstimate,avatarTestReceipt,settleAvatarTest} from './avatar-test-billing';
-import {courseAIAvailable} from './course-ai-gateway';
+import {avatarTestScope,demoTestScope} from './avatar-test-recovery';
+import {readPointer,rememberPointer,forgetPointer} from './recovery-pointer';
+import {schoolSession} from './school-session';
+import {startSchoolAvatarTest,readSchoolAvatarTest} from './school-avatar-test';
+import {avatarBlocked} from './avatar-moderation';
+import type {Room} from '../shared/conversation-api';
+import {courseAIAvailable,courseAIGateway} from './course-ai-gateway';
 import {managedChatTurn} from './managed-chat-turn';
 import {ChatStreamPreview,useChatPreview} from './chat-stream-preview';
 import {creditsChanged,remoteAccountCredits} from './account-credits-client';
@@ -29,7 +35,7 @@ import {ModelTestResponse} from './model-test-response';
 import {ArrowUp,Coins,MessageSquareText,ShieldAlert,Sparkles,Square,Volume2,VolumeX,X} from 'lucide-react';
 import './avatar-test-dialog.css';
 
-type Message={role:'user'|'assistant';content:string;cost?:number;attachment?:string;prompt?:string;seconds?:number};
+type Message={silent?:boolean;role:'user'|'assistant';content:string;cost?:number;attachment?:string;prompt?:string;seconds?:number};
 type Pending={question:string;file:File|null;failed:boolean};
 export function AvatarTestDialog({store,user,avatar,setStore,onClose,review,conversationMode=false}:{store:Store;user:User;avatar:Avatar;setStore:Dispatch<SetStateAction<Store>>;onClose:()=>void;review?:{owner:User;product:TrainingProduct};conversationMode?:boolean}){
  const [messages,setMessages]=useState<Message[]>([]),[input,setInput]=useState(''),[error,setError]=useState(''),[sending,setSending]=useState(false);
@@ -37,6 +43,8 @@ export function AvatarTestDialog({store,user,avatar,setStore,onClose,review,conv
  const [pending,setPending]=useState<Pending|null>(null);
  const stream=useChatPreview();
  const owner=JSON.stringify([user.id,avatar.id,review?.owner.id,review?.product.id,review?.product.updatedAt]);
+ const scope=avatarTestScope(store,user,avatar,review),school=!!(store.school||schoolSession);
+ const testRoom=useRef<Room|undefined>(undefined),[restoreTick,setRestoreTick]=useState(0),[unconfirmed,setUnconfirmed]=useState(false);
  const [phase,setPhase]=useState(''),[elapsed,setElapsed]=useState(0);
  const availableCache=useRef<{expires:number;controller:AbortController;promise:ReturnType<typeof courseAIAvailable>}|null>(null);
  const getAvailable=useCallback(()=>{
@@ -47,16 +55,61 @@ export function AvatarTestDialog({store,user,avatar,setStore,onClose,review,conv
   void promise.catch(()=>{if(availableCache.current?.promise===promise)availableCache.current=null});
   return promise;
  },[]);
- const replies=useMemo(()=>messages.map((m,i)=>({id:'test-'+i,role:m.role,text:m.content})),[messages]);
+ const replies=useMemo(()=>messages.flatMap((m,i)=>m.silent?[]:[{id:'test-'+i,role:m.role,text:m.content}]),[messages]);
  const reader=useReplyReadAloud(replies,review?{reviewVoice:{ownerId:review.owner.id,avatarId:avatar.id}}:{avatarId:avatar.id});
  const latest=useRef(store);latest.current=store;
  const abort=useRef<AbortController|null>(null),log=useRef<HTMLDivElement>(null),composer=useRef<HTMLTextAreaElement>(null);
  const quote=review?{...serviceReviewTestQuote(store,user,review.owner,review.product),balance:undefined,error:undefined}:avatarTestQuote(store,user,avatar.id);
  const stop=useCallback(()=>{abort.current?.abort();availableCache.current?.controller.abort();availableCache.current=null},[]);
- const close=()=>{if(sending&&!window.confirm('正在等待模型回复，确定关闭测试？'))return;stop();onClose()};
+ const close=()=>{if(sending&&!window.confirm('正在等待模型回复，确定关闭测试？'))return;stop();const key=readPointer(scope);if(key)forgetPointer(scope,key);onClose()};
  const dialog=useDialogKeyboard(true,close);
  useEffect(()=>stop,[stop]);
- useEffect(()=>{void getAvailable().catch(()=>{})},[getAvailable]);
+ useEffect(()=>{if(!school)void getAvailable().catch(()=>{})},[getAvailable,school]);
+ useEffect(()=>{
+  const key=readPointer(scope);
+  if(!scope||!key)return;
+  const c=new AbortController();abort.current=c;setSending(true);setUnconfirmed(false);setError('');setPhase('正在核对原测试记录');
+  const run=async()=>{
+   if(school){
+    const me=latest.current.school,pin=avatar.school;
+    if(!me||!pin||review||avatarBlocked(latest.current,user.id,avatar.id))throw Error('当前分身不可用。');
+    const r=await readSchoolAvatarTest(me,pin,key,c.signal,()=>{});
+    c.signal.throwIfAborted();
+    if(contentBlocked(latest.current,r.answer,'对话输出'))throw Error('原回复未通过当前内容安全规则。');
+    testRoom.current=r.room;
+    setMessages([{role:'user',content:r.question,silent:true},{role:'assistant',content:r.answer,cost:r.cost,silent:true}]);
+   }else{
+    if(review?!serviceReviewTestQuote(latest.current,user,review.owner,review.product):!avatarTestQuote(latest.current,user,avatar.id).model)throw Error('当前测试已不可用。');
+    const kind=review?'review-ai-chat':'avatar-test-chat';
+    const r=await courseAIGateway<{id:string;kind:string;points:number}>('avatar-test-receipt',{kind,id:key,testScope:await demoTestScope(scope)},c.signal);
+    c.signal.throwIfAborted();if(r.id!==key||r.kind!==kind||!Number.isFinite(r.points)||r.points<0)throw Error('原回执不匹配。');
+    setError('原测试已结算：'+r.points.toFixed(4)+' 积分。演示环境不恢复正文，也不会再次生成。');
+   }
+  };
+  void run().catch(()=>{if(!c.signal.aborted){setError('尚不能核对原测试记录。未重新生成，也未再次扣费。');setUnconfirmed(true)}})
+   .finally(()=>{if(abort.current===c){abort.current=null;setSending(false)}});
+  return ()=>{c.abort();if(abort.current===c)abort.current=null};
+ },[scope,restoreTick]);
+ async function sendSchool(){
+  const me=latest.current.school,pin=avatar.school,text=input.trim();
+  if(!me||!pin||!scope||review||me.userId!==user.id||avatarBlocked(latest.current,user.id,avatar.id)){setError('当前校园身份或分身不可用。');return}
+  if(abort.current||listening||!text||unconfirmed)return;
+  if(file||contentBlocked(latest.current,text,'对话输入')){setError('请仅输入符合规则的问题。');return}
+  const c=new AbortController();abort.current=c;setSending(true);setError('');setPending({question:text,file:null,failed:false});setPhase('模型正在生成回复');
+  const before=readPointer(scope);
+  try{
+   const preferred=avatarTestQuote(latest.current,user,avatar.id,text).model?.id;
+   const key=await startSchoolAvatarTest(me,pin,scope,text,preferred,testRoom.current,c.signal);
+   const r=await readSchoolAvatarTest(me,pin,key,c.signal,stream.onDelta);
+   c.signal.throwIfAborted();
+   if(contentBlocked(latest.current,r.answer,'对话输出'))throw Error('原回复未通过当前内容安全规则。');
+   testRoom.current=r.room;setInput('');setPending(null);
+   setMessages(old=>[...old,{role:'user',content:r.question},{role:'assistant',content:r.answer,cost:r.cost}]);creditsChanged();
+  }catch(e){if(!c.signal.aborted)setError(e instanceof Error?e.message:'无法核对本轮结果。');
+   const current=readPointer(scope);setUnconfirmed(!!current&&before!==current);setPending(null);
+  }finally{if(abort.current===c){stream.clear();abort.current=null;setSending(false)}}
+ }
+
  useEffect(()=>{
   if(!sending)return;
   const start=performance.now();setElapsed(0);
@@ -75,6 +128,8 @@ export function AvatarTestDialog({store,user,avatar,setStore,onClose,review,conv
   if(!review)creditsChanged();
  }
  async function send(){
+  if(unconfirmed)return;
+  if(school){await sendSchool();return}
   if(review){await sendReview();return}
   const text=input.trim(),question=text||'请总结附件内容',q=avatarTestQuote(latest.current,user,avatar.id,question);
   if((!text&&!file)||abort.current||listening)return;
@@ -116,7 +171,7 @@ export function AvatarTestDialog({store,user,avatar,setStore,onClose,review,conv
    const history=messages.slice(-24).map(({role,content,prompt})=>({role,content:prompt||content}));
    while(history.length>=2&&history.reduce((n,m)=>n+m.content.length,0)+prompt.length>60000)history.splice(0,2);
    setPhase('模型正在生成回复');
-   const turn=await managedChatTurn(owner,'avatar-test-chat',{modelId:q.model.id,revision:managed.revision,context:system,messages:[...history,{role:'user',content:prompt}]},controller.signal,stream.onDelta);
+   const turn=await managedChatTurn(owner,'avatar-test-chat',{modelId:q.model.id,revision:managed.revision,testScope:await demoTestScope(scope!),context:system,messages:[...history,{role:'user',content:prompt}]},controller.signal,stream.onDelta,undefined,async id=>rememberPointer(scope,id));
    if(controller.signal.aborted)return;
    const {result}=turn;
    setPhase('正在结算积分');
@@ -168,7 +223,7 @@ export function AvatarTestDialog({store,user,avatar,setStore,onClose,review,conv
    const context=request[0].content;
    if(context.length>24000)throw Error('服务配置超出测试上下文长度。');
    setPhase('模型正在生成回复');
-   const turn=await managedChatTurn(owner,'review-ai-chat',{modelId:q.model.id,revision:managed.revision,context,messages:request.slice(1)},controller.signal,stream.onDelta);
+   const turn=await managedChatTurn(owner,'review-ai-chat',{modelId:q.model.id,revision:managed.revision,testScope:await demoTestScope(scope!),context,messages:request.slice(1)},controller.signal,stream.onDelta,undefined,async id=>rememberPointer(scope,id));
    if(controller.signal.aborted)return;
    const {id,result}=turn;
    setPhase('正在记录平台用量');
@@ -190,11 +245,11 @@ export function AvatarTestDialog({store,user,avatar,setStore,onClose,review,conv
    </header>
    <div className="avatar-test-voice"><span><Volume2 size={15}/> {reader.loading?'加载关联声音…':reader.supported?'关联声音 · '+reader.avatarVoiceName:'尚未关联可用声音'}</span>
     {review&&reader.catalogError&&<button type="button" title={reader.catalogError} onClick={reader.reload}>重新加载声音</button>}
-    <div className="avatar-test-voice-actions"><span className="avatar-test-balance"><Coins size={15}/> {review?'平台测试用量':<>可用积分 <b>{quote.balance?.toFixed(4)??'—'}</b></>}</span>
+    <div className="avatar-test-voice-actions"><span className="avatar-test-balance"><Coins size={15}/> {school?'按校园回执结算':review?'平台测试用量':<>可用积分 <b>{quote.balance?.toFixed(4)??'—'}</b></>}</span>
      <button type="button" aria-pressed={reader.automatic} disabled={!reader.supported} onClick={()=>{if(reader.automatic)reader.stop();reader.setAutomatic(!reader.automatic)}}>{reader.automatic?<Volume2 size={15}/>:<VolumeX size={15}/>} {reader.automatic?'关闭语音播放':'开启语音播放'}</button></div>
    </div>
    {reader.notice&&<VoiceNotice notice={reader.notice} onDismiss={reader.dismissNotice}/>}
-   {quote.error&&<div role="status" className="avatar-test-notice"><ShieldAlert size={17}/><span>{quote.error}</span></div>}
+   {!school&&quote.error&&<div role="status" className="avatar-test-notice"><ShieldAlert size={17}/><span>{quote.error}</span></div>}
    <div className="avatar-test-log" ref={log} role="log" aria-label="测试聊天记录" onScroll={e=>{const el=e.currentTarget;nearBottom.current=el.scrollHeight-el.scrollTop-el.clientHeight<72}}>
     {!messages.length&&!pending&&<div className="avatar-test-empty"><div className="avatar-test-emblem" aria-hidden="true"><MessageSquareText size={30} strokeWidth={1.6}/><Sparkles className="avatar-test-spark" size={15}/></div><b>{conversationMode?'开始对话':'开始测试对话'}</b><p>{conversationMode?'输入问题，与当前个人分身交流。':'输入问题，体验当前分身的回答与表达风格。'}</p>
      <div className="avatar-test-starters" aria-label="快捷提问">{['介绍你的主要能力','举一个相关案例'].map(q=><button key={q} type="button" onClick={()=>{setInput(q);composer.current?.focus()}}>{q}</button>)}</div>
@@ -208,11 +263,12 @@ export function AvatarTestDialog({store,user,avatar,setStore,onClose,review,conv
    </div>
    <form className="avatar-test-compose" onSubmit={e=>{e.preventDefault();void send()}}>
     {error&&<p className="avatar-test-error" role="alert">{error}</p>}
+    {unconfirmed&&<div className="avatar-test-recovery"><button type="button" onClick={()=>setRestoreTick(n=>n+1)}>核对原测试记录</button><button type="button" onClick={()=>{const key=readPointer(scope);if(key)forgetPointer(scope,key);setUnconfirmed(false);setInput('');setError('')}}>放弃此恢复记录</button></div>}
     <div className="avatar-test-input-box"><textarea ref={composer} aria-label="测试消息" data-dialog-initial-focus value={input} maxLength={2000} placeholder="输入你的问题…" onChange={e=>setInput(e.target.value)} onKeyDown={e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.nativeEvent.isComposing){e.preventDefault();void send()}}}/>
      {file&&<PendingAttachment file={file} disabled={sending} onRemove={()=>setFile(null)}/>}
-     <div className="avatar-test-compose-tools"><ComposerTools compact attachmentLimitMB={runtimeValues(store.runtimeConfig).attachmentLimitMB} disabled={sending} accept=".pdf,.docx,.pptx,.xlsx,.txt,.md,.csv" helpText="支持可提取正文的文档，最多读取前 12000 字。" onListeningChange={setListening} onFile={f=>{if(!file||window.confirm('替换当前待发送附件？'))setFile(f)}} onInsert={v=>{const next=input+(input.trim()?'\n':'')+v;if(next.length>2000)return false;setInput(next);return true}}/>
-      {sending?<button className="avatar-test-send" type="button" onClick={e=>{e.preventDefault();stop()}}><Square size={14}/>停止等待</button>:<button type="submit" className="primary avatar-test-send" disabled={listening||(!input.trim()&&!file)||!quote.model}><ArrowUp size={16}/>发送</button>}</div>
-     <small className="avatar-test-hint">{review?'测试用量记入平台，作者积分不变':conversationMode?'按实际 Token 用量计费 · 本窗口关闭后对话记录不保留':'按实际 Token 用量计费'} · Shift + Enter 换行</small>
+     <div className="avatar-test-compose-tools"><ComposerTools compact attachmentDisabled={school} attachmentLimitMB={runtimeValues(store.runtimeConfig).attachmentLimitMB} disabled={sending} accept=".pdf,.docx,.pptx,.xlsx,.txt,.md,.csv" helpText={school?'校园分身测试仅使用已挂载的资料。':'支持可提取正文的文档，最多读取前 12000 字。'} onListeningChange={setListening} onFile={f=>{if(!file||window.confirm('替换当前待发送附件？'))setFile(f)}} onInsert={v=>{const next=input+(input.trim()?'\n':'')+v;if(next.length>2000)return false;setInput(next);return true}}/>
+      {sending?<button className="avatar-test-send" type="button" onClick={e=>{e.preventDefault();stop()}}><Square size={14}/>停止等待</button>:<button type="submit" className="primary avatar-test-send" disabled={unconfirmed||listening||(!input.trim()&&!file)||(school?!store.school||!avatar.school||!!review:!quote.model)}><ArrowUp size={16}/>发送</button>}</div>
+     <small className="avatar-test-hint">{school?'按校园原任务回执核对，不重复生成':review?'测试用量记入平台，作者积分不变':conversationMode?'按实际 Token 用量计费 · 本窗口关闭后对话记录不保留':'按实际 Token 用量计费'} · Shift + Enter 换行</small>
     </div>
    </form>
   </div>

@@ -8,7 +8,7 @@ import {TeachingError,fail,type Actor} from './context.ts';
 import {digest} from './digest.ts';
 import {inTransaction,lockSchool,authorizedCourses,authorizeCourse} from './db.ts';
 import {questionsFor} from './learning-read.ts';
-import {taskSession} from './school-sessions.ts';
+import {taskSession,verifyTaskSession} from './school-sessions.ts';
 import {visible} from './resource-read.ts';
 import {privateImageRoom,type StagedImage} from './conversation-generated-image.ts';
 import type {ResourcePin} from '../../shared/resource-api.ts';
@@ -31,6 +31,7 @@ async function rooms(c:PoolClient,a:Actor,id?:string,page=1,allowPersonal=false)
  const courses=(await authorizedCourses(c,a)).map(x=>x.course_id);
  const {rows}=await c.query<Room&{updated:Date;archived:Date|null}>(`SELECT r.id AS "conversationId",COALESCE(own.display_title,r.title) AS title,own.favorite,own.archived_at AS archived,own.preference_revision AS "preferenceRevision",r.owner_id AS "ownerId",
   r.owner_role AS "ownerRole",
+  EXISTS(SELECT FROM teaching.conversation_tasks st WHERE st.iss=r.iss AND st.room_id=r.id AND st.plan ? 'avatarTest') AS "avatarTest",
   CASE WHEN NOT r.is_group AND r.owner_id=$2 AND r.owner_role=$3 THEN
    (SELECT t.plan#>>'{selection,avatar,avatarId}' FROM teaching.conversation_tasks t
     WHERE t.iss=r.iss AND t.room_id=r.id AND t.author_id=$2 AND t.author_role=$3
@@ -58,6 +59,7 @@ async function rooms(c:PoolClient,a:Actor,id?:string,page=1,allowPersonal=false)
   if(room.assignments)room.assignments=Object.fromEntries(Object.entries(room.assignments).filter(([id])=>room.participants.includes(id)));
   else delete room.assignments;
   if(archived)room.archivedAt=archived.toISOString();
+  if(!room.avatarTest)delete room.avatarTest;
   if(!room.personalAvatarId)delete room.personalAvatarId;
   if(!room.courseId)delete room.courseId;
   if(!room.discussionId)delete room.discussionId;
@@ -110,12 +112,12 @@ export async function authorizeMessageFiles(c:PoolClient,a:Actor,links:Message['
  if(originals.length!==links.length)return absent();
  return originals;
 }
-type RecordRow={origin_files:Message['attachments'];seq:number;role:Message['role'];author_id:string;body:string;created_at:Date;
+type RecordRow={session_ref:Buffer|null;origin_files:Message['attachments'];seq:number;role:Message['role'];author_id:string;body:string;created_at:Date;
  task_id?:string;attachments:Message['attachments'];plan?:SendMessage['generate'];references_used?:Proof};
 export function readRoom(pool:Pool,a:Actor,id:string,policy?:PublicationPolicy,before?:number):Promise<Conversation>{
  return inTransaction(pool,async c=>{
   const current=await accessRoom(c,a,id,true);
-  const {rows}=await c.query<RecordRow>(`SELECT m.*,t.plan,t.references_used,COALESCE(origin.attachments,m.attachments) AS origin_files
+  const {rows}=await c.query<RecordRow>(`SELECT m.*,t.plan,t.session_ref,t.references_used,COALESCE(origin.attachments,m.attachments) AS origin_files
    FROM teaching.conversation_messages m LEFT JOIN teaching.conversation_tasks t ON t.id=m.task_id
    LEFT JOIN teaching.conversation_messages origin ON origin.iss=t.iss AND origin.room_id=t.room_id AND origin.seq=t.message_seq
    WHERE m.iss=$1 AND m.room_id=$2 AND m.seq<$3
@@ -135,6 +137,10 @@ export function readRoom(pool:Pool,a:Actor,id:string,policy?:PublicationPolicy,b
      catch(e){if(!permissionError(e))throw e;grants.set(key,false)}
     }
     redacted=!grants.get(key);
+   }
+   if(!redacted&&row.plan?.avatarTest){
+    if(!taskSession(a)||!row.session_ref)redacted=true;
+    else try{await verifyTaskSession(c,a,row.session_ref)}catch(e){if(!permissionError(e))throw e;redacted=true}
    }
    if(!redacted&&row.origin_files.length){
     const key=digest(row.origin_files);
@@ -277,6 +283,9 @@ export function writeRoom(pool:Pool,a:Actor,key:string,cmd:Write,policy?:Publica
    const {text,attachments=[],generate}=cmd.kind==='personalStudio'?{
     text:cmd.body.spec.content,attachments:[],generate:{modelId:cmd.body.modelId,revision:cmd.body.revision,selection:{},personalStudio:{kind:cmd.body.spec.kind,count:cmd.body.spec.count,...(cmd.body.spec.quizType?{quizType:cmd.body.spec.quizType}:{})}}
    }:cmd.body;
+   const testing=cmd.kind==='send'&&!!cmd.body.generate?.avatarTest;
+   // A test cannot change the purpose of an existing conversation or continue as an ordinary turn.
+   if((room.avatarTest&&!testing)||(testing&&!room.avatarTest&&room.revision!==1))return conflict();
    if(generate?.selection.knowledgeOnly&&(!taskSession(a)||!generate.selection.avatar||room.isGroup||room.ownerId!==a.sub||room.participants.length!==1||
     room.courseId!=null||room.discussionId||attachments.length||(room.personalAvatarId&&room.personalAvatarId!==generate.selection.avatar.avatarId)))
     fail(403,'仅知识分身对话只支持本人独立会话与当前分身挂载，不接收附件。');

@@ -4,6 +4,15 @@ export const extraTranslations=`
 正在读取教师回答…|Loading the teacher’s answer…
 标准答案，可直接编辑|Reference answer, edit directly
 原任务不可访问或回执已过期。|The original task is unavailable or its receipt has expired.
+核对原测试记录|Check the original test receipt
+放弃此恢复记录|Discard this recovery pointer
+按校园回执结算|Billed by the school receipt
+按校园原任务回执核对，不重复生成|Use the original school task receipt without generating again
+校园分身测试仅使用已挂载的资料。|School avatar tests use only currently mounted materials.
+正在核对原测试记录|Checking the original test receipt
+尚不能核对原测试记录。未重新生成，也未再次扣费。|The original test could not be verified. Nothing was regenerated or charged again.
+当前校园身份或分身不可用。|Your school identity or avatar is unavailable.
+请仅输入符合规则的问题。|Enter a question that satisfies the current rules.
 本机预览仅显示本人分身普通会话的可核对来源，不收集其他成员的发言。|The local preview shows only verifiable sources from your own avatar chats. Other participants’ messages are not collected.
 还没有互动记忆。开启后，仅记录本人分身普通会话的来源。|No interaction memories yet. When enabled, only references to your own avatar chats are saved.
 将整理后的问题和回复保存为私人笔记。|Save the edited question and reply as a private note.
