@@ -1,4 +1,5 @@
 import {courseDiscussionNoteInput,courseDiscussionNoteView,resourceReceiptSchema,type CourseDiscussionNoteInput,type CourseDiscussionNoteView} from '../shared/resource-api.ts';
+export type {CourseDiscussionNoteView} from '../shared/resource-api.ts';
 import type {Me} from '../shared/teaching-api.ts';
 import {request,TeachingError} from './remote-teaching/client.ts';
 import {operationKey,reserveAction,confirmAction} from './school-paid-action.ts';
