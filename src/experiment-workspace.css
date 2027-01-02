@@ -51,6 +51,84 @@
   align-items: center;
   gap: 8px;
 }
+.experiment-workspace .experiment-library-filters { align-items: flex-end; }
+.experiment-workspace .experiment-filter-field {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  color: var(--exp-muted);
+  font-size: 11px;
+  line-height: 1.2;
+}
+.experiment-workspace .experiment-filter-field > select { min-width: 190px; }
+.experiment-workspace .experiment-class-filter { position: relative; min-width: 156px; color: var(--exp-ink); }
+.experiment-workspace .experiment-class-filter > summary {
+  display: flex;
+  min-height: 38px;
+  box-sizing: border-box;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  border: 1px solid #dce0ea;
+  border-radius: 8px;
+  background: #fff;
+  color: var(--exp-ink);
+  font-size: 13px;
+  cursor: pointer;
+  list-style: none;
+  white-space: nowrap;
+}
+.experiment-workspace .experiment-class-filter > summary::-webkit-details-marker { display: none; }
+.experiment-workspace .experiment-class-filter > summary::after { content: '⌄'; margin-left: auto; color: var(--exp-muted); }
+.experiment-workspace .experiment-class-filter[open] > summary::after { content: '⌃'; }
+.experiment-workspace .experiment-class-filter > summary[aria-disabled="true"] { color: #9a9cad; background: #f8f8fb; cursor: default; }
+.experiment-workspace .experiment-class-options {
+  position: absolute;
+  z-index: 5;
+  top: calc(100% + 6px);
+  right: 0;
+  width: 230px;
+  max-height: 250px;
+  overflow: auto;
+  padding: 7px;
+  border: 1px solid #e1deed;
+  border-radius: 10px;
+  background: #fff;
+  box-shadow: 0 12px 30px rgba(38, 32, 77, .14);
+}
+.experiment-workspace .experiment-class-options header {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 3px 4px 8px;
+  border-bottom: 1px solid #eeecf4;
+  color: var(--exp-ink);
+  font-size: 12px;
+}
+.experiment-workspace .experiment-class-options header b { margin-right: auto; }
+.experiment-workspace .experiment-class-options header button {
+  min-height: 25px;
+  padding: 2px 6px;
+  border: 0;
+  background: transparent;
+  color: var(--exp-accent);
+  font-size: 11px;
+}
+.experiment-workspace .experiment-class-options > label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 36px;
+  padding: 5px 6px;
+  border-bottom: 1px solid #f1eff6;
+  border-radius: 6px;
+  color: var(--exp-ink);
+  font-size: 13px;
+  cursor: pointer;
+}
+.experiment-workspace .experiment-class-options > label:hover,
+.experiment-workspace .experiment-class-options > label:has(input:checked) { background: #f6f3ff; }
+.experiment-workspace .experiment-class-options input { width: 15px; height: 15px; margin: 0; accent-color: var(--exp-accent); }
 .experiment-workspace .course-filters :is(input,select) {
   min-height: 38px;
   border: 1px solid #dce0ea;
@@ -62,6 +140,8 @@
 }
 .experiment-workspace .course-filters input { width: 190px; }
 .experiment-workspace .course-filters button { min-height: 38px; font-size: 13px; }
+.experiment-workspace .course-filters .experiment-class-options input { width: 15px; height: 15px; min-height: 15px; margin: 0; padding: 0; border: 0; border-radius: 3px; background: transparent; }
+.experiment-workspace .course-filters .experiment-class-options header button { min-height: 25px; font-size: 11px; }
 .experiment-workspace .experiment-library-grid {
   grid-template-columns: repeat(auto-fill,minmax(min(100%,300px),1fr));
   gap: 16px;

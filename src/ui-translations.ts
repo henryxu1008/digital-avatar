@@ -726,6 +726,9 @@ JPG、PNG、WebP，最大 5 MB，自动居中裁剪。|JPG, PNG or WebP, up to 5
 请选择|Please Select
 请选择课程|Select a course
 请选择班级|Select a class
+先选择课程|Select a course first
+选择课程|Select course
+按班级筛选|Filter by class
 请选择文件|Select a file
 请选择聊天对象|Select a chat target
 搜索课程|Search Courses
