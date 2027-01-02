@@ -6,8 +6,11 @@ import {classTeacherIds} from './class-teachers.ts';
 const removedUsers=new Set(['A002','T002','S002','S003']);
 const removedPrincipal=(id?:string)=>!!id&&(removedUsers.has(id)||id==='visitor:V002');
 
-// Browser builds explicitly identify development mode. Node-only fixtures intentionally share its seed.
-const development=import.meta.env?.DEV??typeof window==='undefined';
+// Browser builds must explicitly identify development. The unbundled Node test
+// runner may exercise demo fixtures; a server import must never provision one.
+const nodeFixture=typeof window==='undefined'&&typeof process!=='undefined'&&
+ process.env.NODE_ENV!=='production'&&(!!process.env.NODE_TEST_CONTEXT||/[\\/]tests[\\/][^\\/]+\.mjs$/i.test(process.argv[1]??''));
+const development=import.meta.env?.DEV??nodeFixture;
 
 export function migrateVisitorAccounts(s:Store){
  // A school projection owns its own identities; never seed demo credentials or prune a coincidentally matching ID.
