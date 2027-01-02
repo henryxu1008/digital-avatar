@@ -286,6 +286,7 @@ export function writeRoom(pool:Pool,a:Actor,key:string,cmd:Write,policy?:Publica
    const vision=cmd.kind==='send'&&cmd.body.generate?.vision===true;
    if(cmd.kind==='send'&&cmd.body.generate?.imageGeneration){
     privateImageRoom(a,room,cmd.body.generate.selection,!!taskSession(a));
+    if(room.archivedAt)fail(409,'归档会话不能发起新的生图任务。');
     if(attachments.length||vision||text.length>2000)fail(400,'校园生图仅支持 1–2000 字的文字提示，不接收附件。');
    }
    if(vision){

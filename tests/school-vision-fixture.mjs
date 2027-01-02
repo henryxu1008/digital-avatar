@@ -43,6 +43,9 @@ export async function schoolVisionFixture(t,{allProviders=false,imageGeneration}
  let runtime,teaching,server,login;
  const state={calls:0,payloads:[],enabled:true,during:undefined,drop:false,expected:png,expectedMime:'image/png',beforeSettle:undefined};
  async function redis(cmd){
+  if(imageGeneration&&cmd[0]==='GET'&&cmd[1].startsWith('platform-models:v1:')&&state.beforeImageCatalogRead){
+   const check=state.beforeImageCatalogRead;delete state.beforeImageCatalogRead;await check();
+  }
   if(cmd[0]==='EVAL'&&(cmd.includes('vision-route-v1')||cmd.includes('school-image-route-v1'))&&state.beforeSettle){
    const mutate=state.beforeSettle;state.beforeSettle=undefined;await mutate(rawRedis);
   }

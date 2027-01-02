@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {randomUUID,createHash} from 'node:crypto';
-import {schoolImageFixture,imageRouting} from './school-image-generation-fixture.mjs';
+import {schoolImageFixture,imageRouting,preferredImageEditor,textAnswer} from './school-image-generation-fixture.mjs';
 import {png} from './vision-images-fixture.mjs';
 import {cleanupResourceFiles} from '../server/teaching/resource-uploads.ts';
 
@@ -118,4 +118,114 @@ test('formal private chat creates one paid image, recovers exact school receipt 
  const {rows:files}=await f.api.pool.query("SELECT id,status,(SELECT count(*)::int FROM teaching.resource_file_parts p WHERE p.iss=f.iss AND p.file_id=f.id) AS parts FROM teaching.resource_files f WHERE id=ANY($1::uuid[])",[[sealed.file,oldFile]]);
  assert.deepEqual(files.find(x=>x.id===sealed.file),{id:sealed.file,status:'expired',parts:0});
  assert.equal(files.find(x=>x.id===oldFile)?.status,'ready');assert.ok(files.find(x=>x.id===oldFile)?.parts);
+});
+
+test('authoritative image route ordering, withdrawal before debit, and subsequent ordinary chat',async t=>{
+ const f=await schoolImageFixture(t,{withText:true,ordered:true});t.after(f.close);
+ const {call,state,sub}=f;
+ const create=async(owner=sub)=>(await call(owner,'/conversations',200,{title:'正式对话',participants:[]})).conversationId;
+ const getModel=async(owner=sub)=>(await call(owner,'/conversations/image-models')).items[0];
+ const model=await getModel();
+ assert.deepEqual((await call(sub,'/conversations/image-models')).items.map(x=>[x.modelId,x.imageRate]),[[73,'2.50'],[72,'1.25']]);
+ assert.deepEqual((await call('T001','/conversations/image-models')).items.map(x=>[x.modelId,x.imageRate]),[[72,'1.25']]);
+ const input={expectedRevision:1,text:'教学插图',generate:{modelId:model.modelId,revision:model.revision,selection:{},imageGeneration:true}};
+ const orderedId=await create(),orderedPath='/conversations/'+orderedId+'/messages';
+ const key=randomUUID(),wallet=await f.funds(sub);
+ const result=await call(sub,orderedPath,200,input,key);
+ assert.equal((await f.awaitStatus(sub,result.taskId,['completed'])).points,2.5);
+ assert.equal(state.payloads[0].model,'qwen-image-3.0-pro');assert.equal(await f.funds(sub),wallet-25000);
+ const historical=await call(sub,'/conversations/'+orderedId);
+ assert.ok(historical.messages[1].image);
+ await call(sub,'/conversations/'+orderedId+'/preferences',200,{expectedRevision:historical.room.preferenceRevision,archived:true});
+ assert.deepEqual(await call('S001b',orderedPath,200,input,key),result);
+ assert.deepEqual((await call('S001b','/conversations/'+orderedId)).messages,historical.messages);
+ await call(sub,orderedPath,409,{...input,expectedRevision:historical.room.revision});
+ assert.equal(state.calls,1);
+ // Teacher sees only the explicitly authorized fallback. A forged request
+ // for the first student-only candidate must not dispatch or debit.
+ const teacherId=await create('T001'),teacherFunds=await f.funds('T001');
+ const denied=await call('T001','/conversations/'+teacherId+'/messages',200,input);
+ assert.equal((await f.awaitStatus('T001',denied.taskId,['revoked','failed'])).status,'failed');
+ assert.equal(await f.funds('T001'),teacherFunds);assert.equal(state.calls,1);
+
+ const publish=async routing=>{
+  const current=await f.gatewayCall('A001',{action:'platform-workspace-settings'});
+  await f.gatewayCall('A001',{action:'platform-workspace-publish',routing,expectedRevision:current.revision,requestId:randomUUID()});
+ };
+ const route={...imageRouting,capabilityRoutes:{'image-generation':[73,72]}};
+ const ordered=await getModel();
+ assert.equal(ordered.revision,model.revision);
+ // Assert later ordinary inference actually gets a provider response; not
+ // merely that a POST or a queued message is accepted after image failure.
+ async function nextText(id){
+  const current=await call(sub,'/conversations/'+id);
+  const {items}=await call(sub,'/conversations/models');
+  const ordinary=items.find(x=>x.modelId===17);assert.ok(ordinary);
+  const calls=state.textCalls??0;
+  const next=await call(sub,'/conversations/'+id+'/messages',200,{expectedRevision:current.room.revision,text:'接着解释原因',
+   generate:{modelId:ordinary.modelId,revision:ordinary.revision,selection:{}}});
+  assert.equal((await f.awaitStatus(sub,next.taskId,['completed','failed','revoked','uncertain'])).status,'completed');
+  assert.equal(state.textCalls,calls+1);
+  assert.equal((await call(sub,'/conversations/'+id)).messages.at(-1).text,textAnswer);
+ }
+ // Explicit local pre-debit invalid results should be terminal; body-read
+ // transport errors must not be collapsed into the same classification.
+ const noImage=[()=>new Response('not json'),()=>Response.json(null),
+  ()=>new Response('x'.repeat(7*1024*1024+1)),
+  ()=>new Response(null,{status:204}),
+  ()=>Response.json({data:[{b64_json:Buffer.from('RIFF-not-PNG-JPEG').toString('base64')}]}),
+  ()=>Response.json({data:[{url:'https://outside.invalid/output'}]})];
+ for(const invalid of noImage){
+  const id=await create(),funds=await f.funds(sub);
+  state.imageResponse=invalid;
+  const rejected=await call(sub,'/conversations/'+id+'/messages',200,input);
+  assert.equal((await f.awaitStatus(sub,rejected.taskId,['failed'])).points,0);
+  assert.equal(await f.funds(sub),funds);
+  assert.equal((await call(sub,'/conversations/'+id)).messages.length,1);
+ }
+ state.imageResponse=()=>Response.json({data:[{url:'https://fixture.oss-cn-beijing.aliyuncs.com/output'}]});
+ state.download=()=>new Response(Buffer.from('unsupported image'));
+ const downloadedId=await create(),downloadFunds=await f.funds(sub);
+ const downloaded=await call(sub,'/conversations/'+downloadedId+'/messages',200,input);
+ assert.equal((await f.awaitStatus(sub,downloaded.taskId,['failed'])).points,0);
+ assert.equal(await f.funds(sub),downloadFunds);
+ delete state.imageResponse;delete state.download;
+ // A real resolver outage after the supplier responds is still UNKNOWN,
+ // even though no local debit was attempted; never invent a revoked grant.
+ const outageRoom=await create(),outageFunds=await f.funds(sub);
+ state.during=async()=>{
+  delete state.during;
+  state.beforeImageCatalogRead=async()=>{throw Object.assign(Error('Redis unavailable'),{status:503})};
+ };
+ const outage=await call(sub,'/conversations/'+outageRoom+'/messages',200,input);
+ await f.awaitStatus(sub,outage.taskId,['uncertain']);
+ assert.equal(await f.funds(sub),outageFunds);
+ const missed=await f.api.pool.query('SELECT request_digest,references_used FROM teaching.conversation_tasks WHERE id=$1',[outage.taskId]);
+ assert.ok(missed.rows[0].request_digest);assert.equal(missed.rows[0].references_used.stagedImage,undefined);
+ await call(sub,'/conversations/'+outageRoom+'/messages',409,{...input,expectedRevision:2,text:'不能跳过未核实原号'});
+
+ // Provider really returns its valid image, but the administrator changes
+ // the authoritative route before that result reaches local settlement.
+ for(const mutate of [
+  ()=>publish({...route,capabilityRoutes:{'image-generation':[]}}),
+  ()=>f.gatewayCall('A001',{action:'provider-save',owner:'A001',provider:preferredImageEditor.provider,apiKey:'rotated-image-key',workspace:'fixtureimage'})
+ ]){
+  const id=await create(),path='/conversations/'+id+'/messages',funds=await f.funds(sub),calls=state.calls;
+  state.during=async()=>{delete state.during;await mutate()};
+  const k=randomUUID(),receipt=await call(sub,path,200,input,k);
+  assert.equal((await f.awaitStatus(sub,receipt.taskId,['failed'])).points,0);
+  assert.deepEqual(await call('S001b',path,200,input,k),receipt);
+  assert.equal(await f.funds(sub),funds);assert.equal(state.calls,calls+1);
+  const room=await call('S001b','/conversations/'+id);
+  assert.equal(room.messages.length,1);assert.equal(room.messages[0].image,undefined);
+  const saved=(await f.api.pool.query('SELECT iss,request_digest,references_used FROM teaching.conversation_tasks WHERE id=$1',[receipt.taskId])).rows[0];
+  assert.ok(saved.request_digest);assert.equal(saved.references_used.stagedImage,undefined);
+  const slots=(await f.api.pool.query("SELECT outcome,receipt_confirmed FROM teaching.studio_provider_calls WHERE channel='media' AND batch_key=$1",[createHash('sha256').update(JSON.stringify([saved.iss,sub,'media',receipt.taskId])).digest('hex')])).rows;
+  assert.deepEqual(slots,[{outcome:'rejected',receipt_confirmed:false}]);
+  await nextText(id);
+  // Routing restoration is harmless when its provider binding was rotated;
+  // the latter no longer has an eligible published image entry.
+  await publish(route);
+ }
+ assert.deepEqual((await call(sub,'/conversations/image-models')).items,[]);
 });

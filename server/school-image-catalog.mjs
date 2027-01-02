@@ -47,8 +47,14 @@ export function imageCatalogAccess({env,db,actor,providerSlot,resolveCredential}
   async list(){
    if(!env.SCHOOL_OIDC_ISSUER||!['教师端','学生端'].includes(actor.role))return [];
    const {index}=await read(),result=[];
-   for(const m of index?.imageModels??[])if(allowed(index,actor,m)&&await binding(m))
-    result.push({modelId:m.id,revision:m.revision,model:m.name,imageRate:m.rate});
+   // The configured capability route is ordered. The first authorized
+   // usable image entry is the UI's default, never the first row of the
+   // physical model catalog. Do not silently add other image models.
+   for(const id of index?.routing?.capabilityRoutes?.['image-generation']??[]){
+    const m=index.imageModels?.find(x=>x.id===id);
+    if(allowed(index,actor,m)&&await binding(m))
+     result.push({modelId:m.id,revision:m.revision,model:m.name,imageRate:m.rate});
+   }
    return result;
   },
   async resolve(modelId,revision){

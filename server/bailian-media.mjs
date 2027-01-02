@@ -9,27 +9,31 @@ async function jsonRequest(fetcher,url,options,limit){
  let data;
  if(limit){
   if(!r.ok){await r.body?.cancel().catch(()=>{});throw failure('供应商图片请求失败，HTTP '+r.status+'。')}
-  if(!r.body||Number(r.headers.get('content-length'))>limit){await r.body?.cancel().catch(()=>{});throw failure('供应商图片响应超出上限。')}
+  if(!r.body||Number(r.headers.get('content-length'))>limit){await r.body?.cancel().catch(()=>{});throw invalidImage('供应商图片响应为空或超出上限。')}
   const chunks=[],reader=r.body.getReader();let size=0;
   try{while(true){const {done,value}=await reader.read();if(done)break;
-   size+=value.byteLength;if(size>limit){await reader.cancel();throw failure('供应商图片响应超出上限。')}chunks.push(value)}
+   size+=value.byteLength;if(size>limit){await reader.cancel().catch(()=>{});throw invalidImage('供应商图片响应超出上限。')}chunks.push(value)}
   }finally{reader.releaseLock()}
-  try{data=JSON.parse(Buffer.concat(chunks,size).toString('utf8'))}catch{throw failure('供应商图片响应格式无效。')}
+  try{data=JSON.parse(Buffer.concat(chunks,size).toString('utf8'))}catch{throw invalidImage('供应商图片响应格式无效。')}
+  if(!data||typeof data!=='object')throw invalidImage('供应商图片响应格式无效。');
  }else data=await r.json().catch(()=>null);
  if(!r.ok||!data)throw failure('百炼请求失败（HTTP '+r.status+'），请检查地域、权限和额度。');
  return data;
 }
-async function download(fetcher,value,mime){
- let url;try{url=new URL(value)}catch{throw failure('百炼结果地址无效。')}
- if(url.protocol!=='https:'||url.username||url.password||url.port||!/^([a-z0-9-]+)\.oss(?:-[a-z0-9-]+)?(?:-accelerate)?\.aliyuncs\.com$/i.test(url.hostname))throw failure('百炼结果下载域名不受支持。');
+async function download(fetcher,value,mime,strictSingle=false){
+ const invalid=strictSingle?invalidImage:failure;
+ let url;try{url=new URL(value)}catch{throw invalid('百炼结果地址无效。')}
+ if(url.protocol!=='https:'||url.username||url.password||url.port||!/^([a-z0-9-]+)\.oss(?:-[a-z0-9-]+)?(?:-accelerate)?\.aliyuncs\.com$/i.test(url.hostname))throw invalid('百炼结果下载域名不受支持。');
  const r=await fetcher(url.href,{redirect:'error',signal:AbortSignal.timeout(90000)});
- const max=10*1024*1024;if(!r.ok||Number(r.headers.get('content-length'))>max||!r.body)throw failure('媒体下载失败或文件过大。');
+ const max=(strictSingle?5:10)*1024*1024;
+ if(!r.ok)throw failure('媒体下载失败或文件过大。');
+ if(Number(r.headers.get('content-length'))>max||!r.body){await r.body?.cancel().catch(()=>{});throw invalid('媒体无内容或文件过大。')}
  const reader=r.body.getReader(),chunks=[];let size=0;
- try{while(true){const p=await reader.read();if(p.done)break;size+=p.value.length;if(size>max){await reader.cancel();throw failure('媒体超过 10 MB。')}chunks.push(Buffer.from(p.value))}}
+ try{while(true){const p=await reader.read();if(p.done)break;size+=p.value.length;if(size>max){await reader.cancel().catch(()=>{});throw invalid('媒体文件过大。')}chunks.push(Buffer.from(p.value))}}
  finally{reader.releaseLock()}
  const bytes=Buffer.concat(chunks),valid=mime==='video/mp4'?bytes.toString('ascii',4,8)==='ftyp':
   bytes[0]===137&&bytes.toString('ascii',1,4)==='PNG'||bytes[0]===255&&bytes[1]===216;
- if(!valid)throw failure('百炼返回的媒体格式无效。');
+ if(!valid)throw invalid('百炼返回的媒体格式无效。');
  return {mime:mime==='image/png'&&bytes[0]===255?'image/jpeg':mime,dataBase64:bytes.toString('base64')};
 }
 export function bailianMediaSupported(name,task){
@@ -53,7 +57,8 @@ export async function startBailianMedia({workspace,region,credential,model,task,
    if(bytes.length>10*1024*1024||!(bytes[0]===137&&bytes.toString('ascii',1,4)==='PNG'||bytes[0]===255&&bytes[1]===216))throw failure('百炼图片格式无效或过大。');
    return {media:{mime:bytes[0]===255?'image/jpeg':'image/png',dataBase64:bytes.toString('base64')},units:1};
   }
-  return {media:await download(fetcher,image?.url,'image/png'),units:1};
+  if(strictSingle&&typeof image?.url!=='string')throw invalidImage('供应商未返回唯一可核验的图片。');
+  return {media:await download(fetcher,image?.url,'image/png',strictSingle),units:1};
  }
  const data=await jsonRequest(fetcher,base+'/api/v1/services/aigc/video-generation/video-synthesis',{method:'POST',
   headers:{...headers,'X-DashScope-Async':'enable'},body:JSON.stringify({model,input:{prompt},parameters:{duration:units,resolution:'720P',ratio:'16:9'}})});

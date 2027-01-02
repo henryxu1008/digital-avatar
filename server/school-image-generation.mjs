@@ -33,6 +33,16 @@ export async function invokeSchoolImage({actor,request:r,callbacks:cb,env,db,fet
   const now=Date.now(),reserved=Number(await db(['EVAL',reserveScript,2,wallet,hold,now,max,JSON.stringify({id:holdId,units:max,expires:now+240000})]));
   if(reserved!==1)fail(reserved===-1?423:402,reserved===-1?'账户有其他模型任务。':'生图积分不足。');
   let staged,posted=false,postAttempted=false;
+  // The resolver rejects with 403/409 only for authoritative role, published
+  // revision or credential-binding changes. This check is used strictly
+  // before any settlement attempt. A Redis/network error or an ambiguous
+  // settlement must retain the original recovery path.
+  async function verifyPublished(){
+   let current;
+   try{current=await resolve(actor,r.modelId,r.revision)}
+   catch(e){if(e?.status===403||e?.status===409)throw new ImageOutputRejected(r.id,checksum);throw e}
+   if(!same(authorized,current))throw new ImageOutputRejected(r.id,checksum);
+  }
   try{
    await cb.begin(checksum);
    let result;
@@ -40,7 +50,7 @@ export async function invokeSchoolImage({actor,request:r,callbacks:cb,env,db,fet
     workspace:authorized.workspace,region:authorized.region,credential:authorized.credential,model:authorized.model,task:'image-generation',units:1,
     prompt:r.input,strictSingle:true,fetcher:async(url,opts)=>{
      signal.throwIfAborted();await cb.verify();
-     if(!same(authorized,await resolve(actor,r.modelId,r.revision)))throw new ImageOutputRejected(r.id,checksum);
+     await verifyPublished();
      return run(url,{...opts,signal:AbortSignal.any([signal,opts.signal])});
     }
    }),{fetcher})}catch(e){
@@ -56,7 +66,7 @@ export async function invokeSchoolImage({actor,request:r,callbacks:cb,env,db,fet
    if(!bytes.length||bytes.toString('base64')!==media.dataBase64)throw new ImageOutputRejected(r.id,checksum);
    signal.throwIfAborted();
    await cb.verify();
-   if(!same(authorized,await resolve(actor,r.modelId,r.revision)))throw new ImageOutputRejected(r.id,checksum);
+   await verifyPublished();
    try{staged=await cb.stageImage(bytes,media.mime)}catch(e){if(e?.status===400)throw new ImageOutputRejected(r.id,checksum);throw e}
    const points=max/10000,response={digest:checksum,text:JSON.stringify({answer:'已生成学习图片。',citations:[],image:staged}),points};
    const entry={id:r.id,userId:actor.sub,model:authorized.model,kind:'image-generation',account:'个人',quantity:1,imageRate:authorized.rate,units:max,time:new Date().toISOString()};
