@@ -424,6 +424,9 @@ test('Studio background batches use PostgreSQL jobs and real Redis settlement',a
    agent:{avatar:{avatarId,avatarRevision:1,mountRevision:1}}};
   const body={action:'course-ai-studio-batch',courseId,ownerId:sub,op:'grounded',generation};
   const balance=Number(await redis(['GET',wallet])),before=inputs.length;
+  const strictChatOnly=await send({...body,generation:{...generation,id:randomUUID(),agent:{...generation.agent,knowledgeOnly:true}}});
+  assert.equal(strictChatOnly.status,400,'Studio must reject chat-only knowledge scope before snapshot/queue');
+  assert.equal(inputs.length,before);assert.equal(Number(await redis(['GET',wallet])),balance);
   drop=true;
   const [first,second]=await Promise.all([send(body),send(body)]);
   assert.equal(first.status,200,JSON.stringify(first.data));

@@ -1,0 +1,80 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {chromium} from 'playwright';
+import {createServer} from 'vite';
+import {schoolFlashcardWeb} from './school-flashcard-web-fixture.mjs';
+import {cardDeckFixture,material} from './studio-card-deck-fixture.mjs';
+
+test('teacher edits/publishes in existing Studio, student reads the shared version on desktop/mobile, teacher withdraws cross-device',{timeout:240000},async t=>{
+ const f=await cardDeckFixture(t);await f.redis(['SET','wallet:units:T001',1000000]);const runtime=await schoolFlashcardWeb(t,f);
+ const site=await createServer({cacheDir:'node_modules/.vite-school-flashcard-publication',server:{host:'127.0.0.1',port:0,hmr:false},logLevel:'error'});
+ await site.listen();const origin='http://127.0.0.1:'+site.httpServer.address().port;
+ const browser=await chromium.launch({channel:process.env.DIGITAL_AVATAR_BROWSER_CHANNEL||(process.platform==='win32'?'msedge':undefined)});
+ const pages=[],errors=[];let closing=false;
+ async function device(sub,role,width,path){
+  const p=await browser.newPage({viewport:{width,height:844},serviceWorkers:'block'});pages.push(p);p.setDefaultTimeout(40000);p.on('pageerror',e=>errors.push(e.message));
+  await p.route('**/*',async route=>{
+   const req=route.request(),url=new URL(req.url()),endpoint=url.pathname;
+   try{
+    if(closing)return route.abort();if(url.origin!==origin)return route.abort();
+    if(req.isNavigationRequest()){const res=await route.fetch();return route.fulfill({response:res,body:(await res.text()).replace('<head>','<head><meta name="school-login" content="oidc">')})}
+    if(!endpoint.startsWith('/api/'))return route.continue();
+    if(endpoint==='/api/school/session')return route.fulfill({json:{authenticated:true,sessionTag:'flashcard-test',expiresAt:Math.floor(Date.now()/1000)+600}});
+    if(endpoint==='/api/school/changes')return route.fulfill({status:204});
+    if(!endpoint.startsWith('/api/teaching/')&&endpoint!=='/api/skill-gateway')return route.fulfill({status:503,json:{error:'已隔离外部服务'}});
+    const forwarded=Object.fromEntries(Object.entries(req.headers()).filter(([k])=>['accept','content-type','x-teaching-format','x-teaching-actor','idempotency-key','x-part-sha256'].includes(k)));
+    const res=await fetch((endpoint.startsWith('/api/teaching/')?runtime.base:f.base)+endpoint+url.search,{method:req.method(),body:req.postDataBuffer()??undefined,headers:{...forwarded,origin:f.env.PLATFORM_ORIGIN,authorization:f.authorization(sub)},redirect:'error'});
+    return route.fulfill({status:res.status,headers:{'content-type':res.headers.get('content-type')||'application/json'},body:Buffer.from(await res.arrayBuffer())});
+   }catch(e){if(!closing&&!p.isClosed()&&!req.failure())throw e}
+  });
+  await p.goto(origin+'/#/'+encodeURIComponent(role)+'/'+encodeURIComponent(path),{waitUntil:'domcontentloaded'});return p;
+ }
+ const btn=(p,name)=>p.getByRole('button',{name,exact:true}),title='教师确认版闪卡';
+ try{
+  const teacher=await device('T001','教师端',1280,'AI学习工作台');
+  await teacher.getByRole('heading',{name:'教学工作台',exact:true}).waitFor({timeout:65000});
+  await teacher.getByRole('checkbox',{name:new RegExp(material)}).first().check();
+  const tools=btn(teacher,'教学工具');if(await tools.isVisible())await tools.click();
+  await teacher.locator('.teach-studio-tools').getByRole('button',{name:/记忆闪卡/}).click();
+  const generator=teacher.getByRole('dialog',{name:'生成学习资源'});await generator.getByRole('textbox').fill('生成课堂四张闪卡');
+  await generator.getByLabel('闪卡数量',{exact:true}).fill('4');await btn(generator,'生成并放入会话').click();
+  const turn=teacher.locator('article').filter({hasText:'生成课堂四张闪卡'});await btn(turn,'编辑、发布闪卡').click({timeout:65000});
+  const dialog=teacher.getByRole('dialog',{name:'编辑与发布闪卡'});await dialog.getByLabel('闪卡标题').fill(title);
+  await dialog.getByLabel('第 1 张问题').fill('老师审核的学习问题');await dialog.getByLabel('第 1 张答案').fill('教师审核的正式答案');
+  await btn(dialog,'保存闪卡').click();
+  const target=dialog.getByRole('checkbox',{name:/人工智能一班/});await target.check();
+  assert.equal(await dialog.getByRole('checkbox',{name:/人工智能二班/}).count(),0);
+  await btn(dialog,'发布给学生').click();await dialog.getByText(/当前分享版本 V1/).waitFor();
+  await btn(dialog,'关闭闪卡发布').click();
+  await teacher.close();
+  async function share(sub,width){
+   const p=await device(sub,'学生端',width,'学习产物');await btn(p,'教师分享').click({timeout:65000});return p;
+  }
+  const first=await share('S001',1280),second=await share('S002',390),other=await share('S003',390);
+  await first.getByRole('columnheader',{name:'类型',exact:true}).waitFor();await first.getByRole('columnheader',{name:'发布时间',exact:true}).waitFor();
+  const search=first.getByLabel('搜索教师分享');
+  await search.fill('不存在的闪卡');await first.getByText('本页暂无可查看的教师分享闪卡。',{exact:true}).waitFor();
+  await search.fill(title);await first.getByText('共 1 条 · 1/1 页',{exact:true}).waitFor();
+  await search.fill('');
+  await first.goto(origin+'/#/'+encodeURIComponent('学生端')+'/'+encodeURIComponent('AI学习工作台'),{waitUntil:'domcontentloaded'});
+  await first.getByRole('region',{name:'校园教师分享'}).getByText(title,{exact:true}).waitFor();
+  await first.goto(origin+'/#/'+encodeURIComponent('学生端')+'/'+encodeURIComponent('学习产物'),{waitUntil:'domcontentloaded'});await btn(first,'教师分享').click();
+  for(const p of [first,second]){
+   const row=p.getByRole('region',{name:'校园教师分享'}).getByRole('row').filter({hasText:title});
+   await btn(row,'查看与复习').click();
+   const view=p.getByRole('dialog',{name:'教师分享闪卡'});await view.getByText('老师审核的学习问题').waitFor();
+   await view.getByRole('button',{name:/翻开答案/}).first().click();await view.getByText('教师审核的正式答案',{exact:true}).waitFor();
+  }
+  await other.getByText('本页暂无可查看的教师分享闪卡。',{exact:true}).waitFor();
+  assert.equal(await other.getByText(title).count(),0);
+  const teacher2=await device('T001','教师端',390,'学习产物');
+  const archive=teacher2.getByRole('region',{name:'教师会话已保存成果'});
+  await btn(archive.locator('p').filter({hasText:title}),'查看').click({timeout:65000});
+  await btn(archive,'编辑、发布闪卡').click();
+  const editor=teacher2.getByRole('dialog',{name:'编辑与发布闪卡'});await editor.getByText(/当前分享版本 V1/).waitFor();
+  teacher2.once('dialog',d=>d.accept());await btn(editor,'取消发布').click();
+  for(const p of [first,second]){await p.getByRole('dialog',{name:'教师分享闪卡'}).waitFor({state:'hidden'});await p.getByText('本页暂无可查看的教师分享闪卡。',{exact:true}).waitFor()}
+  assert.equal(f.calls.length,1);assert.deepEqual(errors,[]);
+ }catch(e){for(const p of pages)if(!p.isClosed())t.diagnostic((await p.locator('body').innerText()).slice(-3000));throw e}
+ finally{closing=true;await browser.close();await site.close();await runtime.close()}
+});

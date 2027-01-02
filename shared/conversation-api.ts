@@ -1,7 +1,8 @@
 import {z} from '@hono/zod-openapi';
 import {count,id,text} from './graph-schemas.ts';
 import {resourcePinSchema} from './resource-api.ts';
-import {agentInputSchema,agentVoiceSchema} from './agent-api.ts';
+import {fileInfoSchema} from './resource-files.ts';
+import {conversationAgentInputSchema,agentVoiceSchema} from './agent-api.ts';
 
 export const roomsPath='/conversations',tasksPath='/conversation-tasks';
 const name=text.trim().min(1).max(120);
@@ -19,7 +20,7 @@ export const roomPreferenceSchema=z.strictObject({
 }).refine(p=>p.favorite!==undefined||p.archived!==undefined||p.title!==undefined);
 export const sendMessageSchema=z.strictObject({
  expectedRevision:id,text:text.trim().min(1).max(4000),attachments:attachments.optional(),
- generate:z.strictObject({modelId:id,revision:id,selection:agentInputSchema}).optional(),
+ generate:z.strictObject({modelId:id,revision:id,selection:conversationAgentInputSchema,vision:z.literal(true).optional(),imageGeneration:z.literal(true).optional()}).refine(p=>!(p.vision&&p.imageGeneration)).optional(),
 });
 export const roomSchema=createRoomSchema.extend({
  conversationId:z.uuid(),ownerId:name,participants:z.array(name).min(1).max(21),isGroup:z.boolean(),
@@ -32,7 +33,7 @@ export const roomSchema=createRoomSchema.extend({
 export const roomsSchema=z.strictObject({items:z.array(roomSchema),hasMore:z.boolean().optional()});
 export const messageSchema=z.strictObject({
  seq:id,role:z.enum(['user','assistant']),authorId:name,text:z.string(),taskId:z.uuid().optional(),
- createdAt:z.iso.datetime(),attachments,citations:z.array(z.string()),redacted:z.boolean(),voice:agentVoiceSchema.optional(),
+ createdAt:z.iso.datetime(),attachments,image:resourcePinSchema.extend({file:fileInfoSchema}).optional(),citations:z.array(z.string()),redacted:z.boolean(),voice:agentVoiceSchema.optional(),
 });
 export const conversationSchema=z.strictObject({room:roomSchema,messages:z.array(messageSchema),
  discussion:z.strictObject({id:z.uuid(),question:text,answer:text.optional()}).optional(),previousBefore:id.optional(),
@@ -40,12 +41,16 @@ export const conversationSchema=z.strictObject({room:roomSchema,messages:z.array
 export const conversationModelsSchema=z.strictObject({items:z.array(z.strictObject({
  modelId:id,model:z.string(),revision:id,inputRate:z.string(),outputRate:z.string(),
 }))});
+export const conversationImageModelsSchema=z.strictObject({items:z.array(z.strictObject({
+ modelId:id,model:z.string(),revision:id,imageRate:z.string(),
+}))});
+export type ConversationImageModels=z.infer<typeof conversationImageModelsSchema>;
 export const conversationReceiptSchema=z.strictObject({
  requestId:z.uuid(),conversationId:z.uuid(),revision:id,taskId:z.uuid().optional(),
 });
 export const conversationTaskSchema=z.strictObject({
  taskId:z.uuid(),status:z.enum(['queued','running','uncertain','failed','completed','revoked']),
- events:z.array(z.strictObject({seq:id,kind:z.string(),text:z.string()})),lastSeq:count,points:z.number().nonnegative().optional(),
+ events:z.array(z.strictObject({seq:id,kind:z.string(),text:z.string()})),lastSeq:count,outcome:z.literal('no_knowledge').optional(),points:z.number().nonnegative().optional(),
 });
 export type Room=z.infer<typeof roomSchema>;
 export type Rooms=z.infer<typeof roomsSchema>;

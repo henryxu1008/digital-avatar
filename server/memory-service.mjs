@@ -25,8 +25,8 @@ const validInt=(n,min,max)=>Number.isInteger(n)&&n>=min&&n<=max;
 const dot=(a,b)=>a.length===b.length?a.reduce((s,x,i)=>s+x*b[i],0):-1;
 const day=86400000;
 
-export function openMemory(file,issuer,audience,pool){
- if(pool)return Object.assign(memoryService(null,issuer,audience,pool),{close(){}});
+export function openMemory(file,issuer,audience,pool,formalSchool=false,publicationPolicy){
+ if(pool)return Object.assign(memoryService(null,issuer,audience,pool,formalSchool,publicationPolicy),{close(){}});
  if(file!==':memory:')mkdirSync(dirname(file),{recursive:true,mode:0o700});
  const db=new DatabaseSync(file);
  try{
@@ -38,7 +38,7 @@ export function openMemory(file,issuer,audience,pool){
  }
 }
 
-function memoryService(db,issuer,audience,pool){
+function memoryService(db,issuer,audience,pool,formalSchool=false,publicationPolicy){
  const realm=JSON.stringify([issuer,audience]);
  if(db){
  db.exec(`
@@ -66,6 +66,11 @@ function memoryService(db,issuer,audience,pool){
   const uid=actor.sub,admin=actor.role==='管理端',op=b.op;
   const has=p=>Array.isArray(actor.permissions)&&actor.permissions.includes(p);
   if(b.owner!==uid||actor.role!==b.role||!has(admin?'memory:manage':'memory:use'))fail(403,'会话身份不匹配或缺少记忆权限');
+  if(typeof op==='string'&&op.startsWith('interaction-')){
+   if(!pool||actor.iss!==issuer||!requireRevision)fail(403,'互动记忆需要正式学校身份和共享数据库');
+   const {interactionMemory}=await import('./teaching/interaction-memory.ts');
+   return tx(c=>interactionMemory(c,realm,actor,b,publicationPolicy));
+  }
   await store.expire(Date.now());
   await store.prune(Date.now()-90*day);
   const policy=await get('policy',defaultPolicy),prefs=await get('user:'+uid,defaultPrefs),route=await get('route',null);
@@ -73,13 +78,27 @@ function memoryService(db,issuer,audience,pool){
   // A stale tab must never turn a revoked consent back on while editing
   // another preference. Read the version again under the write lock.
   function setting(key,fallback,value){
-   return tx(async()=>{
+   return tx(async c=>{
+    if(pool&&formalSchool){
+     const {taskSession}=await import('./teaching/school-sessions.ts');
+     if(actor.iss!==issuer||!taskSession(actor)||!has(key==='policy'?'memory:manage':'memory:use'))fail(403,'学校会话或记忆权限无效');
+     // Does not require teaching admin privileges; rechecks the active session's
+     // exact school permissions/expiry after waiting for the realm writer.
+     const {lockSchoolSession}=await import('./teaching/db.ts');
+     await lockSchoolSession(c,actor);
+    }
     const {version=0,...current}=await get(key,fallback);
     const same=Object.entries(value).every(([k,v])=>JSON.stringify(current[k])===JSON.stringify(v));
     if(same)return {ok:true};
     if((requireRevision||b.version!==undefined)&&b.version!==version)fail(409,'记忆设置已变更，请刷新后重试');
     await set(key,{...value,version:version+1});
-    if(key==='policy')await audit('更新记忆策略');
+    if(key==='policy'){
+     if(pool&&actor.iss===issuer){
+      const {limitInteractionRetention}=await import('./teaching/interaction-memory.ts');
+      await limitInteractionRetention(c,realm,value.days);
+     }
+     await audit('更新记忆策略');
+    }
     return {ok:true};
    });
   }
@@ -142,7 +161,15 @@ function memoryService(db,issuer,audience,pool){
    return setting('user:'+uid,defaultPrefs,{read,auto,disabled});
   }
   if(!admin&&op==='clear'){
-   return tx(async()=>{await store.clear(uid);await audit('清空本人记忆');return {ok:true}});
+   return tx(async c=>{
+    if(pool&&actor.iss===issuer&&(await import('./teaching/school-sessions.ts')).taskSession(actor)){
+     const {lockSchool}=await import('./teaching/db.ts');
+     await lockSchool(c,actor);
+     const {clearInteractions}=await import('./teaching/interaction-memory.ts');
+     await clearInteractions(c,realm,actor);
+    }
+    await store.clear(uid);await audit('清空本人记忆');return {ok:true};
+   });
   }
   if(!admin&&['delete','toggle'].includes(op)){
    return tx(async()=>{

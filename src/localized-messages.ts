@@ -1,6 +1,7 @@
 import type {Language} from './i18n';
 
 const messages:Record<string,Record<Language,string>>={
+ knowledgeDuplicateFiles:{zh:'已跳过 {count} 份原件相同的文件',en:'Skipped {count} files with identical original contents'},
  missingChatFiles:{zh:'有 {count} 个对话、媒体、知识库或课程附件缺少原件，仅保留记录。',en:'Original files are missing for {count} chat, media, knowledge base or course attachments. Only their records are available. '},
  personalityPublished:{zh:'关联的已发布商品（{count}）',en:'Published products ({count})'},
  personalitySelected:{zh:'本次涉及 {count} 件商品',en:'Products selected: {count}'},

@@ -2,7 +2,8 @@ import {createRoute,type OpenAPIHono,z} from '@hono/zod-openapi';
 import type {Context} from 'hono';
 import type {Pool} from 'pg';
 import {teachingBase} from '../../shared/request-limits.mjs';
-import {fileDigestSchema,fileInitSchema,fileStatusSchema,resourceFilesPath as path,type FileInfo} from '../../shared/resource-files.ts';
+import {fileDigestSchema,fileInitSchema,fileStatusSchema,resourceFilesPath,type FileInfo} from '../../shared/resource-files.ts';
+import {noticeUploadPath} from '../../shared/school-notice-media.ts';
 import {type Actor} from './context.ts';
 import {inTransaction} from './db.ts';
 import {
@@ -17,30 +18,33 @@ const problem={description:'Request failed',content:json(z.object({error:z.strin
 const errors={400:problem,401:problem,403:problem,404:problem,409:problem,413:problem,503:problem};
 const responses={200:{description:'Upload status',content:json(fileStatusSchema)},...errors};
 const binary={'application/octet-stream':{schema:{type:'string' as const,format:'binary'}}};
-const file=path+'/{fileId}';
+
 type Env={Variables:{actor:Actor}};
 
-export function registerResourceFiles(app:OpenAPIHono<Env,{},typeof teachingBase>,pool:Pool){
+export function registerResourceFiles(app:OpenAPIHono<Env,{},typeof teachingBase>,pool:Pool,notice=false){
+ const path=notice?noticeUploadPath:resourceFilesPath,file=path+'/{fileId}';
  app.openapi(createRoute({method:'post',path,request:{
   headers:headers.extend({'idempotency-key':z.uuid()}),body:{required:true,content:json(fileInitSchema)},
- },responses}),async c=>c.json(await beginResourceFile(pool,c.get('actor'),c.req.valid('header')['idempotency-key'],c.req.valid('json')),200));
+ },responses}),async c=>c.json(await beginResourceFile(pool,c.get('actor'),c.req.valid('header')['idempotency-key'],c.req.valid('json'),notice),200));
  app.openapi(createRoute({method:'get',path:file,request:{headers,params},responses}),
-  async c=>c.json(await getResourceUpload(pool,c.get('actor'),c.req.valid('param').fileId),200));
+  async c=>c.json(await getResourceUpload(pool,c.get('actor'),c.req.valid('param').fileId,notice),200));
  app.openapi(createRoute({method:'post',path:file+'/parts/{index}',request:{
   headers:headers.extend({'x-part-sha256':fileDigestSchema}),
   params:params.extend({index:z.string().regex(/^(0|[1-9][0-9]{0,2})$/)}),body:{required:true,content:binary},
  },responses}),async c=>{
   const {fileId,index}=c.req.valid('param');
   const bytes=Buffer.from(await c.req.arrayBuffer());
-  return c.json(await putResourcePart(pool,c.get('actor'),fileId,Number(index),c.req.valid('header')['x-part-sha256'],bytes),200);
+  return c.json(await putResourcePart(pool,c.get('actor'),fileId,Number(index),c.req.valid('header')['x-part-sha256'],bytes,notice),200);
  });
  for(const op of ['complete','cancel'] as const){
+  if(notice&&op==='complete')continue;
   app.openapi(createRoute({method:'post',path:file+'/'+op,request:{headers,params,
    body:{required:true,content:json(z.strictObject({}))}},responses}),async c=>{
-   const apply=op==='complete'?completeResourceFile:cancelResourceFile;
-   return c.json(await apply(pool,c.get('actor'),c.req.valid('param').fileId),200);
+   const a=c.get('actor'),id=c.req.valid('param').fileId;
+   return c.json(op==='complete'?await completeResourceFile(pool,a,id):await cancelResourceFile(pool,a,id,notice),200);
   });
  }
+ if(notice)return; // No owner-only download or independent completion for announcement originals.
  app.openapi(createRoute({method:'get',path:file+'/content',request:{headers,params},
   responses:{200:{description:'Private original',content:binary},...errors}}),async c=>{
   const {fileId}=c.req.valid('param'),actor=c.get('actor');

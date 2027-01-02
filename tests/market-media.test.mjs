@@ -65,3 +65,12 @@ test('商品会话自动路由、按实际用量结算并分账',()=>{
  const denied={...s,modelRouting:{...s.modelRouting,restrictUsers:true,allowedUserIds:[]}};
  assert.ok(marketMediaQuote(denied,p,[],key,'image-generation',1,text).error);
 });
+
+
+test('school users never run an ordinary market media quote against browser-local credentials or balance',()=>{
+ const {s,key,p}=fixture(),text='请生成一张图片：课堂图示',q=marketMediaQuote(s,p,[],key,'image-generation',1,text);
+ assert.ok(q.signature);
+ const school={...s,school:{userId:'S001'}};
+ assert.ok(marketMediaQuote(school,p,[],key,'image-generation',1,text).error);
+ assert.equal(settleMarketMedia(school,p,[],key,'image-generation',1,1,text,undefined,q.signature,{id:'f'},'old'),school);
+});

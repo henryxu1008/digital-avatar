@@ -7,6 +7,7 @@ import {fail,TeachingError,type Actor} from './context.ts';
 import {inTransaction,rosterCourseIds} from './db.ts';
 import {digest} from './digest.ts';
 import {business,businessQuery} from './market-business.ts';
+import {dispatch,newDispatch,deskHandlers,checkDispatch} from './support-desk.ts';
 import {marketActor} from './market-actor.ts';
 import type {Principal} from './market-policy.ts';
 
@@ -45,11 +46,12 @@ const form=z.strictObject({type:z.enum(['反馈','申诉','在线咨询','预约
 const open={action:z.literal('ops-open'),requestId:id};
 const update=z.strictObject({
  action:z.literal('ops-update'),requestId:id,id,expectedRevision:version,
- decision:z.enum(['publish','reject','follow','close','reply','withdraw','confirm']),
- note:text.optional(),taskId:id.optional(),resolved:z.boolean().optional(),completed:z.literal(true).optional()
+ decision:z.enum(['publish','reject','follow','close','reply','withdraw','confirm','reopen']),
+ note:text.optional(),taskId:id.optional(),resolved:z.boolean().optional(),completed:z.literal(true).optional(),desk:dispatch.optional()
 });
 const schema=z.union([
- businessQuery,z.strictObject({action:z.literal('ops-visit'),visitId:id,...product,source:z.enum(['分享链接','资源广场'])}),
+ businessQuery,z.strictObject({action:z.literal('ops-ticket-events')}),z.strictObject({action:z.literal('ops-ticket-handlers')}),z.strictObject({action:z.literal('ops-ticket-count')}),
+ z.strictObject({action:z.literal('ops-ticket-board'),offset}),z.strictObject({action:z.literal('ops-visit'),visitId:id,...product,source:z.enum(['分享链接','资源广场'])}),
  z.strictObject({action:z.literal('ops-list'),offset,...product}),
  z.strictObject({action:z.literal('ops-list'),offset}),
  z.strictObject({action:z.literal('ops-history'),id,offset}),
@@ -60,7 +62,7 @@ const schema=z.union([
  z.strictObject({action:z.literal('ops-ack'),requestId:id,sampledAt:z.iso.datetime(),note:text}),
  z.strictObject({action:z.literal('ops-access'),requestId:id,visitorId:z.string().regex(/^visitor-[0-9a-f-]{36}$/),
   expectedRevision:version,permissions:z.array(z.enum(['browse','lead','invoke'])).max(3),note:text}),
- z.strictObject({...open,kind:z.enum(['appeal','ticket']),body:text,form:form.optional()}),
+ z.strictObject({...open,kind:z.enum(['appeal','ticket']),body:text,form:form.optional(),desk:newDispatch.optional()}),
  z.strictObject({...open,kind:z.literal('announcement'),body:text}),
  z.strictObject({...open,kind:z.literal('lead'),...product,body:text,inquiry:inquiry.optional()}),
  z.strictObject({...open,kind:z.literal('work'),...product,taskId:id,body:text}),
@@ -73,7 +75,7 @@ type Mutation=Extract<Input,{requestId:string}>;
 type Row={
  id:string;kind:Extract<Input,{action:'ops-open'}>['kind'];owner_id:string;owner_role:string;
  product_id:string|null;version:number|null;status:string;revision:number;body:string;
- created_at:Date;form:(z.infer<typeof form>&{resolved?:boolean})|null;last_note?:string;product_name?:string;
+ created_at:Date;form:(z.infer<typeof form>&{resolved?:boolean;priority?:string;trace?:string})|null;last_note?:string;product_name?:string;
  task_id:string|null;stars:number|null;assignee:string|null;updated_at:Date;lab:CommerceLab|null;
 };
 const limit=30;
@@ -120,22 +122,23 @@ function actions(a:Principal,r:Row,manages:boolean){
   if(mine)result.push('reply');
   if(mine&&r.kind==='ticket'&&r.form?.resolved)result.push('close');
  }
+ if(manages&&r.kind==='ticket'&&r.form&&(r.status==='closed'||r.status==='following'&&r.form.resolved))result.push('reopen');
  return result;
 }
 function privateItem(a:Principal,r:Row,manages:boolean){
  return {id:r.id,kind:r.kind,body:r.body,status:r.status,revision:r.revision,stars:r.stars,updatedAt:r.updated_at,
-  ...(['ticket','appeal'].includes(r.kind)?{form:r.form??{type:r.kind==='ticket'?'在线咨询':'申诉',subject:r.body.slice(0,100)},
-   createdAt:r.created_at,ownerId:r.owner_id,lastNote:r.last_note}:{}),
+  ...(['ticket','appeal'].includes(r.kind)?{form:r.form?Object.fromEntries(Object.entries(r.form).filter(([k])=>manages||!['priority','trace'].includes(k))):{type:r.kind==='ticket'?'在线咨询':'申诉',subject:r.body.slice(0,100)},
+   ...(r.kind==='ticket'&&manages?{handlerId:r.assignee}:{}),createdAt:r.created_at,ownerId:r.owner_id,lastNote:r.last_note}:{}),
   ...(r.kind==='lead'?{createdAt:r.created_at,productName:r.product_name,inquiry:r.form??undefined}:{}),
   productId:r.product_id,version:r.version,mine:owns(a,r),assigned:!!r.assignee,
   lab:r.lab,taskId:r.kind==='training'?r.task_id:undefined,actions:actions(a,r,manages)};
 }
 function event(targetId:string,revision:number,state:string){return {targetId,revision,state}}
 type Receipt=ReturnType<typeof event>;
-async function record(c:PoolClient,a:Pick<Principal,'iss'|'sub'> & {role:string},requestId:string,hash:string,action:string,item:Receipt,note=''){
- await c.query(`INSERT INTO teaching.market_events(iss,request_id,actor,role,digest,action,target_id,revision,state,note)
-  VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)`,
-  [a.iss,requestId,a.sub,a.role,hash,action,item.targetId,item.revision,item.state,note]);
+async function record(c:PoolClient,a:Pick<Principal,'iss'|'sub'> & {role:string},requestId:string,hash:string,action:string,item:Receipt,note='',desk?:z.infer<typeof dispatch>){
+ await c.query(`INSERT INTO teaching.market_events(iss,request_id,actor,role,digest,action,target_id,revision,state,note,ticket_dispatch)
+  VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)`,
+  [a.iss,requestId,a.sub,a.role,hash,action,item.targetId,item.revision,item.state,note,desk?{handlerId:desk.handlerId,priority:desk.priority}:null]);
 }
 
 async function list(c:PoolClient,a:Principal,input:Extract<Input,{action:'ops-list'}>,svc:Services){
@@ -226,10 +229,11 @@ async function caseAccess(c:PoolClient,a:Principal,id:string,svc:Services,lock=f
  return {r,manages};
 }
 async function history(c:PoolClient,a:Principal,input:Extract<Input,{action:'ops-history'}>,svc:Services){
- await caseAccess(c,a,input.id,svc);
- const {rows}=await c.query(`SELECT action,revision,state,note,created_at AS "createdAt",actor=$3 AND role=$4 AS mine
+ const {r,manages}=await caseAccess(c,a,input.id,svc);
+ const {rows}=await c.query(`SELECT action,revision,state,note,created_at AS "createdAt",actor=$3 AND role=$4 AS mine,
+   CASE WHEN $7 THEN actor END AS "actorId", CASE WHEN $7 THEN ticket_dispatch END AS dispatch
    FROM teaching.market_events WHERE iss=$1 AND target_id=$2 ORDER BY revision DESC OFFSET $5 LIMIT $6`,
-   [a.iss,input.id,a.sub,a.role,input.offset,limit+1]);
+   [a.iss,input.id,a.sub,a.role,input.offset,limit+1,r.kind==='ticket'&&manages]);
  return {events:rows.slice(0,limit),more:rows.length>limit};
 }
 async function access(c:PoolClient,a:Principal,input:Extract<Mutation,{action:'ops-access'}>){
@@ -265,9 +269,11 @@ async function create(c:PoolClient,a:Principal,input:Extract<Mutation,{action:'o
   if(inquiryData.name)await svc.checkText(inquiryData.name,c);
  }
  const metadata='form' in input?input.form:undefined;
+ const desk='desk' in input?input.desk:undefined;
+ if(desk){if(kind!=='ticket'||!metadata)fail(400,'调度信息仅用于正式工单');await checkDispatch(c,a,desk)}
  let origin={};
  if(metadata){
-  if(!['教师端','学生端'].includes(a.role)||(kind==='appeal')!==['反馈','申诉'].includes(metadata.type))fail(403,'此项申请不可用。');
+  if((!desk&&!['教师端','学生端'].includes(a.role))||(kind==='appeal')!==['反馈','申诉'].includes(metadata.type))fail(403,'此项申请不可用。');
   if(metadata.courseId&&(kind!=='ticket'||!(await rosterCourseIds(c,a as Actor)).includes(metadata.courseId)))return missing();
   if(metadata.review||metadata.workId){
    if(metadata.type!=='申诉'||metadata.review&&metadata.workId)fail(400,'请核对申诉来源。');
@@ -295,9 +301,9 @@ async function create(c:PoolClient,a:Principal,input:Extract<Mutation,{action:'o
  const lab=kind==='training'?placeLabOrder(createCommerceLab(),id,input.priceUnits):null;
  const status=kind==='training'?'quoted':kind==='ticket'||kind==='lead'||kind==='appeal'?'open':'pending';
  const added=await c.query(`INSERT INTO teaching.market_cases
-  (iss,id,kind,owner_id,owner_role,product_id,version,task_id,stars,body,status,lab,form)
-  VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13) ON CONFLICT DO NOTHING`,
-  [a.iss,id,kind,a.sub,a.role,product?.id??null,product?.version??null,task,kind==='review'?input.stars:null,body,status,lab,metadata?{...metadata,...origin}:inquiryData??null]);
+  (iss,id,kind,owner_id,owner_role,product_id,version,task_id,stars,body,status,lab,form,assignee)
+  VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14) ON CONFLICT DO NOTHING`,
+  [a.iss,id,kind,a.sub,a.role,product?.id??null,product?.version??null,task,kind==='review'?input.stars:null,body,status,lab,metadata?{...metadata,...origin,...(desk?{priority:desk.priority,trace:desk.trace}:{} )}:inquiryData??null,desk?.handlerId??null]);
  if(!added.rowCount)fail(409,'该服务记录已提交过同类内容。');
  return event(id,1,status);
 }
@@ -324,12 +330,15 @@ async function sourceAuthor(c:PoolClient,reader:Principal,r:Row,svc:Services,cou
 async function change(c:PoolClient,a:Principal,input:z.infer<typeof update>,svc:Services){
  const {r,manages}=await caseAccess(c,a,input.id,svc,true);
  if(input.expectedRevision!==r.revision)return stale();
- const {decision,note}=input;
+ const {decision,note,desk}=input;
+ if(desk&&r.kind==='ticket'&&!r.form)r.form={type:'在线咨询',subject:r.body.slice(0,100)};
+ if(desk){if(r.kind!=='ticket'||!['follow','close','reopen'].includes(decision))fail(400,'调度信息仅用于受理工单');await checkDispatch(c,a,desk)}
+ if(decision==='reopen'&&!desk)fail(400,'重新打开需要接单人和说明');
  if(input.completed&&(r.kind!=='lead'||decision!=='close'||r.status!=='following'))return stale();
  if(input.resolved!==undefined&&(!r.form||r.kind!=='ticket'||decision!=='follow'||r.status!=='following'))return stale();
- if(r.kind==='ticket'&&r.form&&((decision==='close'&&(!owns(a,r)||!r.form.resolved))||(decision==='reply'&&r.status!=='following')||(decision==='follow'&&r.form.resolved)))return stale();
+ if(r.kind==='ticket'&&r.form&&((decision==='close'&&(!(owns(a,r)||desk&&manages)||!r.form.resolved))||(decision==='reply'&&r.status!=='following')||(decision==='follow'&&r.form.resolved)))return stale();
  if(!actions(a,r,manages).includes(decision))fail(403,'当前状态或角色不允许此操作。');
- if(['reject','follow','close','reply'].includes(decision)&&!note)fail(400,'请填写处理说明。');
+ if(['reject','follow','close','reply','reopen'].includes(decision)&&!note)fail(400,'请填写处理说明。');
  if((decision==='confirm')!==!!input.taskId)fail(400,'确认实训订单时请选择服务调用记录。');
  if(decision==='publish'){
   await svc.checkText(r.body,c);
@@ -337,7 +346,7 @@ async function change(c:PoolClient,a:Principal,input:z.infer<typeof update>,svc:
   if(r.product_id)await svc.visible(c,author,r.product_id,r.version!);
  }
  const state={publish:'published',reject:'rejected',withdraw:'withdrawn',confirm:'running',
-  reply:r.status,follow:'following',close:'closed'}[decision];
+  reply:r.status,follow:'following',reopen:'following',close:'closed'}[decision];
  let lab=r.lab;
  if(decision==='confirm'){
   await svc.visible(c,a,r.product_id!,r.version!);
@@ -345,8 +354,8 @@ async function change(c:PoolClient,a:Principal,input:z.infer<typeof update>,svc:
   lab=confirmLabOrder(lab!,r.id);
   if(!reconcileLab(lab)||lab.orders[0].status!=='执行中')fail(409,'实训订单无法确认。');
  }
- const assignee=manages&&['follow','close'].includes(decision)?a.sub:r.assignee;
- const nextForm=input.completed&&r.form?{...r.form,completed:true}:r.kind==='ticket'&&r.form?{...r.form,resolved:decision==='close'||!!input.resolved}:r.form;
+ const assignee=desk?.handlerId??(manages&&['follow','close'].includes(decision)?a.sub:r.assignee);
+ const nextForm=input.completed&&r.form?{...r.form,completed:true}:r.kind==='ticket'&&r.form?{...r.form,...(desk?{priority:desk.priority}:{}),resolved:decision==='close'||!!input.resolved}:r.form;
  await c.query(`UPDATE teaching.market_cases SET revision=revision+1,status=$3,assignee=$4,updated_at=clock_timestamp(),
   task_id=$5,lab=$6,form=$7 WHERE iss=$1 AND id=$2`,[a.iss,r.id,state,assignee,input.taskId??r.task_id,lab,nextForm])
   .catch(error=>{if(error.code==='23505')fail(409,'该服务记录已关联实训订单。');throw error});
@@ -369,6 +378,7 @@ async function mutate(c:PoolClient,a:Principal,input:Mutation,svc:Services){
  const {rows:[previous]}=await c.query(`SELECT target_id AS "targetId",revision,state,digest FROM teaching.market_events
    WHERE iss=$1 AND actor=$2 AND role=$3 AND request_id=$4`,[a.iss,a.sub,a.role,requestId]);
  if(previous){
+  if('desk' in input&&input.desk&&!operates(a))fail(403,'需要工单受理权限');
   if(previous.digest!==checksum)fail(409,'请求编号已用于其他操作。');
   if(action==='ops-open'||action==='ops-update')await caseAccess(c,a,previous.targetId,svc);
   return event(previous.targetId,previous.revision,previous.state);
@@ -378,7 +388,7 @@ async function mutate(c:PoolClient,a:Principal,input:Mutation,svc:Services){
   action==='ops-open'?await create(c,a,input,svc):
   action==='ops-update'?await change(c,a,input,svc):await acknowledge(c,a,input);
  const eventName=action==='ops-update'?input.decision:action==='ops-open'?input.kind:action;
- await record(c,a,requestId,checksum,eventName,item,'note' in input?input.note:'')
+ await record(c,a,requestId,checksum,eventName,item,'note' in input?input.note:'','desk' in input?input.desk:undefined)
   .catch(error=>{if(error.code==='23505')return stale();throw error});
  return item;
 }
@@ -393,6 +403,24 @@ export async function marketOperations(pool:Pool,actor:Principal,body:unknown,sv
   if((input.action==='ops-health'||input.action==='ops-ack')&&!monitors(a))fail(403,'缺少运维查看权限。');
   if(input.action==='ops-ack'&&!operates(a))fail(403,'确认告警还需要运营处置权限。');
   switch(input.action){
+   case 'ops-ticket-events':{
+    if(!monitors(a))fail(403,'需要运维查看权限。');
+    const {rows}=await c.query(`SELECT e.target_id AS "targetId",e.revision,e.action,e.state,e.created_at AS "createdAt"
+     FROM teaching.market_events e JOIN teaching.market_cases r ON r.iss=e.iss AND r.id::text=e.target_id
+     WHERE e.iss=$1 AND r.kind='ticket' ORDER BY e.created_at DESC,e.request_id DESC LIMIT 100`,[a.iss]);
+    return {events:rows};
+   }
+   case 'ops-ticket-handlers':
+   case 'ops-ticket-count':
+   case 'ops-ticket-board':{
+    if(!operates(a))fail(403,'需要工单受理权限。');
+    if(input.action==='ops-ticket-handlers')return {handlers:await deskHandlers(c,a)};
+    if(input.action==='ops-ticket-count')return (await c.query(`SELECT count(*)::int AS count FROM teaching.market_cases
+     WHERE iss=$1 AND kind='ticket' AND status IN ('open','following') AND (form->>'resolved') IS DISTINCT FROM 'true'`,[a.iss])).rows[0];
+    const {rows}=await c.query<Row>(`SELECT * FROM teaching.market_cases WHERE iss=$1 AND kind='ticket'
+     ORDER BY created_at DESC,id OFFSET $2 LIMIT $3`,[a.iss,input.offset,limit+1]);
+    return {items:rows.slice(0,limit).map(r=>privateItem(a,r,true)),more:rows.length>limit};
+   }
    case 'ops-business':return business(c,a,input);
    case 'ops-visit':{
     const product=await svc.visible(c,a,input.productId,input.version);

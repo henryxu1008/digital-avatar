@@ -53,3 +53,24 @@
 @media(max-width:1100px){.knowledge-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:650px){.knowledge-hero{padding:19px;min-height:140px}.knowledge-hero h1{font-size:22px}.knowledge-illustration{width:105px}.knowledge-grid{grid-template-columns:1fr}.knowledge-list-heading input{width:100%}.knowledge-detail-head{padding:15px}.knowledge-card-metrics{gap:14px}}
 @media(max-width:390px){.knowledge-illustration{display:none}}
+.knowledge-ocr-panel{display:grid;gap:12px;margin:14px 0;padding:14px;border:1px solid #e2def8;border-radius:12px;background:linear-gradient(180deg,#fbfaff,#fff)}
+.knowledge-ocr-panel h4{margin:0 0 4px;color:#34364f;font-size:14px}
+.knowledge-ocr-panel p{margin:0;color:#71788e;font-size:12px;line-height:1.55}
+.knowledge-ocr-config{display:grid;grid-template-columns:minmax(180px,1fr) minmax(180px,1.2fr);align-items:end;gap:10px 14px}
+.knowledge-ocr-config .field{margin:0;min-width:0}
+.knowledge-ocr-config .muted{align-self:center}
+.knowledge-ocr-consent{display:flex;align-items:center;gap:8px;color:#555d72;font-size:12px}
+.knowledge-ocr-consent input{width:auto;margin:0}
+.knowledge-ocr-warning{padding:10px 12px;border:1px solid #f1d2a8;border-radius:8px;background:#fffaf3;color:#8b5b17!important}
+.knowledge-ocr-file{display:grid;gap:8px;padding:10px 12px;border:1px solid #e7e6f1;border-radius:9px;background:#fff}
+.knowledge-ocr-file-head{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.knowledge-ocr-file-head>div{display:grid;gap:3px;min-width:0}
+.knowledge-ocr-file-head b{overflow-wrap:anywhere;font-size:13px}
+.knowledge-ocr-file-head small{color:#71788e;font-size:11px}
+.knowledge-ocr-progress{width:100%;height:7px;accent-color:#6657dc}
+.knowledge-ocr-preview{border-top:1px solid #efedf6;padding-top:8px}
+.knowledge-ocr-preview summary{cursor:pointer;color:#594dbe;font-size:12px;font-weight:600}
+.knowledge-ocr-preview .field{margin-top:10px;font-size:12px}
+.knowledge-ocr-preview textarea{min-height:100px;resize:vertical;font-size:12px;line-height:1.55}
+.knowledge-ocr-panel .knowledge-ocr-footnote{padding-top:2px}
+@media(max-width:650px){.knowledge-ocr-config{grid-template-columns:1fr}.knowledge-ocr-file-head{align-items:flex-start;flex-direction:column}.knowledge-ocr-file-head button{align-self:flex-end}}

@@ -1,3 +1,4 @@
+import {courseLease} from './course-lease-fixture.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createHmac} from 'node:crypto';
@@ -17,7 +18,9 @@ export const alice={sub:'S001',role:'学生端',permissions:['memory:use']};
 export const teacher={sub:'T001',role:'教师端',permissions:['memory:use']};
 export function fixture(filename=':memory:',beforeFetch,beforeCredential){
  const calls=[],keys=new Map();
- const redis=async ([op,key,v])=>{
+ const redis=async ([op,key,v,...args])=>{
+  if(op==='EVAL'){const lease=courseLease(keys,key,args);if(lease!==undefined)return lease}
+  if(op==='MGET')return [key,v,...args].filter(x=>x!==undefined).map(k=>keys.get(k)??null);
   if(op==='SET'){keys.set(key,v);return 'OK'}
   if(op==='DEL')return keys.delete(key);
   if(op==='GET'){await beforeCredential?.();return keys.get(key)}

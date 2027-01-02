@@ -1,6 +1,6 @@
 import type {Model,Store} from './identity.ts';
 import {courseAIGateway} from './course-ai-gateway.ts';
-import {platformModelSnapshot} from './platform-model-sync.ts';
+import {platformModelSnapshot,schoolImageModelSnapshot} from './platform-model-sync.ts';
 import {providerFor,stored} from './provider-catalog.ts';
 
 type Settings={revision:number;requestId?:string;models?:Model[];routing?:Store['modelRouting'];runtimeConfig?:Store['runtimeConfig']};
@@ -24,12 +24,13 @@ export async function publishWorkspace(store:Store,next:Store,kind:'routing'|'ru
  let body:object;
  if(kind==='catalog'){
   const models=platformModelSnapshot(next,me.userId);
-  const enabled=new Set(models.map(m=>m.id));
+  const imageModels=schoolImageModelSnapshot(next,me.userId);
+  const enabled=new Set(models.map(m=>m.id)),images=new Set(imageModels.map(m=>m.id));
   // Never silently drop an enabled slot because another administrator
   // does not have the original provider registration.
-  if(next.models.some(m=>m.enabled&&(!providerFor(m)||!stored(me.userId,providerFor(m)!)||!enabled.has(m.id))))
-   throw Error('请先完成启用模型的服务商登记和文本计费配置。当前目录未发布。');
-  body={...common,models,editor:next.models};
+  if(next.models.some(m=>m.enabled&&!images.has(m.id)&&(!providerFor(m)||!stored(me.userId,providerFor(m)!)||!enabled.has(m.id))))
+   throw Error('目录未发布：请核对已启用模型的服务商登记和计费。校园生图仅支持已登记百炼业务空间的文生图模型，须明确选择师生角色并配置每张积分费率。');
+  body={...common,models,imageModels,editor:next.models};
  }else body=kind==='routing'?{...common,routing:next.modelRouting}:{...common,runtime:next.runtimeConfig?.versions[0]};
  let result;
  try{

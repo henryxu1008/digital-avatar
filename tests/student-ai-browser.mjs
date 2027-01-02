@@ -28,7 +28,7 @@ try{
  const m={id:99,provider:'本地',name:'test-model',enabled:true,connection:{kind:'local-compatible',endpoint:modelOrigin+'/v1'},pointRates:{inputRate:'1',outputRate:'2'}};
  s={...s,models:[m],modelRouting:{scenes:{},courseModels:{1:99},localEndpoints:{},sensitiveCourseIds:[],allowedUserIds:[],restrictUsers:false}};
  s=saveCourseQA(s,activeUser(s,'T001'),1,{scope:'course',question:'什么是智能体？',answer:'智能体依据目标执行任务。',tags:[],enabled:true});
- browser=await chromium.launch();const page=await browser.newPage(),errors=[];
+ browser=await chromium.launch({channel:process.env.DIGITAL_AVATAR_BROWSER_CHANNEL});const page=await browser.newPage(),errors=[];
  page.on('pageerror',e=>errors.push(e.message));page.on('dialog',d=>d.accept());
  await page.goto(origin);
  const rateChecks=await page.evaluate(async()=>{
@@ -71,7 +71,7 @@ try{
  await page.getByText('智能体能够感知环境并执行目标。',{exact:false}).waitFor();
  const card=page.locator('.study-answer-card').last();
  assert.equal(await card.getByText('引用来源',{exact:true}).isVisible(),true);
- assert.equal(await card.locator('.study-answer-actions').getByRole('button',{name:'保存笔记'}).isVisible(),true);
+ assert.equal(await card.locator('.study-answer-actions').getByRole('button',{name:'编辑学习笔记',exact:true}).isVisible(),true);
  await card.locator('.study-selected-sources summary').click();
  assert.equal(await card.locator('.study-selected-sources p').isVisible(),true);
 

@@ -22,7 +22,7 @@ export async function teacherStudioRead(me:Me,courseId:number,id:string,signal:A
  if(checked.teacherDraft&&(!checked.teacherSaved||!checked.artifact||!validTeacherDraft(checked.teacherDraft,checked.artifact.output)||!Number.isSafeInteger(checked.teacherDraft.revision)||checked.teacherDraft.revision<1||!Number.isFinite(Date.parse(checked.teacherDraft.savedAt))))throw Error('未能核对教师整理稿。');
  return checked;
 }
-export async function teacherStudioSave(me:Me,r:StudioRecord,fields:TeacherStudioDraftFields,signal:AbortSignal,expectedRevision=r.teacherDraft?.revision??0){
+export async function teacherStudioSave(me:Me,r:StudioRecord,fields:TeacherStudioDraftFields,signal:AbortSignal,expectedRevision=r.teacherDraft?.revision??0,announce=true){
  const draft={title:fields.title.trim(),cards:fields.cards.map(c=>({heading:c.heading.trim(),text:c.text.trim()}))};
  if(!r.artifact||!validTeacherDraft(draft,r.artifact.output))throw Error('请补全整理稿的标题与卡片内容。');
  let result:{id:string;saved:boolean;draft:TeacherStudioDraft}|undefined,restore:StudioRecord|undefined;
@@ -40,10 +40,10 @@ export async function teacherStudioSave(me:Me,r:StudioRecord,fields:TeacherStudi
  const restored=restore??await teacherStudioRead(me,r.plan.courseId,r.id,signal);
  if(!restored.teacherDraft||result&&restored.teacherDraft.revision!==result.draft.revision||teacherDraftPayload(restored.teacherDraft)!==teacherDraftPayload(draft))
   throw Error('整理稿可能已有更新，请核对最新版本。');
- window.dispatchEvent(new Event('school-teacher-studio-changed'));
+ if(announce)window.dispatchEvent(new Event('school-teacher-studio-changed'));
  return restored.teacherDraft;
 }
-export async function submitTeacherStudio(me:Me,course:Course,mode:StudioDeckMode,kind:TeacherStudioKind,instructions:string,selected:string[],hits:DocumentHit[],modelId:number,revision:number,signal:AbortSignal,assertCurrent:()=>void,parent?:StudioRecord){
+export async function submitTeacherStudio(me:Me,course:Course,mode:StudioDeckMode,kind:TeacherStudioKind,instructions:string,selected:string[],hits:DocumentHit[],modelId:number,revision:number,signal:AbortSignal,assertCurrent:()=>void,parent?:StudioRecord,cardCount?:number){
  if(!teacherStudioKinds.includes(kind)||selected.length<1||selected.length>12||instructions.trim().length>500)throw Error('请选择 1–12 份课程原件和一种创作类型。');
  const sourceRefs=selected.map(material=>{
   const asset=course.materialAssets?.[material],ref=asset?.school;
@@ -54,7 +54,7 @@ export async function submitTeacherStudio(me:Me,course:Course,mode:StudioDeckMod
  if(parent&&(!parent.artifact||parent.state!=='completed'||parent.plan.kind!==kind||parent.plan.courseId!==course.id||
   !parent.plan.teacherConversation||!parent.plan.sourceRefs?.every(ref=>sourceRefs.some(r=>r.material===ref.material&&r.edition===ref.edition&&r.revision===ref.revision&&r.fileId===ref.fileId))))
   throw Error('原成果资料已变化，请核对原会话及原件。');
- const plan:StudioPlan={id:'',courseId:course.id,kind,modelId,revision,count:1,goal:'',avoidQuestion:'',sources,sourceRefs,deckMode:mode,teacherConversation:{instructions:instructions.trim(),...(parent?.artifact?{continuation:teacherStudioContinuation(parent.plan,parent.digest,parent.artifact.output)}:{})}};
+ const plan:StudioPlan={id:'',courseId:course.id,kind,modelId,revision,count:1,goal:'',avoidQuestion:'',sources,sourceRefs,deckMode:mode,teacherConversation:{instructions:instructions.trim(),...(kind==='记忆闪卡'&&cardCount!==undefined&&cardCount!==6?{cardCount}:{}),...(parent?.artifact?{continuation:teacherStudioContinuation(parent.plan,parent.digest,parent.artifact.output)}:{})}};
  plan.id=await teacherStudioId({iss:me.school,sub:me.userId,role:me.role},plan);
  const digest=await studioHash(studioPlanInput(plan));
  assertCurrent();

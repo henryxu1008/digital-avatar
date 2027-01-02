@@ -204,9 +204,9 @@ test('shared open API survives Web replacement, serializes quota and revoke, rec
  // the original payer's request id, then race the same revoke on two hosts.
  const list={action:'open-admin-list',actorId:'A001'};
  await b.market('A001',list,403);
- const admin=async(web,action,expected=200)=>{
+ const admin=async(web,action,expected=200,permissions=['open:manage'])=>{
   const response=await fetch('http://127.0.0.1:'+web.port+'/api/market',{method:'POST',
-   headers:{authorization:web.client.authorization('A001',{permissions:['open:manage']}),origin,'content-type':'application/json'},
+   headers:{authorization:web.client.authorization('A001',{permissions}),origin,'content-type':'application/json'},
    body:JSON.stringify({action,actorId:'A001',ref:grant.ref})});
   const result=await response.json();
   assert.equal(response.status,expected,result.error);
@@ -215,6 +215,20 @@ test('shared open API survives Web replacement, serializes quota and revoke, rec
  const receipt={action:'open-receipt',actorId:buyer,requestId:grant.requestId};
  assert.equal((await c.market(buyer,receipt)).grant.ref,grant.ref);
  const view=await admin(b,'open-admin-list');
+ const activity=await admin(c,'open-admin-evidence');
+ assert.equal(activity.summary.total,4);assert.equal(activity.events.length,4);
+ assert.equal(activity.finance,false);assert.ok(activity.events.every(row=>!Object.hasOwn(row,'points')));
+ assert.equal(new Set(activity.events.map(row=>row.task)).size,4);
+ const withLedger=await admin(b,'open-admin-evidence',200,['open:manage','credits:manage']);
+ assert.equal(withLedger.finance,true);
+ if(process.argv.includes('--open-browser')){
+  const row=withLedger.events.find(e=>e.points>0);
+  await (await import('./open-receipts-browser-flow.mjs')).verifyOpenReceipts(c,env,row.ref,row.trace);
+ }
+ assert.ok(withLedger.events.filter(row=>row.points>0).length===3);
+ assert.equal(withLedger.events.find(row=>row.task===withdraw.receipt.taskId).points,null);
+ await admin(b,'open-admin-evidence',403,['credits:manage']);
+ assert.doesNotMatch(JSON.stringify(activity),/fingerprint|key_hash|signing|conversationId|buyer|fee|messages/);
  assert.ok(view.grants.some(g=>g.ref===grant.ref&&g.buyer===buyer&&g.used===1));
  assert.doesNotMatch(JSON.stringify(view),/key_hash|signing|"value"/);
  await Promise.all(nodes.map(web=>admin(web,'open-admin-revoke')));

@@ -13,6 +13,13 @@ export const agentInputSchema=z.strictObject({
  voice:resourcePinSchema.optional(),
 }).refine(input=>!(input.avatar&&input.officialAvatar),'请选择一个分身。').openapi('AgentInput');
 
+// Only the ordinary conversation worker enforces the strict, no-dispatch
+// outcome. Never admit this mode in Studio or generic agent tool inputs.
+export const conversationAgentInputSchema=agentInputSchema.safeExtend({knowledgeOnly:z.literal(true).optional()})
+ .refine(input=>!input.knowledgeOnly||!!input.avatar&&Object.keys(input).every(k=>k==='avatar'||k==='knowledgeOnly'),'仅知识模式只能使用当前私人分身的挂载。')
+ .openapi('ConversationAgentInput');
+export type ConversationAgentInput=z.infer<typeof conversationAgentInputSchema>;
+
 export const agentCitationSchema=fragmentSchema.extend({
  ...resourcePinSchema.shape,title:text.max(300),
 }).openapi('AgentCitation');

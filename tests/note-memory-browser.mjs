@@ -9,7 +9,7 @@ const host='127.0.0.1',port=await getPort({host}),origin='http://'+host+':'+port
 const server=await createServer({cacheDir:'node_modules/.vite-note-memory',logLevel:'error',server:{host,port,strictPort:true,hmr:false}});
 let browser;
 try{
- await server.listen();browser=await chromium.launch();
+ await server.listen();browser=await chromium.launch({channel:process.env.DIGITAL_AVATAR_BROWSER_CHANNEL||(process.platform==='win32'?'msedge':undefined)});
  const context=await browser.newContext({viewport:{width:1440,height:900}});
  const errors=[];
  context.on('page',p=>p.on('pageerror',e=>errors.push(e.message)));
@@ -181,6 +181,43 @@ try{
  await a.goto(origin+'/#/学生端/记忆管理');
  await a.getByLabel('搜索记忆').fill('治理后专用事实δ');
  await a.getByRole('row').filter({hasText:'治理后专用事实Δ'}).waitFor();
+ // The current upstream interaction list and the existing private record
+ // workspace coexist; governance must become visible to the actual owner,
+ // not be converted to a new interaction record or displayed to visitors.
+ await a.getByRole('heading',{name:'分身互动记忆',exact:true}).waitFor();
+ const records=a.locator('.memory-records');
+ await records.getByRole('heading',{name:'个人记忆记录',exact:true}).waitFor();
+ const saved=records.getByRole('row').filter({hasText:'治理后专用事实Δ'});
+ await saved.getByRole('button',{name:'编辑',exact:true}).click();
+ const ownEditor=a.getByRole('dialog',{name:'编辑记忆'});
+ assert.equal(await ownEditor.getByLabel('记忆内容').inputValue(),'治理后专用事实Δ');
+ await ownEditor.getByLabel('记忆内容').fill('个人更正ε');
+ await ownEditor.getByRole('button',{name:'保存',exact:true}).click();
+ await ownEditor.waitFor({state:'hidden'});
+ await records.getByLabel('搜索记忆').fill('个人更正ε');
+ const mine=records.getByRole('row').filter({hasText:'个人更正ε'});
+ await mine.getByRole('button',{name:'删除',exact:true}).click();
+ const remove=a.getByRole('dialog',{name:'删除记忆',exact:true});
+ await remove.getByRole('button',{name:'取消',exact:true}).click();
+ await mine.waitFor();
+ await mine.getByRole('button',{name:'删除',exact:true}).click();
+ await remove.getByRole('button',{name:'确认删除',exact:true}).click();
+ await remove.waitFor({state:'hidden'});
+ await records.getByText('暂无符合条件的记忆记录',{exact:true}).waitFor();
+ await a.reload();
+ await records.getByLabel('搜索记忆').fill('学生偏好');
+ await records.locator('tbody tr').nth(9).waitFor();
+ assert.equal(await records.locator('tbody tr').count(),10);
+ const page1=await records.locator('tbody tr b').allTextContents();
+ await records.getByRole('button',{name:'下一页',exact:true}).click();
+ await a.waitForFunction(first=>{const rows=[...document.querySelectorAll('.memory-records tbody tr b')].map(e=>e.textContent);return rows.length===10&&JSON.stringify(rows)!==JSON.stringify(first)},page1);
+ assert.notDeepEqual(await records.locator('tbody tr b').allTextContents(),page1);
+ await records.getByRole('button',{name:'上一页',exact:true}).click();
+ await a.waitForFunction(first=>JSON.stringify([...document.querySelectorAll('.memory-records tbody tr b')].map(e=>e.textContent))===JSON.stringify(first),page1);
+ assert.deepEqual(await records.locator('tbody tr b').allTextContents(),page1);
+ await records.getByLabel('搜索记忆').fill('个人更正ε');
+ await records.getByText('暂无符合条件的记忆记录',{exact:true}).waitFor();
+
  assert.deepEqual(errors,[]);
  console.log('Notes and memories: scoped lazy bodies, indexed search, offline edits, concurrent writers, snapshots, recall and governance passed.');
 }finally{await browser?.close();await server.close()}

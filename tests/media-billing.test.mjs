@@ -19,7 +19,7 @@ test('媒体费率、范围和余额校验',()=>{
  assert.equal(mediaPoints('0.1',7),0.7);
  assert.equal(mediaSpendIssue(s,'T001',m,'image-generation',1,'生成图片'),undefined);
  assert.ok(mediaSpendIssue(s,'T001',m,'video-generation',121,'生成视频'));
- assert.equal(mediaSpendIssue(s,'S001',m,'image-generation',1,'生成图片'),'当前身份无法使用教学媒体生成。');
+ assert.equal(mediaSpendIssue(s,'S001',m,'image-generation',1,'生成图片'),undefined);
  assert.ok(mediaSpendIssue(s,'A001',m,'image-generation',1,'生成图片'));
 });
 test('媒体结算保留费率，拒绝重复、变价和超量',()=>{
@@ -28,7 +28,9 @@ test('媒体结算保留费率，拒绝重复、变价和超量',()=>{
  assert.equal(next.mediaUsage[0].points,2);
  assert.equal(next.personal.T001.points,s.personal.T001.points-2);
  assert.equal(settleMedia(next,'T001',m.id,'image-generation',1,1,'生成图片',signature,attachment,'job'),next);
- assert.equal(settleMedia(s,'S001',m.id,'image-generation',1,1,'生成图片',signature,attachment,'student-job'),s);
+ const studentSettlement=settleMedia(s,'S001',m.id,'image-generation',1,1,'生成图片',signature,attachment,'student-job');
+ assert.notEqual(studentSettlement,s);
+ assert.equal(studentSettlement.mediaUsage[0].userId,'S001');
  assert.equal(settleMedia(s,'T001',m.id,'video-generation',5,6,'生成视频',signature,attachment,'other'),s);
  const changed={...s,models:s.models.map(x=>x.id===m.id?{...x,name:'changed'}:x)};
  assert.equal(settleMedia(changed,'T001',m.id,'image-generation',1,1,'生成图片',signature,attachment,'job'),changed);
@@ -87,4 +89,15 @@ test('兼容语音接口返回 WAV，音色和请求地址正确',async()=>{
  };
  try{const r=await generateMedia(billing,'voice-model','speech-synthesis','你好',5,'key',new AbortController().signal);assert.equal(r.blob.type,'audio/wav');assert.equal(r.units,undefined)}
  finally{globalThis.fetch=old}
+});
+
+test('school students and teachers cannot spend locally or record a private generated image as a campus receipt',()=>{
+ const {s,m}=fixture();
+ s.school={school:'fixture',userId:'S001',role:'学生端'};
+ const attachment={id:'file',name:'a.png',size:9,type:'image/png'};
+ for(const userId of ['S001','T001']){
+  assert.match(mediaSpendIssue(s,userId,m,'image-generation',1,'创建图片'),/学校/);
+  assert.equal(settleMedia(s,userId,m.id,'image-generation',1,1,'创建图片',mediaSignature(m),attachment,'id'),s);
+  assert.equal(recordManagedMedia(s,{id:'id',points:1,userId,attachment},true),s);
+ }
 });

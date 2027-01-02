@@ -14,13 +14,14 @@ import {initializeScript} from '../server/wallet-scripts.mjs';
 import {personalInput} from '../shared/personal-studio-format.mjs';
 import {createProductionServer} from '../server/production.mjs';
 import {teachingTestClient} from './teaching-test-client.mjs';
+import {schoolFlashcardWeb} from './school-flashcard-web-fixture.mjs';
 import {setTimeout as delay} from 'node:timers/promises';
 import {once} from 'node:events';
 
-test('formal private Studio validates output before charging, settles on the general route and never buys the completed receipt twice', {timeout:180000},async t=>{
+for(const [sub,role] of [['S001','学生端'],['T001','教师端']]) test(role+' formal private Studio validates output before charging, settles on the general route and never buys the completed receipt twice', {timeout:180000},async t=>{
  const {pool,connectionString}=await teachingDatabase(t),{redis}=await loadRedis(t);
- const env={...base,PLATFORM_ORIGIN:base.SKILL_ALLOWED_ORIGIN,TEACHING_DATABASE_URL:connectionString},iss=env.SKILL_SESSION_ISSUER,sub='S001',actor={iss,sub,role:'学生端',courseIds:[]};
- await migrate(pool);await replaceRoster(pool,{...teachingSnapshot(),iss});
+ const env={...base,PLATFORM_ORIGIN:base.SKILL_ALLOWED_ORIGIN,TEACHING_DATABASE_URL:connectionString},iss=env.SKILL_SESSION_ISSUER,actor={iss,sub,role,courseIds:[]};
+ await migrate(pool);const courseMap=await replaceRoster(pool,{...teachingSnapshot(),iss}),courseIds=[...courseMap.values()];
  const managedIssuer=createHash('sha256').update(iss).digest('hex'),slot='platform-models:v1:'+managedIssuer;
  await redis(['SET',slot,JSON.stringify({ids:[9,11],revision:7,routing:{restrictUsers:false,allowedUserIds:[],sensitiveCourseIds:[],automaticRouting:false,scenes:{'通用对话':9,'课堂答疑':11}}})]);
  await redis(['SET','course-ai:config:9',JSON.stringify({managedIssuer,kind:'local-compatible',model:'fixture',endpoint:'http://127.0.0.1:9999/v1',revision:1,enabled:true,inputRate:'1',outputRate:'2'})]);
@@ -113,6 +114,83 @@ test('formal private Studio validates output before charging, settles on the gen
    let recovered;
    for(let i=0;i<50;i++){recovered=await job(pending.taskId);if(recovered.lease_until?.getTime()>Date.now())break;await delay(100)}
    assert.ok(recovered.lease_until?.getTime()>Date.now());assert.equal(recovered.status,'uncertain');assert.deepEqual(await bill(),after);assert.equal(calls,5);
+   if(role==='教师端'){
+    unknown=false;valid=true;
+    const restricted=await schoolFlashcardWeb(t,{pool,env,redis,courseId:courseIds[0],otherCourseId:courseIds[1]}),sharingRequest=restricted.request;
+    const shareCall=async(who,route,status,opts={})=>{const r=await sharingRequest(who,route,opts);assert.equal(r.status,status,route+' '+JSON.stringify(r.data));return r.data};
+    const newBody={...body,spec:{kind:'记忆闪卡',content:'正比例与反比例 · 教师私有输入不向学生发布',count:4}};
+    // The ordinary personal endpoint rejects attempts to smuggle any mounted
+    // content or a different conversation as a Studio source.
+    await shareCall('T001',path,400,{body:{...newBody,selection:{avatar:'not-authorized'}}});
+    await shareCall('T001',path,400,{body:{...newBody,spec:{...newBody.spec,roomId:randomUUID()}}});
+    const created=await call(path,200,{body:newBody}),completed=await wait(created.taskId,'completed'),url='/teacher-flashcards/'+created.taskId;
+    assert.equal(completed.output.kind,'记忆闪卡');
+    const state=await shareCall('T001',url,200);
+    assert.deepEqual(state.targets.map(c=>c.courseId),courseIds);
+    await shareCall('T002',url,404);await shareCall('S001',url,403);
+    assert.equal(state.draft.title,'教师记忆闪卡','first publishable draft must not default to the private prompt');
+    const draft={title:state.draft.title,cards:completed.output.cards.map((c,i)=>({heading:c.heading,text:i===0?'作者确认可公开讲解的答案':c.text}))};
+    const source={kind:'personal'},saved=await shareCall('T001',url+'/draft',200,{body:{source,draft,expectedRevision:0}});
+    const selected=state.targets[0],pub={action:'publish',source,expectedVersion:0,draftRevision:saved.revision,targets:[{courseId:selected.courseId,rosterVersion:selected.rosterVersion}]};
+    await shareCall('T001',url+'/publication',409,{body:{...pub,targets:[{courseId:999999,rosterVersion:1}]}});
+    const key=randomUUID(),written=await shareCall('T001',url+'/publication',200,{body:pub,key});
+    assert.deepEqual(await shareCall('T001',url+'/publication',200,{body:pub,key}),written);
+    const studentList='/shared-flashcards',entry=studentList+'/'+created.taskId+'?version=1';
+    const a=await shareCall('S001',entry,200),b=await shareCall('S002',entry,200);
+    assert.deepEqual(a,b);assert.equal(a.title,draft.title);assert.equal(a.cards[0].text,draft.cards[0].text);assert.deepEqual(Object.keys(a.cards[0]).sort(),['heading','label','source','text']);
+    assert.ok(!JSON.stringify(a).includes('教师私有输入')&&!JSON.stringify(a).includes('正比例与反比例'));
+    assert.equal((await shareCall('S003',studentList,200)).items.length,0);
+    await shareCall('S003',entry,404);
+    const publishedTitle='教师确认可分享的闪卡',edited=await shareCall('T001',url+'/draft',200,{body:{source,draft:{...draft,title:publishedTitle},expectedRevision:1}});
+    assert.equal((await shareCall('S001',entry,200)).title,'教师记忆闪卡','private edited title is not released automatically');
+    await shareCall('T001',url+'/publication',200,{body:{...pub,expectedVersion:1,draftRevision:edited.revision}});
+    const revisedEntry=studentList+'/'+created.taskId+'?version=2';
+    assert.equal((await shareCall('S001',revisedEntry,200)).title,publishedTitle);
+    await shareCall('S001',entry,404);
+    const original=await pool.query('SELECT references_used FROM teaching.conversation_tasks WHERE id=$1',[created.taskId]);
+    // Simulated legacy/corrupt mounted-source receipt must fail closed even
+    // when it carries a completed task id and a matching wallet receipt.
+    await pool.query("UPDATE teaching.conversation_tasks SET references_used=$2 WHERE id=$1",[created.taskId,JSON.stringify({citations:[{privateResource:'private-id'}]})]);
+    await shareCall('S001',revisedEntry,404);await shareCall('T001',url,404);
+    await pool.query("UPDATE teaching.conversation_tasks SET references_used=$2 WHERE id=$1",[created.taskId,JSON.stringify(original.rows[0].references_used)]);
+    await shareCall('T001',url+'/publication',200,{body:{action:'withdraw',expectedVersion:2}});
+    await shareCall('S001',revisedEntry,404);
+    const exposed=await shareCall('S001',studentList,200);assert.equal(exposed.items.length,0);
+    assert.equal(calls,6,'publishing and reading never dispatch models');
+    // A real older task on page 2, twenty newer classroom shares, and a
+    // matching title in an unauthorized classroom. All source calls use
+    // the same controlled loopback supplier and exact settlement path.
+    await shareCall('T001',url+'/publication',200,{body:{...pub,expectedVersion:3,draftRevision:2}});
+    // Spread the fixture across the two actual teachers rather than
+    // bypassing the ordinary per-account 20 requests/minute limit.
+    const secondTeacher='T002';
+    await journal.client(['EVAL',initializeScript,6,'wallet:units:'+secondTeacher,'skill:hold:'+secondTeacher,'skill:usage:'+secondTeacher,'voice:usage:'+secondTeacher,'payment:ledger:'+secondTeacher,'account:ledger:'+secondTeacher,opening,JSON.stringify({id:'initialize:'+secondTeacher,actor:'A001',accountId:secondTeacher,units:opening,kind:'initialize',time:new Date().toISOString()})]);
+    async function privateJob(who,body){
+     const queued=await request(who,path,{body,overrides:{courseIds:[]}});assert.equal(queued.status,200);
+     for(let j=0;j<200;j++){const res=await request(who,path+'/'+queued.data.taskId,{overrides:{courseIds:[]}});
+      assert.equal(res.status,200);if(!['queued','running'].includes(res.data.status)){assert.equal(res.data.status,'completed',JSON.stringify(res.data));return {next:queued.data,done:res.data}}
+      await delay(100);
+     }assert.fail('private search fixture task did not finish');
+    }
+    for(let i=0;i<21;i++){
+     const who=i>=10&&i<20?secondTeacher:'T001',body={...newBody,spec:{...newBody.spec,content:'正比例与反比例 · 分页验收 '+i}};
+     const {next,done}=await privateJob(who,body),nextURL='/teacher-flashcards/'+next.taskId;
+     const room=state.targets[i===20?1:0],newDraft={title:i===20?publishedTitle+'（二班专属）':'较新的课堂闪卡 '+i,cards:done.output.cards.map(({heading,text})=>({heading,text}))};
+     const edited=await shareCall(who,nextURL+'/draft',200,{body:{source,draft:newDraft,expectedRevision:0}});
+     await shareCall(who,nextURL+'/publication',200,{body:{action:'publish',source,expectedVersion:0,draftRevision:edited.revision,targets:[{courseId:room.courseId,rosterVersion:room.rosterVersion}]}});
+    }
+    const firstPage=await shareCall('S001',studentList+'?page=1',200);
+    assert.equal(firstPage.total,21);assert.equal(firstPage.hasMore,true);assert.equal(firstPage.items.length,20);assert.ok(!firstPage.items.some(row=>row.id===created.taskId));
+    const secondPage=await shareCall('S001',studentList+'?page=2',200);
+    assert.equal(secondPage.total,21);assert.equal(secondPage.items.length,1);assert.equal(secondPage.items[0].id,created.taskId);
+    const matchPath=studentList+'?q='+encodeURIComponent(publishedTitle),matched=await shareCall('S001',matchPath,200),otherMatch=await shareCall('S003',matchPath,200);
+    assert.equal(matched.total,1);assert.equal(matched.items[0].id,created.taskId);
+    assert.equal(otherMatch.total,1);assert.notEqual(otherMatch.items[0].id,created.taskId);assert.equal(otherMatch.items[0].title,publishedTitle+'（二班专属）');
+    await shareCall('S001',studentList+'/'+otherMatch.items[0].id+'?version='+otherMatch.items[0].version,404);
+    assert.equal(calls,27,'every task is built once, publishing and page search never call the supplier');
+    await restricted.close();
+
+   }
   }finally{await new Promise(resolve=>server.close(resolve));await server.teachingClosed}
  }finally{await gateway.close();await journal.close();await meter.end()}
 });

@@ -14,6 +14,10 @@ export function memoryModels({credential,callModel,timeoutMs,env,fetcher,onModel
  return async (route,kind,data)=>{
   const {provider,model}=binding(route[kind],kind);
   const p=providers.find(x=>x.name===provider);
+  // Embeddings and reranking have no matching OpenAI reservation in the
+  // school profile. Reject before reading a credential or starting a model call.
+  if(env.PILOT_ISOLATION==='true'&&p.name==='OpenAI'&&['vector','rank'].includes(kind))
+   fail(503,'OpenAI 记忆向量与重排序尚未纳入试点核账。');
   const {token,workspace}=await credential(route.publisher,p);
   if(workspace)fail(409,'记忆服务暂不支持独立业务空间，请选择默认空间模型');
   const text=kind==='chat'||kind==='extract';
@@ -24,9 +28,6 @@ export function memoryModels({credential,callModel,timeoutMs,env,fetcher,onModel
    if(result.text.includes(token))fail(502,'模型返回敏感信息');
    return result.text;
   }
-  // Embeddings and reranking have no matching standard-text reservation or
-  // completion usage bucket in the single-school profile.
-  if(env.PILOT_ISOLATION==='true'&&p.name==='OpenAI')fail(503,'OpenAI 记忆向量与重排序尚未纳入试点核账。');
   const vector=kind==='vector';
   const result=await meterService(p.name,model,async request=>{
    try{
@@ -40,11 +41,19 @@ export function memoryModels({credential,callModel,timeoutMs,env,fetcher,onModel
    }catch{fail(502,vector?'向量模型调用失败，请核对供应商协议和模型权限':'重排序调用失败，请检查接口或关闭重排序')}
   },{fetcher,timeoutMs:remaining,inputOnly:true});
   if(vector){
-   const v=result?.data?.[0]?.embedding;
-   if(!Array.isArray(v)||!v.length||v.length>16384||!v.every(Number.isFinite))fail(502,'无效向量');
-   const norm=Math.hypot(...v);
-   if(!Number.isFinite(norm)||!norm)fail(502,'无效向量范数');
-   return v.map(x=>x/norm);
+   const batch=Array.isArray(data),size=batch?data.length:1,rows=result?.data;
+   if(!size||!Array.isArray(rows)||rows.length!==size)fail(502,'无效向量');
+   const vectors=new Array(size),seen=new Set();
+   for(const row of rows){
+    // Preserve the original input index even when a provider returns rows out of order.
+    const index=!batch&&row?.index===undefined?0:row?.index,v=row?.embedding;
+    if(!Number.isInteger(index)||index<0||index>=size||seen.has(index)||
+       !Array.isArray(v)||!v.length||v.length>16384||!v.every(Number.isFinite))fail(502,'无效向量');
+    const norm=Math.hypot(...v);if(!Number.isFinite(norm)||!norm)fail(502,'无效向量范数');
+    seen.add(index);vectors[index]=v.map(value=>value/norm);
+   }
+   if(vectors.some(v=>v.length!==vectors[0].length))fail(502,'无效向量维度');
+   return batch?vectors:vectors[0];
   }
   const rows=result?.results;
   if(!Array.isArray(rows)||rows.length!==data.documents.length||

@@ -18,14 +18,14 @@ import type {StudioKind,StudioOutput} from './studio-tasks';
 import {generalRoute} from './general-conversation';
 import {authorizeToken} from './token-accounting';
 import {contentBlocked} from './content-safety';
-import {personalSpec,type PersonalSpec} from '../shared/personal-studio.ts';
+import {isPersonalStudioRole,personalSpec,type PersonalSpec} from '../shared/personal-studio.ts';
 import {personalPrompt,personalInput,personalOutputLimit,readPersonalOutput} from '../shared/personal-studio-format.mjs';
 
 // Browser demo is deliberately limited to the development loopback connector.
 // Campus paid work always uses the authenticated, recoverable school ledger.
 export async function generateLocalPersonalStudio(store:Store,user:User,spec:PersonalSpec,signal:AbortSignal){
  personalSpec.parse(spec);
- if(store.school||user.role!=='学生端'||!import.meta.env?.DEV||contentBlocked(store,spec.content,'对话输入'))throw Error('请登录学校账号后生成个人学习资源。');
+ if(store.school||!isPersonalStudioRole(user.role)||!import.meta.env?.DEV||contentBlocked(store,spec.content,'对话输入'))throw Error('请登录学校账号后生成个人学习资源。');
  const route=generalRoute(store,user,spec.content,false);
  if(!route?.local)throw Error('本地演示仅使用本机模型；请登录学校账号使用平台模型。');
  const auth=authorizeToken(store,user,route.model.id,'个人创作','个人');

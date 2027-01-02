@@ -166,21 +166,24 @@ export async function teachingDatabaseReady(pool:Pool,issuer:string,studioEnable
      ('teaching.conversation_receipts'),('teaching.studio_templates'),('teaching.studio_editions'),
      ('teaching.studio_citations'),('teaching.studio_reviews'),('teaching.studio_receipts'),
      ('teaching.wallet_intents'),('teaching.wallet_confirmations'),('teaching.wallet_entries'),('teaching.wallet_heads'),
-     ('teaching.market_products'),('teaching.market_versions'),('teaching.market_decisions'),('teaching.market_receipts'),('teaching.market_deliveries'),('teaching.market_calls'),('teaching.market_accruals'),('teaching.market_visitors'),('teaching.market_visitor_sessions'),('teaching.market_cases'),('teaching.market_events'),('teaching.market_health'),
+     ('teaching.school_announcement_versions'),('teaching.school_announcement_reads'),('teaching.school_announcement_files'),('teaching.personal_language'),('teaching.market_products'),('teaching.market_versions'),('teaching.market_decisions'),('teaching.market_receipts'),('teaching.market_deliveries'),('teaching.market_calls'),('teaching.market_accruals'),('teaching.market_visitors'),('teaching.market_visitor_sessions'),('teaching.market_cases'),('teaching.market_events'),('teaching.market_health'),
      ('teaching.market_settlements'),('teaching.market_settlement_lines'),('teaching.market_settlement_decisions'),
      ('teaching.market_settlement_claims'),('teaching.market_settlement_payments'),
      ('teaching.wallet_automation'),('teaching.wallet_automation_awards'),
      ('teaching.teacher_task_refs'),('teaching.teacher_task_settlements'),('teaching.teacher_task_quiz_refs'),
      ('teaching.teacher_task_dispatches'),('teaching.teacher_task_quiz_counts'),('teaching.teacher_task_qa'),('teaching.teacher_task_business_refs'),
-     ('teaching.roster_proposals'),('teaching.roster_reviews'),('teaching.roster_proposal_receipts')) AS writable(rel)
+     ('teaching.roster_proposals'),('teaching.roster_reviews'),('teaching.roster_proposal_receipts'),
+      ('teaching.flashcard_publications'),('teaching.personal_flashcard_drafts')) AS writable(rel)
     WHERE NOT has_table_privilege(rel,'SELECT') OR NOT has_table_privilege(rel,'INSERT')
    )
+   AND NOT EXISTS(SELECT FROM unnest('{revision,draft,saved_at}'::text[]) col WHERE NOT has_column_privilege('teaching.personal_flashcard_drafts',col,'UPDATE'))
+   AND NOT EXISTS(SELECT FROM unnest('{revision,language,request_id}'::text[]) col WHERE NOT has_column_privilege('teaching.personal_language',col,'UPDATE'))
    AND has_table_privilege('teaching.market_visitor_sessions','DELETE')
    AND NOT EXISTS(SELECT FROM unnest('{revision,version,state,reason,updated_at}'::text[]) col WHERE NOT has_column_privilege('teaching.market_products',col,'UPDATE'))
    AND NOT EXISTS(SELECT FROM unnest('{delivered_at,attempts,due_at}'::text[]) col WHERE NOT has_column_privilege('teaching.market_deliveries',col,'UPDATE'))
    AND NOT EXISTS(SELECT FROM unnest('{permissions,revision,updated_at}'::text[]) col WHERE NOT has_column_privilege('teaching.market_visitors',col,'UPDATE'))
    AND NOT EXISTS(SELECT FROM unnest('{expires_at}'::text[]) col WHERE NOT has_column_privilege('teaching.market_visitor_sessions',col,'UPDATE'))
-   AND NOT EXISTS(SELECT FROM unnest('{status,revision,updated_at,assignee,task_id,lab}'::text[]) col WHERE NOT has_column_privilege('teaching.market_cases',col,'UPDATE'))
+   AND NOT EXISTS(SELECT FROM unnest('{status,revision,updated_at,assignee,task_id,lab,form}'::text[]) col WHERE NOT has_column_privilege('teaching.market_cases',col,'UPDATE'))
    AND has_table_privilege('teaching.wallet_audits','SELECT')
    AND has_table_privilege('teaching.wallet_shadow_entries','SELECT')
    AND has_table_privilege('teaching.wallet_automation','UPDATE')
@@ -214,6 +217,7 @@ export async function teachingDatabaseReady(pool:Pool,issuer:string,studioEnable
   // Resolve columns and check SELECT access even when a restore has a valid
   // migration ledger but missing or inaccessible application tables.
   await client.query(`
+   SELECT e.ticket_dispatch FROM teaching.market_events e LIMIT 0;
    SELECT a.id,c.id,m.account_id,t.teacher_id,k.course_id FROM teaching.accounts a,teaching.classes c,
     teaching.class_members m,teaching.course_teachers t,teaching.courses k LIMIT 0;
    SELECT a.id,w.revision,r.result,e.request_id,q.work_revision FROM teaching.assignments a,teaching.works w,
@@ -222,6 +226,8 @@ export async function teachingDatabaseReady(pool:Pool,issuer:string,studioEnable
     a.evidence,a.basis,a.note,a.watch_until,a.item_id,r.alert_decision_id
     FROM teaching.alert_decisions a,teaching.receipts r LIMIT 0;
    SELECT historical_at,stale_batches FROM teaching.graph_revocations LIMIT 0;
+   SELECT d.teacher_id,d.task_id,d.revision,d.draft,d.saved_at,p.version,p.source,p.target_pins,p.output,p.removed
+    FROM teaching.personal_flashcard_drafts d,teaching.flashcard_publications p LIMIT 0;
    SELECT a.source_space,a.source_digest,a.legacy_id,v.values_text,r.request_id,r.digest
     FROM teaching.avatars a,teaching.avatar_revisions v,teaching.avatar_receipts r LIMIT 0;
    SELECT f.backend,p.part_index,h.revision,v.indexed_at,v.skill_policy,c.ordinal,m.avatar_revision,r.digest
@@ -245,6 +251,7 @@ export async function teachingDatabaseReady(pool:Pool,issuer:string,studioEnable
    const grants=await client.query(`SELECT 1 WHERE
     has_table_privilege('teaching.studio_provider_calls','INSERT')
     AND has_table_privilege('teaching.studio_provider_calls','UPDATE')
+    AND has_column_privilege('teaching.studio_provider_calls','private_voice_preview','INSERT')
     AND has_table_privilege('teaching.ai_settlements','INSERT')
     AND has_table_privilege('teaching.ai_settlements','UPDATE')
     AND has_table_privilege('teaching.ai_denials','INSERT')`);
@@ -253,7 +260,7 @@ export async function teachingDatabaseReady(pool:Pool,issuer:string,studioEnable
     SELECT call_id,invocation_id,iss,batch_key,course_id,model_id,revision,kind,step,phase,provider,model,
      started_at,responded_at,http_status,outcome,input_tokens,output_tokens,cached_tokens,reasoning_tokens,
      pricing,price_version,cost_nano_usd,issues,receipt_confirmed,channel,account_key,ordinal,reserve_nano_usd,lease_until,
-     provider_project_id,provider_request_id
+     provider_project_id,provider_request_id,private_voice_preview
      FROM teaching.studio_provider_calls LIMIT 0;
     SELECT invocation_id,iss,request_key,step,units,state,created_at,updated_at FROM teaching.ai_settlements LIMIT 0;
     SELECT iss,scope,subject,daily_calls,daily_nano_usd,concurrency FROM teaching.ai_limits LIMIT 0;
@@ -296,12 +303,21 @@ export function bindSchoolSession(actor:Actor,check:(client:PoolClient)=>Promise
  sessionChecks.set(actor,check);
 }
 
-async function lockSchoolSession(client:PoolClient,actor:Actor):Promise<void>{
+export async function lockSchoolSession(client:PoolClient,actor:Actor):Promise<void>{
  if(!await lockRoster(client,actor.iss))fail(404,'教学账户不存在。');
  const recheck=sessionChecks.get(actor);
  if(recheck)await recheck(client);
 }
 
+// Personal presentation can be edited by any active workspace identity, not by a posted account ID.
+export async function lockOwnPreferences(client:PoolClient,actor:Actor){
+ await lockSchoolSession(client,actor);
+ await accountName(client,actor);
+ const {rows:[row]}=await client.query(`SELECT 1 FROM teaching.accounts a WHERE a.iss=$1 AND a.id=$2
+  AND NOT EXISTS(SELECT FROM teaching.school_identities i WHERE i.iss=a.iss AND i.account_id=a.id AND (NOT i.active OR NOT a.directory_current))
+  AND NOT EXISTS(SELECT FROM teaching.school_holds h WHERE h.iss=a.iss AND h.active AND h.target IN ('',a.id))`,[actor.iss,actor.sub]);
+ if(!row)fail(403,'当前校园账号不可编辑偏好。');
+}
 // Management of a single capability grants no course or library access.
 export async function lockCapability(client:PoolClient,actor:Actor,grant:'skills:manage'|'mcp:manage'|'sandbox:manage'){
  if(actor.role!=='管理端'||!actor.permissions?.includes(grant))fail(403,'缺少能力管理授权。');

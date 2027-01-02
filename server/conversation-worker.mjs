@@ -103,6 +103,7 @@ export async function createConversationWorker({env=process.env,fetcher}={}){
   const {pending}=await journal.client.recover();
   if(pending)console.warn('Wallet recovery still pending',pending);
   service=conversationService(pool,{issuer,enabled,concurrency,allowed,gateway:gateway.conversation,
+    interactionRealm:sharedState(env)&&env.SCHOOL_OIDC_ISSUER?JSON.stringify([issuer,env.SKILL_SESSION_AUDIENCE]):undefined,
    market:market?.authorize},policy,lifetime.signal);
   unsubscribe=subscribe(connectionString,service.kick);
   return {close,concurrency};

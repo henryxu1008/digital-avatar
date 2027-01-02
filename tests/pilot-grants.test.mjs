@@ -48,8 +48,8 @@ test('DBA grants bind one school, initialize each role atomically and detect pri
  await migrate(pool);
  const installed=(await pool.query('SELECT version,filename,digest FROM teaching.migrations ORDER BY version')).rows;
  assert.deepEqual(installed.slice(0,oldVersions.length),oldVersions);
- assert.deepEqual(installed.slice(oldVersions.length).map(row=>row.version),[70,71,72,73,76,77,78]);
- assert.equal(installed.at(-1).filename,'078_teacher_task_prep_dependency.sql');
+ assert.deepEqual(installed.slice(oldVersions.length).map(row=>row.version),[70,71,72,73,76,77,78,79,81,83,84,85,86,90,94]);
+ assert.equal(installed.at(-1).filename,'094_school_announcement_media.sql');
  assert.equal(await studioCardDecksReady(pool),true);
  const {roles}=grantFixture(site);
  const credentials={};
@@ -94,18 +94,43 @@ test('DBA grants bind one school, initialize each role atomically and detect pri
   issuedAt:new Date().toISOString(),accounts,classes,
   courses:courses.map(({questions,materials,resources,faqs,...section})=>section)}));
  assert.equal(await as('web',db=>teachingDatabaseReady(db,iss,false,true)),true);
+ // Table-level runtime privileges include the new non-content marker;
+ // it needs no new grant to policy or operator roles.
+ assert.deepEqual((await as('web',db=>db.query(`SELECT
+  has_column_privilege('teaching.studio_provider_calls','private_voice_preview','SELECT') AS readable,
+  has_column_privilege('teaching.studio_provider_calls','private_voice_preview','INSERT') AS writable`))).rows,[{readable:true,writable:true}]);
  for(const [permission,table] of [['INSERT','avatar_receipts'],['SELECT','avatar_revisions'],['UPDATE(archived)','avatars'],['INSERT','teacher_task_dispatches'],['SELECT','teacher_task_quiz_counts'],['INSERT','teacher_task_qa'],['INSERT','teacher_task_business_refs'],['SELECT(active)','school_holds'],
   ['SELECT','school_execution_requests'],['INSERT','school_execution_requests'],['UPDATE(receipt)','school_execution_requests'],
   ['UPDATE(task_id)','school_execution_requests'],['UPDATE(retryable)','school_execution_requests'],
+  ['SELECT','flashcard_publications'],['INSERT','flashcard_publications'],['SELECT','personal_flashcard_drafts'],['INSERT','personal_flashcard_drafts'],['UPDATE(revision)','personal_flashcard_drafts'],['UPDATE(draft)','personal_flashcard_drafts'],['UPDATE(saved_at)','personal_flashcard_drafts'],
+  ['SELECT','school_announcement_files'],['INSERT','school_announcement_files'],['SELECT','school_announcement_versions'],['INSERT','school_announcement_versions'],['SELECT','school_announcement_reads'],['INSERT','school_announcement_reads'],
+  ['SELECT','personal_language'],['INSERT','personal_language'],['UPDATE(revision)','personal_language'],['UPDATE(language)','personal_language'],['UPDATE(request_id)','personal_language'],
   ['SELECT','roster_candidates'],['SELECT','roster_observations'],['INSERT','roster_reviews'],['INSERT','roster_proposals'],['INSERT','roster_proposal_receipts']]){
   await pool.query('REVOKE '+permission+' ON teaching.'+table+' FROM school_web');
-  assert.equal(await as('web',db=>teachingDatabaseReady(db,iss,false,true)),false);
+  assert.equal(await as('web',db=>teachingDatabaseReady(db,iss,false,true)),false,permission+' '+table);
   await pool.query('GRANT '+permission+' ON teaching.'+table+' TO school_web');
  }
  await assert.rejects(as('web',db=>db.query('UPDATE teaching.avatars SET owner_id=owner_id')),{code:'42501'});
  await assert.rejects(as('directory',db=>db.query('SELECT * FROM teaching.avatar_revisions')),{code:'42501'});
  // Verify forbidden write edges at the actual SQL boundary, not only API role claims.
  for(const [key,query] of [
+  ['web','UPDATE teaching.school_announcement_versions SET title=title'],
+  ['web','DELETE FROM teaching.school_announcement_versions'],
+  ['web','DELETE FROM teaching.school_announcement_reads'],
+  ['web','DELETE FROM teaching.school_announcement_files'],['worker','SELECT * FROM teaching.school_announcement_files'],
+  ['web','UPDATE teaching.personal_language SET account_id=account_id'],
+  ['directory','SELECT * FROM teaching.school_announcement_reads'],
+  ['web','UPDATE teaching.flashcard_publications SET output=output'],
+  ['web','DELETE FROM teaching.flashcard_publications'],
+  ['web','UPDATE teaching.personal_flashcard_drafts SET teacher_id=teacher_id'],
+  ['web','UPDATE teaching.personal_flashcard_drafts SET task_id=task_id'],
+  ['web','DELETE FROM teaching.personal_flashcard_drafts'],
+  ['web','UPDATE teaching.studio_batches SET data=data'],
+  ['directory','SELECT * FROM teaching.flashcard_publications'],
+  ['worker','SELECT * FROM teaching.personal_flashcard_drafts'],
+  ['web','UPDATE teaching.interaction_records SET task_id=task_id'],
+  ['web','UPDATE teaching.interaction_consent SET owner_id=owner_id'],
+  ['directory','SELECT edited FROM teaching.interaction_records'],
   ['web','DELETE FROM teaching.class_members'],
   ['web','DELETE FROM teaching.roster_candidates'],
   ['web',"INSERT INTO teaching.roster_observations SELECT 'example',gen_random_uuid(),true,1"],

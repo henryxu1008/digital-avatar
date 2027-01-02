@@ -1,6 +1,8 @@
 import {z} from '@hono/zod-openapi';
 
 export const personalStudioPath='/personal-studio';
+// A personal job belongs to the authenticated teacher or student, never to a course or another role.
+export const isPersonalStudioRole=(role:string)=>role==='学生端'||role==='教师端';
 export const personalKind=z.enum(['自测题','记忆闪卡','思维导图','课件PPT','知识信息图','知识卡片与学习笔记']);
 export const personalSpec=z.strictObject({kind:personalKind,content:z.string().regex(/^[^\u0000\ud800-\udfff]*$/u).trim().min(4).max(12000),count:z.int().min(1).max(20),quizType:z.enum(['单选题','多选题','判断题']).optional()})
  .refine(s=>s.kind==='自测题'?!!s.quizType:!s.quizType&&(s.kind==='记忆闪卡'||s.count===1));

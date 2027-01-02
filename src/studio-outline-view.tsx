@@ -7,14 +7,14 @@ import {courseIndexLimit,previewOutline} from './studio-outline-input';
 import {outlineLeafCitations,slideCitationIndices} from './studio-outline';
 import {PartJump,StudioCourseView} from './studio-course-view';
 
-export function useOutlineCoverage(course:Course,materials:string[],enabled:boolean){
- const key=enabled?JSON.stringify([course.id,materials.map(m=>[m,course.materialAssets?.[m]?.id]),
+export function useOutlineCoverage(course:Course|undefined,materials:string[],enabled:boolean){
+ const key=enabled&&course?JSON.stringify([course.id,materials.map(m=>[m,course.materialAssets?.[m]?.id]),
   course.studioReview?.revision,course.knowledgeModel?.revision]):'';
  // Keep the selector available during a new read, but never carry coverage
  // or a selected part across a change in the ordered file versions.
  const [choice,setChoice]=useState<{key:string;part:number;ranges:{first:string;last:string}[]}>();
  const current=choice?.key===key?choice:undefined,part=current?.part??0;
- const request=useMemo(()=>key?(signal:AbortSignal)=>previewOutline(course,materials,signal,part):undefined,[key,part]);
+ const request=useMemo(()=>key&&course?(signal:AbortSignal)=>previewOutline(course,materials,signal,part):undefined,[key,part]);
  const preview=useRead(request);
  const ranges=preview.data?.ranges??current?.ranges??[];
  return {...preview,part,ranges,selectPart:(part:number)=>setChoice({key,part,ranges})};

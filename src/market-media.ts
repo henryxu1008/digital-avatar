@@ -23,6 +23,7 @@ export function marketMediaInput(text:string){
  return text.trim();
 }
 export function marketMediaQuote(s:Store,p:MarketPrincipal,platform:DiscoverAgent[],key:string,task:MediaTask,units:number,prompt:string,sessionId?:string,serverBilled=false){
+ if(s.school)return {error:'校园商品媒体不使用本地模型或积分。请在本人普通私聊使用学校已开放的生图服务。'};
  const buyer=principalKey(s,p),entry=resolveMarketEntry(s,platform,key,p),product=entry?.products[0];
  if(!buyer||!entry||!product?.policy)return {error:'服务已下架或登录状态已失效。'};
  if(sessionId&&!marketSessions(s,p).some(c=>c.id===sessionId&&c.agentKey===key&&!c.archivedAt))return {error:'会话已归档或无权限。'};

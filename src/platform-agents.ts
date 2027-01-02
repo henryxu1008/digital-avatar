@@ -14,7 +14,7 @@ import {officialAvatarUnavailableReason} from './official-avatar-readiness.ts';
 import {officialMcpIssue,officialAgentLinksIssue} from './official-capabilities.ts';
 import type {McpRef} from './platform-mcp.ts';
 
-export type PlatformAgentConfig={id:string;name:string;intro:string;prompt:string;modelId:number;knowledge:string;skillIds:string[];welcome:string;personality?:PersonalitySnapshot;knowledgeIds?:string[];image?:string;voicePresetId?:string;mcpTools?:McpRef[];childAgentIds?:string[]};
+export type PlatformAgentConfig={id:string;name:string;intro:string;prompt:string;modelId:number;knowledge:string;skillIds:string[];welcome:string;personality?:PersonalitySnapshot;knowledgeIds?:string[];image?:string;voicePresetId?:string;mcpTools?:McpRef[];childAgentIds?:string[];interactionMemoryEnabled?:boolean};
 export type PlatformAgentInput=Omit<PlatformAgentConfig,'id'>;
 export const platformSkillOptions=(s:Store)=>platformSkills(s).filter(k=>k.enabled);
 /** Save the official avatar and its market listing together, keeping listing IDs stable. */
@@ -31,7 +31,7 @@ export function saveOfficialAvatar(s:Store,u:User,presets:DiscoverAgent[],produc
   !canManageAdminPage(s,actor,'知识库治理')&&(input.knowledgeIds||[]).some(id=>s.officialKnowledge?.find(k=>k.id===id)?.visibility==='内部使用'))return s;
  const shared=old&&(s.platformServices||[]).some(p=>p.id!==old.id&&p.agentId===old.agentId);
  const id=old&&!shared?old.agentId:'platform-agent-'+crypto.randomUUID();
- const config:PlatformAgentConfig={...input,id,name:input.name.trim(),intro:input.intro.trim(),skillIds:[...new Set(input.skillIds)]};
+ const config:PlatformAgentConfig={...input,interactionMemoryEnabled:false,id,name:input.name.trim(),intro:input.intro.trim(),skillIds:[...new Set(input.skillIds)]};
  const next=audit({...s,platformAgents:[config,...(s.platformAgents||[]).filter(a=>a.id!==id)]},actor,'保存官方智能分身 '+config.name);
  const saved=savePlatformService(next,actor,platformAgentsFor(next,presets),{...product,agentId:id},publish);
  if(saved===next)return s;
@@ -50,7 +50,7 @@ export function savePlatformProductWithAgent(s:Store,u:User,presets:DiscoverAgen
  if(agent){
   if(!agent.name.trim()||agent.name.trim().length>80||publish&&(!agent.intro.trim()||!agent.prompt.trim())||agent.intro.length>500||agent.prompt.length>12000||agent.knowledge.length>20000||agent.welcome.length>500||
    (agent.modelId||publish)&&!s.models.some(m=>m.id===agent.modelId&&m.enabled&&(!publish||configuredModel(m)))||agent.skillIds.some(id=>!platformSkillOptions(s).some(k=>k.id===id)))return s;
-  const config:PlatformAgentConfig={...agent,name:agent.name.trim(),intro:agent.intro.trim(),id:'platform-agent-'+crypto.randomUUID(),skillIds:[...new Set(agent.skillIds)]};
+  const config:PlatformAgentConfig={...agent,interactionMemoryEnabled:false,name:agent.name.trim(),intro:agent.intro.trim(),id:'platform-agent-'+crypto.randomUUID(),skillIds:[...new Set(agent.skillIds)]};
   next=audit({...s,platformAgents:[config,...(s.platformAgents||[])]},actor,'创建平台智能体 '+config.name);
   draft={...product,agentId:config.id};
  }

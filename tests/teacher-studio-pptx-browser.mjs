@@ -75,9 +75,8 @@ test('saved teacher Studio PPTX matches every preview slide and refuses a change
   await first.getByRole('heading',{name:'教学工作台',exact:true}).waitFor({timeout:60000});
   await first.getByRole('checkbox',{name:new RegExp(material)}).first().check();
   const tools=button(first,'教学工具');if(await tools.isVisible())await tools.click();
-  await first.getByRole('button',{name:/新建学习资源/}).click();
-  const picker=first.getByRole('dialog',{name:'新建 Studio 学习资源'});
-  await picker.getByRole('button',{name:/课件PPT/}).click();
+  await first.locator('.teach-studio-tools').getByRole('button',{name:/课件PPT/}).click();
+  const picker=first.getByRole('dialog',{name:'生成学习资源'});
   await picker.getByRole('textbox').fill('为课堂生成四个主题课件');
   await button(picker,'生成并放入会话').click();
   const collapse=button(first,'收起教学工具');if(await collapse.isVisible())await collapse.click();

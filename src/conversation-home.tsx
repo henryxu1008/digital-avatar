@@ -26,7 +26,8 @@ import {GeneralConversationPane} from './general-conversation-pane';
 import {useReplyReadAloud} from './reply-read-aloud';
 import {VoiceNotice} from './voice-notice';
 import {ConversationVoiceControls} from './conversation-voice-controls';
-import {generalChats,generalKey,startPersonalAvatarChat,updateGeneralChat} from './general-conversation';
+import {generalChats,generalKey,startPersonalAvatarChat,updateGeneralChat,editGeneralAssistantMessage} from './general-conversation';
+import {addKnowledgeEntry,knowledgeAvatarIds,knowledgeFor} from './personal-knowledge';
 import {ProfilePhoto} from './profile-photo-field';
 import {avatarBlocked} from './avatar-moderation';
 import './conversation-home.css';
@@ -34,6 +35,7 @@ import './conversation-home.css';
 type Shared={store:Store;user:User;setStore:Dispatch<SetStateAction<Store>>;platform:DiscoverAgent[];leaveGuard?:{current:(()=>boolean)|null}};
 import {useChatWindow,useChatDirectory,useChatMatches} from './chat-history';
 import {HistoryReadStatus} from './history-list';
+type AvatarKnowledgeSaveDraft={chatId:string;avatarId:number;messageId:string;prompt:string;answer:string;baseId:string};
 type Filter=string;
 
 function RenameConversation({session,onClose,onSave}:{session:Pick<MarketSession,'title'>;onClose:()=>void;onSave:(title:string)=>void}){
@@ -203,6 +205,7 @@ export function ConversationHome({store,user,setStore,platform,initialRoomId,ini
  const newComposer=useRef<HTMLTextAreaElement>(null);
  useEffect(()=>{if(focusNew)newComposer.current?.focus()},[focusNew]);
  const [selection,setSelection]=useState(()=>{const latest=sessions.find(c=>!c.archivedAt),general=generalChats(store,user).find(c=>!c.archivedAt);return initialRoomId&&rooms.some(r=>r.id===initialRoomId)?'room:'+initialRoomId:standalone||drafts.fresh?'':general&&(!latest||general.updatedAt>latest.updatedAt)?generalKey(general.id):latest?threadKey(latest.id):''});
+ const [knowledgeSaveDraft,setKnowledgeSaveDraft]=useState<AvatarKnowledgeSaveDraft|null>(null);
  useEffect(()=>{if(transferredDraft&&selection===transferredDraft.key)setTransferredDraft(null)},[transferredDraft,selection]);
  const [selected,setSelected]=useState<string[]>(()=>selection?[selection]:[]);
  const [picker,setPicker]=useState<'choose'|'personal-avatars'|'groups'|'create-group'|'edit-group'|'rename'|null>(null),[notice,setNotice]=useState(''),[showHelp,setShowHelp]=useState(false),[showMembers,setShowMembers]=useState(false),[favoritesOnly,setFavoritesOnly]=useState(false),[showArchived,setShowArchived]=useState(false);
@@ -225,6 +228,22 @@ export function ConversationHome({store,user,setStore,platform,initialRoomId,ini
  }
  const session=selection.startsWith('thread:')?sessions.find(c=>threadKey(c.id)===selection):undefined;
  const general=generalChats(store,user).find(c=>generalKey(c.id)===selection);
+ const avatarKnowledgeBases=general?.avatarId===undefined?[]:knowledgeFor(store,user).filter(base=>knowledgeAvatarIds(store,user,base.id).includes(general.avatarId!));
+ function queueAvatarKnowledgeSave(prompt:string,answer:string,messageId:string){
+  if(!general||general.avatarId===undefined){setNotice('当前会话没有关联个人分身，无法保存为分身知识。');return}
+  const bases=knowledgeFor(store,user).filter(base=>knowledgeAvatarIds(store,user,base.id).includes(general.avatarId!));
+  if(!bases.length){setNotice('当前分身还没有关联知识库，请先在分身管理中关联知识库。');return}
+  setKnowledgeSaveDraft({chatId:general.id,avatarId:general.avatarId,messageId,prompt,answer,baseId:bases[0].id});
+ }
+ function saveAvatarKnowledge(){
+  const draft=knowledgeSaveDraft;if(!draft)return;
+  const avatar=store.personal[user.id]?.avatars.find(item=>item.id===draft.avatarId),base=knowledgeFor(store,user).find(item=>item.id===draft.baseId);
+  if(!avatar||!base||!knowledgeAvatarIds(store,user,base.id).includes(draft.avatarId)){setNotice('分身或知识库关联已变化，请重新选择。');setKnowledgeSaveDraft(null);return}
+  let next=editGeneralAssistantMessage(store,user,draft.chatId,draft.messageId,draft.answer);
+  next=addKnowledgeEntry(next,user,base.id,{sourceType:'手工文本',title:(draft.prompt.trim().slice(0,88)||'会话补充')+' · 分身知识',content:`问题：\n${draft.prompt.trim()}\n\n确认答案：\n${draft.answer.trim()}`});
+  if(next===store){setNotice('这条内容可能已存在，或会话已变化；没有重复写入。');return}
+  setStore(next);setKnowledgeSaveDraft(null);setNotice(`已保存到「${base.name}」，该分身后续会检索这条知识。`);
+ }
  const newlyCreatedVoiceScope=useRef<string|undefined>(undefined);
  const chatHistory=useChatWindow(store,general,selection===newlyCreatedVoiceScope.current);
  const reader=useReplyReadAloud(chatHistory.playback,{scope:selection||'new',preferenceKey:user.id,newlyCreatedScope:newlyCreatedVoiceScope.current});
@@ -386,11 +405,12 @@ export function ConversationHome({store,user,setStore,platform,initialRoomId,ini
  {notice&&<p role="alert">{notice}</p>}
    {room?<><div ref={log} className="home-chat-history home-room-history" role="log" aria-label="群聊记录">{room.messages.length?room.messages.map(m=>{const sender=store.users.find(u=>u.id===m.senderId),senderName=room.people.find(p=>p.id===m.senderId)?.name||sender?.name||'成员',replyImage=m.serviceReply&&(marketEntries(store,platform).find(e=>e.key===m.serviceReply?.serviceKey||e.name===m.serviceReply?.name)?.image||room.agentViews.find(a=>a.name===m.serviceReply?.name)?.image||platform.find(a=>a.name===m.serviceReply?.name)?.image);return <Fragment key={m.id}><div className={'home-room-message '+(m.senderId===user.id?'own':'')}><div className="home-room-sender"><ProfilePhoto className="home-room-avatar" photo={sender?.profilePhoto} name={senderName}/><span className="home-room-sender-name">{senderName}</span></div><div className="home-room-message-content"><div className="home-room-message-meta"><time dateTime={m.time}>{new Date(m.time).toLocaleTimeString(document.documentElement.lang,{hour:'2-digit',minute:'2-digit',hour12:false})}</time></div><div className="home-room-bubble">{m.q}{m.attachment&&<AttachmentView attachment={m.attachment}/>}</div></div></div>{m.serviceReply&&<RoomServiceReply message={m} fallbackImage={replyImage}/>}</Fragment>}):<p className="home-chat-empty">群聊暂无消息，发送第一条消息开始交流。</p>}</div>
  <RoomComposer key={room.id} store={store} user={user} platform={platform} setStore={setStore} roomId={room.id} drafts={drafts.rooms} onBusyChange={setModelBusy}/></>:
- general?<GeneralConversationPane history={chatHistory} reader={paneReader} key={general.id} store={store} user={user} setStore={setStore} id={general.id} personaAvatar={general.avatarId===undefined?undefined:store.personal[user.id]?.avatars.find(a=>a.id===general.avatarId)} onBusyChange={setModelBusy} onCreated={()=>{}} draft={generalDraft.text} setDraft={text=>updateGeneralDraft({text})} file={generalDraft.file} setFile={file=>updateGeneralDraft({file})} listening={generalDraft.listening} setListening={listening=>updateGeneralDraft({listening})}/>:
+ general?<GeneralConversationPane history={chatHistory} reader={paneReader} key={general.id} store={store} user={user} setStore={setStore} id={general.id} personaAvatar={general.avatarId===undefined?undefined:store.personal[user.id]?.avatars.find(a=>a.id===general.avatarId)} onBusyChange={setModelBusy} onCreated={()=>{}} onSaveResponse={store.school||general.avatarId===undefined?undefined:queueAvatarKnowledgeSave} draft={generalDraft.text} setDraft={text=>updateGeneralDraft({text})} file={generalDraft.file} setFile={file=>updateGeneralDraft({file})} listening={generalDraft.listening} setListening={listening=>updateGeneralDraft({listening})}/>:
  target?<div className="conversation-home-market"><MarketConversation key={selection} initialText={transferredDraft?.key===selection?transferredDraft.text:undefined} drafts={drafts.products} store={store} setStore={setStore} platform={platform} principal={{userId:user.id}} entryKey={entryKey} sessionId={session?.id} onBusyChange={setModelBusy} hideFeedback embeddedWorkspace managedPlatform={target.kind==='资源商品'||entryKey.startsWith('service:')} voiceControlsHost={marketVoiceHost}/></div>:
  <GeneralConversationPane reader={paneReader} key={'fresh:'+focusNew} personaAvatar={draftPersona} personaRequired={schoolDraftAvatarId!==undefined} focusOnMount store={store} user={user} setStore={setStore} onBusyChange={setModelBusy} onCreated={(id,remaining)=>{setSchoolDraftAvatarId(undefined);freshWorkspace.current=false;const key=generalKey(id);newlyCreatedVoiceScope.current=key;setGeneralDrafts(old=>({...old,[key]:{...remaining,listening:false}}));setNewDraft('');setNewFile(null);setSelection(key);setSelected(old=>[key,...old.filter(k=>k!==key)]);setNotice('')}} draft={newDraft} setDraft={setNewDraft} file={newFile} setFile={setNewFile} listening={newListening} setListening={setNewListening}/>}
  </div></div>
  {picker==='rename'&&(session||general)?<RenameConversation key={(session||general)!.id} session={(session||general)!} onClose={()=>setPicker(null)} onSave={title=>{if(store.school&&general)return void preference(selection,{title});if(session)setStore(s=>updateMarketConversation(s,{userId:user.id},session.id,{title}));else if(general)setStore(s=>updateGeneralChat(s,user,general.id,{title}));setPicker(null)}}/>:(picker==='create-group'||picker==='edit-group'&&room)?<TeacherDiscussionCreate key={picker==='edit-group'?room?.id:'new'} room={picker==='edit-group'?room:undefined} store={store} user={user} platform={platform} setStore={setStore} onClose={()=>setPicker(null)} onExisting={()=>setPicker('groups')} onBeforeCreate={()=>canLeaveRequest()&&leaveNewDraft()} onCreated={id=>{activate('room:'+id,false,true);setPicker(null)}}/>:picker==='groups'?<TeachingGroupPicker store={store} user={user} rooms={rooms} onClose={()=>setPicker(null)} onOpen={id=>{if(activate('room:'+id))setPicker(null)}} onManage={user.role==='教师端'&&onManageGroups?()=>{setPicker(null);onManageGroups()}:undefined} onCreate={()=>setPicker('create-group')}/>:picker==='personal-avatars'?<PersonalAvatarPicker avatars={personalAvatars} initialId={general?.avatarId} onClose={()=>setPicker(null)} onConfirm={confirmPersonalAvatar}/>:picker==='choose'&&<TargetPicker store={store} targets={targets} categories={enabledServiceCategories(store)} resourcesOnly={user.role==='教师端'} onClose={()=>setPicker(null)} onConfirm={confirm} onBrowse={onBrowse?()=>{if(newListening){setNotice('请先停止语音输入。');return}setPicker(null);onBrowse()}:undefined}/>}
  {showMembers&&room&&<GroupMembersDialog key={room.id} busy={modelBusy} onExited={()=>{setShowMembers(false);setSelection('');setNotice('小组会话已关闭或退出。')}} room={room} store={store} user={user} platform={platform} setStore={setStore} onEdit={room.canManage&&room.productKeys!==undefined?()=>{setShowMembers(false);setPicker('edit-group')}:undefined} onClose={()=>setShowMembers(false)}/>}
+ {knowledgeSaveDraft&&<div className="conversation-dialog-backdrop" onMouseDown={event=>{if(event.target===event.currentTarget)setKnowledgeSaveDraft(null)}}><div className="conversation-dialog" role="dialog" aria-modal="true" aria-labelledby="avatar-knowledge-save-title"><div className="conversation-dialog-head"><div><h2 id="avatar-knowledge-save-title">补充到分身知识库</h2><p>确认后的回复会成为该分身可检索的知识，不会改动模型参数。</p></div><button type="button" aria-label="关闭" onClick={()=>setKnowledgeSaveDraft(null)}>×</button></div><label className="field">目标知识库<select value={knowledgeSaveDraft.baseId} onChange={event=>setKnowledgeSaveDraft(current=>current?{...current,baseId:event.target.value}:current)}>{avatarKnowledgeBases.map(base=><option key={base.id} value={base.id}>{base.name}</option>)}</select></label><div className="conversation-knowledge-save-preview"><b>问题</b><p>{knowledgeSaveDraft.prompt}</p><b>确认答案</b><p>{knowledgeSaveDraft.answer}</p></div><div className="conversation-dialog-actions"><span>保存后该分身即可检索这条内容</span><button type="button" onClick={()=>setKnowledgeSaveDraft(null)}>取消</button><button type="button" className="primary" disabled={!avatarKnowledgeBases.some(base=>base.id===knowledgeSaveDraft.baseId)} onClick={saveAvatarKnowledge}>保存到知识库</button></div></div></div>}
  </section>;
 }

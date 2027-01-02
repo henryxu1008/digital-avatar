@@ -4,7 +4,7 @@ import {legacySeedStore} from './legacy-demo-store.ts';
 import {activeUser,recordCourseChat} from '../src/identity.ts';
 import {documentSummary,recordKey,joinResource} from '../src/resource-body.ts';
 import {buildChatReferences} from '../src/chat-references.ts';
-import {noteSourceAllowed,saveLearningNote,saveAgentChatNote,teacherPublishedNotesForStudent,removeLearningNote} from '../src/learning-notes.ts';
+import {canonicalNoteProfile,noteSourceAllowed,saveLearningNote,saveAgentChatNote,teacherPublishedNotesForStudent,removeLearningNote} from '../src/learning-notes.ts';
 import {resourceAccess,resourceRows,resourceView,restrictResources} from '../src/resource-records.ts';
 import {saveMemory,editMemoryContent,matchesMemoryText,setCourseMemoryEnabled,syncCourseLearningMemories} from '../src/avatar-memory.ts';
 import {reference} from '../src/learning-summary.ts';
@@ -43,7 +43,26 @@ test('the student catalog projects only current handouts without teacher snapsho
  const replaced={...s,courses:s.courses.map(c=>c.id===1?{...c,teacherIds:[]}:c)};
  assert.equal(studentCatalog(replaced,student.id).personal.T001.learningNotes,undefined);
  s=removeLearningNote(s,teacher,note.id);
+ assert.equal(Object.hasOwn(s.personal.T001,'publishedStudentMaterials'),false);
  assert.equal(studentCatalog(s,student.id).personal.T001.learningNotes,undefined);
+});
+
+test('deleting a canonical note does not recreate legacy handouts and retains valid siblings',()=>{
+ let s=legacySeedStore();const teacher=activeUser(s,'T001');
+ s=saveLearningNote(s,teacher,{courseId:1,classIds:['C01'],title:'待撤回资料',content:'原始说明',publishedForStudents:true});
+ const profile=s.personal.T001,note=profile.learningNotes[0];
+ const empty=canonicalNoteProfile({...profile,publishedStudentMaterials:undefined});
+ assert.equal(Object.hasOwn(empty,'publishedStudentMaterials'),false);
+ assert.deepEqual(empty.learningNotes,profile.learningNotes);
+ for(const bad of [null,{},'broken legacy data'])assert.throws(()=>canonicalNoteProfile({...profile,publishedStudentMaterials:bad}),/导入的讲义格式无效/);
+ assert.throws(()=>canonicalNoteProfile({...profile,publishedStudentMaterials:[{id:'invalid',publishedForStudents:true}]}),/导入的讲义格式无效/);
+ const sibling={...note,id:'legacy-sibling',title:'单独保留资料',content:'保留正文'};
+ s.personal.T001={...profile,publishedStudentMaterials:[note,sibling]};
+ const next=removeLearningNote(s,teacher,note.id),current=next.personal.T001;
+ assert.equal(Object.hasOwn(current,'publishedStudentMaterials'),false);
+ assert.equal(current.learningNotes.some(item=>item.id===note.id),false);
+ assert.equal(current.learningNotes.find(item=>item.id===sibling.id)?.content,sibling.content);
+ assert.equal(teacherPublishedNotesForStudent(studentCatalog(next,'S001'),activeUser(s,'S001'),1).some(item=>item.id===sibling.id),true);
 });
 
 test('projected note preserves original verification, rejects mismatches, private answers and a lossy edit',()=>{

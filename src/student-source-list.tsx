@@ -1,13 +1,16 @@
 import {BookOpen, FileText, Eye} from 'lucide-react';
 import {useState} from 'react';
-import type {Course} from './identity';
+import type {Dispatch,SetStateAction} from 'react';
+import type {Course,Store,User} from './identity';
 import {materialSections} from './course-materials';
+import {isClassroomPromptShortcut} from './learning-notes';
 import type {LearningNote} from './learning-notes';
-import {ModelTestResponse} from './model-test-response';
+import {PublishedLearningNoteView} from './published-learning-note-view';
+import {SchoolSharedFlashcards} from './school-flashcards';
 import './student-source-list.css';
 
-type TeacherSupplement=Pick<LearningNote,'id'|'title'|'content'|'sourceMaterials'|'material'|'book'|'chapter'|'sections'>;
-export function StudentSourceList({course,selected,onChange,onPreview,teacherNotes=[]}:{course:Course;selected:string[];onChange:(value:string[])=>void;onPreview:(material:string)=>void;teacherNotes?:TeacherSupplement[]}){
+type TeacherSupplement=Pick<LearningNote,'id'|'title'|'content'|'sourceMaterials'|'sourceVersions'|'courseId'|'courseName'|'material'|'book'|'chapter'|'sections'|'updatedAt'|'studioOutput'|'chatSnapshot'|'origin'|'studentScene'|'studentPrompts'|'attachments'>;
+export function StudentSourceList({course,selected,onChange,onPreview,teacherNotes=[],store,user,setStore,notify}:{course:Course;selected:string[];onChange:(value:string[])=>void;onPreview:(material:string)=>void;teacherNotes?:TeacherSupplement[];store:Store;user:User;setStore:Dispatch<SetStateAction<Store>>;notify:(message:string)=>void}){
  const [previewNote,setPreviewNote]=useState<TeacherSupplement|null>(null);
  const {books,unassigned}=materialSections(course),selection=new Set(selected);
  function notesForBook(book:{book:string;chapters:{chapter:string;files:string[]}[]},index:number){
@@ -22,7 +25,8 @@ export function StudentSourceList({course,selected,onChange,onPreview,teacherNot
   });
  }
  function supplements(notes:TeacherSupplement[]){
-  return notes.length>0&&<div className="student-source-supplements"><div className="student-source-supplements-heading">教师补充资料</div>{notes.map(note=><div className="student-source-supplement" key={note.id}><span title={note.title}>{note.title}</span><button type="button" className="student-source-preview" onClick={()=>setPreviewNote(note)} aria-label={'预览教师补充资料：'+note.title}><Eye size={15} aria-hidden="true"/><span>预览</span></button></div>)}</div>;
+  const visible=notes.filter(note=>!isClassroomPromptShortcut(note));
+  return visible.length>0&&<div className="student-source-supplements"><div className="student-source-supplements-heading">教师补充资料</div>{visible.map(note=><div className="student-source-supplement" key={note.id}><span title={note.title}>{note.title}</span><button type="button" className="student-source-preview" onClick={()=>setPreviewNote(note)} aria-label={'预览教师补充资料：'+note.title}><Eye size={15} aria-hidden="true"/><span>预览</span></button></div>)}</div>;
  }
  function toggle(files:string[],checked:boolean){
   const group=new Set(files);
@@ -50,6 +54,7 @@ export function StudentSourceList({course,selected,onChange,onPreview,teacherNot
    {supplements(notesForBook(book,index))}
   </section>)}
   {!!unassigned.length&&<section className="student-source-group"><h4><BookOpen size={16} aria-hidden="true"/>其他资料</h4>{unassigned.map(m=>row(m))}{books.length===0&&supplements(teacherNotes)}</section>}
-  {previewNote&&<div className="overlay student-source-note-overlay" onMouseDown={event=>{if(event.target===event.currentTarget)setPreviewNote(null)}}><section className="modal student-source-note-preview" role="dialog" aria-modal="true" aria-label={'预览教师补充资料：'+previewNote.title}><header><div><small>教师补充资料</small><h2>{previewNote.title}</h2></div><button type="button" aria-label="关闭预览" onClick={()=>setPreviewNote(null)}>×</button></header><div className="student-source-note-preview-content learning-document-content"><ModelTestResponse text={previewNote.content} organize studyHeadings/></div></section></div>}
+  {store.school?.role==='学生端'&&store.school.userId===user.id&&<SchoolSharedFlashcards me={store.school} store={store} user={user} setStore={setStore} notify={notify} courseId={course.id}/>}
+  {previewNote&&<div className="overlay student-source-note-overlay" onMouseDown={event=>{if(event.target===event.currentTarget)setPreviewNote(null)}}><section className="modal student-source-note-preview" role="dialog" aria-modal="true" aria-label={'预览教师补充资料：'+previewNote.title}><header><div><small>教师补充资料</small><h2>{previewNote.title}</h2></div><button type="button" aria-label="关闭预览" onClick={()=>setPreviewNote(null)}>×</button></header><div className="student-source-note-preview-content learning-document-content"><PublishedLearningNoteView note={previewNote} store={store} user={user} setStore={setStore} notify={notify}/></div></section></div>}
  </div>;
 }

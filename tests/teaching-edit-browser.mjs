@@ -185,10 +185,24 @@ try{
  await page.waitForTimeout(700);
  assert.equal(await workspace.getByLabel('学生快捷问题名称 1',{exact:true}).inputValue(),'同课本窗口待保存');
  assert.equal((await readPersistedStore(page)).personal.T001.courseTeachingPrompts['1'][0],'另一窗口|||同课一');
- const published=workspace.locator('.teach-published-material-list article').filter({hasText:'课堂答疑快捷问题'});
- page.once('dialog',d=>d.accept());
+ // Upstream keeps published classroom shortcuts out of the teaching-material drawer.
+ // The note owner withdraws the same canonical publication in Learning Notes; check the student surface on both sides.
+ assert.equal(await workspace.locator('.teach-published-material-list article').filter({hasText:note.title}).count(),0);
+ const learner=await ctx.newPage();await learner.goto(origin+'/fixture');
+ await learner.evaluate(session=>sessionStorage.setItem(session,'S001'),SESSION_KEY);
+ await learner.goto(origin+'/#/'+encodeURIComponent('学生端')+'/'+encodeURIComponent('AI学习工作台'));
+ await button(learner,'课堂答疑').click();
+ await button(learner,publications[0].studentPrompts[0].label).waitFor();
+ await peer.goto(origin+'/#/'+encodeURIComponent('教师端')+'/'+encodeURIComponent('学习笔记'));
+ const published=peer.locator('article.ln-note').filter({has:peer.getByRole('button',{name:note.title,exact:true})});
+ await button(published,'更多操作 '+note.title).click();
+ peer.once('dialog',d=>d.accept());
  await button(published,'删除').click();
- await page.getByText('已撤回并删除转发资料。',{exact:true}).waitFor();
+ await peer.getByText('笔记已删除',{exact:true}).waitFor();
+ await published.waitFor({state:'detached'});
+ await learner.reload();await button(learner,'课堂答疑').click();
+ await button(learner,'解释一个知识点').waitFor();
+ assert.equal(await button(learner,publications[0].studentPrompts[0].label).count(),0,'the withdrawn prompt is no longer shown to its student');
  await page.reload();await workspace.getByRole('heading',{name:'教学工作台'}).waitFor();
  await page.waitForTimeout(1000);
  saved=await readPersistedStore(page);

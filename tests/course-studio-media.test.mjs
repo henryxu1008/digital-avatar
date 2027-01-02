@@ -46,6 +46,7 @@ async function studioGateway(){
  const db=new Map([['wallet:units:S001',1000000]]);
  const redis=async cmd=>{
   const [op,k,v]=cmd;if(op==='GET')return db.get(k)??null;
+  if(op==='MGET')return cmd.slice(1).map(key=>db.get(key)??null);
   if(op==='SET'){if(cmd.includes('NX')&&db.has(k))return null;db.set(k,v);return 'OK'}
   if(op==='DEL'){db.delete(k);return 1}
   if(op==='INCR'){const n=Number(db.get(k)||0)+1;db.set(k,n);return n}
@@ -142,10 +143,12 @@ test('published Bailian image charges once and denies students',async()=>{
  const redis=async cmd=>{
   const [op,k,v]=cmd;
   if(op==='GET')return db.get(k)??null;
+  if(op==='MGET')return cmd.slice(1).map(key=>db.get(key)??null);
   if(op==='SET'){if(cmd.includes('NX')&&db.has(k))return null;db.set(k,v);return 'OK'}
   if(op==='DEL'){db.delete(k);return 1}
   if(op==='EVAL'){
    const keys=cmd.slice(3,3+Number(v)),args=cmd.slice(3+Number(v));
+   const lease=courseLease(db,k,[...keys,...args]);if(lease!==undefined)return lease;
    if(k.includes('skill-reserve')){const [w,h]=keys;if(Number(db.get(w)||0)<args[1])return 0;db.set(w,Number(db.get(w))-args[1]);db.set(h,args[2]);return 1}
    if(k.includes('skill-release')){const [w,h]=keys,hold=JSON.parse(db.get(h)||'null');if(hold?.id===args[0]){db.set(w,Number(db.get(w))+hold.units);db.delete(h)}return 1}
    if(k.includes('skill-settle')){const [w,r,,,h]=keys,hold=JSON.parse(db.get(h));db.set(w,Number(db.get(w))+hold.units-args[0]);db.delete(h);db.set(r,args[1]);return [1,'0']}

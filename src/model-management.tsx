@@ -27,7 +27,7 @@ import {modelInputs,modelOutputs,declaredTasks,validCapabilities,mediaDescriptio
 import {ModelCapabilityEditor} from './model-capability-editor';
 import type {CapabilityDraft} from './model-capability-editor';
 import {validModelPointRates,validProviderCosts,validPointRate} from './model-point-pricing';
-import {mediaTasks,mediaTaskLabels,mediaUnits,validMediaBilling} from './media-billing';
+import {mediaTasks,mediaTaskLabels,mediaUnits,mediaRateFromCost,validMediaBilling} from './media-billing';
 import type {MediaBilling,MediaTask} from './media-billing';
 import {mediaProtocols,protocolSupports,validImageOptions,mediaEndpointIssue,mediaRequestDestination} from './media-protocols';
 import {parseMediaParameters,imageChoicesFromText,validMediaPaths} from './media-channel';
@@ -201,14 +201,17 @@ export function ModelManagement({store,user,setStore,notify}:{store:Store;user:U
   if(media&&mediaProtocolChosen&&!validMediaPaths(media.paths,media.protocol==='gateway',media.protocol==='grsai-image')){fail('connection','接口路径无效。请填写以 / 开头的相对路径，查询路径须包含 {id}。',validMediaPaths({create:media.paths?.create},true,false)?'result-path':'create-path');return}
   if(media&&mediaProtocolChosen&&!parameters){fail('connection','扩展参数须为有效 JSON 对象，仅支持普通标量参数，禁止密钥和受保护字段。','parameters');return}
   if(media&&mediaProtocolChosen&&protocolSupports(media.protocol,'image-generation')&&!imageChoices){fail('connection','用户可选图片尺寸或质量格式无效，最多各填写 12 项。',imageChoicesFromText(imageChoicesText.sizes,'')?'qualities':'sizes');return}
+  const mediaMarkupPercent=media?.pricing?.markupPercent||'50',automaticMediaRates={...media?.rates},hasMediaCosts=mediaTasks.some(task=>capabilities.tasks.includes(task)&&!!media?.pricing?.costs[task]?.trim());
+  if(media&&hasMediaCosts){if(!/^(?:\d+(?:\.\d*)?|\.\d+)$/.test(mediaMarkupPercent)||Number(mediaMarkupPercent)>10000){fail('pricing','请输入 0 至 10000 之间的媒体溢价比例。','media-markup');return}for(const task of mediaTasks){const cost=media.pricing?.costs[task];if(!capabilities.tasks.includes(task)||!cost?.trim())continue;const rate=mediaRateFromCost(cost,pointBasis.basis,mediaMarkupPercent);if(!rate){fail('pricing',pointBasis.error||'请检查供应商成本、平台积分兑换比例和溢价。','media-cost-'+task);return}automaticMediaRates[task]=rate}}
   const textEnabled=supportsText(capabilities);
   const speechPricing=media?.protocol==='qwen-audio-tts';
   const pricingDraft=markupDraft(calculator,providerCosts);
   const speechRates=speechPricing?calculateMarkupRates(markupCosts(pricingDraft,false,providerCosts),pointBasis.basis,markupPercent(pricingDraft.multiplier)):undefined;
-  const cleanMedia=media&&capabilities.tasks.some(t=>mediaTasks.includes(t as MediaTask))?{...media,roles:undefined,...(speechPricing?{tokenRates:speechRates}:{}),parameters:parameters&&Object.keys(parameters).length?parameters:undefined,imageChoices:protocolSupports(media.protocol,'image-generation')&&imageChoices&&(imageChoices.sizes?.length||imageChoices.qualities?.length)?imageChoices:undefined,endpoint:media.endpoint.trim().replace(/\/+$/,''),rates:Object.fromEntries(Object.entries(media.rates).filter(([t,r])=>capabilities.tasks.includes(t as MediaTask)&&!!r&&protocolSupports(media.protocol,t as MediaTask)))}:undefined;
+  const cleanMedia=media&&capabilities.tasks.some(t=>mediaTasks.includes(t as MediaTask))?{...media,roles:media.roles,...(speechPricing?{tokenRates:speechRates}:{}),pricing:hasMediaCosts?{costs:media.pricing?.costs||{},markupPercent:mediaMarkupPercent}:undefined,parameters:parameters&&Object.keys(parameters).length?parameters:undefined,imageChoices:protocolSupports(media.protocol,'image-generation')&&imageChoices&&(imageChoices.sizes?.length||imageChoices.qualities?.length)?imageChoices:undefined,endpoint:media.endpoint.trim().replace(/\/+$/,''),rates:Object.fromEntries(Object.entries(automaticMediaRates).filter(([t,r])=>capabilities.tasks.includes(t as MediaTask)&&!!r&&protocolSupports(media.protocol,t as MediaTask)))}:undefined;
   if(!provider.trim()||provider.trim().length>80||!validModelName(name.trim())){fail('basic','请填写供应商和有效模型标识。模型标识仅使用字母、数字及 . _ : / -。');return}
   if(!validCapabilities(capabilities)){fail('capabilities','请选择有效用途并检查上下文窗口上限。');return}
   if(textEnabled&&!validConnection(connection)){fail('connection','请填写有效的接口基础地址。外部接口须使用 HTTPS，本地接口须使用本机或内网地址。');return}
+  if(store.school&&managedImage&&!cleanMedia?.roles?.length){fail('connection','请明确选择可在校园私聊使用此图片模型的身份。','image-roles');return}
   if(cleanMedia&&!mediaProtocolChosen){fail('connection','请根据服务商接口文档选择媒体协议。','protocol');return}
   if(cleanMedia&&mediaEndpointIssue(cleanMedia.protocol,cleanMedia.endpoint)){fail('connection',mediaEndpointIssue(cleanMedia.protocol,cleanMedia.endpoint),'endpoint');return}
   if(cleanMedia&&!validImageOptions(cleanMedia.imageOptions)){fail('connection','图片尺寸或质量格式无效，请检查服务商支持的值。',validImageOptions({size:cleanMedia.imageOptions?.size})?'quality':'size');return}
@@ -467,6 +470,10 @@ export function ModelManagement({store,user,setStore,notify}:{store:Store;user:U
    {mediaProtocolChosen&&<>
    {media.protocol==='qwen-audio-tts'&&<div className="model-config-guide"><strong>百炼接口已匹配</strong><p>复用供应商服务端密钥和业务空间。{qwenProvider&&workspaceFor(user.id,qwenProvider)?'业务空间已配置。':'请先在供应商配置保存业务空间和密钥。'}</p></div>}
    {(media.protocol==='wan-t2v'||managedImage)&&<div className="model-config-guide"><strong>百炼服务端接入</strong><p>使用供应商保存的密钥与业务空间。{media.protocol==='wan-t2v'?'视频按秒计费，固定 720P、16:9。':'图片使用模型默认尺寸，按张计费。'}</p></div>}
+   {store.school&&managedImage&&<fieldset className="media-school-roles"><legend>校园私聊使用身份</legend>
+    {(['教师端','学生端'] as const).map(role=><label key={role}><input type="checkbox" data-media-field="image-roles" checked={media.roles?.includes(role)??false}
+     onChange={e=>setMedia({...media,roles:e.target.checked?[...(media.roles??[]),role]:(media.roles??[]).filter(r=>r!==role)})}/>{role}</label>)}
+    <small>只允许选中的身份；还需在模型分配中启用图片生成。</small></fieldset>}
    {media.protocol==='qwen-audio-tts'&&<label className="field">默认音色 ID<input data-media-field="voice" value={media.voice||''} placeholder="例如 longanhuan_v3.1" onChange={e=>setMedia({...media,voice:e.target.value})}/><small className="muted">填写与模型和地域匹配的百炼音色 ID。</small></label>}
    {media.protocol==='openai-speech'&&<label className="field">音色标识<input required data-media-field="voice" value={media.voice||''} placeholder="例如 alloy" onChange={e=>setMedia({...media,voice:e.target.value})}/></label>}
    {media.protocol!=='qwen-audio-tts'&&<label className="field">媒体接口基础地址<input required type="url" data-media-field="endpoint" value={media.endpoint} placeholder={media.scope==='local'?'http://localhost:8000':'https://api.example.com/v1'} onChange={e=>setMedia({...media,endpoint:e.target.value})}/></label>}
@@ -581,9 +588,13 @@ export function ModelManagement({store,user,setStore,notify}:{store:Store;user:U
   <ModelMarkupEditor pendingCurrency={pendingCurrency} setPendingCurrency={setPendingCurrency} local={media?.protocol==='qwen-audio-tts'?false:isLocalConnection(connection)} draft={markupDraft(calculator,providerCosts)} basis={pointBasis.basis} basisLoading={pointBasis.loading} basisError={pointBasis.error} onRefresh={pointBasis.refresh} localCosts={providerCosts} onLocalCosts={setProviderCosts} onChange={setCalculator}/>
   {pointRates.inputRate&&!calculateMarkupRates(markupCosts(markupDraft(calculator,providerCosts),isLocalConnection(connection),providerCosts),pointBasis.basis,markupPercent(markupDraft(calculator,providerCosts).multiplier))&&<p className="muted">此模型已有历史费率。请填写有效成本后保存，以启用自动定价。</p>}
  </>}
- {media&&mediaProtocolChosen&&media.protocol!=='qwen-audio-tts'&&<section className="model-config-guide">
-  <strong>媒体用量费率</strong><p>按供应商计费单位设置图片、音频或视频费率。</p>
-  <div className="media-config-grid">{mediaTasks.filter(t=>capabilities.tasks.includes(t)&&protocolSupports(media.protocol,t)).map(t=><label className="field" key={t}>{mediaTaskLabels[t]}（积分 / {mediaUnits[t]}）<input inputMode="decimal" data-media-field={"rate-"+t} value={media.rates[t]||''} placeholder="填写正数费率" onChange={e=>setMedia({...media,rates:{...media.rates,[t]:e.target.value}})}/></label>)}</div>
+ {media&&mediaProtocolChosen&&media.protocol!=='qwen-audio-tts'&&<section className="model-config-guide media-pricing-guide">
+  <strong>媒体成本与积分定价</strong><p>填写供应商的人民币单价，平台按兑换比例和溢价自动计算扣分；也可以只填写手动积分费率。</p>
+  <label className="field media-markup-field">平台溢价（%）<input inputMode="decimal" data-media-field="markup" value={media.pricing?.markupPercent||'50'} placeholder="例如 50" onChange={e=>setMedia({...media,pricing:{costs:media.pricing?.costs||{},markupPercent:e.target.value}})}/><small>50% 表示在供应商成本上加价 50%。平台兑换比例：{pointBasis.basis===undefined?'读取中…':'1 元 = '+pointBasis.basis+' 积分'}。</small></label>
+  <div className="media-config-grid">{mediaTasks.filter(t=>capabilities.tasks.includes(t)&&protocolSupports(media.protocol,t)).map(t=>{const cost=media.pricing?.costs[t]||'',markup=media.pricing?.markupPercent||'50',rate=mediaRateFromCost(cost,pointBasis.basis,markup);return <div className="media-price-item" key={t}>
+   <label className="field">{mediaTaskLabels[t]}供应商成本（元 / {mediaUnits[t]}）<input inputMode="decimal" data-media-field={'cost-'+t} value={cost} placeholder="填写供应商单价" onChange={e=>setMedia({...media,pricing:{costs:{...media.pricing?.costs,[t]:e.target.value},markupPercent:media.pricing?.markupPercent||'50'}})}/></label>
+   {rate?<div className="media-rate-result"><span>自动扣费</span><strong>{rate} 积分 / {mediaUnits[t]}</strong><small>成本 ×（1 + 溢价）× 平台兑换比例</small></div>:<label className="field">平台积分费率（积分 / {mediaUnits[t]}）<input inputMode="decimal" data-media-field={'rate-'+t} value={media.rates[t]||''} placeholder="填写正数费率" onChange={e=>setMedia({...media,rates:{...media.rates,[t]:e.target.value}})}/>{cost.trim()&&<small>{pointBasis.basis===undefined?'平台兑换比例尚未读取，请稍后再填。':'成本或溢价格式无效，请检查后自动计算。'}</small>}</label>}
+  </div>})}</div>
  </section>}
  {!supportsText(capabilities)&&!media&&<ConfigHelp>当前用途无需配置 Token 费率。</ConfigHelp>}
  </ModelConfigPanel></div></div>{(result||discardPrompt||reviewUpdate)&&<div className="model-config-feedback">{result&&<p role="alert">{result}</p>}

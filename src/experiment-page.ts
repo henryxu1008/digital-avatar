@@ -21,7 +21,7 @@ import {experimentScope,experimentContext,type ExperimentContext} from './experi
 
 export type ExperimentFilter={
  view:'runs'|'jobs'|'templates'|'catalog'|'self'|'reviews'|'project'|'detail'|'inbox'|'pending';
- page?:number;size?:number;offset?:number;query?:string;status?:string;course?:number|'-';runId?:string;selfId?:string;
+ page?:number;size?:number;offset?:number;query?:string;status?:string;course?:number|'-';courseIds?:number[];runId?:string;selfId?:string;
  jobId?:string;projectId?:string;roster?:boolean;templateId?:string;progressPage?:number;progressStatus?:string;progressQuery?:string;
 };
 function check(condition:unknown):asserts condition{if(!condition)throw new StoreConflict()}
@@ -63,6 +63,10 @@ export async function readExperimentPage(base:Store,user:User,options:Experiment
  const actor=current;
  const admin=actor.role==='管理端',teacher=actor.role==='教师端',student=actor.role==='学生端';
  const {view,status,course,page=0}=options;
+ // This selection narrows a teacher's existing indexed audience and never grants a new reader.
+ const selectedCourses=options.courseIds&&teacher&&['runs','jobs','templates'].includes(view)?
+  new Set(courseIds(base,actor).filter(id=>options.courseIds!.includes(id))):undefined;
+ const inClass=(id:number|undefined)=>!selectedCourses||id!==undefined&&selectedCourses.has(id);
  const size=Math.min(32,Math.max(1,options.size??20));
  const owner=actorScope(user.id,course),q=options.query?.trim().toLowerCase()??'';
  const match=(...fields:(string|undefined)[])=>fields.some(text=>text?.toLowerCase().includes(q));
@@ -110,11 +114,21 @@ export async function readExperimentPage(base:Store,user:User,options:Experiment
    }
   }
   let count=0,index=0,progressCount=0,progressPage=0;
+  const classJobCounts=new Map<string,{total:number;accepted:number}>();
   const paid=new Set<string>();
   const paidCount=(kind:string)=>project?tableCount(table,space,['paid',project,kind]):0;
   const courseName=(id?:number)=>id===undefined?'未关联课程':courses.get(id)?.name;
   const overdue=async(target:string)=>promisifyRequest(table.count(IDBKeyRange.bound([space,15,'open',target],[space,15,'open',target,localDay()],true,true)));
-  const late=await overdue(selected);
+  let late=await overdue(selected);
+  if(selectedCourses&&(view==='runs'||view==='jobs')){
+   // One run has exactly one course. Count compact per-course indexes, not just the visible page.
+   totals.states={};totals.total=0;late=0;
+   await Promise.all([...selectedCourses].map(async id=>{
+    const scope=actorScope(actor.id,id),[part,due]=await Promise.all([readTotals(table,space,scope),overdue(scope)]);
+    totals.total+=part.total;late+=due;
+    for(const [key,n] of Object.entries(part.states)){const status=key as Task['status'];totals.states[status]=(totals.states[status]??0)+(n??0)}
+   }));
+  }
   const labels:Record<string,number>={};
   if(view==='pending'){
    check(student);
@@ -143,13 +157,13 @@ export async function readExperimentPage(base:Store,user:User,options:Experiment
    const path=studentRuns?['studentOrder',selected,...(byState?[studentExperimentPriority(status!)]:[])]:
     status==='已逾期'?['open',selected]:
     status&&status!=='全部'?['status',selected,status]:['rows',selected];
-   const found=await queryPage<string>(table,space,path,page,size,!(q||status==='已逾期')?undefined:async ids=>{
+   const found=await queryPage<string>(table,space,path,page,size,!(selectedCourses||q||status==='已逾期')?undefined:async ids=>{
     ensure();
     const rows=await taskRecords(table,space,ids),jobs=await jobRecords(table,space,rows.map(r=>r.assignmentId));
     const names=teacher?await indexedNames(table,space,'users',new Set(rows.map(r=>r.studentId))):new Map<string,string>();
     return rows.map(r=>{
      const j=jobs.get(r.assignmentId)!.job;
-     return (status!=='已逾期'||['待开始','进行中','需补充'].includes(r.status)&&j.dueDate<localDay())&&(!q||match(j.title,j.templateId,r.studentId,names.get(r.studentId),courseName(r.courseId)));
+     return inClass(r.courseId)&&(status!=='已逾期'||['待开始','进行中','需补充'].includes(r.status)&&j.dueDate<localDay())&&(!q||match(j.title,j.templateId,r.studentId,names.get(r.studentId),courseName(r.courseId)));
     });
    });
    count=found.count;index=found.index;
@@ -166,13 +180,21 @@ export async function readExperimentPage(base:Store,user:User,options:Experiment
   }
   if(view==='jobs'){
    check(teacher);
-   const found=await queryPage<string>(table,space,['jobs',owner],page,size,!q&&(!status||status==='全部')?undefined:async ids=>{
+   const found=await queryPage<string>(table,space,['jobs',owner],page,size,!selectedCourses&&!q&&(!status||status==='全部')?undefined:async ids=>{
     ensure();
     const jobs=await jobRecords(table,space,ids);
     return Promise.all(ids.map(async id=>{
      const a=jobs.get(id)!.job;
+     if(selectedCourses&&!(a.courseIds?.length?a.courseIds:a.courseId===undefined?[]:[a.courseId]).some(inClass))return false;
      if(q&&!match(a.title,a.templateId,courseName(a.courseId)))return false;
      if(!status||status==='全部')return true;
+     if(selectedCourses){
+      const path=status==='已逾期'?['open',jobScope(id)]:['status',jobScope(id),status];
+      if(status==='已逾期'&&a.dueDate>=localDay())return false;
+      let found=false;
+      await scanIndex<string>(table,space,path,async ids=>{ensure();if(!found)found=(await taskRecords(table,space,ids)).some(r=>inClass(r.courseId))});
+      return found;
+     }
      if(status==='已逾期')return (await overdue(jobScope(id)))>0;
      return !!(await readTotals(table,space,jobScope(id))).states[status as Task['status']];
     }));
@@ -180,6 +202,14 @@ export async function readExperimentPage(base:Store,user:User,options:Experiment
    count=found.count;index=found.index;
    for(const a of await Promise.all(found.entries.map(id=>detail('experimentAssignments',id)))){
     keepJob(a);state.visible.add(a.id);
+    if(selectedCourses&&a.courseIds?.some(id=>!inClass(id))){
+     // A multi-class assignment appears once. Count only the displayed classes' compact run rows.
+     const counts={total:0,accepted:0};
+     await scanIndex<string>(table,space,['rows',jobScope(a.id)],async ids=>{
+      ensure();for(const r of await taskRecords(table,space,ids))if(inClass(r.courseId)){counts.total++;if(r.status==='已验收')counts.accepted++}
+     });
+     classJobCounts.set(a.id,counts);
+    }
    }
   }
   async function self(id:string){
@@ -202,10 +232,10 @@ export async function readExperimentPage(base:Store,user:User,options:Experiment
   if(options.selfId&&!selves.has(options.selfId))await self(options.selfId);
   if(view==='templates'||view==='catalog'){
    if(admin)check(canManageAdminPage(base,actor,'官方实验项目'));
-   const sources=['*'];
-   if(teacher&&view==='templates')sources.push(scope('owner',actor.id),...courseIds(base,actor).filter(c=>course===undefined||c===course).map(courseScope));
+   const sources=selectedCourses?[]:['*'];
+   if(teacher&&view==='templates')sources.push(scope('owner',actor.id),...courseIds(base,actor).filter(c=>inClass(c)&&(course===undefined||c===course)).map(courseScope));
    const tail:string[]=[],ids:string[]=[];
-   if(!q){
+   if(!q&&!selectedCourses){
     if(admin){
      const phases=['草稿','已发布','已下架','已归档'];
      await Promise.all(phases.map(async phase=>{labels[phase]=await tableCount(table,space,['templateStatus',phase])}));
@@ -231,6 +261,7 @@ export async function readExperimentPage(base:Store,user:User,options:Experiment
     const possible=items.filter(t=>admin||!t.archived&&(view==='catalog'?!!t.enabled&&!t.teacherOnly:
      teacher&&origin!=='*'||teacher&&t.teacherOnly&&t.enabled));
     for(const t of possible){
+     if(!inClass(t.courseId))continue;
      if(q&&!match(t.id,t.title)){
       const row=await promisifyRequest<Cell>(table.get([space,activityKey('experimentTemplates',t.id)]));
       if(!match(activityRow<'experimentTemplates'>(row).row.references))continue;
@@ -330,7 +361,7 @@ export async function readExperimentPage(base:Store,user:User,options:Experiment
   const selfView=view==='catalog'||view==='self';
   const catalogCount=selfView?await tableCount(table,space,['openTemplates']):0;
   const ownCount=selfView?await tableCount(table,space,['own',actor.id]):0;
-  return {store,count,index,size,totals,late,progressCount,progressPage,labels,state,selfReviewCount,
+  return {store,count,index,size,totals,late,progressCount,progressPage,labels,state,selfReviewCount,classJobCounts,
    catalogCount,ownCount,paidStudents,paidTeachers,paid,pendingByCourse};
  });
  ensure();return data;

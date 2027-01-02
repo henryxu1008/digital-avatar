@@ -1,3 +1,6 @@
+.school-original-toolbar{display:flex;flex-wrap:wrap;align-items:center;gap:.5rem;margin-block:.45rem}
+.school-docx-layout{width:100%;min-width:0}
+.school-docx-layout iframe{width:100%;min-height:clamp(320px,58vh,760px);border:0;background:#eee}
 .course-library{max-width:1740px;margin:0 auto;color:var(--ui-ink);display:grid;gap:24px}
 .course-library-heading,.course-library-course,.course-library-list-heading{display:flex;align-items:center;justify-content:space-between;gap:16px}
 .course-library-heading h1{font-size:26px;line-height:1.35;margin:0 0 8px;color:var(--ui-ink)}

@@ -10,13 +10,17 @@ import {inTransaction,lockSchool,authorizedCourses,authorizeCourse} from './db.t
 import {questionsFor} from './learning-read.ts';
 import {taskSession} from './school-sessions.ts';
 import {visible} from './resource-read.ts';
-import {authorizeAgent} from './agent-runtime.ts';
+import {privateImageRoom,type StagedImage} from './conversation-generated-image.ts';
+import type {ResourcePin} from '../../shared/resource-api.ts';
+import {visionPin,visionRoomAllowed} from './conversation-vision.ts';
+import {looksLikeImage,type VisionDescriptor} from '../../shared/conversation-vision.ts';
+import {authorizeConversationAgent} from './agent-runtime.ts';
 import type {PublicationPolicy} from './library-graph.ts';
 
-import type {PersonalCommand} from '../../shared/personal-studio.ts';
+import {isPersonalStudioRole,type PersonalCommand} from '../../shared/personal-studio.ts';
 export type Write={kind:'personalStudio';body:PersonalCommand}|{kind:'create';body:CreateRoom}|{kind:'send';id:string;body:SendMessage}|
  {kind:'participants';id:string;body:ChangeParticipants}|{kind:'preferences';id:string;body:RoomPreference};
-export type Proof={voice?:AgentContext['voice'];citations:Omit<AgentContext['citations'][number],'text'>[]};
+export type Proof={stagedImage?:StagedImage;generatedImage?:ResourcePin;visionInput?:VisionDescriptor;outcome?:'no_knowledge';groundedHashes?:string[];voice?:AgentContext['voice'];citations:Omit<AgentContext['citations'][number],'text'>[]};
 const absent=()=>fail(404,'会话不存在或已无权访问。');
 const conflict=()=>fail(409,'会话已更新，请保留草稿并核对最新消息。');
 export const permissionError=(e:unknown)=>e instanceof TeachingError&&[401,403,404,409].includes(e.status);
@@ -97,12 +101,14 @@ export function listRooms(pool:Pool,a:Actor,page=1){
 async function files(c:PoolClient,a:Actor,links:Message['attachments'],policy?:PublicationPolicy){
  if(!links.length)return [];
  const items=await visible(c,a,policy,{ids:links.map(p=>p.resourceId)});
- return links.filter(p=>items.some(r=>r.resourceId===p.resourceId&&r.revision===p.revision&&r.available&&!!r.file));
+ return links.flatMap(p=>{const item=items.find(r=>r.resourceId===p.resourceId&&r.revision===p.revision&&r.available&&!!r.file);return item?[item]:[]});
 }
 // Both a quoted question and its answer inherit the original file pins.
 // Keep the same source of truth for pre-upgrade messages and new work.
 export async function authorizeMessageFiles(c:PoolClient,a:Actor,links:Message['attachments'],policy?:PublicationPolicy){
- if(links.length&&(await files(c,a,links,policy)).length!==links.length)return absent();
+ const originals=await files(c,a,links,policy);
+ if(originals.length!==links.length)return absent();
+ return originals;
 }
 type RecordRow={origin_files:Message['attachments'];seq:number;role:Message['role'];author_id:string;body:string;created_at:Date;
  task_id?:string;attachments:Message['attachments'];plan?:SendMessage['generate'];references_used?:Proof};
@@ -125,7 +131,7 @@ export function readRoom(pool:Pool,a:Actor,id:string,policy?:PublicationPolicy,b
    if(selection&&!empty(selection)){
     const key=digest(selection);
     if(!grants.has(key)){
-     try{await authorizeAgent(c,a,selection,policy);grants.set(key,true)}
+     try{await authorizeConversationAgent(c,a,selection,policy);grants.set(key,true)}
      catch(e){if(!permissionError(e))throw e;grants.set(key,false)}
     }
     redacted=!grants.get(key);
@@ -135,10 +141,28 @@ export function readRoom(pool:Pool,a:Actor,id:string,policy?:PublicationPolicy,b
     if(!grants.has(key))grants.set(key,(await files(c,a,row.origin_files,policy)).length===row.origin_files.length);
     redacted=!grants.get(key);
    }
+   let image:Message['image'];
+   if(!redacted&&row.plan?.vision){
+    try{
+     visionRoomAllowed(a,current.room,row.plan.selection,!!taskSession(a));
+     const pin=await visionPin(c,a,row.origin_files,policy);
+     if(row.role==='user')image=pin;
+    }catch(e){if(!permissionError(e)&&!(e instanceof TeachingError&&e.status===400))throw e;redacted=true}
+   }
+   if(!redacted&&row.plan?.imageGeneration){
+    try{
+     privateImageRoom(a,current.room,row.plan.selection,!!taskSession(a));
+     if(row.role==='assistant'){
+      const pin=row.references_used?.generatedImage;
+      if(!pin)absent();
+      image=await visionPin(c,a,[pin!],policy);
+     }
+    }catch(e){if(!permissionError(e)&&!(e instanceof TeachingError&&e.status===400))throw e;redacted=true}
+   }
    const proof=row.role==='assistant'&&!redacted?row.references_used:undefined;
    messages.push({seq:row.seq,role:row.role,authorId:row.author_id,createdAt:row.created_at.toISOString(),
     text:redacted?'':row.body,taskId:redacted?undefined:row.task_id??undefined,redacted,
-    attachments:redacted?[]:row.attachments,voice:proof?.voice,
+    attachments:redacted?[]:row.attachments,image:redacted?undefined:image,voice:proof?.voice,
     citations:proof?.citations.map(x=>x.title+' · '+x.location+' · 版本 '+x.revision)??[]});
   }
   return {...current,messages,previousBefore:more?messages[0].seq:undefined};
@@ -197,7 +221,7 @@ export function writeRoom(pool:Pool,a:Actor,key:string,cmd:Write,policy?:Publica
   const checksum=digest(cmd),old=await prior(c,a,key,checksum);
   if(old)return old;
   if(cmd.kind==='personalStudio'){
-   if(a.role!=='学生端')fail(403,'请用学生账号创作个人学习资源。');
+   if(!isPersonalStudioRole(a.role))fail(403,'请用教师或学生账号创作本人的个人成果。');
    const {content,...settings}=cmd.body.spec;
    // The same original key replays above. A second device may have no
    // browser intent at all: do not buy the same unresolved topic again.
@@ -253,12 +277,26 @@ export function writeRoom(pool:Pool,a:Actor,key:string,cmd:Write,policy?:Publica
    const {text,attachments=[],generate}=cmd.kind==='personalStudio'?{
     text:cmd.body.spec.content,attachments:[],generate:{modelId:cmd.body.modelId,revision:cmd.body.revision,selection:{},personalStudio:{kind:cmd.body.spec.kind,count:cmd.body.spec.count,...(cmd.body.spec.quizType?{quizType:cmd.body.spec.quizType}:{})}}
    }:cmd.body;
+   if(generate?.selection.knowledgeOnly&&(!taskSession(a)||!generate.selection.avatar||room.isGroup||room.ownerId!==a.sub||room.participants.length!==1||
+    room.courseId!=null||room.discussionId||attachments.length||(room.personalAvatarId&&room.personalAvatarId!==generate.selection.avatar.avatarId)))
+    fail(403,'仅知识分身对话只支持本人独立会话与当前分身挂载，不接收附件。');
    if(room.isGroup&&(attachments.length||generate&&!empty(generate.selection)))
     fail(403,'群聊不能使用私人挂载和附件。');
-   await authorizeMessageFiles(c,a,attachments,policy);
+   const originals=await authorizeMessageFiles(c,a,attachments,policy);
+   const vision=cmd.kind==='send'&&cmd.body.generate?.vision===true;
+   if(cmd.kind==='send'&&cmd.body.generate?.imageGeneration){
+    privateImageRoom(a,room,cmd.body.generate.selection,!!taskSession(a));
+    if(room.archivedAt)fail(409,'归档会话不能发起新的生图任务。');
+    if(attachments.length||vision||text.length>2000)fail(400,'校园生图仅支持 1–2000 字的文字提示，不接收附件。');
+   }
+   if(vision){
+    visionRoomAllowed(a,room,cmd.body.generate!.selection,!!taskSession(a));
+    await visionPin(c,a,attachments,policy);
+   }else if(generate&&originals.some(r=>r.file&&looksLikeImage(r.file.name)))
+    fail(400,'图片附件必须通过正式图片理解模型发送。');
    if(generate){
     if(!canDispatch)fail(503,'当前未开放新模型任务。');
-    await authorizeAgent(c,a,generate.selection,policy);
+    await authorizeConversationAgent(c,a,generate.selection,policy);
     const exp=(a as Actor&{exp?:number}).exp;
     receipt.taskId=randomUUID();
     const inserted=await c.query(`INSERT INTO teaching.conversation_tasks

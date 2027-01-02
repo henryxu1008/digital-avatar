@@ -27,6 +27,12 @@ test('a course unlinked in another tab cannot receive an open draft or follow-up
  });
  const page=await context.newPage(),other=await context.newPage(),errors=[];
  page.on('pageerror',e=>errors.push(e.message));
+ other.on('pageerror',e=>errors.push(e.message));
+ const reactModules={};
+ page.on('request',req=>{
+  const u=new URL(req.url()),file=u.pathname.split('/').at(-1);
+  if(u.origin===origin&&(file==='react.js'||file==='react-dom_client.js'))reactModules[file]=u.href;
+ });
  page.setDefaultTimeout(15000);
  page.setDefaultNavigationTimeout(90000);
  let s=legacySeedStore();
@@ -70,11 +76,25 @@ test('a course unlinked in another tab cannot receive an open draft or follow-up
  await start.click();
  assert.equal(await compose.getByLabel('课程',{exact:true}).getByRole('option',{name:/人工智能导论/}).count(),0);
  await compose.getByRole('button',{name:'取消'}).click();
- await page.getByLabel('学情所属课程').selectOption('1');
+ const scopeFilter=page.getByRole('combobox',{name:'按课程筛选干预记录'});
+ await scopeFilter.selectOption(await scopeFilter.getByRole('option',{name:/人工智能导论/}).getAttribute('value'));
+ await page.getByText('历史干预内容',{exact:true}).waitFor();
  assert.equal(await start.isDisabled(),true);
- await save(saveCourseTeachingPlans(await read(),teacher,1,[{classId:'C01',start:'',end:''}]));
+ // Relinking changes the group identity. Two legitimate records with the same course/group name
+ // but a different term or class must not enter a view that was scoped to this one class.
+ let relinked=saveCourseTeachingPlans(await read(),teacher,1,[{classId:'C01',start:'',end:''}]);
+ const base=relinked.courses.find(c=>c.id===1);
+ relinked={...relinked,classes:[...relinked.classes,{...relinked.classes.find(c=>c.id===base.classId),id:'scope-peer-class',name:'对照班'}],
+  courses:[...relinked.courses,{...base,id:901,semester:'对照学期'},{...base,id:902,classId:'scope-peer-class'}]};
+ const controls=['另一学期的建议','另一个班的建议'];
+ for(const [index,message] of controls.entries())relinked=sendStudyIntervention(relinked,teacher,{courseId:901+index,studentId:student.id,kind:'复习资料',message});
+ assert.equal(relinked.studyInterventions.length,3);
+ await save(relinked);
  await page.getByText('课程已解除关联，仅可查看历史干预。').waitFor({state:'hidden'});
  assert.equal(await compose.count(),0);
+ await page.getByText('历史干预内容',{exact:true}).waitFor();
+ await page.getByText('历史反馈内容',{exact:true}).waitFor();
+ for(const message of controls)assert.equal(await page.getByText(message,{exact:true}).count(),0);
  await follow.click();
  assert.equal(await compose.getByLabel('学习建议').inputValue(),'');
  await compose.getByLabel('学习建议').fill('重新关联后的答疑');
@@ -82,7 +102,8 @@ test('a course unlinked in another tab cannot receive an open draft or follow-up
  await compose.waitFor({state:'hidden'});
  await page.getByText('重新关联后的答疑',{exact:true}).waitFor();
  const saved=await read();
- assert.equal(saved.studyInterventions.length,2);
+ assert.equal(saved.studyInterventions.length,4);
+ assert.equal(saved.studyInterventions.filter(t=>t.courseId===1).length,2);
  assert.equal(saved.studyInterventions[0].parentId,s.studyInterventions[0].id);
  // A write just before confirmation may be ahead of the StorageEvent.
  // Do not close the form or report a publication against the stale roster.
@@ -94,7 +115,29 @@ test('a course unlinked in another tab cannot receive an open draft or follow-up
  await compose.getByRole('button',{name:'发布'}).click();
  await page.getByRole('alert').filter({hasText:'其他标签页'}).waitFor();
  assert.equal(await compose.isVisible(),true);
- assert.equal((await read()).studyInterventions.length,2);
+ assert.deepEqual((await read()).studyInterventions,saved.studyInterventions);
  assert.equal((await read()).courses.find(c=>c.id===1).courseGroupId,undefined);
+ // A stale link to a course revoked before first mount must not open all other classes.
+ // Mount the real screen with that navigation input and an already-updated roster.
+ const revoked={...saved,courses:saved.courses.filter(c=>c.id!==1)};
+ assert.ok(reactModules['react.js']&&reactModules['react-dom_client.js']);
+ await other.evaluate(async ({modules,store,teacher})=>{
+  const React=(await import(modules['react.js'])).default;
+  const {createRoot}=(await import(modules['react-dom_client.js'])).default;
+  const {StudyFeedback}=await import('/src/study-feedback.tsx');
+  createRoot(document.body.appendChild(document.createElement('main'))).render(React.createElement(StudyFeedback,{
+   store,user:teacher,initialCourse:1,teacherMode:'intervention',onReview:()=>{},notify:()=>{},
+   saveStore:()=>{throw Error('a stale course link must not write')}
+  }));
+ },{modules:reactModules,store:revoked,teacher});
+ const initialFilter=other.getByRole('combobox',{name:'按课程筛选干预记录'}),initialStart=other.getByRole('button',{name:/发起干预/});
+ await initialFilter.waitFor();
+ assert.equal(await initialFilter.inputValue(),'');
+ assert.equal(await initialStart.isDisabled(),true);
+ for(const message of controls)assert.equal(await other.getByText(message,{exact:true}).count(),0);
+ // The data and user's other permissions still exist: only an explicit selection may widen the view.
+ await initialFilter.selectOption('全部');
+ assert.equal(await initialStart.isEnabled(),true);
+ for(const message of controls)await other.getByText(message,{exact:true}).waitFor();
  assert.deepEqual(errors,[]);
 });

@@ -5,6 +5,7 @@ import type {StudentSkill} from './student-skills.ts';
 import type {KnowledgeEntry,PersonalKnowledge} from './personal-knowledge.ts';
 import type {Resource,ResourceInput} from '../shared/resource-api.ts';
 import {libraryGraphSchema,libraryPath} from '../shared/library-api.ts';
+import {visibleLibraryResult} from './school-knowledge-results.ts';
 import {searchResultSchema} from '../shared/resource-search.ts';
 import {request,TeachingError} from './remote-teaching/client.ts';
 import {exportSkillPackage} from './skill-package.ts';
@@ -21,11 +22,13 @@ function difference<T extends {id:string|number}>(before:T[]=[],after:T[]=[]){
 }
 const privateFields=(a:Avatar)=>({name:a.name,intro:a.intro,identity:a.identity,style:a.style,values:a.values??'',boundaries:a.boundaries??''});
 function pin(r:Resource){return {resourceId:r.resourceId,revision:r.revision}}
-export async function searchSchoolLibrary(store:Store,libraryId:string,q:string){
+export async function searchSchoolLibrarySources(store:Store,libraryId:string,q:string){
  const result=await request('/resources/search?mode=hybrid&limit=50&libraryId='+encodeURIComponent(libraryId)+'&q='+encodeURIComponent(q.trim()),
   searchResultSchema,store.school);
- const authorized=store.schoolAssets?.resources.filter(r=>r.library?.libraryId===libraryId&&r.available&&r.indexed)??[];
- return new Set(result.items.filter(p=>authorized.some(r=>r.resourceId===p.resourceId&&r.revision===p.revision)).map(p=>p.resourceId));
+ return visibleLibraryResult(result,libraryId,store.schoolAssets?.resources??[]);
+}
+export async function searchSchoolLibrary(store:Store,libraryId:string,q:string){
+ return new Set((await searchSchoolLibrarySources(store,libraryId,q)).items.map(item=>item.resourceId));
 }
 
 async function saveNote(row:LearningNote,prior:Resource|undefined,s:Store,signal:AbortSignal){

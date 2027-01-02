@@ -7,6 +7,16 @@ import {beginResourceFile,putResourcePart,completeResourceFile} from '../server/
 import {cardDeckFixture,material} from './studio-card-deck-fixture.mjs';
 
 const button=(root,name)=>root.getByRole('button',{name,exact:true});
+// The infographic keeps its upstream image and exposes the exact,
+// untruncated text and original-source controls through its detail section.
+async function revealInfographic(root){
+ await root.getByRole('img',{name:/知识信息图/}).waitFor({timeout:45000});
+ const details=root.locator('details.studio-infographic-edit');
+ if(await details.getAttribute('open')===null)await details.getByText('查看图中文字与来源',{exact:true}).click();
+}
+async function revealEditor(editor){
+ await editor.getByText('编辑图中文字',{exact:true}).click();
+}
 test('original teacher workspace → lost submission → new 390px device → saved Studio body and exact source turn',{timeout:180000},async t=>{
  const f=await cardDeckFixture(t);
  await f.redis(['SET','wallet:units:T001',1000000]);
@@ -73,9 +83,8 @@ test('original teacher workspace → lost submission → new 390px device → sa
   const src=first.getByRole('checkbox',{name:new RegExp(material)}).first();
   await src.check();
   const tools=button(first,'教学工具');if(await tools.isVisible())await tools.click();
-  await first.getByRole('button',{name:/新建学习资源/}).click();
-  const picker=first.getByRole('dialog',{name:'新建 Studio 学习资源'});
-  await picker.getByRole('button',{name:/知识信息图/}).click();
+  await first.locator('.teach-studio-tools').getByRole('button',{name:/知识信息图/}).click();
+  const picker=first.getByRole('dialog',{name:'生成学习资源'});
   await picker.getByRole('textbox').fill('面向新生，突出四个原件知识点。');
   await button(picker,'生成并放入会话').click();
   for(let i=0;drop&&i<180;i++)await new Promise(r=>setTimeout(r,100));
@@ -83,10 +92,12 @@ test('original teacher workspace → lost submission → new 390px device → sa
   const second=await device(390);
   await go(second,'AI学习工作台');
   const turn=second.locator('article').filter({hasText:'面向新生，突出四个原件知识点。'});
+  await revealInfographic(turn);
   await turn.getByText('训练验证',{exact:true}).waitFor({timeout:45000});
   await button(turn,'整理并保存成果').click();
   const editor=turn.getByRole('region',{name:'编辑教师Studio成果'});
   await editor.getByRole('textbox',{name:'成果标题'}).fill('教师新编信息图');
+  await revealEditor(editor);
   await editor.getByRole('textbox',{name:'编辑第 1 张标题'}).fill('修订后的第一张');
   await editor.getByRole('textbox',{name:'编辑第 1 张内容'}).fill('教师手动补充内容');
   await button(editor,'保存为教学产物').click();
@@ -97,6 +108,7 @@ test('original teacher workspace → lost submission → new 390px device → sa
   const archive=third.getByRole('region',{name:'教师会话已保存成果'});await button(archive,'查看').click();
   await archive.getByText('教师新编信息图',{exact:true}).first().waitFor();
   const detail=archive.getByRole('region',{name:'教师 Studio 成果详情'});
+  await revealInfographic(detail);
   await detail.getByText('修订后的第一张',{exact:true}).waitFor();
   await detail.getByText('教师手动补充内容',{exact:true}).waitFor();
   await detail.getByText('资料来源：'+material,{exact:true}).waitFor();
@@ -107,6 +119,7 @@ test('original teacher workspace → lost submission → new 390px device → sa
   await button(original,'关闭预览').click();
   await button(archive,'回到来源会话').click();
   const exact=third.locator('[id="teacher-studio:'+submissions[0].id+'"]');
+  await revealInfographic(exact);
   await exact.getByText('训练验证',{exact:true}).waitFor();
   assert.equal(saves.length,1);assert.equal(submissions.length,1);assert.equal(f.calls.length,1);
   assert.equal(Number(await f.redis(['GET','wallet:units:T001'])),998000);
@@ -126,12 +139,14 @@ test('original teacher workspace → lost submission → new 390px device → sa
   assert.equal(f.calls[1].previousStudio.cards[0].heading,'训练验证');
   assert.match(f.calls[1].question,/保留原结果，补充课堂复习重点/);
   const follow=third.locator('[id="teacher-studio:'+submissions[1].id+'"]');
+  await revealInfographic(follow);
   await follow.getByText('训练验证',{exact:true}).waitFor({timeout:45000});
   assert.equal(Number(await f.redis(['GET','wallet:units:T001'])),996000);
   // Note may be saved directly from a newly generated result (no prior main archive).
   await button(follow,'整理并保存成果').click();
   const noteEditor=follow.getByRole('region',{name:'编辑教师Studio成果'});
   await noteEditor.getByRole('textbox',{name:'成果标题'}).fill('教师特别整理的笔记');
+  await revealEditor(noteEditor);
   await noteEditor.getByRole('textbox',{name:'编辑第 1 张内容'}).fill('笔记独立编辑内容');
   await button(noteEditor,'另存为教师笔记').click();
   await button(follow,'整理并保存成果').waitFor();
@@ -144,11 +159,13 @@ test('original teacher workspace → lost submission → new 390px device → sa
   await noteDetail.getByText(/笔记独立编辑内容/).waitFor();
   await button(noteDetail,'查看原始产物').click();
   const returned=fourth.locator('[id="teacher-studio:'+submissions[1].id+'"]');
+  await revealInfographic(returned);
   await returned.getByText('训练验证',{exact:true}).waitFor();
   // Knowledge can also be selected directly from the generated source.
   await button(returned,'整理并保存成果').click();
   const knowledgeEditor=returned.getByRole('region',{name:'编辑教师Studio成果'});
   await knowledgeEditor.getByRole('textbox',{name:'成果标题'}).fill('教师私人知识版本');
+  await revealEditor(knowledgeEditor);
   await knowledgeEditor.getByRole('textbox',{name:'编辑第 1 张内容'}).fill('教师确认的知识库正文');
   await button(knowledgeEditor,'保存为分身知识库').click();
   await knowledgeEditor.getByRole('combobox',{name:'成果目标分身'}).selectOption(avatar.avatarId);

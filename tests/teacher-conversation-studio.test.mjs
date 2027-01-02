@@ -121,3 +121,50 @@ test('each teacher output traverses the formal queue and the original material r
  }
  assert.equal(f.calls.length,5);assert.equal(Number(await f.redis(['GET','wallet:units:T001'])),990000);
 });
+
+test('teacher flashcard counts pin one original operation and six retains the historical id and receipt digest',async()=>{
+ const old={...base,kind:'记忆闪卡'},six={...old,teacherConversation:{...old.teacherConversation,cardCount:6}};
+ assert.equal(await teacherStudioId(actor,six),await teacherStudioId(actor,old));
+ assert.equal(studioPlanInput(six),studioPlanInput(old));assert.deepEqual(studioStep(six,[]),studioStep(old,[]));
+ const cards=n=>JSON.stringify({cards:Array.from({length:n},(_,i)=>({heading:'知识点'+(i+1),text:'答案',source:'D1',evidence:'教材片段'}))});
+ for(const n of [1,6,7,20]){
+  const plan={...old,teacherConversation:{...old.teacherConversation,cardCount:n}};
+  if(n!==6){
+   assert.notEqual(await teacherStudioId(actor,plan),await teacherStudioId(actor,old));
+   assert.notEqual(studioPlanInput(plan),studioPlanInput(old));
+   assert.equal(JSON.parse(studioRequest(plan,[]).input).cardCount,n);
+  }
+  assert.equal(plan.count,1);
+  assert.equal(cardDeckOutput(plan,cards(n))?.cards.length,n);
+  assert.equal(cardDeckOutput(plan,cards(n===6?7:6)),undefined);
+ }
+ for(const cardCount of [0,21,7.5])assert.throws(()=>studioPlanInput({...old,teacherConversation:{instructions:'',cardCount}}));
+ assert.throws(()=>studioPlanInput({...six,kind:'课件PPT'}));
+});
+
+test('teacher selects 20 flashcards: HTTP admission, one model call, duplicate submit, saved draft, second-device read and continuation',{timeout:180000},async t=>{
+ const f=await cardDeckFixture(t,{produce:input=>({cards:Array.from({length:input.cardCount??6},(_,i)=>({heading:'知识点'+(i+1),text:'局部课堂验证',source:'D1',evidence:input.sources[0].text.slice(0,10)}))})});
+ const ownerId='T001',who={iss:f.env.SKILL_SESSION_ISSUER,role:'教师端',sub:ownerId},op=(op,extra)=>({action:'course-ai-studio-batch',op,courseId:f.courseId,ownerId,...extra});
+ await f.redis(['SET','wallet:units:'+ownerId,1000000]);
+ const plan=f.make('记忆闪卡',{teacherConversation:{instructions:'每张检查一个概念',cardCount:20}});plan.id=await teacherStudioId(who,plan);
+ const submit={...f.op(plan),ownerId};delete submit.context;
+ for(const [kind,n] of [['记忆闪卡',0],['记忆闪卡',21],['课件PPT',20]]){
+  const result=await f.send({...submit,plan:{...plan,kind,teacherConversation:{...plan.teacherConversation,cardCount:n}}},ownerId);
+  assert.equal(result.status,400,JSON.stringify(result));
+ }
+ assert.equal((await f.send(submit,ownerId)).status,200);
+ assert.equal((await f.send(submit,ownerId)).status,200);
+ async function restore(p){for(let i=0;i<150;i++){
+  const r=await f.send(op('restore',{id:p.id}),ownerId);assert.equal(r.status,200,JSON.stringify(r));
+  if(r.data.state==='completed')return await checkStudioRecord(r.data,p.id,f.courseId);
+  assert.notEqual(r.data.state,'failed',JSON.stringify(r));await new Promise(res=>setTimeout(res,150));
+ }assert.fail('teacher job did not complete')}
+ const record=await restore(plan);assert.equal(record.artifact.output.cards.length,20);
+ assert.equal(record.steps.length,1);assert.deepEqual(f.calls.map(input=>input.cardCount),[20]);
+ const save=op('teacher-save',{id:record.id,digest:record.digest,expectedRevision:0,draft:teacherDraftFields('20张卡片',record.artifact.output)});
+ assert.equal((await f.send(save,ownerId)).status,200);assert.equal((await restore(plan)).teacherDraft.cards.length,20);
+ const next=f.make('记忆闪卡',{teacherConversation:{instructions:'按原件复核',cardCount:20,continuation:teacherStudioContinuation(record.plan,record.digest,record.artifact.output)}});
+ next.id=await teacherStudioId(who,next);const follow={...f.op(next),ownerId};delete follow.context;
+ assert.equal((await f.send(follow,ownerId)).status,200);
+ const second=await restore(next);assert.equal(second.artifact.output.cards.length,20);assert.equal(f.calls.length,2);assert.equal(f.calls[1].previousStudio.cards.length,20);
+});

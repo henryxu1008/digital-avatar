@@ -11,7 +11,7 @@ import type {TokenAuthorization,TokenResult} from './token-accounting.ts';
 import {contentBlocked} from './content-safety.ts';
 import {conversationReviewModels,requestsIndependentReview} from './conversation-review.ts';
 
-export type GeneralChat={id:string;avatarId?:number;schoolAvatarId?:string;schoolTask?:string;schoolRevision?:number;title:string;updatedAt:string;archivedAt?:string;messages:{id:string;role:'user'|'assistant';text:string;attachment?:ChatAttachment;usageId?:string;reviewUsageId?:string;reviewNote?:string;documentText?:string}[]};
+export type GeneralChat={id:string;avatarId?:number;schoolAvatarId?:string;schoolTask?:string;schoolRevision?:number;title:string;updatedAt:string;archivedAt?:string;messages:{id:string;role:'user'|'assistant';text:string;attachment?:ChatAttachment;schoolTaskId?:string;usageId?:string;reviewUsageId?:string;reviewNote?:string;documentText?:string}[]};
 export const generalKey=(id:string)=>'general:'+id;
 export function generalContext(chat:GeneralChat|undefined,text:string,documentText?:string,documentName?:string):{role:'system'|'user'|'assistant';content:string}[]{
  const withDocument=(body:string,doc?:string,name?:string)=>doc?body+'\n\n附件「'+(name||'文档')+'」正文（供参考）\n'+doc:body;
@@ -64,6 +64,21 @@ export function completeGeneralTurn(s:Store,u:User,id:string|undefined,modelId:n
  const time=new Date().toISOString(),chat:GeneralChat={...old,avatarId:old?.avatarId??avatarId,id:old?.id||crypto.randomUUID(),title:old?.title||text.slice(0,36),updatedAt:time,
   messages:[...(old?.messages||[]),{id:crypto.randomUUID(),role:'user',text,attachment,documentText},{id:crypto.randomUUID(),role:'assistant',text:answer.text,usageId:auth.id,reviewUsageId,reviewNote}]};
  return {id:chat.id,store:{...next,personal:{...next.personal,[u.id]:{...next.personal[u.id],generalChats:[chat,...chats.filter(c=>c.id!==chat.id)]}}}};
+}
+
+export function appendGeneralLocalTurn(s:Store,u:User,id:string|undefined,text:string,answer:string,avatarId?:number,attachment?:ChatAttachment){
+ if(s.school)return;
+ const actor=activeUser(s,u.id),chats=generalChats(s,u),old=id?chats.find(c=>c.id===id):undefined;
+ if(!actor||!['学生端','教师端'].includes(actor.role)||!text.trim()||!answer.trim()||id&&(!old||old.archivedAt||old.avatarId!==avatarId))return;
+ const time=new Date().toISOString(),chat:GeneralChat={...old,id:old?.id||crypto.randomUUID(),title:old?.title||text.slice(0,36),avatarId:old?.avatarId??avatarId,updatedAt:time,
+  messages:[...(old?.messages||[]),{id:crypto.randomUUID(),role:'user',text,attachment},{id:crypto.randomUUID(),role:'assistant',text:answer}]};
+ return {id:chat.id,store:{...s,personal:{...s.personal,[u.id]:{...s.personal[u.id],generalChats:[chat,...chats.filter(c=>c.id!==chat.id)]}}}};
+}
+export function appendGeneralGeneratedImage(s:Store,u:User,id:string|undefined,text:string,attachment:ChatAttachment,avatarId?:number){
+ const actor=activeUser(s,u.id),chats=generalChats(s,u),old=id?chats.find(c=>c.id===id):undefined;
+ if(s.school||attachment.school||!actor||!['学生端','教师端'].includes(actor.role)||!text.trim()||contentBlocked(s,text,'对话输入')||id&&(!old||old.archivedAt))return;
+ const chat:GeneralChat={id:old?.id||crypto.randomUUID(),title:old?.title||text.slice(0,36),avatarId:old?.avatarId??avatarId,updatedAt:new Date().toISOString(),messages:[...(old?.messages||[]),{id:crypto.randomUUID(),role:'user',text},{id:crypto.randomUUID(),role:'assistant',text:'图片已生成。',attachment}]};
+ return {id:chat.id,store:{...s,personal:{...s.personal,[u.id]:{...s.personal[u.id],generalChats:[chat,...chats.filter(c=>c.id!==chat.id)]}}}};
 }
 
 export function updateGeneralChat(s:Store,u:User,id:string,change:{title?:string;archived?:boolean}):Store{

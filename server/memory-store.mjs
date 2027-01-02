@@ -1,4 +1,5 @@
 import {AsyncLocalStorage} from 'node:async_hooks';
+import {lockMemoryRealm} from './teaching/memory-lock.ts';
 import {inTransaction} from './teaching/db.ts';
 
 const meta='id,owner,scope,source,changed,enabled,version,uses,expires';
@@ -16,7 +17,7 @@ export function memoryStore(db,pool,realm){
   if(pool)return inTransaction(pool,async c=>{
    // Grant changes and version checks serialize only during database writes.
    // Never hold a connection or a lock while calling a provider.
-   await c.query('SELECT pg_advisory_xact_lock(hashtextextended($1,0))',['memory:'+realm]);
+   await lockMemoryRealm(c,realm);
    return context.run(c,()=>work(c));
   });
   return serial(async()=>{

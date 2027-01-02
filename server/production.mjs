@@ -73,6 +73,7 @@ export function createProductionServer({env=process.env,dist=root,redis,gateway:
   teachingHttp(env.TEACHING_DATABASE_URL,publicOrigin,request=>authenticate(request,env),teachingWallet,publicationCheck,
    onConnect,
    gateway.conversation&&(teachingWallet||providedGateway)&&env.SKILL_SESSION_ISSUER?{issuer:env.SKILL_SESSION_ISSUER,gateway:gateway.conversation,
+    interactionRealm:sharedState(env)&&env.SCHOOL_OIDC_ISSUER?JSON.stringify([env.SKILL_SESSION_ISSUER,env.SKILL_SESSION_AUDIENCE]):undefined,
     concurrency:consumers.external?0:consumers.concurrency,enabled:!restricted&&env.TEACHING_CONVERSATION_DISPATCH!=='false',
     accepting:()=>server.listening,allowed:canDeliver,market:market?.authorize}:undefined,poolMax,schoolMcpProvider,schoolRunner))
   .catch(error=>{teaching=undefined;bootstrap.failure('teaching',error);throw error});

@@ -105,6 +105,20 @@ test('private student course AI history survives a lost settlement reply and ser
   assert.equal((await read(peer,'/study')).questions,0);
   assert.equal(calls,1);
  });
+ await t.test('already settled AI answer supports a source-bound edited note without a new charge',async()=>{
+  const {questions:[entry]}=await read(sub),path='/resources/course-note/'+courseId+'/'+entry.id;
+  const funds=await redis(['GET','wallet:units:'+sub]),before=calls;
+  const view=await request(sub,path);assert.equal(view.status,200);assert.equal(view.data.answer,answer);
+  for(const actor of [teacher,peer])assert.equal((await request(actor,path)).status,404);
+  const key=randomUUID(),body={source:view.data.source,expectedRevision:0,content:'本人复习：早停与正则项的区别'};
+  assert.equal((await request(sub,path,{key:randomUUID(),body:{...body,source:{...body.source,digest:'0'.repeat(64)}}})).status,409);
+  const saved=await request(sub,path,{body,key});assert.equal(saved.status,200,JSON.stringify(saved.data));
+  const current=await request(sub,path);assert.equal(current.status,200);
+  assert.equal(current.data.answer,answer);assert.equal(current.data.note.text,body.content);
+  assert.equal(current.data.note.privateMeta.courseDiscussion.digest,view.data.source.digest);
+  assert.deepEqual((await request(sub,path,{body,key})).data,saved.data);
+  assert.equal(calls,before);assert.equal(await redis(['GET','wallet:units:'+sub]),funds);
+ });
  await t.test('a crash between settlement and delivery needs no browser retry or second charge',async()=>{
   const lost={...body,id:randomUUID()};
   disconnect=true;

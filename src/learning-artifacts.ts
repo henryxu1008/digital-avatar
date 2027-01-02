@@ -121,6 +121,13 @@ export function updateTeachingArtifact(s:Store,u:User,id:string,input:{title:str
  if(old.title===title&&old.content===content)return s;
  return {...s,personal:{...s.personal,[actor.id]:{...p,learningArtifacts:(p.learningArtifacts||[]).map(a=>a.id===id?{...a,title,content}:a)}}};
 }
+export function updateStudioArtifact(s:Store,u:User,id:string,studio:StudioOutput,content:string):Store{
+ const actor=activeUser(s,u.id);if(!actor||actor.role!=='教师端'||!isPersonalUser(actor))return s;
+ const old=artifactsFor(s,actor).find(a=>a.id===id&&!!a.studio);if(!old||old.studio?.kind!==studio.kind)return s;
+ const normalized=content.trim();if(!normalized||normalized.length>100000||!studio.cards.length)return s;
+ const p=s.personal[actor.id];if(!p)return s;
+ return {...s,personal:{...s.personal,[actor.id]:{...p,learningArtifacts:(p.learningArtifacts||[]).map(a=>a.id===id?{...a,studio,content:normalized}:a)}}};
+}
 // Recover only authentic, previously submitted learning records; never duplicate personal notes or invent examples.
 export function syncMissingArtifactRecords(s:Store,u:User):Store{
  const actor=activeUser(s,u.id);if(!isPersonalUser(actor)||!s.personal[actor.id])return s;

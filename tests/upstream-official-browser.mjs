@@ -16,7 +16,7 @@ const card=p=>p.locator('.official-card').filter({hasText:title});
 test('upstream official text agent retains a lost draft receipt, rejects conflicting edits on another device and publishes one version',
  {timeout:180000},async t=>{
  const {pool,web,peer}=await setup(t);
- const admin={...operator,permissions:['products:manage']};
+ const admin={...operator,permissions:['products:manage','memory:manage']};
  const model={model:'本机测试模型',modelId:1,revision:2,inputRate:'2',outputRate:'3'};
  // The operations fixture seeds a placeholder product with an empty spec
  // for feedback tests. Admin review also reads withdrawn products. Add a
@@ -37,7 +37,7 @@ test('upstream official text agent retains a lost draft receipt, rejects conflic
  const origin='http://127.0.0.1:'+site.httpServer.address().port;
  const browser=await chromium.launch({channel:process.env.DIGITAL_AVATAR_BROWSER_CHANNEL||
   (!existsSync(chromium.executablePath())&&process.platform==='win32'?'msedge':undefined)});
- const devices=[],edits=[],errors=[];
+ const devices=[],edits=[],errors=[],memoryReads=[];
  let drop=true;
  async function device(db){
   const p=await browser.newPage({serviceWorkers:'block'});
@@ -56,6 +56,7 @@ test('upstream official text agent retains a lost draft receipt, rejects conflic
    if(path==='/api/school/changes')return route.fulfill({status:204});
    if(path===teachingBase+'/me')return route.fulfill({json:{school:iss,userId:admin.sub,name:'商品管理员',
     role:admin.role,permissions:admin.permissions,courses:[]}});
+   if(path==='/api/skill-gateway'&&r.postDataJSON()?.action==='memory'){memoryReads.push(r.postDataJSON());return route.fulfill({status:503,json:{error:'fixture'}})}
    if(path!=='/api/market')return route.fulfill({status:503,json:{}});
    const request=r.postDataJSON(),headers=r.headers();
    if(headers['x-school-session']!==session||headers.authorization||request.actorId!==admin.sub){
@@ -143,6 +144,16 @@ test('upstream official text agent retains a lost draft receipt, rejects conflic
   assert.ok(!JSON.stringify(detail.item).includes('请准确解释知识点'));
   const reader=await device(web);
   await card(reader).getByText('已发布',{exact:true}).waitFor();
+  await button(card(reader),'查看记忆').click();
+  await reader.getByText('此官方分身的正式访客互动记忆尚未开放，不展示全校或其他分身的记忆数据。',{exact:true}).waitFor();
+  await reader.reload();
+  await reader.getByRole('heading',{name:'官方分身记忆',exact:true}).waitFor();
+  assert.deepEqual(memoryReads,[]);
+  const generalRead=reader.waitForResponse(r=>r.url().endsWith('/api/skill-gateway')&&r.request().method()==='POST'&&r.request().postDataJSON()?.action==='memory');
+  await reader.getByRole('navigation',{name:'管理端导航'}).locator('button[aria-current="page"]').click();
+  await generalRead;
+  assert.equal(memoryReads[0]?.op,'state');
+  await reader.getByRole('heading',{name:'官方分身记忆',exact:true}).waitFor({state:'detached'});
   assert.deepEqual(errors,[]);
  }catch(error){
   for(const p of devices)t.diagnostic((await p.locator('body').innerText()).slice(-600));

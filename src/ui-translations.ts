@@ -1,4 +1,278 @@
 export const extraTranslations=`
+本机预览仅显示本人分身普通会话的可核对来源，不收集其他成员的发言。|The local preview shows only verifiable sources from your own avatar chats. Other participants’ messages are not collected.
+还没有互动记忆。开启后，仅记录本人分身普通会话的来源。|No interaction memories yet. When enabled, only references to your own avatar chats are saved.
+将整理后的问题和回复保存为私人笔记。|Save the edited question and reply as a private note.
+原闪卡已变化，请核对后再编辑。|The flashcards have changed. Review the latest version before editing.
+未删除：已发布版本无法安全撤回。|Not deleted: the published version could not be safely withdrawn.
+未能保存，请确认班级授权、来源版本及正文后重试。|Could not save. Check class permissions, the source version and the content before retrying.
+闪卡已保存。|Flashcards saved.
+闪卡已发布给所选班级。|Flashcards published to the selected classes.
+仅保留来源引用，原会话及资料按当前权限查看。|Only a source reference is kept. Viewing the original conversation and materials requires current access.
+仅修改记忆，不改写来源会话。|Only this memory is edited. The source conversation stays unchanged.
+仅保存你与本人分身已结算的普通会话。使用挂载知识时只记来源，不复制原文。课程、小组和市场会话不收录，不额外调用模型。|Only settled personal avatar conversations are saved. Knowledge-based replies keep source references, not copies of the text. Course, group and marketplace chats are excluded. No additional model calls are made.
+打开原会话|Open original conversation
+保存本人分身互动记忆|Save memories of conversations with my avatars
+删除此条记忆不会删除原会话。|Deleting this memory leaves the original conversation intact.
+只从现在开始；关闭会清除已存互动记忆，不影响原会话。|Applies from now on. Turning it off clears saved interaction memories, not the original conversations.
+已开启互动记忆|Interaction memory is on
+开启互动记忆|Turn on interaction memory
+所有分身|All avatars
+按分身筛选本页|Filter this page by avatar
+提问：|Question:
+搜索本页互动记忆|Search interaction memories on this page
+搜索本页记忆|Search memories on this page
+本人：|Me:
+查看互动记忆|View interaction memory
+查看来源会话|View source conversation
+正在读取校园互动记忆…|Loading school interaction memories…
+管理员未启用互动记忆。|Interaction memory is disabled by your administrator.
+记忆内容|Memory content
+还没有符合当前授权的互动记忆。|No interaction memories are available with your current permissions.
+重新读取|Reload
+已保存到私人学习笔记，原对话不变。|Saved as a private study note. The original conversation has not changed.
+仅使用个人输入，不关联课程。|Uses only your input, with no linked course.
+依据个人主题或材料|Based on your topic or materials
+依据已选原文|Based on the selected source text
+依据已选原文生成并附资料出处。|Generated from the selected text, with source references.
+成果自动保存到学习产物，可继续查看和下载。|Results are saved to Learning Artifacts for viewing and download.
+已保存到教学笔记，原对话保持不变。|Saved to teaching notes. The original conversation has not changed.
+已另存为私人教学笔记，原对话保持不变。|Saved as a new private teaching note. The original conversation has not changed.
+保存后该分身即可检索这条内容|The avatar can retrieve this content after it is saved
+目标知识库|Target knowledge base
+确认后的回复会成为该分身可检索的知识，不会改动模型参数。|The confirmed reply will become searchable knowledge for this avatar. Model parameters will not be changed.
+确认答案|Confirm answer
+补充到分身知识库|Add to avatar knowledge base
+保存到学习笔记|Save to study notes
+保存学习笔记|Save study note
+保存到教学笔记|Save to teaching notes
+问题和回复可先编辑；保存后加入个人笔记，并同步更新会话回复。|Edit the question and reply before saving. The result is added to your notes and the conversation reply is updated.
+为控制记录体积，这里展示最近|To keep records concise, showing the most recent
+分身互动记忆|Avatar interaction memories
+分身回复：|Avatar reply:
+分身：|Avatar:
+删除互动记忆|Delete interaction memory
+删除后，该分身在这位互动对象（或该小组）的后续会话中不再召回这些内容。其他对象的记忆不受影响。|After deletion, the avatar will no longer recall this content in future conversations with this person or group. Memories for other people are unaffected.
+原分身已删除|The original avatar has been deleted
+小组会话|Group conversation
+已语义蒸馏|Semantically distilled
+所有互动对象|All people
+所有会话类型|All conversation types
+按互动对象筛选|Filter by person
+按会话类型筛选|Filter by conversation type
+提问 / 发言：|Question / message:
+搜索互动记忆|Search interaction memories
+搜索对象、课程或记忆|Search people, courses, or memories
+操作未保存，请刷新后重试|Your changes were not saved. Refresh and try again.
+无稳定信息|No stable information
+旧记录没有保存来源摘录；后续新互动会显示原始提问和回复片段。|Older records have no saved source excerpts. New interactions will show excerpts of the original question and reply.
+普通会话|Regular conversation
+暂无主题|No topic yet
+最近聊过|Recent interactions
+条。|items.
+条互动记忆|interaction memories
+查看来源会话 ·|View source conversation ·
+查看蒸馏记忆|View distilled memory
+次互动 · 更新于|interactions · Updated
+次对话摘录；累计来源|conversation excerpts; total sources
+没有符合筛选条件的互动记忆。|No interaction memories match these filters.
+等待语义整理|Waiting for semantic distillation
+编辑互动记忆|Edit interaction memory
+自动整理近期主题与回复摘要；按对象隔离记忆，小组同时保留成员记录和全组脉络。|Automatically organize recent topics and reply summaries. Memories are separated by person; groups retain both member records and shared context.
+蒸馏内容|Distilled content
+蒸馏失败|Distillation failed
+课程：|Course:
+还没有互动记忆。开启分身互动记忆后，普通会话、课程辅导和小组服务中的互动会自动沉淀。|There are no interaction memories yet. Enable avatar interaction memory to automatically capture activity from regular chats, course help, and group services.
+这条记录只属于列出的全组或成员对象；修改不会影响其他记录。|This record belongs only to the listed group or members. Changes will not affect other records.
+重试蒸馏|Retry distillation
+个人成果 (|Personal work (
+保存失败，请检查闪卡内容。|Could not save. Check the flashcard content.
+保存闪卡|Save flashcards
+关闭发布设置|Close publishing settings
+关闭教师分享|Close teacher shares
+分享内容|Shared content
+分享教师|Sharing teacher
+分享教师：|Sharing teacher:
+删除闪卡|Delete flashcards
+发布到班级|Publish to class
+发布失败，请确认班级授权及资料版本。|Publishing failed. Check class access and material versions.
+发布时间|Published
+发布给学生|Publish for students
+发布闪卡给学生|Share flashcards with students
+取消发布|Unpublish
+取消发布后，学生将无法继续查看这组闪卡。确定取消发布吗？|Students will no longer be able to view these flashcards after unpublishing. Continue?
+取消编辑|Cancel editing
+已取消发布。|Unpublished.
+当前教师账号没有可发布的授权班级。|Your teacher account has no authorized classes to publish to.
+成果已删除。|Work deleted.
+成果已无法访问，请刷新后重试。|This work is no longer available. Refresh and try again.
+搜索教师分享|Search teacher shares
+搜索闪卡名称或分享教师|Search flashcard titles or teachers
+教师分享 (|Teacher shares (
+教师分享 · 记忆闪卡|Teacher share · Flashcards
+教师分享闪卡|Teacher-shared flashcards
+暂无课程教学产物。|No course teaching artifacts yet.
+暂时没有个人创作成果。|No personal work yet.
+更多操作|More actions
+更新发布|Update publishing
+查看与复习|View and review
+没有匹配的教师分享。|No matching teacher shares.
+独立创作 · 学生将在「学习产物 → 教师分享」中查看|Independently created · Students can find it under Learning Artifacts → Teacher Shares
+管理发布|Manage publishing
+编辑闪卡|Edit flashcards
+老师分享给你的独立学习内容会显示在这里。|Independent study content shared by your teacher will appear here.
+记忆闪卡|Flashcards
+课程教学产物|Course teaching artifacts
+这组闪卡由教师分享给你，可在这里翻看复习。|These flashcards were shared by your teacher. Review them here.
+学习笔记已保存|Study note saved
+开启后，新互动会额外调用已配置的记忆提取模型，合并主题、偏好和进展；按供应商计费。未配置模型时会显示失败，可重试。|When enabled, new interactions use the configured memory extraction model to combine topics, preferences, and progress. Provider charges apply. If no model is configured, the operation fails and can be retried.
+开启语义蒸馏|Enable semantic distillation
+编辑学习笔记|Edit study note
+语义蒸馏已开启|Semantic distillation enabled
+互动记忆|Interaction memories
+启用互动记忆|Enable interaction memory
+已开启|Enabled
+开启后自动整理这个分身与访客、学生和小组成员的互动主题与回复摘要；课程保留为来源背景。来源摘录在记忆管理中查看，单条记忆最多展示最近 20 次互动。关闭后停止新增与召回，已有记录仍可查看和删除。|When enabled, this avatar organizes topics and reply summaries from interactions with visitors, students, and group members; courses remain as source context. View excerpts in Memory Management. Each memory shows up to 20 recent interactions. Turning this off stops new memories and recall; existing records remain viewable and can be deleted.
+展开查看资料出处与原文依据|Expand to view sources and supporting text
+保存失败，请检查笔记内容后重试。|Could not save. Check the note and try again.
+回复已同步更新，并保存到学习笔记。|Reply updated and saved to study notes.
+STUDIO · 学习创作|STUDIO · Study Creation
+个人成果|Personal work
+个人空间|Personal space
+仅根据当前课程已选资料创作，按模型实际用量扣除积分。|Create using selected materials for the current course. Credits are charged based on actual model usage.
+依据已选原文生成|Generate from selected source text
+依据已选原文生成并附资料出处。成果自动保存到学习产物，可继续查看和下载。|Generate from selected source text with citations. Work is saved automatically to Learning Artifacts, where you can view and download it.
+已选学习来源|Selected study sources
+当前课程|Current course
+成果归属|Work ownership
+按模型实际用量扣除积分|Credits are charged based on actual model usage
+支持|Supports
+支持 1–20 张|Supports 1–20 cards
+教师闪卡预览|Teacher flashcard preview
+点击文字可直接修改|Click text to edit
+生成后会自动保存；可在学习产物中查看、继续学习或下载。|Work is saved automatically after generation. View, continue studying, or download it in Learning Artifacts.
+编辑记忆闪卡|Edit flashcards
+至少 4 个字符，最多 12000 个字符。|Enter 4 to 12,000 characters.
+设置本次内容范围与数量，成果会自动保存到学习产物。|Set the content scope and quantity. Work is saved automatically to Learning Artifacts.
+请输入 1–20 的整数|Enter a whole number from 1 to 20
+请选择已上传原文的课程资料后再生成。|Select course materials with uploaded source text before generating.
+输入个人主题或材料独立创作，不会引用课程资料；按模型实际用量扣除积分。|Create independently from a personal topic or material without referencing course materials. Credits are charged based on actual model usage.
+输入想学习的主题，或粘贴自己的学习材料。独立创作不会引用课程资料。|Enter a topic you want to study or paste your own study material. Independent creation does not reference course materials.
+针对知识点|For a knowledge point
+闪卡预览|Flashcard preview
+，包含标准答案、解析和资料出处。|, including the correct answer, explanation, and source.
+STUDIO · 教学创作|STUDIO · Teaching Creation
+Studio 成果内容为空，请重新生成后再保存。|Studio work is empty. Generate it again before saving.
+Studio 成果已保存到教学产物，并同步更新会话。|Studio work saved to Teaching Artifacts and synced to the conversation.
+仅核查本轮实际发送的资料，不会自动补齐|Check only the materials sent in this turn; missing materials are not added automatically
+使用已选课程资料生成，结果会直接加入当前会话。|Generate using selected course materials. Results are added to the current conversation.
+例如：面向初学者，突出概念之间的区别。|For example: Explain for beginners and highlight differences between concepts.
+保存修改到教学产物|Save changes to Teaching Artifacts
+保存失败，请检查笔记内容后重试。|Could not save. Check the note and try again.
+全部模式|All modes
+关闭生成|Close generation
+内容已在上方学生资料正文中直接编辑|Content was edited directly in the student material above
+发现待完善项|Items to improve found
+只看当前模式|Current mode only
+可直接编辑的备课核查详细回答|Editable detailed lesson-preparation review
+回复已同步更新，并保存到教学笔记。|Reply updated and saved to teaching notes.
+尚未选择资料|No materials selected
+已选学习来源|Selected study sources
+当前课程还没有可显示的会话。|There are no conversations to show for this course yet.
+成果归属|Work ownership
+成果未能同步到教学产物，请检查课程资料后重试。|Could not sync work to Teaching Artifacts. Check course materials and try again.
+按模型实际用量扣除积分 · 生成后可在会话中查看|Credits are charged based on actual model usage · View it in the conversation after generation
+支持 1–20 张；按已选资料生成并附出处。|Supports 1–20 cards; generated from selected materials with citations.
+教师笔记仅自己可见；转发会发送给当前班级，请先核对内容。|Teacher notes are private. Forwarding sends content to the current class; review it first.
+查看全部模式|View all modes
+查看更多|View more
+查看详细回答与资料依据|View detailed answer and supporting sources
+核查完成|Review complete
+正在编辑成果|Editing work
+清空页面|Clear page
+生成学习资源|Generate study resources
+编辑 Studio 成果|Edit Studio work
+编辑并保存学生学习资料|Edit and save student materials
+编辑详细回答|Edit detailed answer
+编辑详细核查回答|Edit detailed review answer
+自由模式 Studio 创作|Free-mode Studio creation
+直接与平台模型交流；要让分身检索回复内容，可保存到已关联的知识库。|Chat directly with a platform model. Save replies to a linked knowledge base for avatar retrieval.
+直接与平台模型交流；要让分身检索回复内容，可保存到已关联的知识库。|Chat directly with a platform model. Save replies to a linked knowledge base for avatar retrieval.
+公告状态已更新|Announcement status updated
+公告未读数尚未确认|Announcement unread count not confirmed
+刷新公告|Refresh announcements
+发布本校公告。受众按当前学校身份核对，停用后不再推送。|Publish school announcements. Current school roles determine access; deactivated announcements are withdrawn.
+本校尚未接入版本公告发布和已读回执；本机演示公告不会向师生发布。|School announcements and read receipts are not connected. Local demo announcements are not published to teachers or students.
+校园公告当前只发布文字；不上传本机附件。|School announcements support text only. Local attachments are not uploaded.
+正式公告暂不可用，不显示演示记录。|School announcements are unavailable. Demo records are not shown.
+没有可显示的本校公告。|No school announcements to display.
+收起附件|Hide attachment
+查看附件|View attachment
+正在核对附件…|Verifying attachment…
+公告附件校验失败。|Attachment verification failed.
+公告附件已变更。|The announcement attachment has changed.
+此版本的公告附件不可用。|The attachment is unavailable for this version.
+公告附件暂不可用。|The announcement attachment is currently unavailable.
+上传已失效，请重新选择文件。|Upload expired. Choose the file again.
+当前学校服务不支持公告附件。|This school service does not support announcement attachments.
+公告编辑器已关闭。|The announcement editor is closed.
+，刷新语言偏好|, refresh language preference
+已读回执未确认，请刷新|Read receipt not confirmed. Refresh to check.
+本页全部标为已读|Mark this page as read
+刷新工单|Refresh tickets
+本校服务申请与运维工单，提交和处理结果可跨设备查看。|School service requests and operations tickets, including replies and updates, are available across devices.
+正在读取处理记录…|Loading ticket history…
+正在读取学校工单…|Loading school tickets…
+申请人已撤回，不能继续处理。|The requester has withdrawn this ticket. No further action is available.
+仅当前 Web 进程，不含其他实例。自|This web process only; other instances are excluded. Since
+· 最近 100 条|· Latest 100 entries
+回执：|Receipt:
+尚无本校开放调用回执。|No open API receipts for this school yet.
+已确认扣分|Confirmed points charged
+应用授权 / 服务版本|Application grant / service version
+授权名称、任务或追踪 ID|Grant name, task ID or trace ID
+接收时间|Received at
+搜索开放调用回执|Search open API receipts
+暂无已核对扣分|No reconciled charge
+本校开放调用回执|School open API receipts
+来自共享数据库，仅含本校已受理的商品 API 与入站 Webhook 调用。同一请求重放不重复计数；不包含独立网关、鉴权失败或校方同步记录。|From the shared database: this school's accepted product API and inbound webhook requests. Replays count once. Independent gateway, authentication failure and school directory sync records are excluded.
+正在读取本校开放调用记录…|Loading school open API records…
+没有匹配记录。|No matching records.
+状态 / 回执|Status / receipt
+读取时间：|Snapshot time:
+追踪 ID|Trace ID
+刷新审计|Refresh audit log
+刷新队列|Refresh queue
+历史样本，当前状态未知|Historical sample; current status unknown
+学校队列不可用：|School queue unavailable:
+尚无后台采样，不能判断队列状态。|No background sample yet; queue status is unknown.
+当前学校各实例共享的数据库计数，不是全站 API 请求数。后台每分钟采样一次。|Database counts shared by this school's instances, not site-wide API traffic. Sampled once a minute.
+最近 100 次已提交的处理记录，来自本校共享数据库。仅列工单编号、版本和状态，不包含师生姓名或正文。|Latest 100 committed ticket events from the school's shared database. Lists ticket IDs, versions and status; excludes names and message bodies.
+最近采样|Latest sample
+正在读取学校审计…|Loading school audit log…
+正在读取学校队列…|Loading school queue…
+等待超过 5 分钟的调用|Calls waiting over 5 minutes
+超期或多次重试仍未送达的服务发布|Undelivered publications overdue or retried repeatedly
+超过 24 小时未完结且无更新的运营记录|Open operations records with no update for over 24 hours
+偏好已在其他设备变更，请刷新|Preference changed on another device. Refresh to continue.
+保存结果未确认，请刷新核对|Save not confirmed. Refresh to check.
+无法读取校园语言偏好|Could not load your school language preference
+学校工单审计|School ticket audit log
+学校服务队列|School service queue
+今日已接收 · UTC|Received today · UTC
+累计已接收|Total accepted
+全部授权|All grants
+启用授权|Active grants
+尚无任务回执|No task receipt yet
+已将显示的通知标为已读|Displayed notifications marked as read
+已读回执未确认，请刷新后再试|Read receipt not confirmed. Refresh and try again.
+正在读取本校公告…|Loading school announcements…
+无法读取学校调用记录|Could not load school API receipts
+提交工单|Submit ticket
+工单编号|Ticket ID
+学校公告暂不可用|School announcements unavailable
+校园公告当前仅支持文字。|School announcements currently support text only.
+未确认公告状态，请刷新|Announcement status not confirmed. Refresh to check.
+尚无任务|No task yet
 下载PPT|Download PPT
 正在导出…|Exporting…
 原始教师创作：|Original teacher creation:
@@ -1876,6 +2150,9 @@ JPG、PNG、WebP，最大 5 MB，自动居中裁剪。|JPG, PNG or WebP, up to 5
 请选择|Please Select
 请选择课程|Select a course
 请选择班级|Select a class
+先选择课程|Select a course first
+选择课程|Select course
+按班级筛选|Filter by class
 请选择文件|Select a file
 请选择聊天对象|Select a chat target
 搜索课程|Search Courses
@@ -2023,6 +2300,19 @@ JPG、PNG、WebP，最大 5 MB，自动居中裁剪。|JPG, PNG or WebP, up to 5
 选择聊天对象后输入消息…|Choose a chat target to enter a message…
 添加文件|Attach File
 语音输入|Voice Input
+将本次试听仅为本人保留 10 分钟，以便断线取回。每个音色仅保留最后一次选择保存的试听。|Keep this preview private for 10 minutes so I can recover it after disconnecting. Only the last saved preview for each voice is kept.
+取回上次保存的试听|Recover last saved preview
+下载本次试听|Download this preview
+已取回上次保存的试听，未重新生成或扣费。|Last saved preview recovered. No regeneration or extra charge.
+没有可恢复的试听，或保存时间已过。|There is no saved preview, or it has expired.
+声音服务未返回可播放的音频。|The voice service did not return playable audio.
+无法使用语音识别，请手动输入。|Speech recognition is unavailable. Please type instead.
+此浏览器没有可用的设备端语音识别。校园模式不会将录音发送至浏览器在线服务，请手动输入。|On-device speech recognition is unavailable. School mode will not send recordings to an online speech service. Please type instead.
+只在本设备上将语音转为草稿。是否开启麦克风？|Transcribe speech on this device only and add it to your draft. Turn on the microphone?
+此设备未安装中文识别语言包，请手动输入。|The Chinese speech recognition pack is not installed. Please type instead.
+校园语音输入仅使用设备端识别，结果只填入草稿。|School voice input stays on this device. Transcriptions are only added to your draft.
+语音识别可能使用浏览器在线服务。|Speech recognition may use the browser’s online service.
+语音识别可能由浏览器的在线服务处理。是否开启麦克风？|Speech may be processed by the browser’s online service. Turn on the microphone?
 授权群聊|Authorized Group Chat
 历史记录 · 仅供查看|History · Read Only
 暂无会话，选择聊天对象开始交流。|No conversations yet. Choose a chat target to start.
@@ -3951,6 +4241,14 @@ CSV 名单预览|CSV roster preview
 ＋ 从题库添加题目|＋ Add from question bank
 条，共|entries, total
 题库分页|Question bank pagination
+下载原件|Download original
+正在核对原件…|Verifying original…
+未能核对原件或访问权限，请重新打开资料。|Could not verify the file or your access. Reopen the material.
+查看 Word 版式|View Word layout
+Word 版式预览|Word layout preview
+此文件无法进行本地版式预览。可查看提取文本或下载原件。|Layout preview is unavailable for this file. View the extracted text or download the original.
+正在本机生成版式预览…|Preparing layout on this device…
+本地 Word 兼容预览；字体和分页可能与原应用不同。|Local Word-compatible preview. Fonts and pagination may differ from Word.
 PowerPoint 原始版式预览不可用，当前显示真实文件提取文本。|Native PowerPoint layout preview is unavailable. Showing text extracted from the original file.
 当前幻灯片暂无可读取文本。|This slide contains no readable text.
 资料列表按所选班级汇总；上传时可再次调整关联范围。|Materials are combined for the selected classes. You can adjust sharing when uploading.
@@ -3981,6 +4279,9 @@ PowerPoint 原始版式预览不可用，当前显示真实文件提取文本。
 分身当前已挂载、启用且对课程有权限的内容会自动带入；需要增删挂载时，请到「我的分身」管理。|Enabled content linked to this avatar and authorized for the course is included automatically. Manage linked content in My Avatars.
 条可用资料|available resources
 自动沿用|Use automatically
+个人记忆记录|Personal memory records
+仅查看和管理本人主动保存及已有的个人记忆。|Review and manage only your own saved and existing personal memories.
+课程学习记忆已停用|Course learning memory is retired
 保存到个人记忆|Save to personal memory
 保存到知识库|Save to knowledge base
 原问题会作为记忆标题，编辑后的回复会直接保存为记忆内容。|The original question becomes the memory title, and the edited reply is saved as the memory content.
@@ -4051,4 +4352,232 @@ STUDIO 创作|Studio Creation
 暂无待批阅作业|No assignments awaiting review
 查看待批阅作业，生成建议后由教师审核并发布。|View assignments awaiting review. Generate suggestions for the teacher to review and publish.
 直接与平台模型交流。每条回复可保存到分身知识库供服务检索，或保存到个人记忆仅供自己使用。|Chat directly with a platform model. Save replies to the avatar knowledge base for service retrieval, or to personal memories for your own use.
+教师分享|Teacher shares
+· 发布版本 V|· Published version V
+· 教师整理稿 V|· Teacher draft V
+上一版本已不可见，重新发布需再次选择班级。|The previous version is no longer visible. Select the classes again to republish.
+关闭闪卡发布|Close flashcard publishing
+刷新版本|Refresh version
+发布前请确认卡片内容有权提供给所选学生。学生只收到教师确认的卡片标题、答案与已授权来源，不会收到原始个人输入、私有记忆或模型回执。班级或原资料权限变化时须重新核对发布。|Confirm that this flashcard content may be shared with the selected students before publishing. Students receive only the teacher-approved card titles, answers and authorized sources, not private input, private memories or model receipts. Review the publication again if class or source permissions change.
+尚未发布。|Not yet published.
+已保存整理稿 V|Saved draft V
+张答案|Card answer
+张问题|Card question
+当前分享版本 V|Current shared version V
+当前没有可分享此成果的教学班。|There are no classes currently eligible to receive this work.
+撤回后学生将无法查看此发布版本。确定撤回？|Students will no longer be able to view this version after withdrawal. Withdraw it?
+放弃尚未保存的闪卡编辑？|Discard unsaved flashcard edits?
+整理稿与原生成回执分别保存，仅发布确认的版本。|The draft and original generation receipt are saved separately. Only confirmed versions are published.
+本页暂无可查看的教师分享闪卡。|No teacher-shared flashcards are available on this page.
+校园教师分享|School teacher shares
+正在核对原成果…|Verifying the original work…
+正在核对教师分享…|Verifying the teacher's shared work…
+编辑、发布闪卡|Edit and publish flashcards
+编辑与发布闪卡|Edit and publish flashcards
+重新发布|Republish
+重新读取会覆盖尚未保存的编辑。|Reloading will replace unsaved edits.
+闪卡标题|Flashcard title
+需要先确认并保存编辑内容。|Confirm and save edits first.
+校园图片理解当前仅限本人普通私聊，不支持课程、小组、服务或分身会话。|School image understanding is currently available only in your private regular chat, not in courses, groups, services or avatar chats.
+图片原件由学校保存，仅本轮发送给已授权的图片理解模型；不自动带入后续对话。|The school stores the original image; it is sent to the authorized vision model only for this turn and is not automatically included in later conversations.
+暂无匹配的已发布图片理解模型，请核对能力和积分费率。|No published image-understanding model matches. Check its capabilities and point rates.
+关闭图片预览|Close image preview
+点击放大|Click to enlarge
+准备生成学习图片|Preparing to generate study image
+图片生成失败|Image generation failed
+正在生成学习图片…|Generating study image…
+· 学生任务人次|· student task instances
+当前课程与班级范围|Current course and class scope
+当前课程范围|Current course scope
+所选班级暂无关联项目|No projects are linked to the selected class.
+所选班级暂无实验安排|No experiment assignments for the selected class.
+所选班级暂无实验成果|No experiment results for the selected class.
+暂无实验记录|No experiment records yet.
+没有匹配的成果记录|No matching result records.
+生成图片|Generate image
+OCR 识别模型|OCR model
+PDF 扫描页识别|Scanned PDF page recognition
+· 本次预估|· estimated for this request
+。添加后会保留来源记录。|Source information will be retained after adding.
+原始 PDF 保留在本机浏览器；只有需要识别的页面图片会发送给管理端配置的模型，密钥由平台服务端保管。识别文本暂存在本页，确认添加后才进入知识库。|The original PDF stays in your browser. Only scanned page images that need recognition are sent to the model configured by the administrator; the platform server keeps the API key. Recognized text stays on this page until you confirm adding it to the knowledge base.
+已识别|Recognized
+当前没有已启用、支持图片输入且已设置积分费率的视觉模型。请先在模型管理中配置。|No enabled vision model with image input and a credit rate is available. Configure one in Model Management first.
+我确认将扫描页图片发送给管理端配置的模型进行识别。|I confirm that scanned page images will be sent to the model configured by the administrator for recognition.
+扫描 PDF 文字识别|Scanned PDF text recognition
+扫描 PDF 识别|Scanned PDF recognition
+扫描页识别完成，请确认识别文本后再添加资料。|Scanned page recognition is complete. Review the recognized text before adding the material.
+按标题或相似短语命中。|Matched by title or similar phrase.
+按模型实际 Token 用量扣积分：输入|Credits are charged by actual model token usage: input
+查看并校正识别文本（|Review and correct recognized text (
+正在检查页面文字…|Checking page text…
+此处展示本地文本与近似短语匹配；个人分身对话在本地未命中时，还会尝试管理员配置的语义向量检索。|This shows local text and similar-phrase matches. If a personal avatar conversation has no local match, it also tries semantic vector search configured by the administrator.
+积分 / 1000 Token。|credits per 1,000 tokens.
+积分，实际按用量结算|credits, charged by actual usage
+纯图片 PDF 可逐页识别。结果会先展示供你校正，再随资料加入知识库。|Image-only PDFs can be recognized page by page. Review and correct the results before adding them to the knowledge base with the material.
+续识别|Continue recognition
+识别中…|Recognizing…
+识别扫描页|Recognize scanned pages
+识别模型|Recognition model
+选择可用的学习资料，添加到当前知识库。|Select available learning materials to add to this knowledge base.
+页）| pages)
+图片已生成并结算，但课程资料版本或会话授权已变化，图片没有加入课程会话。|The image was generated and charged, but the course material version or session authorization changed. The image was not added to the course conversation.
+图片要求未通过当前安全规则，请调整后重试。|The image request did not pass the current safety checks. Please revise it and try again.
+课程图片已加入当前会话。|The course image was added to the current conversation.
+课程模式只允许生成与当前课程资料相关的图片。所选资料没有找到这项图片内容的依据；请改成课程内主题，或切换到“自由对话”生成其他主题。|Course mode only allows images related to the current course materials. The selected materials do not support this image request. Choose a course-related topic or switch to “Free conversation” to generate another topic.
+课程模式生成图片需要选择有效的课程资料，并填写图片要求。|To generate an image in course mode, select valid course materials and describe the image.
+课程资料已匹配，正在生成图片…|Course materials matched. Generating image…
+重新尝试生成图片|Try generating the image again
+互动对象|Interaction participant
+互动次数|Interactions
+关闭记忆正文|Close memory content
+分身|Avatar
+删除原因|Reason for deletion
+删除后该记忆不再召回，原始会话记录不受影响；本次操作会写入治理审计。|After deletion, this memory will no longer be recalled. Original conversation records are unaffected. This action will be recorded in the governance audit.
+删除记忆|Delete memory
+发布者与智能体|Publisher and agent
+学生分身记忆|Student avatar memory
+完整记忆内容|Full memory content
+官方分身记忆|Official avatar memory
+对象：「|Participant: “
+搜索标题、对象或内容|Search titles, participants, or content
+教师分身记忆|Teacher avatar memory
+无法打开该记忆，请确认管理权限和发布状态|Unable to open this memory. Check your management access and publication status.
+暂无互动记忆|No interaction memories yet.
+暂无官方互动记忆|No official interaction memories yet.
+更正原因|Correction reason
+查看已自动记录审计。只有更正内容时才需要填写更正原因。|View the automatically recorded audit. Enter a correction reason only when changing the content.
+治理官方分身|Manage official avatar memories
+治理资源广场分身|Manage Resource Plaza avatar memories
+点击“查看”直接打开正文；更正或删除会记录治理原因和审计。|Select “View” to open the full content. Corrections and deletions record the reason and an audit entry.
+记忆正文|Memory content
+该分身已不再发布到资源广场|This avatar is no longer published in the Resource Plaza.
+该官方分身服务已不存在|This official avatar service no longer exists.
+请先选择已发布分身|Select a published avatar first.
+请先选择已发布官方分身|Select a published official avatar first.
+资源广场智能体类型|Resource Plaza agent type
+资源广场智能体记忆治理|Resource Plaza agent memory governance
+选择已发布|Select published
+选择已发布官方分身|Select a published official avatar
+1 元 =|CNY 1 =
+50% 表示在供应商成本上加价 50%。平台兑换比例：|50% means a 50% markup on provider cost. Platform conversion rate:
+例如 50|For example, 50
+供应商成本（元 /|Provider cost (CNY / 
+填写供应商单价|Enter the provider's unit price
+填写供应商的人民币单价，平台按兑换比例和溢价自动计算扣分；也可以只填写手动积分费率。|Enter the provider price in CNY. The platform calculates credits using the conversion rate and markup, or you can enter a credit rate manually.
+媒体成本与积分定价|Media cost and credit pricing
+平台兑换比例尚未读取，请稍后再填。|The platform conversion rate has not loaded yet. Please try again shortly.
+平台溢价（%）|Platform markup (%)
+平台积分费率（积分 /|Platform credit rate (credits / 
+成本 ×（1 + 溢价）× 平台兑换比例|Cost × (1 + markup) × platform conversion rate
+成本或溢价格式无效，请检查后自动计算。|The cost or markup format is invalid. Check the values to calculate automatically.
+自动扣费|Automatic billing
+读取中…|Loading…
+查看记忆|View memory
+启用官方分身互动记忆|Enable official avatar interaction memories
+开启后自动整理该官方分身与各互动对象的交流摘要，并在同一对象的后续会话中召回；不同对象的记忆相互隔离。关闭后停止新增与召回，已有记录仍可在记忆治理中查看和删除。|When enabled, interaction summaries are automatically organized and recalled in future conversations with the same person. Memories are isolated by participant. Turning this off stops new memories and recall; existing records remain available in memory governance for review and deletion.
+个请求| requests
+个请求，范围 1–500。| requests, from 1 to 500.
+供应商最大并发数|Maximum provider concurrency
+保存设置|Save settings
+同一个供应商服务地址最多同时处理|Maximum concurrent requests to the same provider endpoint
+平台运行|Platform operations
+最长排队时间|Maximum queue time
+服务并发控制|Service concurrency control
+设置同一模型服务地址同时处理的请求数；超出上限的请求会进入队列等待。|Set how many requests the same model endpoint can process at once. Additional requests wait in a queue.
+读取设置中|Loading settings
+超过此时间仍未获得并发名额时，系统会提示稍后重试。|If no concurrency slot becomes available within this time, the system will ask the user to try again later.
+适用于该平台所有模型实例；多个服务地址分别计数。|Applies to all model instances on this platform. Each service endpoint is counted separately.
+配置不可用|Configuration unavailable
+资料附件|Material attachment
+下载 PNG 图片|Download PNG image
+下载 SVG 矢量图|Download SVG image
+知识信息图|Knowledge infographic
+编辑图中文字|Edit infographic text
+查看图中文字与来源|View infographic text and sources
+要点标题|Key point title
+要点说明|Key point description
+全部班级|All classes
+干预记录分页|Intervention record pagination
+按课程筛选干预记录|Filter intervention records by course
+未命名班级|Unnamed class
+条 · 第| items · Page 
+学习资料来源|Learning material sources
+Studio 后台生成中|Studio is generating in the background
+Studio 生成失败|Studio generation failed
+Studio 生成完成|Studio generation complete
+发布到当前选择的班级，学生可在学习来源中预览图片。|Publish to the selected classes so students can preview the image in Learning Sources.
+已转发给学生|Forwarded to students
+查看生成结果|View generated result
+转发失败，请检查课程与班级权限后重试。|Forwarding failed. Check course and class permissions, then try again.
+返回设置重试|Return to settings and retry
+这张图片已经转发给学生。|This image has already been forwarded to students.
+按分支从左向右查看；拖动节点调整布局。|Follow branches from left to right; drag nodes to adjust the layout.
+课堂生图尚未接入学校授权和课程产物记录。请使用普通私聊中的「生成图片」。|Classroom image generation is not yet connected to school authorization and course artifacts. Use Generate Image in ordinary private chat.
+请先选择一门课程及一个教学班，再新增实验项目。|Select one course and one class before adding an experiment.
+可添加有文字层的 PDF。扫描件请在本机完成 OCR 后再上传。|PDFs with a text layer can be added. Run OCR on scanned documents locally before uploading them.
+后续页未检查。|Later pages were not checked.
+当前未启用已授权、可核账的云端 OCR，不会发送页面图片或扣费。|Authorized cloud OCR with accountable billing is not enabled. No page images will be sent or charged.
+当前资料不可用。|This material is currently unavailable.
+按本知识库当前授权的原文检索。|Search currently authorized source text in this knowledge base.
+有文字层的 PDF 由学校服务端解析；纯扫描件只保存原件，标为待 OCR，不进入检索。|The school server parses PDF text layers. Image-only scans retain the original, are marked as awaiting OCR, and are excluded from search.
+未读到文字的页码：|Pages where no text was found:
+本次向量模型不可用，已降级检索。|The vector model was unavailable; fallback search was used.
+检查文字层|Check text layer
+检查范围内每页均有可提取文字。|Every checked page contains extractable text.
+正在本机检查…|Checking locally…
+页。| pages.
+页，已检查| pages; checked
+原课程答疑尚未确认，请重新打开后核对。|The original course answer has not been confirmed. Reopen it to verify.
+图片已加入会话|Image added to conversation
+已保存学习笔记。|Learning note saved.
+当前无法保存学习笔记，请重新打开原答疑。|The learning note cannot be saved now. Reopen the original answer.
+放弃尚未保存的笔记编辑？|Discard unsaved note edits?
+校园课程图片生成尚未开放。|Image generation is not yet available for school courses.
+笔记内容不能为空或超过 20000 字。|The note cannot be empty or exceed 20,000 characters.
+编辑并保存学习笔记|Edit and save learning note
+请先完成当前操作。|Finish the current operation first.
+未向运营人员开放访客私人对话或记忆。此处没有可治理的官方分身互动记录。|Operators do not have access to visitors' private conversations or memories. There are no official-avatar interaction records available for governance here.
+只允许选中的身份；还需在模型分配中启用图片生成。|Only selected roles are allowed. Image generation must also be enabled in model assignment.
+校园私聊使用身份|Roles for school private chat
+官方分身不读取或保存访客的私人问答。发布分身不等同于互动对象同意共享记忆。|Official avatars do not read or save visitors' private questions and answers. Publishing an avatar does not imply consent to share memories.
+未开启|Not enabled
+只在本人同意后关联自己的普通会话；不整理访客、课程、小组或市场会话。撤回同意后不再召回旧记录。|Link only your own ordinary conversations after your consent; visitor, course, group, and marketplace conversations are excluded. Earlier records are no longer recalled after withdrawal.
+在记忆管理中可开启或撤回本人授权。只记录自己与本人分身已结算的普通会话，使用挂载知识时只记来源；不收录课程、小组、市场或访客对话。|Enable or withdraw your consent in Memory Management. Only settled ordinary conversations with your own avatar are recorded; conversations using mounted knowledge retain source references only. Course, group, marketplace, and visitor conversations are excluded.
+校园个人记忆|School personal memory
+正在读取分身图谱…|Loading avatar graph…
+请先在记忆管理中启用互动记忆|Enable interaction memory in Memory Management first
+分身知识图谱|Avatar knowledge graph
+当前没有可展示的原文片段。|There are no source excerpts available to display.
+查看来源图谱|View source graph
+查看此分身已挂载的资料及原文片段。这里只展示已核实的挂载关系，不会调用模型推断知识点。|View materials mounted to this avatar and their original excerpts. Only verified mount relationships are shown; no model is called to infer knowledge points.
+正在核对当前挂载及原件版本…|Verifying current mounts and original versions…
+管理知识库|Manage knowledge base
+资料来源|Material source
+返回来源图谱|Back to source graph
+原件已保存，尚无 OCR 正文或可检索分段。|The original is saved, but no OCR text or searchable excerpts are available yet.
+原文分段|Source text segments
+当前没有可读取的原文分段。|There are no source text segments currently available.
+正在读取原件的分段…|Loading original text segments…
+没有可展示的原文分段。|No source text segments to display.
+未能核对原信息图及来源，未下载。|The original infographic and source could not be verified. Nothing was downloaded.
+Studio 已提交|Studio task submitted
+查看生成进度|View generation progress
+校园课程尚未开放图片转发。|Image forwarding is not yet available for school courses.
+课程或会话已变化，图片未转发。|The course or conversation changed; the image was not forwarded.
+当前身份没有可用的校园生图模型，请管理员核对发布状态、开放角色和每张图的积分费率。|No school image-generation model is available to this role. Ask the administrator to verify publication, allowed roles, and credit rates per image.
+校园生图当前仅支持本人的普通私聊。|School image generation currently supports only your own ordinary private chats.
+请使用本人普通私聊生成图片，已有会话请重新打开后再试。|Generate images in your own ordinary private chat. Reopen an existing conversation before retrying.
+生图模型或费率已变更，请重新核对。|The image model or rate has changed. Verify it again.
+正在核对校园身份，请稍后再试。|Verifying school identity. Try again shortly.
+请明确选择可在校园私聊使用此图片模型的身份。|Explicitly select which roles may use this image model in school private chat.
+学校服务端从原件提取文字，图中缺失的文字不补写；纯扫描件保留原件、标为待 OCR，不进入检索。|The school server extracts text from originals without inventing missing text. Image-only scans retain the original, are marked as awaiting OCR, and are excluded from search.
+网关对话与托管生图、视频按服务地址分别计数。|Gateway chat and managed image and video generation are counted per service endpoint.
+此官方分身的正式访客互动记忆尚未开放，不展示全校或其他分身的记忆数据。|Formal visitor interaction memory is not yet available for this official avatar. School-wide or other avatar memory data is not displayed.
+返回商品管理|Back to product management
+当前选中的官方分身。|The currently selected official avatar.
+当前知识库已有此原件，无需重复添加。|This knowledge base already contains the original file. There is no need to add it again.
+管理模型接入、服务配置与模型目录。|Manage model integrations, service configuration, and the model catalog.
+配置模型分配、备用切换、调用限制与服务并发。|Configure model assignments, failover, call limits, and service concurrency.
+课程答疑笔记来源受限，不能直接添加到知识库。|This course-answer note has a restricted source and cannot be added directly to the knowledge base.
+当前普通入口仅支持个人 Studio 笔记；来源受限的教师整理稿须通过正式入口保存。|This general entry only supports personal Studio notes; restricted teacher drafts must use the official save entry.
 `;

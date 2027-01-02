@@ -1,3 +1,9 @@
+import {translate} from './i18n';
+
+export function KnowledgeFileError({reason}:{reason:string}){
+ return <small role="alert" className="knowledge-danger knowledge-source">{translate(reason)}</small>;
+}
+
 export function KnowledgeIllustration(){
  return <svg className="knowledge-illustration" viewBox="0 0 260 142" fill="none" aria-hidden="true">
   <defs>

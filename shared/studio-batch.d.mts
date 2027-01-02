@@ -20,7 +20,7 @@ export type StudioPlan={
  quizType?:StudentQuizType;
  id:string;courseId:number;modelId:number;revision:number;kind:'自测题'|'记忆闪卡'|OutlineKind|StudioCardDeckKind;
  count:number;goal:string;avoidQuestion:string;sources:StudioSource[];document?:StudioDocument;
- teacherConversation?:{instructions:string;continuation?:TeacherStudioContinuation};sourceRefs?:StudioSourceRef[];deckMode?:StudioDeckMode;
+ teacherConversation?:{instructions:string;cardCount?:number;continuation?:TeacherStudioContinuation};sourceRefs?:StudioSourceRef[];deckMode?:StudioDeckMode;
  /** Server-created only. The queue revalidates exact agent resources before every invocation. */
  grounding?:string;
 };

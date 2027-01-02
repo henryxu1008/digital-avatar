@@ -1,7 +1,14 @@
 // One course teaching conversation per school teacher/course. Free conversations are a separate domain.
 export const teacherStudioKinds=['记忆闪卡','思维导图','课件PPT','知识信息图','知识卡片与学习笔记'];
+// Six is the historical default: selecting it must recover the same paid task.
+export function teacherCardCountParts(plan){
+ const count=plan.teacherConversation?.cardCount;
+ if(count===undefined)return [];
+ if(plan.kind!=='记忆闪卡'||!Number.isInteger(count)||count<1||count>20)throw Error('教师闪卡数量必须是 1–20 的整数。');
+ return count===6?[]:[['flashcard-count/v1',count]];
+}
 export function teacherStudioIntent(actor,plan){
- return JSON.stringify(['teacher-course-studio/v1',actor.iss,actor.sub,actor.role,plan.courseId,plan.modelId,plan.revision,plan.deckMode,plan.kind,plan.teacherConversation.instructions,
+ return JSON.stringify(['teacher-course-studio/v1',actor.iss,actor.sub,actor.role,plan.courseId,plan.modelId,plan.revision,plan.deckMode,plan.kind,plan.teacherConversation.instructions,...teacherCardCountParts(plan),
   plan.sourceRefs.map(r=>[r.material,r.edition,r.revision,r.fileId]).sort((a,b)=>a[1]<b[1]?-1:a[1]>b[1]?1:0),...(plan.teacherConversation.continuation?[[plan.teacherConversation.continuation.id,plan.teacherConversation.continuation.digest]]:[])]);
 }
 export async function teacherStudioId(actor,plan){

@@ -10,7 +10,7 @@ import {TrainingGovernance} from './training-market';
 import {syncReviewedServices} from './reviewed-service-sharing';
 import {ServiceCategoryPanel} from './service-category-panel';
 import type {ManagementLeaveGuard} from './use-management-leave-guard';
-export function ResourceProductManagement(props:{store:Store;user:User;agents:DiscoverAgent[];setStore:(s:Store)=>void;notify:(m:string)=>void;leaveGuard?:ManagementLeaveGuard}){
+export function ResourceProductManagement(props:{store:Store;user:User;agents:DiscoverAgent[];setStore:(s:Store)=>void;notify:(m:string)=>void;leaveGuard?:ManagementLeaveGuard;onManageMemory?:(serviceId:string)=>void}){
  const [tab,setTab]=useState(marketEnabled?'师生商品审核':'官方智能分身');
  const [syncError,setSyncError]=useState(''),[retry,setRetry]=useState(0),synced=useRef(new Map<string,string>());
  useEffect(()=>{

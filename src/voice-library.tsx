@@ -16,6 +16,7 @@ export function VoiceLibraryPanel({leaveGuard}:{leaveGuard:Guard}){
  const [mode,setMode]=useState<Mode|null>(null),[name,setName]=useState(''),[text,setText]=useState(reading);
  const [busy,setBusy]=useState(false),[recording,setRecording]=useState(false),[starting,setStarting]=useState(false);
  const [seconds,setSeconds]=useState(0),[sample,setSample]=useState<Blob>(),[sampleUrl,setSampleUrl]=useState(''),[audio,setAudio]=useState('');
+ const [keepPreview,setKeepPreview]=useState(false),[extension,setExtension]=useState('wav');
  const [consent,setConsent]=useState(false),[error,setError]=useState('');
  const recorder=useRef<MediaRecorder|null>(null),stream=useRef<MediaStream|null>(null),timer=useRef<ReturnType<typeof setInterval>|null>(null);
  const meter=useRef<AudioContext|null>(null);
@@ -33,7 +34,7 @@ export function VoiceLibraryPanel({leaveGuard}:{leaveGuard:Guard}){
   finally{setLoading(false)}
  }
  useEffect(()=>{void load()},[]);
- const reset=()=>{revoke(sampleUrl);revoke(audio);setSampleUrl('');setAudio('');setSample(undefined);setSeconds(0);setConsent(false);setName('');setText(reading);setError('')};
+ const reset=()=>{setKeepPreview(false);revoke(sampleUrl);revoke(audio);setSampleUrl('');setAudio('');setSample(undefined);setSeconds(0);setConsent(false);setName('');setText(reading);setError('')};
  const close=()=>{if(busy||recording||starting)return false;
   if((sample||consent||mode?.type==='create'&&name!=='我的声音'||mode?.type==='rename'&&name!==mode.voice.name)&&!window.confirm('放弃尚未保存的修改？'))return false;
   reset();if(mode?.type==='preview')setNotice('');setMode(null);return true};
@@ -54,6 +55,7 @@ export function VoiceLibraryPanel({leaveGuard}:{leaveGuard:Guard}){
   return()=>{cancelAnimationFrame(frame);document.removeEventListener('keydown',keydown);previous?.focus()};
  },[mode]);
  useEffect(()=>{if(!mode&&!busy)return;leaveGuard.current=()=>close();return()=>{leaveGuard.current=null}},[mode,busy,recording,starting,sample,consent,name]);
+ useEffect(()=>{if(!mode)return;const warn=(e:BeforeUnloadEvent)=>{e.preventDefault();e.returnValue=''};window.addEventListener('beforeunload',warn);return()=>window.removeEventListener('beforeunload',warn)},[mode]);
  const open=(m:Mode)=>{reset();setNotice('');setName(m.type==='rename'?m.voice.name:m.type==='create'?'我的声音':'');setMode(m)};
  async function generateVoice(blob:Blob,voiceName:string){
   if(pending.current)return;
@@ -108,10 +110,24 @@ export function VoiceLibraryPanel({leaveGuard}:{leaveGuard:Guard}){
     await voiceRequest({action:'library-rename',id:mode.voice.id,expectedName:mode.voice.name,name:name.trim()});
     invalidateVoiceSelection();reset();setMode(null);setNotice('音色名称已更新。');await load();
    }else if(mode.type==='preview'&&text.trim()){
-    const r=await voiceRequest<{mime:string;audioBase64:string;points:number}>({action:'library-preview',id:mode.voice.id,text:text.trim(),requestId:crypto.randomUUID()});
-    const bytes=Uint8Array.from(atob(r.audioBase64),c=>c.charCodeAt(0));revoke(audio);setAudio(makeUrl(new Blob([bytes],{type:r.mime})));
+    const r=await voiceRequest<{mime:string;audioBase64:string;points:number}>({action:'library-preview',id:mode.voice.id,text:text.trim(),...(catalog?.privatePreviewRecovery&&keepPreview?{recoverAudio:true}:{}),requestId:crypto.randomUUID()});
+    showAudio(r);
     setNotice('试听已生成，扣除 '+r.points+' 积分。');
    }
+  }catch(e){setError(message(e))}finally{pending.current=false;setBusy(false)}
+ }
+ function showAudio(clip:{mime:string;audioBase64:string}){
+  if(!['audio/wav','audio/mpeg'].includes(clip.mime)||!clip.audioBase64)throw Error('声音服务未返回可播放的音频。');
+  const bytes=Uint8Array.from(atob(clip.audioBase64),c=>c.charCodeAt(0));revoke(audio);
+  setAudio(makeUrl(new Blob([bytes],{type:clip.mime})));setExtension(clip.mime==='audio/wav'?'wav':'mp3');
+ }
+ async function recover(){
+  if(mode?.type!=='preview'||pending.current)return;
+  pending.current=true;setBusy(true);setError('');setNotice('');revoke(audio);setAudio('');
+  try{
+   const {preview}=await voiceRequest<{preview:{mime:string;audioBase64:string}|null}>({action:'library-last-preview',id:mode.voice.id});
+   if(!preview){setNotice('没有可恢复的试听，或保存时间已过。');return}
+   showAudio(preview);setNotice('已取回上次保存的试听，未重新生成或扣费。');
   }catch(e){setError(message(e))}finally{pending.current=false;setBusy(false)}
  }
  async function remove(v:VoiceClone){
@@ -166,7 +182,7 @@ export function VoiceLibraryPanel({leaveGuard}:{leaveGuard:Guard}){
     </div>}
     {mode.type==='rename'&&<label className="field">音色名称<input maxLength={60} value={name} disabled={busy} onChange={e=>setName(e.target.value)}/></label>}
     {mode.type==='preview'&&<><p>当前音色 · {mode.voice.name}</p><label className="field">试听文本<textarea maxLength={500} rows={3} value={text} disabled={busy} onChange={e=>{setText(e.target.value);revoke(audio);setAudio('')}}/></label>
-     {audio&&<audio controls src={audio}/>}</>}
+     {catalog?.privatePreviewRecovery&&<><label className="voice-consent"><input type="checkbox" disabled={!editable||!!audio} checked={keepPreview} onChange={e=>setKeepPreview(e.target.checked)}/>将本次试听仅为本人保留 10 分钟，以便断线取回。每个音色仅保留最后一次选择保存的试听。</label><button type="button" disabled={!editable} onClick={()=>void recover()}>取回上次保存的试听</button></>}{audio&&<><audio controls src={audio}/>{catalog?.privatePreviewRecovery&&<a download={'private-preview.'+extension} href={audio}>下载本次试听</a>}</>}</>}
     {error&&<p className="voice-notice" role="alert">{error}</p>}
     {mode.type==='preview'&&notice&&<p role="status">{notice}</p>}
     {busy&&mode.type==='create'&&<p role="status">正在生成并保存私人音色，请稍候…</p>}

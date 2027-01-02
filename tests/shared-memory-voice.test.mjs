@@ -92,6 +92,13 @@ test('independent gateways share governed memories, consent and private voice ch
     authorization:'Bearer '+token(actor.role,actor.sub,actor.permissions)}},body);
    const read=node=>call(node,alice,{action:'list',avatarId:8});
    await voicePostgres(a).add(1,'clone1',alice.sub,0,'opaque','个人声音',new Date().toISOString());
+   const catalog=await va.handle({method:'GET',headers:{authorization:'Bearer '+token(alice.role,alice.sub,alice.permissions)}});
+   assert.equal(catalog.privatePreviewRecovery,false); // No configured Redis wallet/cache.
+   const lookup={action:'library-last-preview',id:'clone1'};
+   assert.deepEqual(await call(vb,alice,lookup),{preview:null});
+   await assert.rejects(call(vb,teacher,lookup),{status:404});
+   await assert.rejects(call(vb,alice,{action:'library-preview',id:'clone1',text:'仅用于测试',recoverAudio:true,requestId:randomUUID()}),
+    {status:503,message:'账户积分服务尚未配置。'});
    await call(vb,alice,{action:'select',avatarId:8,kind:'clone',id:'clone1'});
    assert.equal((await read(va)).selected.id,'clone1');
    assert.deepEqual((await call(vb,teacher,{action:'library'})).clones,[]);
@@ -104,7 +111,8 @@ test('independent gateways share governed memories, consent and private voice ch
    await rename(vb,winningName);
    assert.equal((await read(va)).clones[0].name,winningName);
    await assert.rejects(call(vb,alice,{action:'library-rename',id:'clone1',name:'旧设备'}),e=>e.status===409);
-   await call(vb,alice,{action:'library-delete',id:'clone1'});
+   assert.deepEqual(await call(vb,alice,{action:'library-delete',id:'clone1'}),{deleted:true});
+   await assert.rejects(call(va,alice,lookup),{status:404});
    assert.equal((await read(va)).selected,null);
    assert.equal(await cb.privateCount(),0);
    await assert.rejects(call(va,alice,{action:'select',avatarId:8,kind:'clone',id:'clone1'}),e=>e.status===404);

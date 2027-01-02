@@ -9,8 +9,8 @@ function compactSourceText(entry:KnowledgeGraphSource['entries'][number]){
  return `${first}\n\n[中段摘录]\n${middle}\n\n[结尾摘录]\n${last}`;
 }
 function parseExtraction(text:string):KnowledgeGraphExtraction{
- let data:unknown;try{data=JSON.parse(text.trim().replace(/^```(?:json)?\s*/i,'').replace(/\s*```$/,''))}catch{throw Error('模型返回的图谱格式无法识别，本次未扣积分。请重试。')}
- if(!data||typeof data!=='object'||!Array.isArray((data as KnowledgeGraphExtraction).concepts)||!Array.isArray((data as KnowledgeGraphExtraction).relations))throw Error('模型返回的图谱结构不完整，本次未扣积分。请重试。');
+ let data:unknown;try{data=JSON.parse(text.trim().replace(/^```(?:json)?\s*/i,'').replace(/\s*```$/,''))}catch{throw Error('模型返回的图谱格式无法识别，请查看本次调用记录，不要重复提交。')}
+ if(!data||typeof data!=='object'||!Array.isArray((data as KnowledgeGraphExtraction).concepts)||!Array.isArray((data as KnowledgeGraphExtraction).relations))throw Error('模型返回的图谱结构不完整，请查看本次调用记录，不要重复提交。');
  return data as KnowledgeGraphExtraction;
 }
 

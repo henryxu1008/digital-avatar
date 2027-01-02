@@ -63,9 +63,13 @@ test('student creates a personal topic through the school UI; a second mobile de
  assert.equal(await row(peer).count(),0);assert.equal(posts,1);assert.equal(lookups,1);
  assert.equal(posted[0].modelId,91);assert.equal(posted[0].revision,1);
  catalog='actual';
- const wb=await device('S001',false,true),cardButton=wb.getByRole('button',{name:'知识卡片',exact:true});
- await wb.getByRole('navigation',{name:'学生端导航'}).waitFor();if(!await cardButton.isVisible())await wb.getByRole('button',{name:'Studio 创作',exact:true}).click();await cardButton.click();
- const work=wb.getByRole('dialog',{name:'生成学习资源'});await work.getByRole('button',{name:'个人使用',exact:true}).click();
+ const wb=await device('S001',false,true);
+ await wb.getByRole('navigation',{name:'学生端导航'}).waitFor();
+ await wb.getByRole('button',{name:'自由对话',exact:true}).click();
+ const free=wb.getByRole('region',{name:'学生自由对话'});
+ await free.getByRole('button',{name:'Studio 创作',exact:true}).click();
+ await free.getByRole('button',{name:'记忆闪卡',exact:true}).click();
+ const work=wb.getByRole('dialog',{name:'生成学习资源'});
  const second='个人独立主题：回顾平抛运动';await work.getByLabel('个人主题或学习内容').fill(second);
  const wbPicker=work.getByLabel('模型'),wbGenerate=work.getByRole('button',{name:'生成',exact:true});
  await wbPicker.locator('option[value="91:1"]').waitFor({state:'attached'});
@@ -79,7 +83,7 @@ test('student creates a personal topic through the school UI; a second mobile de
  assert.equal(await wbPicker.inputValue(),'');assert.equal(await wbGenerate.isDisabled(),true);
  await wbPicker.selectOption('91:1');await wbGenerate.click();
  const secondRow=wb.locator('.studio-personal-artifacts .studio-task-row').filter({hasText:second});await secondRow.getByRole('button',{name:'查看'}).click();
- await wb.getByRole('dialog',{name:'个人学习成果'}).getByText('个人学习说明1',{exact:true}).waitFor();assert.equal(posts,2);assert.equal(posted[1].modelId,91);assert.equal(posted[1].revision,1);
+ const flash=wb.getByRole('dialog',{name:'个人学习成果'});await flash.getByText('先想一想，再翻开答案').click();await flash.getByText('个人学习说明1',{exact:true}).waitFor();assert.equal(posts,2);assert.equal(posted[1].modelId,91);assert.equal(posted[1].revision,1);
  } catch(e){
   t.diagnostic('personal Studio: '+JSON.stringify({posts,lookups,catalog,network,errors}));
   for(const page of pages)if(!page.isClosed())t.diagnostic((await page.locator('body').innerText()).slice(-4000));

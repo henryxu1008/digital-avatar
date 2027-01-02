@@ -31,9 +31,13 @@ const studioNoteSource=z.strictObject({
  sources:z.array(z.strictObject({material:text.min(1).max(250),fileId:z.uuid(),
   labels:z.array(text.max(150)).max(20)})).min(1).max(12),
 });
+export const conversationNoteSource=z.strictObject({roomId:z.uuid(),seq:id.max(2147483646)});
+export const courseDiscussionNoteSource=z.strictObject({discussionId:z.uuid(),revision,digest:z.string().regex(/^[a-f0-9]{64}$/)});
+export const courseDiscussionNoteInput=z.strictObject({source:courseDiscussionNoteSource,expectedRevision:count.max(2147483646),content:text.trim().min(1).max(20000)});
+export type CourseDiscussionNoteInput=z.infer<typeof courseDiscussionNoteInput>;
 const privateMeta=z.discriminatedUnion('kind',[
  z.strictObject({kind:z.literal('note'),...section,book:text.trim().max(200).optional(),chapter:text.trim().max(200).optional(),
-  files:z.array(resourceFileInfoSchema).max(5).optional(),studio:studioNoteSource.optional()}),
+  files:z.array(resourceFileInfoSchema).max(5).optional(),studio:studioNoteSource.optional(),conversation:conversationNoteSource.optional(),courseDiscussion:courseDiscussionNoteSource.optional()}),
  z.strictObject({kind:z.literal('knowledge'),...section,source:z.enum(['手工文本','上传文件','学习笔记','课程资料','学习产物']),
   sourceId:z.uuid().optional(),officialEntry:text.min(1).max(256).optional(),enabled:z.boolean(),teacherStudio:teacherStudioKnowledgeSourceSchema.optional()}),
  z.strictObject({kind:z.literal('skill'),enabled:z.boolean(),roles:z.array(z.enum(['教师端','学生端'])).min(1).max(2).optional(),category:text.trim().max(80).optional(),
@@ -48,13 +52,15 @@ const fields={
 };
 export const freeReplySourceSchema=z.strictObject({roomId:z.uuid(),seq:id.max(2147483646),avatarId:z.uuid(),editedPrompt:z.string().trim().min(1).max(2000).optional()});
 export type FreeReplySource=z.infer<typeof freeReplySourceSchema>;
-export const resourceInputSchema=z.strictObject({...fields,freeReply:freeReplySourceSchema.optional(),resourceId:z.uuid().optional(),expectedRevision:count.max(2147483646)})
+export const resourceInputSchema=z.strictObject({...fields,noteReply:conversationNoteSource.optional(),freeReply:freeReplySourceSchema.optional(),resourceId:z.uuid().optional(),expectedRevision:count.max(2147483646)})
  .refine(v=>!!v.resourceId===(v.expectedRevision>0)).openapi('ResourceInput');
 export const resourceSchema=z.strictObject({
  ...fields,resourceId:z.uuid(),revision:id,canEdit:z.boolean(),available:z.boolean(),archived:z.boolean(),
  status:parseStatusSchema,parser:z.string(),fragmentCount:count,updatedAt:z.iso.datetime({offset:true}),
  file:resourceFileInfoSchema.optional(),indexedAt:z.iso.datetime({offset:true}).optional(),
 }).openapi('SchoolResource');
+export const courseDiscussionNoteView=z.strictObject({courseId:id,source:courseDiscussionNoteSource,question:text,answer:text,note:resourceSchema.optional()});
+export type CourseDiscussionNoteView=z.infer<typeof courseDiscussionNoteView>;
 const page={page:id,pageSize:id,total:count};
 export const resourceListSchema=z.strictObject({...page,items:z.array(resourceSchema)}).openapi('SchoolResources');
 export const fragmentsSchema=z.strictObject({...page,items:z.array(fragmentSchema)}).openapi('ResourceFragments');

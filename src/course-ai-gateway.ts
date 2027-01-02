@@ -8,9 +8,10 @@ import {beginModelOperation} from './model-operation-journal.ts';
 export type CourseAIConfig={modelId:number;model:string;revision:number;enabled:boolean;inputRate:string;outputRate:string;kind?:string;endpoint?:string;hasKey?:boolean;studioBatch?:boolean;studioLibrary?:boolean;studioOutlineBatch?:boolean};
 
 // A 423 is returned before model execution when another account task owns the wallet.
+
 const resumableAction=(action:string)=>['course-ai-quiz','course-ai-studio','course-ai-teaching','course-ai-knowledge-graph','course-ai-chat','general-ai-chat','avatar-test-chat','review-ai-chat','market-ai-chat'].includes(action);
 const retryableBusy=(action:string,status:number,message:unknown)=>
- resumableAction(action)&&status===423&&typeof message==='string'&&
+ (resumableAction(action)||action==='knowledge-ocr')&&status===423&&typeof message==='string'&&
  /当前账户已有(?:对话|模型)任务/.test(message);
 export function waitForAccount(ms:number,signal?:AbortSignal):Promise<void>{
  return new Promise((resolve,reject)=>{

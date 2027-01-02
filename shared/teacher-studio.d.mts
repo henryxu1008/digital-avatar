@@ -1,6 +1,7 @@
 import type {StudioPlan,StudioBatchOutput,TeacherStudioDraftFields,TeacherStudioContinuation} from './studio-batch.mjs';
 export const teacherStudioKinds:readonly string[];
 type Actor={iss:string;sub:string;role:string};
+export function teacherCardCountParts(plan:StudioPlan):[string,number][];
 export function teacherStudioIntent(actor:Actor,plan:StudioPlan):string;
 export function teacherStudioId(actor:Actor,plan:StudioPlan):Promise<string>;
 

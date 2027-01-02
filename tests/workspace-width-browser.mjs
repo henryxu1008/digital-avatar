@@ -11,7 +11,7 @@ const failures=[];let checks=0;
 let browser;
 try{
   for(let i=0;i<80;i++){try{if((await fetch(origin)).ok)break}catch{}await new Promise(r=>setTimeout(r,200))}
-  browser=await chromium.launch();const page=await browser.newPage();
+  browser=await chromium.launch({channel:process.env.DIGITAL_AVATAR_BROWSER_CHANNEL||(process.platform==='win32'?'msedge':undefined)});const page=await browser.newPage();
   const button=name=>page.getByRole('button',{name,exact:true});
   for(const [role,id,password] of accounts){
     await page.goto(origin);await button(role).click();await button('校园账号').click();
@@ -47,6 +47,25 @@ try{
         for(const root of geometry.roots){
           if(Math.abs(root.left-geometry.left)>2||Math.abs(root.right-geometry.right)>2)
             failures.push(`${role} ${name} ${width} ${JSON.stringify(root)} expected ${geometry.left}–${geometry.right}`);
+        }
+        if(name==='记忆管理'&&role!=='管理端'){
+          const g=await page.evaluate(()=>{
+            const box=e=>{const b=e.getBoundingClientRect();return [b.left,b.right]};
+            const workspace=document.querySelector('.memory-workspace'),interaction=workspace?.querySelector('.interaction-memory-panel'),
+             records=workspace?.querySelector('.memory-records'),scroll=records?.querySelector('.memory-table-scroll');
+            if(!interaction||!records||!scroll)return null;
+            const before=scroll.scrollLeft;
+            scroll.scrollLeft=scroll.scrollWidth;
+            const reachable=scroll.scrollLeft>before;
+            scroll.scrollLeft=before;
+            return {workspace:box(workspace),interaction:box(interaction),records:box(records),scroll:box(scroll),
+             scrollWidth:scroll.scrollWidth,clientWidth:scroll.clientWidth,overflow:getComputedStyle(scroll).overflowX,reachable};
+          });
+          const aligned=g&&[g.interaction,g.records].every(([left,right])=>Math.abs(left-g.workspace[0])<=2&&Math.abs(right-g.workspace[1])<=2);
+          if(!aligned)failures.push(role+' '+name+' '+width+' memory sections not aligned '+JSON.stringify(g));
+          if(g&&(g.scroll[0]<geometry.left-2||g.scroll[1]>geometry.right+2))failures.push(role+' '+name+' '+width+' memory scroll outside canvas');
+          if(width<=1024&&(!g||g.scrollWidth<=g.clientWidth+2||!['auto','scroll'].includes(g.overflow)||!g.reachable))
+            failures.push(role+' '+name+' '+width+' personal record table is not locally scrollable '+JSON.stringify(g));
         }
       }
       const language=page.locator('.language-switch').first();

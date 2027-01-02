@@ -227,6 +227,27 @@ export const settleScript=`
 ${proofArguments}
 local previous=redis.call('GET',KEYS[2])
 if previous then return {2,previous} end
+-- Vision rechecks the authoritative published model and grant at the same
+-- Redis boundary as the debit. Remove these optional condition keys before
+-- legacy outbox/cancellation processing; an original receipt remains replayable.
+if ARGV[#ARGV-2]=='school-image-route-v1' then
+ local credential=table.remove(ARGV)
+ local publication=table.remove(ARGV)
+ table.remove(ARGV)
+ local provider=table.remove(KEYS)
+ local catalog=table.remove(KEYS)
+ if string.sub(provider or '',1,12)~='provider:v1:' or string.sub(catalog or '',1,19)~='platform-models:v1:' or
+  redis.call('GET',catalog)~=publication or redis.call('GET',provider)~=credential then return {0,'route-changed'} end
+end
+if ARGV[#ARGV-2]=='vision-route-v1' then
+ local catalogRaw=table.remove(ARGV)
+ local slotRaw=table.remove(ARGV)
+ table.remove(ARGV)
+ local catalog=table.remove(KEYS)
+ local slot=table.remove(KEYS)
+ if string.sub(slot or '',1,17)~='course-ai:config:' or string.sub(catalog or '',1,19)~='platform-models:v1:' or
+  redis.call('GET',slot)~=slotRaw or redis.call('GET',catalog)~=catalogRaw then return {0,'route-changed'} end
+end
 ${admission(2)}
 -- A stop and a final debit are ordered by Redis, even on different workers.
 local cancel=string.sub(KEYS[#KEYS],1,12)=='chat:cancel:' and KEYS[#KEYS]
@@ -244,7 +265,11 @@ if remaining<0 then return {0,tostring(balance)} end
 -- settlement so a crash before PostgreSQL delivery cannot lose a paid turn.
 -- An opted-in Studio step writes its encrypted history with the receipt.
 -- The extra version argument distinguishes this operation from the outbox.
-if KEYS[6] and ARGV[5]=='studio-topics' and ARGV[7] then
+if KEYS[6] and ARGV[5]=='private-voice-preview-v1' and string.sub(KEYS[6],1,22)=='voice:private-preview:' then
+ -- Only the latest explicitly requested private clip; no raw samples or
+ -- audio in the permanent usage ledger. Publish with the debit, never before.
+ redis.call('SET',KEYS[6],ARGV[6],'EX',600)
+elseif KEYS[6] and ARGV[5]=='studio-topics' and ARGV[7] then
  if (redis.call('GET',KEYS[6]) or '')~=ARGV[7] then return {0,'changed'} end
  redis.call('SET',KEYS[6],ARGV[6],'EX',604800)
 elseif KEYS[6] and KEYS[6]~=cancel then redis.call('HSET',KEYS[6],ARGV[5],ARGV[6]) end

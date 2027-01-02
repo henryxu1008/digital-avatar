@@ -1,9 +1,10 @@
 import {createHash,randomUUID} from 'node:crypto';
-import {linkedFreeReply,pinFreeReply} from './student-free-conversation.ts';
+import {linkedFreeReply,pinFreeReply,originalFreeTurn} from './student-free-conversation.ts';
 import type {Pool,PoolClient} from 'pg';
 import type {FileInfo} from '../../shared/resource-files.ts';
-import type {Resource,ResourceCommand,ResourceInput,ResourceReceipt,StudioNoteInput,TeacherStudioKnowledgeInput} from '../../shared/resource-api.ts';
+import type {Resource,ResourceCommand,ResourceInput,ResourceReceipt,StudioNoteInput,TeacherStudioKnowledgeInput,CourseDiscussionNoteInput,CourseDiscussionNoteView} from '../../shared/resource-api.ts';
 import {studioNoteId,studioNoteInput} from './studio-note-source.ts';
+import {courseDiscussionNoteId,courseDiscussionProof,courseDiscussionNoteVisible} from './course-discussion-note.ts';
 import {confirmTeacherStudioDraft,teacherStudioProof} from './teacher-studio-export.ts';
 import {teacherStudioKnowledgeId} from './teacher-studio-knowledge-id.ts';
 import {teacherDraftPayload} from '../../shared/teacher-studio.mjs';
@@ -70,8 +71,39 @@ async function inputFile(client:PoolClient,actor:Actor,input:ResourceInput,prior
  return file;
 }
 
+async function uniquePrivateUpload(client:PoolClient,actor:Actor,input:ResourceInput,file:FileInfo|undefined){
+ const meta=input.privateMeta,lib=input.library;
+ if(!lib||!file||input.kind!=='knowledge'||meta?.kind!=='knowledge'||meta.source!=='上传文件'||
+  meta.courseId||meta.sourceId||meta.material||knowledgeAdmin(actor))return;
+ // Call only after validating the current library and completed owner file.
+ // Different file UUIDs or concurrent requests for the same verified bytes
+ // represent the same upload in this one private library, not across libraries.
+ await client.query('SELECT pg_advisory_xact_lock(hashtextextended($1,0))',
+  [JSON.stringify(['knowledge-upload',...identity(actor),lib.libraryId,file.sha256])]);
+ const duplicate=await client.query(`SELECT 1 FROM teaching.asset_heads h JOIN teaching.asset_versions v
+    ON (h.iss,h.id,h.revision)=(v.iss,v.resource_id,v.revision)
+   JOIN teaching.libraries l ON (l.iss,l.id)=(v.iss,v.library_id)
+   JOIN teaching.library_versions lv ON (lv.iss,lv.library_id,lv.revision)=(l.iss,l.id,l.revision)
+   JOIN teaching.resource_files f ON (f.iss,f.id)=(v.iss,v.file_id)
+   WHERE h.iss=$1 AND h.owner_id=$2 AND h.owner_role=$3 AND h.kind='knowledge'
+    AND l.id=$4 AND l.scope='personal' AND l.owner_id=$2 AND l.owner_role=$3 AND lv.enabled
+    AND (v.library_revision=l.revision OR v.library_revision BETWEEN lv.original_since AND l.revision)
+    AND NOT v.archived AND h.id IS DISTINCT FROM $6::uuid
+    AND v.private_meta->>'kind'='knowledge' AND v.private_meta->>'source'='上传文件'
+    AND NOT(v.private_meta ?| ARRAY['courseId','sourceId','material','teacherStudio','officialEntry'])
+    AND f.owner_id=$2 AND f.owner_role=$3 AND f.status='ready' AND f.purpose='knowledge' AND f.sha256=$5 LIMIT 1`,
+  [...identity(actor),lib.libraryId,file.sha256,input.resourceId??null]);
+ if(duplicate.rowCount)fail(409,'当前知识库已有此原件，无需重复添加。');
+}
+
 async function validateSource(client:PoolClient,actor:Actor,input:ResourceInput,policy?:PublicationPolicy){
  const meta=input.privateMeta;
+ if(input.noteReply){
+  if(input.kind!=='note'||input.expectedRevision||input.resourceId||input.freeReply||input.runId||input.published||input.indexed||
+   meta?.kind!=='note'||meta.courseId||meta.material||meta.book||meta.chapter||meta.studio||meta.files?.length||input.library||input.fileId||input.links.length)
+   fail(400,'此回复只能另存为本人的私人笔记。');
+  await originalFreeTurn(client,actor,input.noteReply);
+ }
  if(meta&&meta.kind!=='skill'){
   if(meta.material&&!meta.courseId)fail(400,'请先选择课程。');
   if(meta.courseId){
@@ -91,12 +123,13 @@ async function validateSource(client:PoolClient,actor:Actor,input:ResourceInput,
   }
  }
  if(meta?.kind==='knowledge'&&meta.sourceId){
-  const derived=await client.query(`SELECT 1 FROM teaching.asset_heads h JOIN teaching.asset_versions v
+  const derived=await client.query<{courseDiscussion:boolean}>(`SELECT (v.private_meta ? 'courseDiscussion') AS "courseDiscussion" FROM teaching.asset_heads h JOIN teaching.asset_versions v
    ON (h.iss,h.id,h.revision)=(v.iss,v.resource_id,v.revision)
    WHERE h.iss=$1 AND h.owner_id=$2 AND h.owner_role=$3 AND h.id=$4
-    AND (v.private_meta ? 'studio' OR v.private_meta ? 'teacherStudio')
-     UNION ALL SELECT 1 FROM teaching.studio_batches b WHERE b.iss=$1 AND b.owner_id=$2 AND b.owner_role=$3
+    AND (v.private_meta ? 'studio' OR v.private_meta ? 'teacherStudio' OR v.private_meta ? 'courseDiscussion')
+     UNION ALL SELECT false FROM teaching.studio_batches b WHERE b.iss=$1 AND b.owner_id=$2 AND b.owner_role=$3
      AND b.task_id=$4::text AND b.data#>'{plan}' ? 'teacherConversation'`,[...identity(actor),meta.sourceId]);
+  if(derived.rows.some(row=>row.courseDiscussion))fail(403,'课程答疑笔记来源受限，不能直接添加到知识库。');
   if(derived.rowCount)fail(403,'当前普通入口仅支持个人 Studio 笔记；来源受限的教师整理稿须通过正式入口保存。');
  }
  if(input.library){
@@ -183,6 +216,21 @@ function resourceFields(command:Exclude<ResourceCommand,{kind:'mount'}>,prior?:R
  const input=command.body,meta=input.privateMeta;
  if(meta?.kind==='knowledge'&&(meta.teacherStudio||meta.source==='学习产物'))
   fail(400,'教师 Studio 知识来源只能由服务器从原整理稿确认。');
+ if(meta?.kind==='note'&&meta.conversation)fail(400,'原会话来源由服务器确认。');
+ if(meta?.kind==='note'&&meta.courseDiscussion)fail(400,'课程答疑笔记来源由服务器确认。');
+ if(source?.kind==='note'&&source.courseDiscussion){
+  if(meta?.kind!=='note'||meta.courseId!==source.courseId||meta.material||meta.studio||meta.book||meta.chapter||meta.files?.length||
+   meta.conversation||input.noteReply||input.freeReply||input.indexed||input.published||input.links.length||input.fileId||input.library||input.text.length>20000)
+   fail(409,'不能改变课程答疑笔记的原始来源或使用范围。');
+  return {...input,privateMeta:{...meta,courseDiscussion:source.courseDiscussion}};
+ }
+
+ if(input.noteReply&&meta?.kind==='note')return {...input,privateMeta:{...meta,conversation:input.noteReply}};
+ if(source?.kind==='note'&&source.conversation){
+  if(meta?.kind!=='note'||meta.courseId||meta.material||meta.studio||meta.book||meta.chapter||input.indexed||input.published||input.links.length||input.fileId||input.library)
+   fail(409,'不能改变原会话笔记的使用范围。');
+  return {...input,privateMeta:{...meta,conversation:source.conversation}};
+ }
  if(meta?.kind==='note'&&meta.studio)fail(400,'学习产物来源只能由服务器确认。');
  if(source?.kind==='note'&&source.studio){
   if(meta?.kind!=='note'||meta.courseId!==source.courseId||meta.material!==source.material||input.indexed)
@@ -207,6 +255,8 @@ async function previous(client:PoolClient,actor:Actor,command:Exclude<ResourceCo
  const [current]=await visible(client,actor,undefined,{ids:[id],detail:true,archived:command.kind==='resourceRestore'});
  if(!current?.canEdit||knowledgeAdmin(actor)&&current.privateMeta?.kind==='knowledge')return missingResource();
  if(current.revision!==command.body.expectedRevision)stale();
+ // A generic note edit / archive takes the same current original lock as the dedicated save.
+ if(lock&&current.privateMeta?.kind==='note'&&current.privateMeta.courseDiscussion&&!await courseDiscussionNoteVisible(client,actor,current,true))stale();
  if(command.kind==='resource'&&current.kind!==command.body.kind)fail(400,'不能更改资源类型。');
  return current;
 }
@@ -247,7 +297,7 @@ export async function executeResource(pool:Pool,actor:Actor,requestId:string,com
   const pre=await inTransaction(pool,async client=>{
    await lockIntent(client,actor,requestId);
    const replay=await receipt(client,actor,requestId,checksum);
-   if(replay)return {replay};
+   if(replay){if(command.kind==='resource'&&command.body.noteReply)await originalFreeTurn(client,actor,command.body.noteReply);return {replay}};
    const prior=await previous(client,actor,command,false);
    const input=resourceFields(command,prior);
    rules(actor,input);
@@ -276,9 +326,7 @@ export async function executeResource(pool:Pool,actor:Actor,requestId:string,com
    const resolved=await resolvePins(client,actor,links,policy,true);
    if(resolved.length!==links.length||resolved.filter(a=>a.kind==='voice').length>1)
     fail(409,'关联包含失效版本或多个音色，请重新核对。');
-   // The avatar row lock protects the persona revision. A concurrent insert
-   // into its separate mount history can still postdate the SELECT snapshot.
-   // Arbitrate on the unique next revision and roll back the losing receipt.
+   // Keep the unique next-revision constraint as the final write guard.
    const mcp=command.body.mcp??current.mcp;
    if(mcp?.length)await requireMcpPins(client,actor,mcp);
    const inserted=await client.query(`INSERT INTO teaching.avatar_mounts(iss,avatar_id,revision,avatar_revision,links${mcp?',mcp':''})
@@ -296,6 +344,7 @@ export async function executeResource(pool:Pool,actor:Actor,requestId:string,com
   rules(actor,input);
   await validateSource(client,actor,input,policy);
   const file=await inputFile(client,actor,input,prior);
+  await uniquePrivateUpload(client,actor,input,file);
   if(input.published){
    if(parsed!.status!=='ready')fail(409,'原件尚未解析，不能发布。');
    const check=await policy?.(client);
@@ -311,6 +360,45 @@ export async function executeResource(pool:Pool,actor:Actor,requestId:string,com
   await store(client,actor,result,input,parsed!,false);
   if(mount)await pinFreeReply(client,actor,input.freeReply!,mount,result);
   return result;
+ });
+}
+
+async function currentCourseDiscussionNote(c:PoolClient,a:Actor,courseId:number,discussionId:string){
+ const proof=await courseDiscussionProof(c,a,courseId,discussionId,true);
+ const id=courseDiscussionNoteId(a,courseId,discussionId);
+ const [live]=await visible(c,a,undefined,{ids:[id],detail:true});
+ const note=live??(await visible(c,a,undefined,{ids:[id],detail:true,archived:true}))[0];
+ return {courseId,...proof,note};
+}
+export function readCourseDiscussionNote(pool:Pool,actor:Actor,courseId:number,discussionId:string):Promise<CourseDiscussionNoteView>{
+ return inTransaction(pool,async c=>{await lockSchool(c,actor);return currentCourseDiscussionNote(c,actor,courseId,discussionId)});
+}
+export function saveCourseDiscussionNote(pool:Pool,actor:Actor,requestId:string,courseId:number,body:CourseDiscussionNoteInput):Promise<ResourceReceipt>{
+ const resourceId=courseDiscussionNoteId(actor,courseId,body.source.discussionId),checksum=digest({kind:'courseDiscussionNote',courseId,body});
+ return inTransaction(pool,async c=>{
+  await lockIntent(c,actor,requestId);
+  await c.query('SELECT pg_advisory_xact_lock(hashtextextended($1,0))',[JSON.stringify(['course-discussion-note',actor.iss,resourceId])]);
+  const {rows:[head]}=await c.query<{owner_id:string;owner_role:string;kind:string;revision:number}>(
+   'SELECT owner_id,owner_role,kind,revision FROM teaching.asset_heads WHERE iss=$1 AND id=$2 FOR NO KEY UPDATE',[actor.iss,resourceId]);
+  if(head&&(head.owner_id!==actor.sub||head.owner_role!==actor.role||head.kind!=='note'))return missingResource();
+  const original=await courseDiscussionProof(c,actor,courseId,body.source.discussionId,true);
+  if(original.source.revision!==body.source.revision||original.source.digest!==body.source.digest)stale();
+  const current=(await currentCourseDiscussionNote(c,actor,courseId,body.source.discussionId)).note;
+  if(head&&(!current||current.revision!==head.revision))return missingResource();
+  const replay=await receipt(c,actor,requestId,checksum);
+  // Replaying a lost acknowledgment never recreates an archived note or applies a new edit.
+  if(replay){if(!current||current.archived||replay.resourceId!==resourceId||replay.revision>current.revision)stale();return replay}
+  if((head?.revision??0)!==body.expectedRevision)stale();
+  const next={requestId,resourceId,revision:(head?.revision??0)+1};
+  const input:ResourceInput={kind:'note',title:current?.title??Array.from(original.question.trim()).slice(0,120).join(''),
+   text:body.content,expectedRevision:body.expectedRevision,indexed:false,published:false,links:[],
+   ...(head?{resourceId}:{}),privateMeta:{kind:'note',courseId,courseDiscussion:original.source}};
+  rules(actor,input);
+  await c.query(`INSERT INTO teaching.resource_receipts
+    (iss,actor_id,actor_role,request_id,digest,resource_id,revision,kind) VALUES($1,$2,$3,$4,$5,$6,$7,'resource')`,
+    [...identity(actor),requestId,checksum,resourceId,next.revision]);
+  await store(c,actor,next,input,{parser:'plain-v1',status:'ready',fragments:[]},false);
+  return next;
  });
 }
 
@@ -445,6 +533,15 @@ export async function saveTeacherStudioKnowledge(pool:Pool,actor:Actor,requestId
  });
 }
 
+// The caller has just verified the original paid image receipt, room grant
+// and stored file hash inside the conversation delivery transaction.
+export async function attachGeneratedImage(c:PoolClient,actor:Actor,fileId:string){
+ const resourceId=randomUUID(),file=await requireResourceFile(c,actor,fileId);
+ const input:ResourceInput={kind:'workspace',title:file.name,text:'',fileId,indexed:false,published:false,links:[],expectedRevision:0};
+ rules(actor,input);
+ await store(c,actor,{resourceId,revision:1,requestId:randomUUID()},input,{status:'media',parser:'none',fragments:[]},false);
+ return {resourceId,revision:1};
+}
 export async function storeStudioPackage(c:PoolClient,actor:Actor,requestId:string,input:ResourceInput,
  archive:boolean,policy:PublicationPolicy|undefined,expected:{slug:string;files:{path:string;content:string;encoding:string}[]}){
  if(!actor.permissions?.includes('skills:manage')||actor.role!=='管理端'||!input.fileId||!input.resourceId||

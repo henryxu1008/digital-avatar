@@ -1,4 +1,4 @@
-import {teacherStudioId,teacherStudioKinds,teacherStudioContinuation,teacherContinuationPayload} from '../../shared/teacher-studio.mjs';
+import {teacherStudioId,teacherStudioKinds,teacherCardCountParts,teacherStudioContinuation,teacherContinuationPayload} from '../../shared/teacher-studio.mjs';
 import {setTimeout as delay} from 'node:timers/promises';
 import {createHash} from 'node:crypto';
 import {createPostgresBackend,withBackend,runMigrations,DelayedError,type Job} from 'bullmq';
@@ -32,19 +32,20 @@ const source=z.strictObject({
  section:z.string().max(150),text:z.string().min(1).max(800).refine(v=>!!v.trim())
 });
 const teacherEditCard=z.strictObject({heading:z.string().trim().min(1).max(160),text:z.string().trim().min(1).max(6000)});
-const teacherContinuation=z.strictObject({id:z.uuid(),digest:z.string().regex(/^[a-f0-9]{64}$/),instructions:z.string().max(500),cards:z.array(z.strictObject({heading:z.string().min(1).max(100),text:z.string().min(1).max(1800),source:z.string().min(1).max(250),label:z.string().max(150),evidence:z.string().max(500).optional(),parent:z.int().min(0).max(9).nullable().optional()})).min(1).max(10)});
+const teacherContinuation=z.strictObject({id:z.uuid(),digest:z.string().regex(/^[a-f0-9]{64}$/),instructions:z.string().max(500),cards:z.array(z.strictObject({heading:z.string().min(1).max(100),text:z.string().min(1).max(1800),source:z.string().min(1).max(250),label:z.string().max(150),evidence:z.string().max(500).optional(),parent:z.int().min(0).max(9).nullable().optional()})).min(1).max(20)});
 const batch=z.strictObject({
  id:z.uuid(),courseId:courseNumber,modelId:number,revision:number,kind:z.enum(['自测题','记忆闪卡','思维导图','课件PPT','知识信息图','知识卡片与学习笔记']),
  quizType:z.enum(['单选题','多选题','判断题']).optional(),
  count:number.max(20),goal:z.string().max(300),avoidQuestion:z.string().max(500),
  sources:z.array(source).min(1).max(12),
- teacherConversation:z.strictObject({instructions:z.string().trim().max(500),continuation:teacherContinuation.optional()}).optional(),
+ teacherConversation:z.strictObject({instructions:z.string().trim().max(500),cardCount:z.int().min(1).max(20).optional(),continuation:teacherContinuation.optional()}).optional(),
  sourceRefs:z.array(z.strictObject({material:z.string().min(1).max(250),edition:z.string().min(1).max(160),revision:number,fileId:z.uuid()})).min(1).max(12).optional(),
  deckMode:z.enum(['课前预习','课堂答疑','课后复习','作业辅导','考前冲刺']).optional(),
  // The shared v2 validator checks the complete nested schema and its correspondence to sources.
  document:z.custom<StudioDocument>(value=>!!value&&typeof value==='object'&&!Array.isArray(value)).optional()
 }).refine(p=>p.quizType===undefined||p.kind==='自测题')
  .refine(p=>!p.teacherConversation||teacherStudioKinds.includes(p.kind))
+ .refine(p=>p.teacherConversation?.cardCount===undefined||p.kind==='记忆闪卡')
  .refine(p=>p.sources.every((s,i)=>s.id==='D'+(i+1)))
  .refine(p=>isDocumentPlan(p)?!documentPlanIssue(p):p.document===undefined)
  .refine(p=>isCardDeckPlan(p)?!!p.sourceRefs&&!!p.deckMode&&p.count===1&&!p.goal&&!p.avoidQuestion&&p.sources.every((s,i)=>s.section==='片段'+(i+1)):p.sourceRefs===undefined&&p.deckMode===undefined);
@@ -58,7 +59,7 @@ const command=z.strictObject({
 });
 const operation=z.union([command,
  z.strictObject({...scopeFields,op:z.literal('teacher-list'),saved:z.boolean().default(false),before:z.uuid().optional()}),
- z.strictObject({...scopeFields,op:z.literal('teacher-save'),id:z.uuid(),digest:z.string().regex(/^[a-f0-9]{64}$/),expectedRevision:z.int().min(0).max(2147483646),draft:z.strictObject({title:z.string().trim().min(1).max(120),cards:z.array(teacherEditCard).min(1).max(10)})}),z.strictObject({...scopeFields,op:z.literal('grounded'),generation:studioGroundedSchema}),
+ z.strictObject({...scopeFields,op:z.literal('teacher-save'),id:z.uuid(),digest:z.string().regex(/^[a-f0-9]{64}$/),expectedRevision:z.int().min(0).max(2147483646),draft:z.strictObject({title:z.string().trim().min(1).max(120),cards:z.array(teacherEditCard).min(1).max(20)})}),z.strictObject({...scopeFields,op:z.literal('grounded'),generation:studioGroundedSchema}),
  z.strictObject({...scopeFields,op:z.literal('list'),before:z.uuid().optional()}),
  z.strictObject({...scopeFields,op:z.literal('previous'),kind:z.enum(['思维导图','课件PPT']),
   revision:courseNumber,part:z.int().min(0).max(84)}),
@@ -596,7 +597,7 @@ export async function studioBatches(pool:Pool,connectionString:string,issuer:str
       }
       // A second device cannot buy the same pending or uncertain work under
       // a fresh UUID. A deliberately new task after completion is allowed.
-      deckBusinessDigest=hash(JSON.stringify([...(plan.teacherConversation?[['teacher-conversation',plan.teacherConversation.instructions,...(plan.teacherConversation.continuation?[plan.teacherConversation.continuation.id,plan.teacherConversation.continuation.digest]:[])]]:[]),plan.kind,plan.deckMode,plan.modelId,plan.revision,
+      deckBusinessDigest=hash(JSON.stringify([...(plan.teacherConversation?[['teacher-conversation',plan.teacherConversation.instructions,...teacherCardCountParts(plan),...(plan.teacherConversation.continuation?[plan.teacherConversation.continuation.id,plan.teacherConversation.continuation.digest]:[])]]:[]),plan.kind,plan.deckMode,plan.modelId,plan.revision,
        plan.sourceRefs.map(r=>[r.edition,r.revision,r.fileId]).sort((a,b)=>String(a[0]).localeCompare(String(b[0])))]));
       await client.query('SELECT pg_advisory_xact_lock(hashtextextended($1,0))',[JSON.stringify(['studio-deck',actor.iss,actor.sub,actor.role,courseId,deckBusinessDigest])]);
       if((await client.query(`SELECT 1 FROM teaching.studio_batches

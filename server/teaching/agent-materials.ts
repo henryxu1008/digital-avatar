@@ -1,5 +1,5 @@
 import type {PoolClient} from 'pg';
-import {agentInputSchema,agentVoiceSchema,type AgentInput,type AgentVoice} from '../../shared/agent-api.ts';
+import {agentInputSchema,conversationAgentInputSchema,agentVoiceSchema,type ConversationAgentInput,type AgentVoice} from '../../shared/agent-api.ts';
 import type {Resource,ResourcePin} from '../../shared/resource-api.ts';
 import {readPrivateAvatar} from './avatars.ts';
 import {fail,type Actor} from './context.ts';
@@ -20,8 +20,8 @@ export type Materials={
 // No caller-supplied persona, package instructions, resource title, voice or
 // fragment survives the boundary. A mount is a versioned set, not a pointer
 // to whatever happens to be available on the day a worker runs.
-export async function resolveMaterials(client:PoolClient,actor:Actor,selection:AgentInput,policy?:PublicationPolicy,lock=true){
- const parsed=agentInputSchema.safeParse(selection);
+export async function resolveMaterials(client:PoolClient,actor:Actor,selection:ConversationAgentInput,policy?:PublicationPolicy,lock=true,conversation=false){
+ const parsed=(conversation?conversationAgentInputSchema:agentInputSchema).safeParse(selection);
  if(!parsed.success)fail(400,'分身或资源选择无效。');
  const {avatar,officialAvatar,resources=[],memory,voice}=parsed.data;
  if(actor.role!=='学生端'&&actor.role!=='教师端')fail(403,'请使用师生账号。');
@@ -30,7 +30,7 @@ export async function resolveMaterials(client:PoolClient,actor:Actor,selection:A
  const result:Materials={sources:[],skills:[]};
  let links:ResourcePin[]=[];
  if(avatar){
-  const state=await avatarMounts(client,actor,avatar.avatarId,policy);
+  const state=await avatarMounts(client,actor,avatar.avatarId,policy,selection.knowledgeOnly?'share':false);
   if(state.avatarRevision!==avatar.avatarRevision||state.revision!==avatar.mountRevision||state.unavailable)changed();
   const item=await readPrivateAvatar(client,actor,avatar.avatarId);
   if(item.revision!==avatar.avatarRevision)changed();
@@ -55,6 +55,15 @@ export async function resolveMaterials(client:PoolClient,actor:Actor,selection:A
   pins.set(pin.resourceId,pin.revision);
  }
  const explicit=new Set(resources.map(p=>p.resourceId));
+ if(selection.knowledgeOnly&&pins.size){
+  // Serialize both the original's head and its containing library with a
+  // revision change/withdrawal for this dispatch/read transaction.
+  const params=[actor.iss,[...pins.keys()]];
+  await client.query('SELECT id FROM teaching.asset_heads WHERE iss=$1 AND id=ANY($2::uuid[]) ORDER BY id FOR SHARE',params);
+  await client.query(`SELECT l.id FROM teaching.libraries l WHERE l.iss=$1 AND EXISTS (
+   SELECT FROM teaching.asset_heads h JOIN teaching.asset_versions v ON v.iss=h.iss AND v.resource_id=h.id AND v.revision=h.revision
+    WHERE h.iss=l.iss AND v.library_id=l.id AND h.id=ANY($2::uuid[])) ORDER BY l.id FOR SHARE`,params);
+ }
  const rows=await visible(client,actor,policy,{ids:[...pins.keys()]});
  if(rows.length!==pins.size)missingResource();
  for(const item of rows){

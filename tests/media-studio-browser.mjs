@@ -18,14 +18,14 @@ try{
  await d.getByRole('tab',{name:'模型能力'}).click();
  await d.getByRole('checkbox',{name:/对话与理解/}).uncheck();await d.getByRole('checkbox',{name:/图片生成/}).check();
  await d.getByLabel('媒体接口协议').selectOption('openai-image');
- await d.getByLabel('媒体接口基础地址').fill('https://example.com/v1');await d.getByRole('tab',{name:'计费设置'}).click();await d.getByLabel('图片生成（积分 / 张）').fill('2');
+ await d.getByLabel('媒体接口基础地址').fill('https://example.com/v1');await d.getByRole('tab',{name:'计费设置'}).click();await d.getByLabel('平台积分费率（积分 / 张）').fill('2');
  assert.equal(await d.getByLabel('教师端',{exact:true}).count(),0);await d.getByRole('tab',{name:'模型能力'}).click();
  await d.getByText('自定义接口路径（选填）').click();await d.getByLabel('生成路径').fill('/custom/images');
  await d.getByText('允许用户调整图片参数（选填）').click();
  await d.getByLabel('可选尺寸').fill('1024x1024, 1536x1024');
  await d.getByLabel('可选质量').fill('auto, high');
  await d.getByRole('checkbox',{name:/图片生成/}).uncheck();assert.equal(await d.getByLabel('媒体接口协议').count(),0);await d.getByRole('checkbox',{name:/图片生成/}).check();
- assert.equal(await d.getByLabel('媒体接口基础地址').inputValue(),'https://example.com/v1');assert.equal(await d.getByLabel('图片生成（积分 / 张）').inputValue(),'2');
+ assert.equal(await d.getByLabel('媒体接口基础地址').inputValue(),'https://example.com/v1');assert.equal(await d.getByLabel('平台积分费率（积分 / 张）').inputValue(),'2');
  await btn('保存模型').click();await d.waitFor({state:'hidden'});
  await p.getByLabel('搜索模型').fill('image-test');await p.getByLabel('接入类型筛选').selectOption('external');await p.getByLabel('模型状态筛选').selectOption('enabled');
  await p.getByRole('row').filter({hasText:'image-test'}).getByText('已启用').waitFor();
