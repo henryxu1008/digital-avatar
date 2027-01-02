@@ -111,7 +111,7 @@ test('a read-only primary or account cannot accept grades; no elevated permissio
    GRANT UPDATE(available,held,version) ON teaching.wallet_heads TO grade_reader;
    GRANT UPDATE ON teaching.wallet_automation TO grade_reader`);
   assert.equal(await limited.ready(issuer,false),false);
-  await pool.query(`GRANT INSERT ON teaching.school_announcement_versions,teaching.school_announcement_reads TO grade_reader;
+  await pool.query(`GRANT INSERT ON teaching.school_announcement_versions,teaching.school_announcement_reads,teaching.school_announcement_files TO grade_reader;
   GRANT INSERT,UPDATE(revision,language,request_id) ON teaching.personal_language TO grade_reader;
   GRANT INSERT ON teaching.market_products,teaching.market_versions,teaching.market_decisions,teaching.market_receipts,teaching.market_deliveries,teaching.market_calls,teaching.market_accruals,teaching.market_visitors,teaching.market_visitor_sessions,teaching.market_cases,teaching.market_events,teaching.market_health TO grade_reader;
    GRANT UPDATE(revision,version,state,reason,updated_at) ON teaching.market_products TO grade_reader;

@@ -82,7 +82,7 @@ export function schoolGrants(key,login){
   grant('UPDATE','teaching.asset_heads',['revision']);
   tables('SELECT,INSERT','conversations','conversation_tasks','conversation_members','conversation_messages',
    'conversation_events','conversation_receipts','studio_templates','studio_editions','studio_citations','studio_reviews','studio_receipts','studio_study');
-  tables('SELECT,INSERT','personal_language','school_announcement_versions','school_announcement_reads');
+  tables('SELECT,INSERT','personal_language','school_announcement_versions','school_announcement_reads','school_announcement_files');
   grant('UPDATE','teaching.personal_language',['revision','language','request_id']);
   tables('SELECT,INSERT','market_products','market_versions','official_listings','market_categories','market_decisions','market_receipts','market_deliveries','market_calls','market_accruals','market_visitors','market_visitor_sessions','market_cases','market_events','market_health','market_visits');
   tables('SELECT,INSERT','market_settlements','market_settlement_lines','market_settlement_decisions',

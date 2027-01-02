@@ -170,7 +170,7 @@ test('original experiment submission and feedback pages recover a lost write on 
   await logs.getByRole('heading',{name:'学校工单审计'}).waitFor();
   await logs.getByRole('cell',{name:'关闭',exact:true}).first().waitFor();
   const officialNotices=await workspace('A001','版本公告');
-  await officialNotices.getByText('发布本校文字公告。受众按当前学校身份核对，停用后不再推送。').waitFor();
+  await officialNotices.getByText('发布本校公告。受众按当前学校身份核对，停用后不再推送。').waitFor();
   assert.equal(await officialNotices.getByRole('button',{name:'＋ 新增公告'}).isEnabled(),true);
   // The original header switch on device A persists server-side; B reloads it,
   // while another active school identity on the same school stays independent.

@@ -1,3 +1,4 @@
+import {noticeUploadPath} from '../../shared/school-notice-media.ts';
 import {sha256} from '@noble/hashes/sha2.js';
 import {bytesToHex} from '@noble/hashes/utils.js';
 import {z} from 'zod';
@@ -16,7 +17,7 @@ export type Upload=z.infer<typeof uploadSchema>;
 type Progress=(phase:string,done:number,total:number)=>void;
 export const fileBytes=(size:number)=>size>=1e6?(size/1e6).toFixed(2)+' MB':size>=1e3?(size/1e3).toFixed(1)+' KB':size+' B';
 
-async function checksum(file:Blob,signal:AbortSignal,progress?:Progress){
+export async function checksum(file:Blob,signal:AbortSignal,progress?:Progress){
  const hash=sha256.create();
  for(let i=0;i<file.size;i+=filePartBytes){
   signal.throwIfAborted();
@@ -36,12 +37,12 @@ async function checked(response:Response){
  return response;
 }
 
-async function post(me:Me,suffix:string,signal:AbortSignal,part?:Uint8Array<ArrayBuffer>,start?:Upload){
+async function post(me:Me,suffix:string,signal:AbortSignal,part?:Uint8Array<ArrayBuffer>,start?:Upload,path=resourceFilesPath){
  const headers:Record<string,string>={'X-Teaching-Actor':actorKey(me),
   'Content-Type':part?'application/octet-stream':'application/json'};
  if(start)headers['Idempotency-Key']=start.id;
  if(part)headers['X-Part-Sha256']=bytesToHex(sha256(part));
- const response=await checked(await schoolFetch(base+resourceFilesPath+suffix,{
+ const response=await checked(await schoolFetch(base+path+suffix,{
   method:'POST',credentials:'same-origin',redirect:'error',cache:'no-store',headers,
   body:part??JSON.stringify(start?.body??{}),signal:AbortSignal.any([signal,AbortSignal.timeout(600000)]),
  }));
@@ -55,16 +56,17 @@ function verify(session:Upload,file:FileStatus){
  return file;
 }
 
+const uploadPath=(session:Upload)=>session.body.purpose==='announcement'?noticeUploadPath:resourceFilesPath;
 export async function inspectUpload(me:Me,session:Upload,signal:AbortSignal){
- const file=session.fileId?await request(resourceFilesPath+'/'+session.fileId,fileStatusSchema,me,signal):
-  await post(me,'',signal,undefined,session);
+ const file=session.fileId?await request(uploadPath(session)+'/'+session.fileId,fileStatusSchema,me,signal):
+  await post(me,'',signal,undefined,session,uploadPath(session));
  return verify(session,file);
 }
 
 export async function cancelUpload(me:Me,session:Upload,signal:AbortSignal){
  const file=await inspectUpload(me,session,signal);
  if(file.status!=='uploading')return file;
- return verify(session,await post(me,'/'+file.fileId+'/cancel',signal));
+ return verify(session,await post(me,'/'+file.fileId+'/cancel',signal,undefined,undefined,uploadPath(session)));
 }
 
 export async function upload(me:Me,file:File,purpose:FileStatus['purpose'],resume:Upload|undefined|((fresh:Upload)=>Promise<Upload>),signal:AbortSignal,
@@ -90,11 +92,12 @@ export async function upload(me:Me,file:File,purpose:FileStatus['purpose'],resum
   if(received.has(i))continue;
   progress('上传分片',received.size,chunks);
   const part=new Uint8Array(await file.slice(i*state.partBytes,(i+1)*state.partBytes).arrayBuffer());
-  const status=verify(current,await post(me,'/'+state.fileId+'/parts/'+i,signal,part));
+  const status=verify(current,await post(me,'/'+state.fileId+'/parts/'+i,signal,part,undefined,uploadPath(current)));
   if(status.status!=='uploading')return status;
   if(!status.received.includes(i))throw Error('Part not confirmed');
   received.add(i);
  }
+ if(purpose==='announcement')return {...state,received:Array.from({length:chunks},(_,i)=>i)};
  progress('核对服务器原件',chunks,chunks);
  return verify(current,await post(me,'/'+state.fileId+'/complete',signal));
 }

@@ -8,7 +8,7 @@ import type {NotificationVersion} from './notification-read';
 function refreshRevoked(error:unknown){if(error instanceof TeachingError&&error.status===403)window.dispatchEvent(new Event('school-refresh'))}
 type Snapshot={phase:'loading'|'ready'|'error';owner:string;items:SchoolNotice[];page:number;total:number;unread:number;error?:string};
 export function toAnnouncement(n:SchoolNotice):PlatformAnnouncement{
- return {id:n.id,title:n.title,content:n.content,audience:n.audience,status:n.status,createdAt:n.updatedAt,updatedAt:n.updatedAt,
+ return {schoolFiles:n.media??[],media:n.media??[],id:n.id,title:n.title,content:n.content,audience:n.audience,status:n.status,createdAt:n.updatedAt,updatedAt:n.updatedAt,
   publishedAt:n.status==='已发布'?n.updatedAt:undefined,readRevision:String(n.version),authorId:''};
 }
 export function useSchoolAnnouncements(me:Me|undefined){
@@ -53,6 +53,6 @@ export function useSchoolAnnouncements(me:Me|undefined){
  const data=v.owner===owner&&v.page===page?v:{phase:'loading' as const,owner,items:[],total:0,unread:0,page,error:undefined};
  const rows=data.items.map(toAnnouncement),reads=Object.fromEntries(data.items.filter(x=>x.read).map(x=>['platform:'+x.id,String(x.version)]));
  const open=()=>{if(!owner)return;set(prev=>({phase:'loading',owner,items:[],page,total:prev.owner===owner?prev.total:0,unread:prev.owner===owner?prev.unread:0}));void refresh()};
- return {open,enabled:!!owner,pending:data.phase==='loading',ready:data.phase==='ready',rows,reads,unread:data.unread,total:data.total,page:data.page,error:data.error,changePage:setPage,refresh,save,mark};
+ return {mediaMe:active?.campusAnnouncementMedia?active:undefined,open,enabled:!!owner,pending:data.phase==='loading',ready:data.phase==='ready',rows,reads,unread:data.unread,total:data.total,page:data.page,error:data.error,changePage:setPage,refresh,save,mark};
 }
 export type SchoolBoard=ReturnType<typeof useSchoolAnnouncements>;

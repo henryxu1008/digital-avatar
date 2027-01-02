@@ -5,6 +5,7 @@ import {
 } from '../../shared/resource-files.ts';
 import {type Actor,fail,knowledgeAdmin} from './context.ts';
 import {inTransaction,lockSchool,lockCapability} from './db.ts';
+import {noticeAuthority} from './school-notice-authority.ts';
 import {fileStorage,loadPart,purgeParts,sha256,storePart} from './resource-file-store.ts';
 
 type Connection=Pool|PoolClient;
@@ -21,14 +22,15 @@ function info({fileId,name,size,sha256,purpose}:Upload){
  return fileInfoSchema.parse({fileId,name,size,sha256,purpose});
 }
 
-async function authorize(c:PoolClient,actor:Actor){
+async function authorize(c:PoolClient,actor:Actor,notice=false){
+ if(notice)return noticeAuthority(c,actor,true);
  if(actor.role==='管理端'&&!knowledgeAdmin(actor))return lockCapability(c,actor,'skills:manage');
  await lockSchool(c,actor);
 }
-async function ownedFile(c:PoolClient,actor:Actor,id:string){
+async function ownedFile(c:PoolClient,actor:Actor,id:string,notice=false){
  const {rows}=await c.query<Upload>(`SELECT ${projection} FROM teaching.resource_files
   WHERE ${owned} AND id=$4 FOR UPDATE`,[...owner(actor),id]);
- if(actor.role==='管理端'&&!knowledgeAdmin(actor)&&rows[0]?.purpose!=='skill')return missing();
+ if(notice?rows[0]?.purpose!=='announcement':rows[0]?.purpose==='announcement'||actor.role==='管理端'&&!knowledgeAdmin(actor)&&rows[0]?.purpose!=='skill')return missing();
  return rows[0]??missing();
 }
 async function progress(c:PoolClient,iss:string,f:Upload):Promise<FileStatus>{
@@ -44,11 +46,12 @@ function quota(){
  if(!Number.isSafeInteger(limit)||limit<1)fail(503,'原件配额配置无效。');
  return limit;
 }
-export async function beginResourceFile(pool:Pool,actor:Actor,key:string,body:FileInit){
+export async function beginResourceFile(pool:Pool,actor:Actor,key:string,body:FileInit,notice=false){
  const file=fileInitSchema.parse(body);
- if(actor.role==='管理端'&&!(knowledgeAdmin(actor)?['knowledge','avatar','skill']:['skill']).includes(file.purpose))fail(403,'无权管理私人工作区。');
+ if(notice!==(file.purpose==='announcement'))fail(403,'原件用途与上传入口不匹配。');
+ if(!notice&&actor.role==='管理端'&&!(knowledgeAdmin(actor)?['knowledge','avatar','skill']:['skill']).includes(file.purpose))fail(403,'无权管理私人工作区。');
  const result=await inTransaction(pool,async c=>{
-  await authorize(c,actor);
+  await authorize(c,actor,notice);
   const who=owner(actor);
   await c.query('SELECT pg_advisory_xact_lock(hashtextextended($1,0))',[JSON.stringify(['resource-quota',...who])]);
   const {rows:[original]}=await c.query<Upload>(`SELECT ${projection} FROM teaching.resource_files
@@ -72,10 +75,10 @@ export async function beginResourceFile(pool:Pool,actor:Actor,key:string,body:Fi
  await cleanupResourceFiles(pool,actor.iss,2).catch(()=>undefined);
  return result;
 }
-export function getResourceUpload(pool:Pool,actor:Actor,fileId:string){
+export function getResourceUpload(pool:Pool,actor:Actor,fileId:string,notice=false){
  return inTransaction(pool,async c=>{
-  await authorize(c,actor);
-  return progress(c,actor.iss,await ownedFile(c,actor,fileId));
+  await authorize(c,actor,notice);
+  return progress(c,actor.iss,await ownedFile(c,actor,fileId,notice));
  });
 }
 function checkSignature(f:FileInfo,data:Buffer){
@@ -87,7 +90,10 @@ function checkSignature(f:FileInfo,data:Buffer){
    case 'pdf':return data.subarray(0,1024).includes('%PDF-');
    case 'zip':case 'docx':case 'pptx':case 'xlsx':return starts('504b0304');
    case 'doc':case 'ppt':return starts('d0cf11e0a1b11ae1');
-   case 'mp4':return data.toString('ascii',4,8)==='ftyp';
+   case 'gif':return starts('474946383761')||starts('474946383961');
+   case 'ogg':return starts('4f67675300');
+   case 'webm':return starts('1a45dfa3')&&data.subarray(4,256).includes('webm');
+   case 'mov':case 'm4a':case 'mp4':return data.toString('ascii',4,8)==='ftyp';
    case 'png':return starts('89504e470d0a1a0a');
    case 'jpg':case 'jpeg':return starts('ffd8ff');
    case 'webp':return riff('WEBP');
@@ -98,10 +104,10 @@ function checkSignature(f:FileInfo,data:Buffer){
  };
  if(!ok())fail(400,'原件内容与文件类型不符。');
 }
-export function putResourcePart(pool:Pool,actor:Actor,id:string,index:number,checksum:string,bytes:Buffer){
+export function putResourcePart(pool:Pool,actor:Actor,id:string,index:number,checksum:string,bytes:Buffer,notice=false){
  return inTransaction(pool,async c=>{
-  await authorize(c,actor);
-  const file=await ownedFile(c,actor,id);
+  await authorize(c,actor,notice);
+  const file=await ownedFile(c,actor,id,notice);
   if(file.status==='expired'||file.status==='cancelled')return incomplete();
   if(!Number.isSafeInteger(index)||index<0||index>=partCount(file)||bytes.length!==partSize(file,index)||sha256(bytes)!==checksum)
    fail(400,'分片序号、长度或摘要不匹配。');
@@ -185,24 +191,33 @@ export async function cleanupResourceFiles(pool:Pool,iss:string,limit=32){
  for(const {id} of rows)if(await purge(pool,iss,id))cleaned++;
  return cleaned;
 }
-export async function cancelResourceFile(pool:Pool,actor:Actor,id:string){
+export async function cancelResourceFile(pool:Pool,actor:Actor,id:string,notice=false){
  await inTransaction(pool,async c=>{
-  await authorize(c,actor);
-  const file=await ownedFile(c,actor,id);
+  await authorize(c,actor,notice);
+  const file=await ownedFile(c,actor,id,notice);
   if(file.status==='ready')fail(409,'已完成的原件不能通过取消上传删除。');
   if(file.status==='uploading'||file.status==='expired')
    await c.query(`UPDATE teaching.resource_files SET status=$3,expires_at=now()
     WHERE iss=$1 AND id=$2 AND status='uploading'`,[actor.iss,id,file.status==='expired'?'expired':'cancelled']);
  });
  await purge(pool,actor.iss,id);
- return getResourceUpload(pool,actor,id);
+ return getResourceUpload(pool,actor,id,notice);
+}
+
+// An announcement upload remains expiring staging data until the publication commits.
+// Caller holds the school and notice locks; a failed publication rolls back ready.
+export async function promoteNoticeUpload(c:PoolClient,actor:Actor,id:string){
+ const file=await ownedFile(c,actor,id,true);
+ if(file.status!=='uploading')return incomplete();
+ for await(const _ of parts(c,actor.iss,file)){/* verify every slice and whole original */}
+ await c.query("UPDATE teaching.resource_files SET status='ready',expires_at=NULL WHERE iss=$1 AND id=$2",[actor.iss,id]);
 }
 
 export async function requireResourceFile(c:PoolClient,actor:Actor,fileId:string):Promise<FileInfo>{
  await authorize(c,actor);
  const {rows:[f]}=await c.query<Upload>(`SELECT ${projection} FROM teaching.resource_files
   WHERE ${owned} AND id=$4`,[...owner(actor),fileId]);
- if(!f||actor.role==='管理端'&&!knowledgeAdmin(actor)&&f.purpose!=='skill')return missing();
+ if(!f||f.purpose==='announcement'||actor.role==='管理端'&&!knowledgeAdmin(actor)&&f.purpose!=='skill')return missing();
  if(f.status!=='ready')return incomplete();
  return info(f);
 }

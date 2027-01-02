@@ -48,8 +48,8 @@ test('DBA grants bind one school, initialize each role atomically and detect pri
  await migrate(pool);
  const installed=(await pool.query('SELECT version,filename,digest FROM teaching.migrations ORDER BY version')).rows;
  assert.deepEqual(installed.slice(0,oldVersions.length),oldVersions);
- assert.deepEqual(installed.slice(oldVersions.length).map(row=>row.version),[70,71,72,73,76,77,78,79,81,83,84,85,86]);
- assert.equal(installed.at(-1).filename,'086_school_announcements.sql');
+ assert.deepEqual(installed.slice(oldVersions.length).map(row=>row.version),[70,71,72,73,76,77,78,79,81,83,84,85,86,94]);
+ assert.equal(installed.at(-1).filename,'094_school_announcement_media.sql');
  assert.equal(await studioCardDecksReady(pool),true);
  const {roles}=grantFixture(site);
  const credentials={};
@@ -98,7 +98,7 @@ test('DBA grants bind one school, initialize each role atomically and detect pri
   ['SELECT','school_execution_requests'],['INSERT','school_execution_requests'],['UPDATE(receipt)','school_execution_requests'],
   ['UPDATE(task_id)','school_execution_requests'],['UPDATE(retryable)','school_execution_requests'],
   ['SELECT','flashcard_publications'],['INSERT','flashcard_publications'],['SELECT','personal_flashcard_drafts'],['INSERT','personal_flashcard_drafts'],['UPDATE(revision)','personal_flashcard_drafts'],['UPDATE(draft)','personal_flashcard_drafts'],['UPDATE(saved_at)','personal_flashcard_drafts'],
-  ['SELECT','school_announcement_versions'],['INSERT','school_announcement_versions'],['SELECT','school_announcement_reads'],['INSERT','school_announcement_reads'],
+  ['SELECT','school_announcement_files'],['INSERT','school_announcement_files'],['SELECT','school_announcement_versions'],['INSERT','school_announcement_versions'],['SELECT','school_announcement_reads'],['INSERT','school_announcement_reads'],
   ['SELECT','personal_language'],['INSERT','personal_language'],['UPDATE(revision)','personal_language'],['UPDATE(language)','personal_language'],['UPDATE(request_id)','personal_language'],
   ['SELECT','roster_candidates'],['SELECT','roster_observations'],['INSERT','roster_reviews'],['INSERT','roster_proposals'],['INSERT','roster_proposal_receipts']]){
   await pool.query('REVOKE '+permission+' ON teaching.'+table+' FROM school_web');
@@ -112,6 +112,7 @@ test('DBA grants bind one school, initialize each role atomically and detect pri
   ['web','UPDATE teaching.school_announcement_versions SET title=title'],
   ['web','DELETE FROM teaching.school_announcement_versions'],
   ['web','DELETE FROM teaching.school_announcement_reads'],
+  ['web','DELETE FROM teaching.school_announcement_files'],['worker','SELECT * FROM teaching.school_announcement_files'],
   ['web','UPDATE teaching.personal_language SET account_id=account_id'],
   ['directory','SELECT * FROM teaching.school_announcement_reads'],
   ['web','UPDATE teaching.flashcard_publications SET output=output'],
