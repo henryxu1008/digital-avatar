@@ -25,6 +25,11 @@ import {StudioQuizView} from './studio-quiz-view';
 import {validQuizCount} from './quiz-counts';
 import './studio-flashcards.css';
 import {exportFlashcardsPdf} from './studio-flashcard-export';
+import {SchoolFlashcardDownload} from './school-flashcard-download';
+import {actorKey,request} from './remote-teaching/client';
+import {meSchema} from '../shared/teaching-api.ts';
+import {listEditions} from './school-editions';
+import equal from 'fast-deep-equal';
 import {studioInfographicDataUrl,downloadStudioInfographic,downloadStudioInfographicPng} from './studio-infographic';
 import {MIN_QUIZ_COUNT,MAX_QUIZ_COUNT} from './quiz-counts';
 export {StudioTaskRunner} from './studio-task-runner';
@@ -55,13 +60,50 @@ function useCurrentArtifact({item,store,user}:Pick<Props,'store'|'user'>&{item:L
  // owner and version again after asynchronous rendering or imports.
  return ()=>{
   const live=latest.current;
-  if(!live||live.user.id!==user.id||!sameArtifactVersion(live.item,item))return;
+  if(!live||live.user.id!==user.id||live.user.role!==user.role||
+   (live.store.school?actorKey(live.store.school):'')!==(store.school?actorKey(store.school):'')||!sameArtifactVersion(live.item,item))return;
   const summary=artifactsFor(live.store,live.user).find(a=>a.id===item.id);
   return summary&&sameArtifactVersion(summary,item)?item:undefined;
  };
 }
 export function ArtifactDownload({item,store,user,notify}:Pick<Props,'store'|'user'|'notify'>&{item:LearningArtifact}){
  const [busy,setBusy]=useState(false),current=useCurrentArtifact({item,store,user});
+ const me=store.school;
+ const cardTask=me&&item.studio?.kind==='记忆闪卡'&&studioTasksFor(store,user).find(t=>t.id===item.taskId&&t.artifactId===item.id&&t.status==='已完成');
+ async function readCourseFlashcards(signal:AbortSignal):Promise<LearningArtifact>{
+  const a=current();
+  if(!a?.studio||!me||me.userId!==user.id||me.role!==user.role||!a.courseId||!a.taskId||!cardTask||
+   cardTask.courseId!==a.courseId||cardTask.kind!=='记忆闪卡'||cardTask.run?.backend!=='queue'||!cardTask.run.digest)
+   throw Error('闪卡成果已不可访问，请先找回原云端任务。');
+  const record=await loadStudioRecord(user.id,a.courseId,a.taskId,signal);
+  if(record.plan.teacherConversation||record.state!=='completed'||record.plan.kind!=='记忆闪卡'||record.artifact?.id!==a.id||
+   record.digest!==cardTask.run.digest||!equal(record.artifact.output,a.studio))throw Error('原闪卡版本已变化，请重新打开成果。');
+  // Old batches predate edition pins. Use only the original immutable file
+  // IDs recorded on the generating device, not a same-named replacement or
+  // a source guessed from a restored browser cache.
+  const names=[...new Set(record.plan.sources.map(s=>s.material))];
+  const pins=record.plan.sourceRefs??names.map(material=>{
+   const asset=store.courses.find(c=>c.id===a.courseId)?.materialAssets?.[material],ref=asset?.school;
+   if(!a.sourceVersions?.[material]||a.sourceVersions[material]!==cardTask.versions[material]||
+    a.sourceVersions[material]!==asset?.id||!ref||ref.courseId!==a.courseId||ref.file?.fileId!==asset.id)
+    throw Error('旧闪卡缺少可核验的原件版本，请依据当前课程资料重新创作。');
+   return {material,edition:ref.resourceId,revision:ref.revision,fileId:asset.id};
+  });
+  const fresh=await request('/me?workspace=upstream',meSchema,me,signal);
+  if(actorKey(fresh)!==actorKey(me)||!fresh.courses.some(c=>c.id===a.courseId))throw Error('课程访问授权已失效。');
+  const rows=await listEditions(fresh,a.courseId,'material',signal);
+  const normalized=(s:string)=>s.normalize('NFKC').replace(/\s+/gu,'');
+  if(pins.length!==names.length||!pins.every(pin=>names.includes(pin.material)&&rows.some(row=>row.id===pin.edition&&row.version===pin.revision&&
+   row.content.kind==='material'&&row.content.name===pin.material&&row.content.fileId===pin.fileId&&row.file?.fileId===pin.fileId&&row.targets.includes(a.courseId!)&&
+   record.plan.sources.filter(s=>s.material===pin.material).every(s=>row.content.kind==='material'&&!!normalized(s.text)&&normalized(row.content.text).includes(normalized(s.text))))))
+   throw Error('课程原件已变更或撤回，已停止下载。');
+  // Confirm the original task again after the independent material reads,
+  // so a deletion or loss of course access cannot release the cached cards.
+  const latest=await loadStudioRecord(user.id,a.courseId,a.taskId,signal);
+  if(!current()||latest.digest!==record.digest||!equal(latest.artifact,record.artifact))throw Error('原闪卡版本已变化，请重新打开成果。');
+  return {id:a.id,sourceId:a.sourceId,taskId:a.taskId,kind:a.kind,courseId:a.courseId,courseName:a.courseName,title:a.title,createdAt:a.createdAt,
+   materials:a.materials,content:a.content,sourceVersions:a.sourceVersions,studio:record.artifact.output};
+ }
  const save=async(format?:'pdf'|'word'|'ppt')=>{if(busy||!current())return;setBusy(true);try{
   const filename=(item.title.replace(/[\\/:*?"<>|]/g,'_').slice(0,90)||'学习产物');
   if(item.kind==='教学产物'&&item.studio?.kind!=='课件PPT'){
@@ -94,6 +136,7 @@ export function ArtifactDownload({item,store,user,notify}:Pick<Props,'store'|'us
    downloadStudioFile(blob,filename+'.txt');
   }
  }catch(e){notify(e instanceof Error?e.message:'下载失败，请重试')}finally{setBusy(false)}};
+ if(me&&item.studio?.kind==='记忆闪卡')return <SchoolFlashcardDownload scope={JSON.stringify([actorKey(me),item.id,item.taskId,cardTask&&cardTask.run?.digest,item.sourceVersions])} read={readCourseFlashcards} notify={notify}/>;
  if(item.kind==='教学产物'&&item.studio?.kind!=='课件PPT')return <div className="teaching-artifact-exports" role="group" aria-label="导出教学产物"><span>{busy?'正在导出':'导出'}</span><button disabled={busy} onClick={()=>void save('pdf')}>PDF</button><button disabled={busy} onClick={()=>void save('word')}>Word</button><button disabled={busy} onClick={()=>void save('ppt')}>PPT</button></div>;
  return <button disabled={busy} onClick={()=>void save()}>{busy?'正在准备文件…':item.studio?.kind==='课件PPT'?'下载PPT':item.studio?.kind==='记忆闪卡'?'下载 PDF':'下载文本'}</button>
 }

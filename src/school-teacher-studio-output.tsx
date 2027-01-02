@@ -8,6 +8,7 @@ import {teacherDraftFields,teacherDraftOutput,validTeacherDraft} from '../shared
 import type {StudioOutput} from './studio-tasks';
 import {StudioArtifactView} from './studio-workbench';
 import {SchoolFlashcardEditor} from './school-flashcards';
+import {SchoolFlashcardDownload} from './school-flashcard-download';
 import type {LearningArtifact} from './learning-artifacts';
 import type {Course,Store,User} from './identity';
 import {saveTeacherStudioNote} from './teacher-studio-note';
@@ -156,6 +157,18 @@ function TeacherPptxDownload({r,me,courseName,notify}:Pick<Viewer,'notify'>&{r:S
  }
  return <button type="button" disabled={busy} onClick={()=>void save()}>{busy?'正在导出…':'下载PPT'}</button>;
 }
+function TeacherFlashcardDownload({r,me,courseName,notify}:Pick<Viewer,'notify'>&{r:StudioRecord;me:Me;courseName:string}){
+ return <SchoolFlashcardDownload scope={JSON.stringify([me.school,me.userId,me.role,r.id,r.digest,r.teacherDraft?.revision,r.teacherSaved])} notify={notify} read={async signal=>{
+  const live=await teacherStudioRead(me,r.plan.courseId,r.id,signal);
+  if(!live.teacherSaved||live.state!=='completed'||live.plan.kind!=='记忆闪卡'||!live.artifact||live.digest!==r.digest||
+   !equal(live.artifact,r.artifact)||!equal(live.steps,r.steps)||!equal(live.teacherDraft,r.teacherDraft))
+   throw Error('整理稿可能已有更新，请核对最新版本。');
+  const draft=live.teacherDraft,original=live.artifact.output;
+  const title=draft?.title??courseName+' · 记忆闪卡',studio=draft?teacherDraftOutput(draft,original):original;
+  return {id:live.id,sourceId:'teacher-studio:'+live.id,kind:'记忆闪卡',title,courseName:draft?courseName+' · 教师整理稿 V'+draft.revision:courseName,
+   courseId:live.plan.courseId,createdAt:live.artifact.createdAt,materials:live.plan.sourceRefs?.map(r=>r.material)??[],content:title,studio};
+ }}/>;
+}
 export function SchoolTeacherStudioArtifacts({me,courses,onSource,...viewer}:Viewer&{me:Me;courses:Course[];onSource:(courseId:number,id:string)=>void}){
  const allowed=courses.filter(c=>me.courses.some(s=>s.id===c.id)),[choice,setChoice]=useState<number>(),courseId=allowed.find(c=>c.id===choice)?.id??allowed[0]?.id;
  const [page,setPage]=useState<StudioSummary[]>([]),[next,setNext]=useState<string>(),[cursor,setCursor]=useState<string>(),[notice,setNotice]=useState('');
@@ -174,6 +187,6 @@ export function SchoolTeacherStudioArtifacts({me,courses,onSource,...viewer}:Vie
  if(!courseId)return null;
  return <section aria-label="教师会话已保存成果"><h3>我的教学产物</h3><label>课程 <select value={courseId} onChange={e=>{setChoice(Number(e.target.value));setCursor(undefined);setView(undefined)}}>{allowed.map(c=><option value={c.id} key={c.id}>{c.name}</option>)}</select></label>
  {page.map(r=><p key={r.id}><b>{r.teacherDraftTitle??(allowed.find(c=>c.id===r.courseId)?.name+' · '+kindName(r.kind))}</b> · {new Date(r.createdAt).toLocaleString()} <button onClick={()=>setView(r.id)}>查看</button> <button onClick={()=>onSource(r.courseId,r.id)}>回到来源会话</button></p>)}
- {detail&&detail.id===view&&detail.plan.courseId===courseId&&page.some(r=>r.id===detail.id)&&<div role="region" aria-label="教师 Studio 成果详情"><h4>{detail.teacherDraft?.title??kindName(detail.plan.kind)}</h4><p>资料来源：{detail.plan.sourceRefs?.map(r=>r.material).join('、')}</p>{detail.teacherDraft&&<small>教师整理稿 · V{detail.teacherDraft.revision}，原生成回执及出处未修改。</small>}<RecordBody r={detail} draft={detail.teacherDraft} savedVersion={detail.teacherDraft?.revision} {...viewer}/>{detail.plan.kind==='课件PPT'&&<TeacherPptxDownload key={JSON.stringify([me.school,me.role,me.userId,detail.id,detail.digest,detail.teacherDraft?.revision])} me={me} r={detail} courseName={allowed.find(c=>c.id===courseId)?.name||'课程'} notify={viewer.notify}/>}{detail.plan.kind==='记忆闪卡'&&<SchoolFlashcardEditor me={me} taskId={detail.id} source={{kind:'course',courseId:detail.plan.courseId,digest:detail.digest}} notify={viewer.notify} onClosed={()=>window.dispatchEvent(new Event('school-teacher-studio-changed'))}/>}<button onClick={()=>setView(undefined)}>关闭详情</button></div>}
+ {detail&&detail.id===view&&detail.plan.courseId===courseId&&page.some(r=>r.id===detail.id)&&<div role="region" aria-label="教师 Studio 成果详情"><h4>{detail.teacherDraft?.title??kindName(detail.plan.kind)}</h4><p>资料来源：{detail.plan.sourceRefs?.map(r=>r.material).join('、')}</p>{detail.teacherDraft&&<small>教师整理稿 · V{detail.teacherDraft.revision}，原生成回执及出处未修改。</small>}<RecordBody r={detail} draft={detail.teacherDraft} savedVersion={detail.teacherDraft?.revision} {...viewer}/>{detail.plan.kind==='课件PPT'&&<TeacherPptxDownload key={JSON.stringify([me.school,me.role,me.userId,detail.id,detail.digest,detail.teacherDraft?.revision])} me={me} r={detail} courseName={allowed.find(c=>c.id===courseId)?.name||'课程'} notify={viewer.notify}/>}{detail.plan.kind==='记忆闪卡'&&<><TeacherFlashcardDownload me={me} r={detail} courseName={allowed.find(c=>c.id===courseId)?.name||'课程'} notify={viewer.notify}/><SchoolFlashcardEditor me={me} taskId={detail.id} source={{kind:'course',courseId:detail.plan.courseId,digest:detail.digest}} notify={viewer.notify} onClosed={()=>window.dispatchEvent(new Event('school-teacher-studio-changed'))}/></>}<button onClick={()=>setView(undefined)}>关闭详情</button></div>}
  {loading&&<p role="status">正在读取本课程成果…</p>}{!loading&&!page.length&&!notice&&<p>本课程暂无已保存成果</p>}{notice&&<p role="status">{notice}</p>}{cursor&&<button onClick={()=>setCursor(undefined)}>返回最新</button>}{next&&<button onClick={()=>setCursor(next)}>下一页</button>}</section>;
 }

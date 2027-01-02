@@ -46,7 +46,7 @@ test('student downloads a complete, searchable paginated PDF from the original f
  assert.equal(await page.getByText('OTHER_COURSE_PRIVATE',{exact:true}).count(),0);
  await row.getByRole('button',{name:'开始复习',exact:true}).click();
  const dialog=page.getByRole('dialog',{name:'学习产物详情'});
- const button=dialog.getByRole('button',{name:'导出闪卡 PDF',exact:true});
+ const button=dialog.getByRole('button',{name:'下载 PDF',exact:true});
  await button.waitFor();
  const requestsBefore=api.length;
  const [file]=await Promise.all([page.waitForEvent('download'),button.click()]);

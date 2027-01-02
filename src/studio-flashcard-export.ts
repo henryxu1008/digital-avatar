@@ -157,8 +157,12 @@ function toPdf({sheets,glyphWidths}:ReturnType<typeof render>){
  return new Blob(chunks,{type:'application/pdf'});
 }
 
+export function prepareFlashcardsPdf(item:LearningArtifact){
+ const filename=(item.title.replace(/[\\/:*?"<>|]/g,'_').slice(0,80)||'记忆闪卡')+'.pdf';
+ return {file:toPdf(render(item)),filename};
+}
+
 export function exportFlashcardsPdf(item:LearningArtifact){
- const pdf=toPdf(render(item));
- const name=item.title.replace(/[\\/:*?"<>|]/g,'_').slice(0,80)||'记忆闪卡';
- downloadStudioFile(pdf,name+'.pdf');
+ const {file,filename}=prepareFlashcardsPdf(item);
+ downloadStudioFile(file,filename);
 }
