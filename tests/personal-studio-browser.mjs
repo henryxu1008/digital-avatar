@@ -83,7 +83,7 @@ test('student creates a personal topic through the school UI; a second mobile de
  assert.equal(await wbPicker.inputValue(),'');assert.equal(await wbGenerate.isDisabled(),true);
  await wbPicker.selectOption('91:1');await wbGenerate.click();
  const secondRow=wb.locator('.studio-personal-artifacts .studio-task-row').filter({hasText:second});await secondRow.getByRole('button',{name:'查看'}).click();
- await wb.getByRole('dialog',{name:'个人学习成果'}).getByText('个人学习说明1',{exact:true}).waitFor();assert.equal(posts,2);assert.equal(posted[1].modelId,91);assert.equal(posted[1].revision,1);
+ const flash=wb.getByRole('dialog',{name:'个人学习成果'});await flash.getByText('先想一想，再翻开答案').click();await flash.getByText('个人学习说明1',{exact:true}).waitFor();assert.equal(posts,2);assert.equal(posted[1].modelId,91);assert.equal(posted[1].revision,1);
  } catch(e){
   t.diagnostic('personal Studio: '+JSON.stringify({posts,lookups,catalog,network,errors}));
   for(const page of pages)if(!page.isClosed())t.diagnostic((await page.locator('body').innerText()).slice(-4000));

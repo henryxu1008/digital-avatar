@@ -192,7 +192,7 @@ function resourceFields(command:Exclude<ResourceCommand,{kind:'mount'}>,prior?:R
  if(meta?.kind==='note'&&meta.conversation)fail(400,'原会话来源由服务器确认。');
  if(input.noteReply&&meta?.kind==='note')return {...input,privateMeta:{...meta,conversation:input.noteReply}};
  if(source?.kind==='note'&&source.conversation){
-  if(meta?.kind!=='note'||meta.courseId||meta.material||meta.studio||input.indexed)
+  if(meta?.kind!=='note'||meta.courseId||meta.material||meta.studio||meta.book||meta.chapter||input.indexed||input.published||input.links.length||input.fileId||input.library)
    fail(409,'不能改变原会话笔记的使用范围。');
   return {...input,privateMeta:{...meta,conversation:source.conversation}};
  }

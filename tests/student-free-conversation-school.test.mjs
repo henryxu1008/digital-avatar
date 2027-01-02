@@ -54,3 +54,19 @@ test('teacher ordinary free mode reuses same school-owned proof for edited quest
  assert.deepEqual(await f.ok('/conversations/receipts/'+ack.requestId),ack);
  assert.equal((await f.api.request('S001','/resources/'+r.resourceId)).status,404);
 });
+
+test('a later user line does not displace the original settled turn used for a new private note', {timeout:180000},async t=>{
+ const f=await freeConversationFixture(t);
+ const {conversationId:id}=await f.ok('/conversations',{title:'穿插发送',participants:[]});
+ const task=await f.ok('/conversations/'+id+'/messages',{text:'原问题',expectedRevision:1,generate:{modelId:91,revision:1,selection:{}}});
+ await f.ok('/conversations/'+id+'/messages',{text:'另一次非模型发言',expectedRevision:2});
+ let assistant;for(let n=0;n<150;n++){assistant=(await f.ok('/conversations/'+id)).messages.find(m=>m.role==='assistant'&&m.taskId===task.taskId);
+  if(assistant)break;await new Promise(done=>setTimeout(done,100));}
+ assert.equal(assistant?.seq,4);
+ const source={roomId:id,seq:assistant.seq},body={kind:'note',privateMeta:{kind:'note'},title:'本轮笔记',text:'来自原问题的整理',indexed:false,published:false,links:[],expectedRevision:0,noteReply:source};
+ const {resourceId}=await f.ok('/resources',body);assert.deepEqual((await f.ok('/resources/'+resourceId)).privateMeta.conversation,source);
+ const proof=await f.ok('/conversations/'+id);
+ assert.equal(proof.messages.find(m=>m.role==='user'&&m.taskId===task.taskId).text,'原问题');
+ assert.equal(proof.messages.find(m=>m.seq===assistant.seq-1).text,'另一次非模型发言');
+ assert.deepEqual(f.calls,[]);
+});

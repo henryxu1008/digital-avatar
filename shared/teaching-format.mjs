@@ -39,14 +39,14 @@ export function isStudentPromptRequest(mode,question=''){
  return asksToGenerate&&asksForThree&&asksForQuestions&&!isQuizRequest&&(mode==='答疑'||studentContext);
 }
 export function teachingIntent(mode,question=''){
- if(mode==='答疑'&&question.trimStart().startsWith(classroomPromptPrefix))return 'classroom-prompts';
+ if(mode==='答疑'&&isStudentPromptRequest(mode,question))return 'classroom-prompts';
  if(mode!=='备课')return 'other';
- if(/设计学生(?:课前)?预习(?:问题|指令)|设计学生课堂答疑问题|三条点选问题/.test(question))return 'prompts';
+ if(isStudentPromptRequest(mode,question))return 'prompts';
  if(/AI补齐并复查/.test(question))return 'repair';
  if(/根据上一条核查报告[，,\s]*补齐/.test(question))return 'material-revision';
  if(/生成学生学习资料|生成学生自学讲解/.test(question))return 'lesson';
  if(/(?:检查|核查|评估|分析).{0,16}(?:资料|覆盖|完整)|(?:资料|已选内容).{0,16}(?:覆盖情况|完整性|完整度)|覆盖情况|资料完整性/.test(question))return 'coverage';
- if(/(?:根据|按照|结合).{0,16}(?:建议|意见|核查结果|分析).{0,18}(?:完善|补充|修改|调整|优化|修订)|(?:完善|补充|修改|调整|优化|修订).{0,12}(?:这个|这份|上述|当前).{0,5}(?:资料|内容|教案|讲义)/.test(question))return 'material-revision';
+ if(/(?:根据|按照|结合).{0,20}(?:建议|意见|核查结果|核查报告|覆盖报告|分析|待补充项|缺口).{0,20}(?:完善|补充|补齐|修改|调整|优化|修订|生成)|(?:完善|补充|补齐|补上|修改|调整|优化|修订).{0,14}(?:这个|这份|上述|当前|待补充的|缺失的).{0,8}(?:资料|内容|学习资料|教案|讲义)|(?:帮我|请帮我|麻烦)(?:补齐|补充|补上)(?:缺失|遗漏|未覆盖|待补充)(?:的)?(?:内容|部分|项目|资料)?|(?:把|将)?(?:上一轮|上面|当前|这份|这个)?(?:学生)?(?:学习资料|资料|正文|预习任务|学习目标|核心概念|案例|练习|易错点|自测题).{0,18}(?:换成|改成|替换|修改|调整|删掉|删除|补充|增加|重写)|(?:换成|改成|替换|修改|调整|删掉|删除|补充|增加|重写).{0,18}(?:学生学习资料|资料正文|预习任务|学习目标|核心概念|案例|练习|易错点|自测题)/.test(question))return 'material-revision';
  if(/(?:生成|设计|编写|制定|写一份|完整).{0,12}(?:教案|教学方案|授课方案|课程方案)|(?:教案|教学方案|授课方案).{0,12}(?:生成|设计|编写|制定)/.test(question))return 'teacher-plan';
  return 'direct';
 }

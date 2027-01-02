@@ -1,130 +1,68 @@
 import type {Store,User} from './identity.ts';
-import {activeUser,courseIds,studentsFor} from './identity.ts';
+import {avatarBlocked} from './avatar-moderation.ts';
+import {activeUser} from './identity.ts';
 import {avatarMemoryEnabled,sensitiveMemory} from './avatar-memory.ts';
 
 export type InteractionMemory={
- id:string;avatarId:number;participantId?:string;participantName:string;groupId?:string;groupName?:string;groupNames?:string[];semanticStatus?:'pending'|'ready'|'error';semanticEmpty?:boolean;semanticRevision?:number;semanticDistilledRevision?:number;
+ localEpoch?:string;id:string;avatarId:number;participantId?:string;participantName:string;groupId?:string;groupName?:string;groupNames?:string[];semanticStatus?:'pending'|'ready'|'error';semanticEmpty?:boolean;semanticRevision?:number;semanticDistilledRevision?:number;
  kind:'普通会话'|'课程学习'|'小组会话';kinds?:('普通会话'|'课程学习'|'小组会话')[];courseId?:number;courseName?:string;courseNames?:string[];title:string;content:string;sourceRef:string;
  sourceRefs?:string[];sourceTurns?:{ref:string;kind:'普通会话'|'课程学习'|'小组会话';question:string;answer?:string;courseId?:number;time:string}[];turns:number;createdAt:string;updatedAt:string;enabled:boolean;
 };
 type Capture={ownerId:string;avatarId:number;participantId?:string;participantName?:string;groupId?:string;groupName?:string;serviceKey?:string;serviceReplyId?:string;kind:InteractionMemory['kind'];courseId?:number;sourceRef:string;question:string;answer?:string};
-const clean=(v:string,n:number)=>v.replace(/\s+/g,' ').trim().slice(0,n);
+// Pages is a local preview, never a campus authority. Keep no third party's
+// conversation in the avatar owner's store. New records hold source references,
+// not a second copy of private messages or mounted materials.
 const stableId=(value:string)=>value.trim().toLowerCase();
-const stripConversationLead=(value:string)=>value.replace(/^(?:(?:请问|想问下|我想知道|能不能|可以帮我|请帮我|帮我|请|那|还有|然后|关于)\s*)+/,'').replace(/[？?。！!]+$/,'').trim();
-function distillQuestion(value:string){
- const text=clean(value,600).replace(/^#+\s*/,'').replace(/^\s*[-*•]\s*/,'');
- const lead=stripConversationLead(text);
- return clean(lead||text,120);
+function allow(s:Store,u:User,id:number){
+ const p=s.personal[u.id];return !s.school&&!!activeUser(s,u.id)&&!avatarBlocked(s,u.id,id)&&!!p?.avatars.some(a=>a.id===id)&&
+  (p.localInteractionEpoch===undefined?avatarMemoryEnabled(s,u,id):!!p.localInteractionEpoch&&!p.memorySettings?.disabledAvatarIds.includes(id));
 }
-function distillAnswer(value:string){
- const text=value.replace(/```[\s\S]*?```/g,' ').replace(/<[^>]*>/g,' ').replace(/^\s{0,3}#{1,6}\s+/gm,'').replace(/^\s*[-*•]\s+/gm,'').replace(/\s+/g,' ').trim();
- if(!text)return '';
- const sentences=text.split(/(?<=[。！？.!?])\s*/).filter(Boolean);
- return clean(sentences.slice(0,2).join(' '),240);
+export function localInteractionEnabled(s:Store,u:User){
+ const p=s.personal[u.id];return !s.school&&!!p&&(p.localInteractionEpoch!==undefined?!!p.localInteractionEpoch:p.avatars.some(a=>allow(s,u,a.id)));
 }
-function explicitUserSignal(value:string){
- const text=clean(value,600);
- const match=text.match(/(?:我(?:目前|现在|正在|希望|喜欢|偏好|习惯|计划|目标是|不太理解|不懂|容易|需要|更想要|更喜欢)|请以后|以后请|之后请)[^。！？!?]{2,100}/);
- return match?clean(match[0],120):'';
+export function setLocalInteractionEnabled(s:Store,u:User,enabled:boolean):Store{
+ const a=activeUser(s,u.id),p=s.personal[u.id];if(s.school||!a||!p||!['教师端','学生端'].includes(a.role))return s;
+ return {...s,personal:{...s.personal,[a.id]:{...p,localInteractionEpoch:enabled?crypto.randomUUID():null}}};
 }
-
-function eligible(s:Store,input:Capture){
- const owner=activeUser(s,input.ownerId),avatar=owner&&s.personal[owner.id]?.avatars.find(a=>a.id===input.avatarId);
- if(!owner||!['教师端','学生端'].includes(owner.role)||!avatar||!avatarMemoryEnabled(s,owner,avatar.id))return false;
- if(input.kind==='小组会话'){
-  const room=s.discussionRooms?.find(r=>r.id===input.groupId&&!r.closedAt),productKey=input.serviceKey||'',parts=productKey.split(':');
-  const product=owner&&s.personal[owner.id]?.trainingProducts?.find(p=>p.id===parts[2]&&p.avatarId===input.avatarId&&p.status==='已发布');
-  const serviceMessage=room?.messages.find(m=>m.id===input.serviceReplyId&&m.serviceReply?.serviceKey===productKey);
-  if(!room||!input.groupName||parts[0]!=='service'||parts[1]!==input.ownerId||!product||!serviceMessage)return false;
-  if(input.participantId){
-   const participant=activeUser(s,input.participantId),memberMessage=room.messages.find(m=>input.sourceRef.endsWith(':'+m.id)&&m.senderId===input.participantId);
-   if(!participant||!['教师端','学生端'].includes(participant.role)||!room.studentIds.includes(participant.id)||!memberMessage)return false;
-  }
-  return true;
+function source(s:Store,u:User,avatarId:number,ref:string){
+ for(const room of s.personal[u.id]?.generalChats||[]){
+  if(room.avatarId!==avatarId||room.archivedAt||!ref.startsWith('general:'+room.id+':'))continue;
+  const id=ref.slice(('general:'+room.id+':').length),i=room.messages.findIndex(m=>m.role==='user'&&m.id===id),q=room.messages[i],a=room.messages[i+1];
+  if(i>=0&&q?.role==='user'&&a?.role==='assistant'&&a.usageId&&!room.messages.slice(0,i+2).some(m=>m.attachment||m.documentText))return {q,a};
  }
- const participant=input.participantId&&activeUser(s,input.participantId),visitor=input.participantId&&s.visitorAccounts?.find(v=>'visitor:'+v.id===input.participantId&&v.status!=='停用');
- if((!participant&&!visitor)||!input.participantName)return false;
- if(input.courseId!==undefined)return !!participant&&participant.role==='学生端'&&courseIds(s,owner).includes(input.courseId)&&courseIds(s,participant).includes(input.courseId)&&studentsFor(s,owner).some(x=>x.id===participant.id)&&s.courses.find(c=>c.id===input.courseId)?.courseAvatar?.ownerId===owner.id&&s.courses.find(c=>c.id===input.courseId)?.courseAvatar?.avatarId===input.avatarId;
- return true;
 }
-
-/** Store person-specific interactions and an optional shared group summary separately. */
+const sourceText='仅保留来源引用，不另存问答正文。';
+function authorized(s:Store,u:User,row:InteractionMemory){
+ if(!allow(s,u,row.avatarId)||row.kind!=='普通会话'||row.participantId!==u.id||!!row.groupId||row.courseId!==undefined||row.kinds?.some(k=>k!=='普通会话')||
+  row.localEpoch!==undefined&&row.localEpoch!==(s.personal[u.id].localInteractionEpoch??'avatar-setting')||row.localEpoch===undefined&&s.personal[u.id].localInteractionEpoch!==undefined)return false;
+ const refs=row.sourceRefs??[row.sourceRef];
+ return Array.isArray(refs)&&refs.length>0&&refs.includes(row.sourceRef)&&refs.every(ref=>typeof ref==='string'&&!!source(s,u,row.avatarId,ref));
+}
 export function captureInteractionMemory(s:Store,input:Capture):Store{
- if(s.school||!eligible(s,input)||!input.sourceRef.trim()||!input.question.trim())return s;
- const question=clean(input.question,600),answer=distillAnswer(input.answer||''),topic=distillQuestion(question);
- const signal=explicitUserSignal(question),turnNote=[(input.kind==='小组会话'?(input.participantId?'成员个人发言/提问':'全组讨论要点'):'互动要点')+'：'+topic,signal?'明确表达：'+signal:'',answer?'回应摘要：'+answer:''].filter(Boolean).join('\n');
- const course=input.courseId===undefined?undefined:s.courses.find(c=>c.id===input.courseId);
- if(sensitiveMemory(question+' '+(input.answer||'')))return s;
- const owner=activeUser(s,input.ownerId)!,p=s.personal[owner.id],rows=p.interactionMemories||[];
- if(rows.some(m=>(m.sourceRefs||[m.sourceRef]).includes(input.sourceRef)))return s;
- const key=(m:InteractionMemory)=>m.avatarId===input.avatarId&&m.kind===input.kind&&m.courseId===input.courseId&&m.groupId===input.groupId&&(input.participantId?m.participantId===input.participantId:!!input.groupId&&m.groupId===input.groupId&&!m.participantId);
- const previous=rows.find(key),now=new Date().toISOString();
- const title=input.participantId?(input.participantName||'成员')+' · 互动记忆':(input.groupName||'小组')+' · 全组记忆';
- const courseNames=[...new Set([...(previous?.courseNames||(previous?.courseName?[previous.courseName]:[])),...(course?[course.name]:[])])];
- const groupNames=[...new Set([...(previous?.groupNames||(previous?.groupName?[previous.groupName]:[])),...(input.groupName?[input.groupName]:[])])];
- const sourceTurns=[...(previous?.sourceTurns||[]),{ref:input.sourceRef,kind:input.kind,question:clean(input.question,240),answer:clean(input.answer||'',500)||undefined,courseId:input.courseId,time:now}].slice(-20);
- const history=previous?previous.content.split('\n').filter(line=>!line.startsWith('课程背景：')&&!line.startsWith('互动场景：')).slice(-20).join('\n')+'\n':'';
- const context=(courseNames.length?'课程背景：'+courseNames.join('、')+'\n':'')+(groupNames.length?'互动场景：小组 '+groupNames.join('、')+'\n':'');
- const content=(context+history+turnNote).slice(-4000),semantic=false,revision=(previous?.semanticRevision||0)+1;
- const memory:InteractionMemory=previous?{...previous,title,content,kind:input.kind,kinds:[...new Set([...(previous.kinds||[previous.kind]),input.kind])],courseNames,groupNames,participantName:input.participantName||previous.participantName,groupId:input.groupId||previous.groupId,groupName:input.groupName||previous.groupName,turns:previous.turns+1,sourceRefs:[...(previous.sourceRefs||[previous.sourceRef]),input.sourceRef].slice(-500),sourceTurns,semanticRevision:revision,...(semantic?{semanticStatus:'pending' as const}:{semanticStatus:previous.semanticStatus==='ready'?'ready' as const:undefined}),updatedAt:now,enabled:true,courseId:input.courseId??previous.courseId,courseName:course?.name||previous.courseName}:{id:crypto.randomUUID(),avatarId:input.avatarId,participantId:input.participantId,participantName:input.participantName||input.groupName||'全组',groupId:input.groupId,groupName:input.groupName,groupNames,kind:input.kind,kinds:[input.kind],courseId:input.courseId,courseName:course?.name,courseNames,title,content,sourceRef:input.sourceRef,sourceRefs:[input.sourceRef],sourceTurns,semanticStatus:semantic?'pending':undefined,semanticRevision:semantic?1:0,turns:1,createdAt:now,updatedAt:now,enabled:true};
- const nextRows=previous?rows.map(m=>m.id===previous.id?memory:m):[memory,...rows];
- return {...s,personal:{...s.personal,[owner.id]:{...p,interactionMemories:nextRows}}};
+ const u=activeUser(s,input.ownerId);
+ if(!u||!allow(s,u,input.avatarId)||input.kind!=='普通会话'||input.participantId!==u.id||input.courseId!==undefined||input.groupId)return s;
+ const pair=source(s,u,input.avatarId,input.sourceRef);
+ if(!pair||pair.q.text!==input.question||pair.a.text!==input.answer||sensitiveMemory(pair.q.text+' '+pair.a.text))return s;
+ const p=s.personal[u.id],rows=p.interactionMemories||[];
+ if(rows.some(m=>m.sourceRef===input.sourceRef))return s;
+ const time=new Date().toISOString(),row:InteractionMemory={id:crypto.randomUUID(),localEpoch:p.localInteractionEpoch??'avatar-setting',avatarId:input.avatarId,participantId:u.id,participantName:u.name,kind:'普通会话',title:u.name+' · 互动记忆',content:sourceText,sourceRef:input.sourceRef,sourceRefs:[input.sourceRef],turns:1,createdAt:time,updatedAt:time,enabled:true};
+ return {...s,personal:{...s.personal,[u.id]:{...p,interactionMemories:[row,...rows]}}};
 }
-
-export function semanticDistillationEnabled(s:Store,u:User){return !s.school&&!!activeUser(s,u.id)&&!!s.personal[u.id]?.semanticDistillationEnabled}
-export function setSemanticDistillationEnabled(s:Store,u:User,enabled:boolean):Store{
- if(s.school)return s;
- const actor=activeUser(s,u.id),p=actor&&s.personal[actor.id];if(!actor||!p||!['教师端','学生端'].includes(actor.role))return s;
- return {...s,personal:{...s.personal,[actor.id]:{...p,semanticDistillationEnabled:enabled}}};
-}
-export function applySemanticDistillation(s:Store,u:User,id:string,revision:number,summary:string):Store{
- if(s.school)return s;
- const actor=activeUser(s,u.id),p=actor&&s.personal[actor.id],rows=p?.interactionMemories||[],old=rows.find(row=>row.id===id);
- const text=summary.trim();if(!actor||!p||!old||old.semanticRevision!==revision||text.length>1200||text&&sensitiveMemory(text))return s;
- const base=old.content.split('\n').filter(line=>!line.startsWith('语义蒸馏：')).join('\n'),content=(text?base+'\n语义蒸馏：'+text:base).slice(-4000);
- return {...s,personal:{...s.personal,[actor.id]:{...p,interactionMemories:rows.map(row=>row.id===id?{...row,content,semanticStatus:'ready',semanticEmpty:!text,semanticDistilledRevision:revision,updatedAt:new Date().toISOString()}:row)}}};
-}
-export function markSemanticDistillationFailed(s:Store,u:User,id:string,revision:number):Store{
- if(s.school)return s;
- const actor=activeUser(s,u.id),p=actor&&s.personal[actor.id],rows=p?.interactionMemories||[],old=rows.find(row=>row.id===id);if(!actor||!p||!old||old.semanticRevision!==revision)return s;
- return {...s,personal:{...s.personal,[actor.id]:{...p,interactionMemories:rows.map(row=>row.id===id?{...row,semanticStatus:'error'}:row)}}};
-}
-export function retrySemanticDistillation(s:Store,u:User,id:string):Store{
- if(s.school)return s;
- const actor=activeUser(s,u.id),p=actor&&s.personal[actor.id],rows=p?.interactionMemories||[],old=rows.find(row=>row.id===id);if(!actor||!p||!old||old.semanticStatus!=='error')return s;
- return {...s,personal:{...s.personal,[actor.id]:{...p,interactionMemories:rows.map(row=>row.id===id?{...row,semanticStatus:'pending'}:row)}}};
-}
-
-/** Course is provenance only; retrieval stays within the same person and/or group. */
-export function recallInteractionMemory(s:Store,ownerId:string,avatarId:number,context:{participantId?:string;groupId?:string;courseId?:number}):InteractionMemory[]{
- if(s.school)return [];
- const owner=activeUser(s,ownerId);if(!owner||!['教师端','学生端'].includes(owner.role)||!avatarMemoryEnabled(s,owner,avatarId))return [];
- const participant=context.participantId&&(activeUser(s,context.participantId)||s.visitorAccounts?.find(v=>'visitor:'+v.id===context.participantId&&v.status!=='停用'));
- if(context.participantId&&!participant)return [];
- const rows=(s.personal[owner.id]?.interactionMemories||[]).filter(m=>m.enabled&&m.avatarId===avatarId&&m.groupId===context.groupId&&m.courseId===context.courseId);
- if(context.groupId){
-  const room=s.discussionRooms?.find(item=>item.id===context.groupId&&!item.closedAt);
-  if(!room||context.participantId&&!room.studentIds.includes(context.participantId))return [];
-  return rows.filter(m=>m.groupId===context.groupId&&!m.participantId).slice(0,1);
- }
- if(!participant)return [];
- return rows.filter(m=>m.participantId===context.participantId).sort((a,b)=>b.updatedAt.localeCompare(a.updatedAt)).slice(0,3);
-}
-
-export function interactionMemoriesFor(s:Store,u:User){
+// Local conversation history is not an authorized persona knowledge source.
+export function recallInteractionMemory(_s:Store,_ownerId:string,_avatarId:number,_context:{participantId?:string;groupId?:string;courseId?:number}):InteractionMemory[]{return []}
+export function interactionMemoriesFor(s:Store,u:User):InteractionMemory[]{
  if(s.school)return [];
  const actor=activeUser(s,u.id);if(!actor||!['教师端','学生端'].includes(actor.role))return [];
- return (s.personal[actor.id]?.interactionMemories||[]).sort((a,b)=>b.updatedAt.localeCompare(a.updatedAt));
-}
-export function editInteractionMemory(s:Store,u:User,id:string,title:string,content:string):Store{
- if(s.school)return s;
- const actor=activeUser(s,u.id),old=actor&&s.personal[actor.id]?.interactionMemories?.find(m=>m.id===id),t=title.trim(),c=content.trim();
- if(!actor||!['教师端','学生端'].includes(actor.role)||!old||!t||t.length>120||!c||c.length>4000||sensitiveMemory(t+' '+c))return s;
- const p=s.personal[actor.id];return {...s,personal:{...s.personal,[actor.id]:{...p,interactionMemories:(p.interactionMemories||[]).map(m=>m.id===id?{...m,title:t,content:c,updatedAt:new Date().toISOString()}:m)}}};
+ return (s.personal[u.id]?.interactionMemories||[]).filter(r=>authorized(s,actor,r)).map(row=>{
+  const refs=row.sourceRefs??[row.sourceRef];
+  const turns=refs.map(ref=>{const pair=source(s,actor,row.avatarId,ref)!;return {ref,kind:'普通会话' as const,question:pair.q.text.slice(0,240),time:row.updatedAt}});
+  // Never expose a legacy aggregated summary: only the still readable original turns.
+  return {id:row.id,avatarId:row.avatarId,participantId:actor.id,participantName:actor.name,kind:'普通会话' as const,title:actor.name+' · 互动记忆',content:sourceText,sourceRef:row.sourceRef,sourceRefs:[...new Set(refs)],sourceTurns:turns,turns:turns.length,enabled:true,createdAt:row.createdAt,updatedAt:row.updatedAt};
+ }).sort((a,b)=>b.updatedAt.localeCompare(a.updatedAt));
 }
 export function removeInteractionMemory(s:Store,u:User,id:string):Store{
- if(s.school)return s;
- const actor=activeUser(s,u.id);if(!actor||!['教师端','学生端'].includes(actor.role)||!s.personal[actor.id]?.interactionMemories?.some(m=>m.id===id))return s;
- const p=s.personal[actor.id];return {...s,personal:{...s.personal,[actor.id]:{...p,interactionMemories:(p.interactionMemories||[]).filter(m=>m.id!==id)}}};
+ const p=s.personal[u.id],old=p?.interactionMemories?.find(m=>m.id===id);
+ if(!p||!old||!authorized(s,u,old))return s;
+ return {...s,personal:{...s.personal,[u.id]:{...p,interactionMemories:p.interactionMemories!.filter(m=>m.id!==id)}}};
 }
 export const interactionPartition=(m:InteractionMemory)=>m.participantId?'person:'+stableId(m.participantId):'group:'+stableId(m.groupId||'');

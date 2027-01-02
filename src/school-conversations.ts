@@ -126,6 +126,17 @@ export async function readSchoolRoom(me:Me,id:string,signal?:AbortSignal){
  if(current.room.conversationId!==id)throw lost();
  return current;
 }
+// Reopen the authoritative source window, including old responses outside the latest page.
+// A revoked source is redacted by the server. A different task/sequence is never a substitute.
+export async function readInteractionSource(me:Me,ref:string,taskId:string,avatarId:string,signal:AbortSignal){
+ const m=/^([a-f0-9-]{36}):([1-9]\d*)$/i.exec(ref),seq=m&&Number(m[2]);if(!m||!seq||!Number.isSafeInteger(seq))throw lost();
+ const page=await request(roomsPath+'/'+m[1]+'?before='+(seq+1),conversationSchema,me,signal);
+ if(page.room.conversationId!==m[1]||page.room.ownerId!==me.userId||page.room.isGroup||page.room.personalAvatarId&&page.room.personalAvatarId!==avatarId)throw lost();
+ const answer=page.messages.find(r=>r.seq===seq&&r.taskId===taskId&&r.role==='assistant'&&!r.redacted);
+ if(!answer)throw lost();
+ const question=page.messages.find(r=>r.taskId===taskId&&r.role==='user'&&!r.redacted);
+ return {answer:answer.text,question:question?.text};
+}
 // Private room revision 1 is creation. Only a user message or assistant
 // message advances it; participant edits are disallowed and preferences
 // have a separate revision. Read older windows by sequence, not by offset.
@@ -134,7 +145,7 @@ export async function schoolMessagePage(me:Me,id:string,revision:number,start:nu
  if(page.room.conversationId!==id||page.room.isGroup||page.room.revision!==revision)throw lost();
  const rows=page.messages.slice(-(end-start));
  if(rows.length!==end-start||rows.some((r,i)=>r.seq!==start+i+2))throw lost();
- return rows.map(m=>({id:id+':'+m.seq,text:m.redacted?'授权已失效':m.text,role:m.role}));
+ return rows.map(m=>({id:id+':'+m.seq,text:m.redacted?'授权已失效':m.text,role:m.role,schoolTaskId:m.redacted?undefined:m.taskId}));
 }
 export async function schoolHistory(me:Me,signal?:AbortSignal){
  const all=new Map<string,Room>();
@@ -167,7 +178,7 @@ export function projectSchoolRooms(store:Store,me:Me,rooms:Room[],active?:Conver
  const favoriteConversations=valid.filter(r=>r.favorite).map(r=>(r.isGroup?'room:':'general:')+r.conversationId);
  const generalChats=valid.filter(r=>!r.isGroup).map(r=>{
   const id=r.conversationId;
-  const messages=id===selected?active!.messages.map(m=>({id:id+':'+m.seq,text:m.redacted?'授权已失效':m.text,role:m.role})):[];
+  const messages=id===selected?active!.messages.map(m=>({id:id+':'+m.seq,text:m.redacted?'授权已失效':m.text,role:m.role,schoolTaskId:m.redacted?undefined:m.taskId})):[];
   const last=id===selected?active!.messages.at(-1):undefined;
   const schoolTask=last?.role==='user'?last.taskId:undefined;
   return {id,title:r.title,updatedAt:r.updatedAt,archivedAt:r.archivedAt,messages,schoolTask,schoolAvatarId:r.personalAvatarId,avatarId:r.personalAvatarId?own.avatars.find(a=>a.school?.avatarId===r.personalAvatarId)?.id:undefined,

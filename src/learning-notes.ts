@@ -73,8 +73,8 @@ export function publishedMaterialsForTeacher(s:Store,u:User,courseId?:number):Le
  if(s.school)return [];
  const actor=activeUser(s,u.id);if(!isPersonalUser(actor))return [];
  const personal=s.personal[actor.id];if(!personal)return [];
- const rows=[...(personal.publishedStudentMaterials||[]),...(personal.learningNotes||[]).filter(note=>note.publishedForStudents===true)];
- return [...new Map(rows.filter(note=>courseId===undefined||note.courseId===courseId).map(note=>[note.id,note])).values()].sort((a,b)=>b.updatedAt.localeCompare(a.updatedAt));
+ const rows=[...(personal.publishedStudentMaterials||[]),...(personal.learningNotes||[])];
+ return [...new Map(rows.map(note=>[note.id,note])).values()].filter(note=>note.publishedForStudents===true&&(courseId===undefined||note.courseId===courseId)).sort((a,b)=>b.updatedAt.localeCompare(a.updatedAt));
 }
 export type TeacherStandaloneStudioShare=Pick<LearningNote,'id'|'title'|'content'|'createdAt'|'updatedAt'>&{studioOutput:StudioOutput;teacherName:string};
 /** Standalone Studio flashcards explicitly published to one of the student's classes. */
@@ -124,7 +124,7 @@ export function migrateLegacyNotes(s:Store,u:User):Store{
 }
 export function removeLearningNote(s:Store,u:User,id:string):Store{
  const actor=activeUser(s,u.id);if(!isPersonalUser(actor)||!notesFor(s,actor).some(n=>n.id===id))return s;
- const p=s.personal[actor.id];return {...s,personal:{...s.personal,[actor.id]:{...p,learningNotes:p.learningNotes?.filter(n=>n.id!==id)}}};
+ const p=s.personal[actor.id];return {...s,personal:{...s.personal,[actor.id]:{...p,learningNotes:p.learningNotes?.filter(n=>n.id!==id),publishedStudentMaterials:p.publishedStudentMaterials?.filter(n=>n.id!==id)}}};
 }
 
 /** Save an actual authorized answer; selected files are not presented as citations. */

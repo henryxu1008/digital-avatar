@@ -23,7 +23,7 @@ test('actual student free-mode entry: two independent school devices, saved to s
   const b=context.getByRole('button',{name:target,exact:true});
   await b.click();await context.getByRole('textbox',{name:'可直接编辑的 AI 回复'}).fill(f.edited);await b.click();
  };
- await save('保存到笔记',view);
+ await save('保存到学习笔记',view);
  await check(first.page,'已保存到私人学习笔记，原对话不变。');
  await save('保存到知识库',view);
  await check(first.page,'已保存到该分身关联的知识库，原对话保持不变。');
@@ -35,7 +35,7 @@ test('actual student free-mode entry: two independent school devices, saved to s
  await second.view.getByLabel('历史自由对话').selectOption({label:f.prompt});
  await second.view.getByText(reply,{exact:true}).first().waitFor();
  assert.equal(await second.page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
- await save('保存到笔记',second.view);await check(second.page,'已保存到私人学习笔记，原对话不变。');
+ await save('保存到学习笔记',second.view);await check(second.page,'已保存到私人学习笔记，原对话不变。');
  await save('保存到个人记忆',second.view);
  await check(second.page,'已保存到该分身的个人记忆，原对话保持不变。');
  await save('保存到知识库',second.view);

@@ -20,8 +20,8 @@ process.once('message',({env,port,execution})=>{
      const {readPersonalOutput}=await import('../shared/personal-studio-format.mjs');
      const s=request.personalStudio;
      // Only this disposable HTTP fixture uses a deterministic local provider.
-     if(s.kind!=='知识卡片与学习笔记')throw Error('Unexpected fixture kind');
-     const raw=JSON.stringify({cards:Array.from({length:4},(_,i)=>({heading:'知识点'+(i+1),text:'个人学习说明'+(i+1),source:'D1',evidence:s.content.slice(0,10)}))});
+     if(!['知识卡片与学习笔记','记忆闪卡'].includes(s.kind))throw Error('Unexpected fixture kind');
+     const raw=s.kind==='记忆闪卡'?Array.from({length:s.count},(_,i)=>'【卡片'+(i+1)+'】\n问题：本题的知识点'+(i+1)+'是什么？\n答案：个人学习说明'+(i+1)+'\n资料编号：D1').join('\n'):JSON.stringify({cards:Array.from({length:4},(_,i)=>({heading:'知识点'+(i+1),text:'个人学习说明'+(i+1),source:'D1',evidence:s.content.slice(0,10)}))});
      const output=readPersonalOutput(s,raw);if(!output)throw Error('Invalid fixture');
      await verify();return {digest,text:JSON.stringify({answer:JSON.stringify(output),citations:[]}),points:0.01};
     }

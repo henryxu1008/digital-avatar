@@ -1,4 +1,42 @@
 export const extraTranslations=`
+本机预览仅显示本人分身普通会话的可核对来源，不收集其他成员的发言。|The local preview shows only verifiable sources from your own avatar chats. Other participants’ messages are not collected.
+还没有互动记忆。开启后，仅记录本人分身普通会话的来源。|No interaction memories yet. When enabled, only references to your own avatar chats are saved.
+将整理后的问题和回复保存为私人笔记。|Save the edited question and reply as a private note.
+原闪卡已变化，请核对后再编辑。|The flashcards have changed. Review the latest version before editing.
+未删除：已发布版本无法安全撤回。|Not deleted: the published version could not be safely withdrawn.
+未能保存，请确认班级授权、来源版本及正文后重试。|Could not save. Check class permissions, the source version and the content before retrying.
+闪卡已保存。|Flashcards saved.
+闪卡已发布给所选班级。|Flashcards published to the selected classes.
+仅保留来源引用，原会话及资料按当前权限查看。|Only a source reference is kept. Viewing the original conversation and materials requires current access.
+仅修改记忆，不改写来源会话。|Only this memory is edited. The source conversation stays unchanged.
+仅保存你与本人分身已结算的普通会话。使用挂载知识时只记来源，不复制原文。课程、小组和市场会话不收录，不额外调用模型。|Only settled personal avatar conversations are saved. Knowledge-based replies keep source references, not copies of the text. Course, group and marketplace chats are excluded. No additional model calls are made.
+打开原会话|Open original conversation
+保存本人分身互动记忆|Save memories of conversations with my avatars
+删除此条记忆不会删除原会话。|Deleting this memory leaves the original conversation intact.
+只从现在开始；关闭会清除已存互动记忆，不影响原会话。|Applies from now on. Turning it off clears saved interaction memories, not the original conversations.
+已开启互动记忆|Interaction memory is on
+开启互动记忆|Turn on interaction memory
+所有分身|All avatars
+按分身筛选本页|Filter this page by avatar
+提问：|Question:
+搜索本页互动记忆|Search interaction memories on this page
+搜索本页记忆|Search memories on this page
+本人：|Me:
+查看互动记忆|View interaction memory
+查看来源会话|View source conversation
+正在读取校园互动记忆…|Loading school interaction memories…
+管理员未启用互动记忆。|Interaction memory is disabled by your administrator.
+记忆内容|Memory content
+还没有符合当前授权的互动记忆。|No interaction memories are available with your current permissions.
+重新读取|Reload
+已保存到私人学习笔记，原对话不变。|Saved as a private study note. The original conversation has not changed.
+仅使用个人输入，不关联课程。|Uses only your input, with no linked course.
+依据个人主题或材料|Based on your topic or materials
+依据已选原文|Based on the selected source text
+依据已选原文生成并附资料出处。|Generated from the selected text, with source references.
+成果自动保存到学习产物，可继续查看和下载。|Results are saved to Learning Artifacts for viewing and download.
+已保存到教学笔记，原对话保持不变。|Saved to teaching notes. The original conversation has not changed.
+已另存为私人教学笔记，原对话保持不变。|Saved as a new private teaching note. The original conversation has not changed.
 保存后该分身即可检索这条内容|The avatar can retrieve this content after it is saved
 目标知识库|Target knowledge base
 确认后的回复会成为该分身可检索的知识，不会改动模型参数。|The confirmed reply will become searchable knowledge for this avatar. Model parameters will not be changed.
