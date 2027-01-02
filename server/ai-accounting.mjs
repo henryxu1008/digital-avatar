@@ -208,6 +208,7 @@ export function gatewayAccounting(env,sharedPool,settle,free){
   // same namespace cannot turn a lost receipt into a second purchase.
   const batchKey=action==='provider-trial'||action==='provider-trial-status'?schoolProbeKey(iss,sub,id):digest([iss,sub,route,typeof id==='string'?id:randomUUID()]);
   const scope={iss,sub,channel:route,kind:route,batchKey,step:1,
+   privateVoicePreview:route==='voice'&&request?.privateVoicePreview===true,
    courseId:route==='course'&&actor.courseIds?.includes(courseId)?courseId:undefined,
    modelId:Number.isSafeInteger(modelId)?modelId:undefined,revision:Number.isSafeInteger(revision)?revision:undefined};
   const context={scope,id:randomUUID(),pool,attempts:0,restricted};

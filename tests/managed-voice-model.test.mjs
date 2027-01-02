@@ -14,6 +14,7 @@ test('managed speech reuses the server provider key without exposing it',async()
   permissions:['models:manage','voice:manage'],exp:Math.floor(Date.now()/1000)+300});
  const req={method:'POST',headers:{origin:env.PLATFORM_ORIGIN,authorization:'Bearer '+head+'.'+body+'.'+
   createHmac('sha256',env.SKILL_SESSION_SECRET).update(head+'.'+body).digest('base64url')}};
+ let pausePublication;
  const values=new Map([['wallet:units:S001',100000]]),redis=async cmd=>{
   const [op,k,v]=cmd;
   if(op==='GET')return values.get(k)??null;
@@ -23,6 +24,12 @@ test('managed speech reuses the server provider key without exposing it',async()
   if(op==='EXPIRE')return 1;
   if(op==='EVAL'){
    const keys=cmd.slice(3,3+Number(v)),args=cmd.slice(3+Number(v));
+   if(k.includes('-- upstream-catalog-v1')){
+    if(pausePublication){const pause=pausePublication;pausePublication=undefined;await pause()}
+    if(keys.some((key,i)=>(values.get(key)??'')!==args[i]))return 0;
+    keys.forEach((key,i)=>{if(args[keys.length+i])values.set(key,args[keys.length+i])});
+    return 1;
+   }
    if(k.includes('skill-reserve')){const [wallet,hold]=keys;if(Number(values.get(wallet)||0)<Number(args[1]))return 0;
     values.set(wallet,Number(values.get(wallet))-Number(args[1]));values.set(hold,args[2]);return 1}
    if(k.includes('skill-settle')){const [wallet,receipt,,,hold]=keys,held=JSON.parse(values.get(hold));
@@ -67,7 +74,14 @@ test('managed speech reuses the server provider key without exposing it',async()
   assert.equal(preview.seconds,2);assert.equal(preview.points,0.2);assert.equal(values.get('wallet:units:S001'),98000);
   await gateway({...req,body:{action:'platform-speech-sync',models:[{...speech,rate:'0.2'}]}});
   assert.equal(await resolveVoiceModelRate(ref,env,redis),0.2);
-  await gateway({...req,body:{action:'platform-speech-sync',models:[]}});
+  let resume,notify;
+  const reached=new Promise(r=>{notify=r});
+  pausePublication=()=>new Promise(r=>{resume=r;notify()});
+  const stale=gateway({...req,body:{action:'platform-speech-sync',models:[{...speech,rate:'0.2'}]}});
+  await reached;
+  assert.equal((await gateway({...req,body:{action:'platform-speech-sync',models:[]}})).status,200);
+  resume();
+  assert.equal((await stale).status,409);
   await assert.rejects(resolveVoiceModelRate(ref,env,redis),e=>e.status===409);
   await assert.rejects(voice.availablePresets(),e=>e.status===409);
   await assert.rejects(voice.validateModel({...actor,permissions:['voice:manage']},{config}),e=>e.status===403);

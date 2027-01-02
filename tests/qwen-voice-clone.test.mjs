@@ -24,6 +24,11 @@ test('Qwen private voices are available by default and previews use token billin
   if(op==='EXPIRE')return 1;
   if(op==='EVAL'){
    const keys=cmd.slice(3,3+Number(v)),args=cmd.slice(3+Number(v));
+   if(k.includes('-- upstream-catalog-v1')){
+    if(keys.some((key,i)=>(values.get(key)??'')!==args[i]))return 0;
+    keys.forEach((key,i)=>{if(args[keys.length+i])values.set(key,args[keys.length+i])});
+    return 1;
+   }
    if(k.includes('skill-reserve')||k.includes('voice-token-reserve')){
     const [wallet,hold]=keys,amount=Number(args[1]);
     if(Number(values.get(wallet)||0)<amount)return 0;

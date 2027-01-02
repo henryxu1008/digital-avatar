@@ -1077,7 +1077,7 @@ async function syncSpeechModels(b,actor,env,db){
  if(!Array.isArray(b.models)||b.models.length>1000)throw fail(400,'语音模型目录无效。');
  const key=speechIndex(actor.iss),previous=await db(['GET',key]);
  if(b.initialize===true&&previous)return {count:JSON.parse(previous).length};
- const result=[],ids=new Set(),names=new Set();
+ const before=previous?JSON.parse(previous):[],readValues=new Map([[key,previous]]),result=[],ids=new Set(),names=new Set();
  for(const m of b.models){
   const p=providers.find(p=>p.name===m?.provider&&p.kind==='cloud-compatible');
   if(!p||!Number.isSafeInteger(m.id)||m.id<1||ids.has(m.id)||typeof m.name!=='string'||
@@ -1088,14 +1088,22 @@ async function syncSpeechModels(b,actor,env,db){
     !validRate(m.rate))||names.has(p.name+':'+m.name))
    throw fail(400,'语音模型或积分费率无效。');
   ids.add(m.id);names.add(p.name+':'+m.name);
-  const saved=await db(['GET',providerSlot(actor,p)]);
-  if(saved&&(m.protocol!=='qwen-audio-tts'||JSON.parse(saved).workspace))result.push({
-   id:m.id,provider:p.name,name:m.name,owner:actor.sub,
-     roles:['教师端','学生端'],
-   ...(m.protocol==='qwen-audio-tts'?{protocol:m.protocol,inputRate:m.inputRate,outputRate:m.outputRate,voice:m.voice}:{rate:m.rate})
-  });
+  const slot=providerSlot(actor,p);
+  if(!readValues.has(slot))readValues.set(slot,await db(['GET',slot]));
+  const saved=readValues.get(slot);
+  if(saved&&(m.protocol!=='qwen-audio-tts'||JSON.parse(saved).workspace)){
+   const next={id:m.id,provider:p.name,name:m.name,owner:actor.sub,
+    roles:['教师端','学生端'],
+    ...(m.protocol==='qwen-audio-tts'?{protocol:m.protocol,inputRate:m.inputRate,outputRate:m.outputRate,voice:m.voice}:{rate:m.rate})};
+   // Re-publication after withdrawal creates a new binding, even when its
+   // model fields happen to match the withdrawn record exactly.
+   const old=before.find(v=>v.id===m.id),{publication,...descriptor}=old??{};
+   result.push({...next,publication:publication&&JSON.stringify(descriptor)===JSON.stringify(next)?publication:randomBytes(16).toString('hex')});
+  }
  }
- await db(['SET',key,JSON.stringify(result)]);return {count:result.length};
+ // A stale sync must not revive a generation withdrawn by a concurrent
+ // model or credential update. Reuse the catalog's existing Redis CAS.
+ await publishCatalog(db,readValues,new Map([[key,JSON.stringify(result)]]));return {count:result.length};
 }
 export async function resolveVoiceModelRate(ref,env,redis){
  const db=redis||redisClient(env),raw=await db(['GET',speechIndex(ref.issuer)]);
@@ -1110,7 +1118,7 @@ export async function resolveVoiceModelConfig(ref,env,redis){
  return model;
 }
 // Resolve only a registered provider's server-side credential. Never return it to the browser.
-export async function resolveVoiceModelProvider(ref,env,redis){
+export async function resolveVoiceModelProvider(ref,env,redis,includeBinding=false){
  const p=providers.find(p=>p.name===ref?.provider&&p.kind==='cloud-compatible');
  if(!p||typeof ref.owner!=='string'||typeof ref.issuer!=='string'||typeof ref.name!=='string'||
   !/^[a-zA-Z0-9][a-zA-Z0-9._:/-]{0,149}$/.test(ref.name))throw fail(400,'语音模型引用无效。');
@@ -1118,7 +1126,7 @@ export async function resolveVoiceModelProvider(ref,env,redis){
  if(!raw)throw fail(409,'语音模型关联的供应商密钥已失效，请在模型管理重新保存。');
  const record=JSON.parse(raw),credential=decrypt(record.secret,env,slot);
  const endpoint=record.workspace&&p.region?'https://'+record.workspace+'.'+p.region+'.maas.aliyuncs.com/api/v1':p.endpoint;
- return {credential,endpoint,workspace:record.workspace,region:p.region};
+ return {credential,endpoint,workspace:record.workspace,region:p.region,...(includeBinding?{binding:hash(raw).toString('hex')}:{})};
 }
 // Select a published, credentialed cloning-capable model for the initial voice library.
 export async function resolveDefaultVoiceCloneModel(issuer,env,redis){

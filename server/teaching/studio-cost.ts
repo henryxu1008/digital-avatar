@@ -23,7 +23,7 @@ type Observation={
 type Item=StudioQuestion|StudioCard;
 type Scope={iss:string;batchKey:string;plan:StudioPlan;step:number;sub?:string};
 type Dispatch={iss:string;batchKey:string;step:number;sub?:string;channel:string;kind:string;
- courseId?:number;modelId?:number;revision?:number;documentCall?:boolean;cardDeckCall?:boolean;layered?:boolean;grounded?:boolean};
+ courseId?:number;modelId?:number;revision?:number;documentCall?:boolean;cardDeckCall?:boolean;layered?:boolean;grounded?:boolean;privateVoicePreview?:boolean};
 
 type Price={
  input:number|null;output:number|null;cached:number|null;reasoning:number|null;
@@ -101,6 +101,16 @@ export function providerMeter(pool:Pool,scope:Dispatch,id:string,ordinal:number)
       WHERE iss=$1 AND batch_key=$2 AND step=$3 AND channel='studio' AND phase<>'review'
        AND invocation_id<>$4 AND (receipt_confirmed OR outcome<>'rejected') LIMIT 1`,[iss,batchKey,step,id]);
      if(uncertain.rowCount)fail(409,'原供应商请求尚未核清，请核对原回执和用量，不能再次派发。');
+    }
+    if(scope.privateVoicePreview){
+     // Private previews have no resumable supplier task. Once a call
+     // exists, only the original wallet receipt may be recovered; an
+     // interrupted or rejected response cannot authorize a new dispatch.
+     await client.query('SELECT pg_advisory_xact_lock(hashtextextended($1,0))',
+      [JSON.stringify(['private-voice-preview',iss,batchKey])]);
+     if((await client.query(`SELECT 1 FROM teaching.studio_provider_calls
+      WHERE iss=$1 AND batch_key=$2 AND channel='voice' LIMIT 1`,[iss,batchKey])).rowCount)
+      fail(409,'原私人试听调用记录待核对，请勿重复发起。');
     }
     // A queued job may outlive a restore. Recheck each paid attempt, including
     // continuations, without blocking read-only receipt recovery.
