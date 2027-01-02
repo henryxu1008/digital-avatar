@@ -1,6 +1,7 @@
 import type {Store,User} from './identity.ts';
-import {activeUser,courseIds,studentsFor} from './identity.ts';
+import {activeUser,courseIds,studentsFor,audit} from './identity.ts';
 import {avatarMemoryEnabled,sensitiveMemory} from './avatar-memory.ts';
+import {canManageAdminPage} from './admin-roles.ts';
 
 export type InteractionMemory={
  id:string;avatarId:number;participantId?:string;participantName:string;groupId?:string;groupName?:string;groupNames?:string[];semanticStatus?:'pending'|'ready'|'error';semanticEmpty?:boolean;semanticRevision?:number;semanticDistilledRevision?:number;
@@ -109,6 +110,31 @@ export function recallInteractionMemory(s:Store,ownerId:string,avatarId:number,c
 export function interactionMemoriesFor(s:Store,u:User){
  const actor=activeUser(s,u.id);if(!actor||!['教师端','学生端'].includes(actor.role))return [];
  return (s.personal[actor.id]?.interactionMemories||[]).sort((a,b)=>b.updatedAt.localeCompare(a.updatedAt));
+}
+export function publishedAvatarMemoryTargets(s:Store){
+ const targets=new Map<string,{key:string;ownerId:string;ownerName:string;ownerRole:'教师端'|'学生端';avatarId:number;avatarName:string;products:string[]}>();
+ for(const owner of s.users.filter(item=>item.status==='启用'&&(item.role==='教师端'||item.role==='学生端'))){
+  const personal=s.personal[owner.id];
+  for(const product of (personal?.trainingProducts||[]).filter(item=>item.status==='已发布')){
+   const avatar=personal?.avatars.find(item=>item.id===product.avatarId);if(!avatar)continue;
+   const key=owner.id+':'+avatar.id,existing=targets.get(key);
+   if(existing){if(!existing.products.includes(product.name))existing.products.push(product.name)}
+   else targets.set(key,{key,ownerId:owner.id,ownerName:owner.name,ownerRole:owner.role as '教师端'|'学生端',avatarId:avatar.id,avatarName:avatar.name,products:[product.name]});
+  }
+ }
+ return [...targets.values()].sort((a,b)=>a.ownerName.localeCompare(b.ownerName,'zh-CN')||a.avatarName.localeCompare(b.avatarName,'zh-CN'));
+}
+export function governPublishedAvatarInteractionMemory(s:Store,u:User,targetKey:string,id:string,action:'view'|'delete'|'edit',reason:string,patch?:{title:string;content:string}):Store{
+ const actor=activeUser(s,u.id),target=publishedAvatarMemoryTargets(s).find(item=>item.key===targetKey),owner=target&&activeUser(s,target.ownerId),memory=owner&&s.personal[owner.id]?.interactionMemories?.find(item=>item.id===id&&item.avatarId===target.avatarId),why=reason.trim();
+ if(!actor||!canManageAdminPage(s,actor,'记忆治理')||!target||!owner||!memory||!why||why.length>200)return s;
+ let next=s;
+ if(action==='delete')next={...s,personal:{...s.personal,[owner.id]:{...s.personal[owner.id],interactionMemories:(s.personal[owner.id].interactionMemories||[]).filter(item=>item.id!==id)}}};
+ if(action==='edit'){
+  const title=patch?.title.trim()||'',content=patch?.content.trim()||'';
+  if(!patch||!title||title.length>120||!content||content.length>4000||sensitiveMemory(title+' '+content))return s;
+  next={...s,personal:{...s.personal,[owner.id]:{...s.personal[owner.id],interactionMemories:(s.personal[owner.id].interactionMemories||[]).map(item=>item.id===id?{...item,title,content,updatedAt:new Date().toISOString()}:item)}}};
+ }
+ return audit(next,actor,'资源广场分身记忆治理 '+action+' / '+target.ownerId+' / '+target.avatarId+' / '+id+' / '+why);
 }
 export function editInteractionMemory(s:Store,u:User,id:string,title:string,content:string):Store{
  const actor=activeUser(s,u.id),old=actor&&s.personal[actor.id]?.interactionMemories?.find(m=>m.id===id),t=title.trim(),c=content.trim();

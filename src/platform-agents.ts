@@ -14,7 +14,7 @@ import {officialAvatarUnavailableReason} from './official-avatar-readiness.ts';
 import {officialMcpIssue,officialAgentLinksIssue} from './official-capabilities.ts';
 import type {McpRef} from './platform-mcp.ts';
 
-export type PlatformAgentConfig={id:string;name:string;intro:string;prompt:string;modelId:number;knowledge:string;skillIds:string[];welcome:string;personality?:PersonalitySnapshot;knowledgeIds?:string[];image?:string;voicePresetId?:string;mcpTools?:McpRef[];childAgentIds?:string[]};
+export type PlatformAgentConfig={id:string;name:string;intro:string;prompt:string;modelId:number;knowledge:string;skillIds:string[];welcome:string;personality?:PersonalitySnapshot;knowledgeIds?:string[];image?:string;voicePresetId?:string;mcpTools?:McpRef[];childAgentIds?:string[];interactionMemoryEnabled?:boolean};
 export type PlatformAgentInput=Omit<PlatformAgentConfig,'id'>;
 export const platformSkillOptions=(s:Store)=>platformSkills(s).filter(k=>k.enabled);
 /** Save the official avatar and its market listing together, keeping listing IDs stable. */

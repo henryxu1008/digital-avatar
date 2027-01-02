@@ -18,7 +18,12 @@ export const mediaTasks=['image-generation','speech-synthesis','video-generation
 export type MediaTask=typeof mediaTasks[number];
 export const mediaTaskLabels:Record<MediaTask,string>={'image-generation':'图片生成','speech-synthesis':'语音合成','video-generation':'视频生成'};
 export const mediaUnits:Record<MediaTask,string>={'image-generation':'张','speech-synthesis':'秒','video-generation':'秒'};
-export type MediaBilling={scope:'external'|'local';protocol:MediaProtocol;endpoint:string;voice?:string;tokenRates?:{inputRate:string;outputRate:string};imageOptions?:ImageOptions;imageChoices?:ImageChoices;parameters?:MediaParameters;paths?:MediaPaths;custom?:CustomMediaProtocol;roles?:MediaRole[];rates:Partial<Record<MediaTask,string>>};
+export type MediaBilling={scope:'external'|'local';protocol:MediaProtocol;endpoint:string;voice?:string;tokenRates?:{inputRate:string;outputRate:string};imageOptions?:ImageOptions;imageChoices?:ImageChoices;parameters?:MediaParameters;paths?:MediaPaths;custom?:CustomMediaProtocol;roles?:MediaRole[];pricing?:{costs:Partial<Record<MediaTask,string>>;markupPercent:string};rates:Partial<Record<MediaTask,string>>};
+export function mediaRateFromCost(cost:string,basis:number|undefined,markupPercent:string){
+ if(!/^(?:\d+(?:\.\d*)?|\.\d+)$/.test(cost.trim())||!Number.isSafeInteger(basis)||!basis||!/^(?:\d+(?:\.\d*)?|\.\d+)$/.test(markupPercent.trim()))return;
+ const value=Number(cost)*basis*(1+Number(markupPercent)/100),rate=value.toFixed(4);
+ return Number.isFinite(value)&&Number(markupPercent)>=0&&Number(markupPercent)<=10000&&validPointRate(rate)?rate:undefined;
+}
 export type MediaUsage={id:string;userId:string;modelId:number;modelName:string;provider:string;task:MediaTask;units:number;rate:string;points:number;time:string;attachment:import('./chat-attachments').ChatAttachment;inputTokens?:number;outputTokens?:number;courseId?:number;productId?:string;sessionId?:string;authorShare?:number;platformRetained?:number};
 export function validMediaBilling(m:Pick<Model,'tasks'|'inputs'|'outputs'>,b?:MediaBilling){
  if(!b||typeof b.endpoint!=='string'||!b.rates||typeof b.rates!=='object'||!['external','local'].includes(b.scope)||!isMediaProtocol(b.protocol))return false;
@@ -57,7 +62,7 @@ export function mediaAccessIssue(s:Store,userId:string){
  const user=activeUser(s,userId);
  if(!user||!isPersonalUser(user)||!s.personal[userId])return '登录状态已失效。';
  if(s.modelRouting?.restrictUsers&&!s.modelRouting.allowedUserIds.includes(userId))return '未列入模型调用白名单。';
- if(user.role!=='教师端')return '当前身份无法使用教学媒体生成。';
+ if(!['教师端','学生端'].includes(user.role))return '当前身份无法使用媒体生成。';
 }
 export function mediaSpendIssue(s:Store,userId:string,m:Model,task:MediaTask,units:number,prompt:string){
  const access=mediaAccessIssue(s,userId);if(access)return access;
@@ -75,7 +80,7 @@ export function mediaSpendIssue(s:Store,userId:string,m:Model,task:MediaTask,uni
 export function settleMedia(s:Store,userId:string,modelId:number,task:MediaTask,requested:number,actual:number,prompt:string,signature:string,attachment:MediaUsage['attachment'],id:string,courseId?:number):Store{
  if(s.mediaUsage?.some(u=>u.id===id))return s;
  const actor=activeUser(s,userId);
- if(courseId!==undefined&&(!actor||actor.role!=='教师端'||!courseIds(s,actor).includes(courseId)))return s;
+ if(courseId!==undefined&&(!actor||!['教师端','学生端'].includes(actor.role)||!courseIds(s,actor).includes(courseId)))return s;
  const m=s.models.find(x=>x.id===modelId),b=m?.mediaBilling;
  if(!m||!b||mediaSignature(m)!==signature||mediaSpendIssue(s,userId,m,task,requested,prompt))return s;
  if(!Number.isSafeInteger(actual)||actual<=0||actual>requested||task==='image-generation'&&actual!==1)return s;

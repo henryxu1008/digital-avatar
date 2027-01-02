@@ -40,6 +40,14 @@ export function recommendTeachingFiles(files:TeachingFile[],question:string){
  return files.map(f=>({material:f.material,score:terms.reduce((n,t)=>n+Number((f.material+' '+f.sections.map(s=>s.label+' '+s.text).join(' ')).toLowerCase().includes(t)),0)}))
   .filter(f=>f.score>0).sort((a,b)=>b.score-a.score).slice(0,3).map(f=>f.material);
 }
+export function teachingImageTopicMatches(question:string,hits:DocumentHit[]){
+ const topic=question.trim().replace(/^(?:请(?:你|帮我)?|帮我|给我|麻烦(?:你)?|为我)?\s*(?:根据.{0,12}?|基于.{0,12}?)?(?:生成|制作|绘制|画)\s*/,'').replace(/^(?:一张|一幅|一个|张|幅)\s*/,'').replace(/(?:的)?(?:学习)?(?:图片|图像|插画|海报|示意图|图表|图).*$/,'').replace(/(?:课程资料|本课程|教材内容|课程内容|相关知识|知识点|课程|学习|图片|图像|插画|海报|示意图|图表|请|帮我|生成|制作|绘制|展示|说明|表现)/g,' ').replace(/[的与和、，,。；;：:\s]+/g,' ').trim();
+ if(!topic)return false;
+ const evidence=hits.map(hit=>hit.label+' '+hit.excerpt).join(' ').toLowerCase().replace(/\s+/g,'');
+ const words=topic.match(/[\u3400-\u9fff]{2,}|[a-z0-9]{3,}/gi)||[];
+ const terms=words.flatMap(word=>word.length<4?[word]:[word,...Array.from({length:word.length-2},(_,index)=>word.slice(index,index+3))]).filter(term=>term.length>=2&&!['图片','学习','课程','生成','制作','相关','内容','知识','根据','基于','一个','一张','说明','展示'].includes(term.toLowerCase()));
+ return terms.some(term=>evidence.includes(term.toLowerCase()));
+}
 
 function relevantExcerpt(block:string,terms:string[],limit:number){
  const clean=block.trim();if(clean.length<=limit)return clean;
@@ -72,7 +80,7 @@ export function teachingCoverageContext(files:TeachingFile[],limits:{maxChars?:n
  const maxChars=limits.maxChars??12000,maxHits=limits.maxHits??16,excerptChars=limits.excerptChars??800;
  const groups=files.flatMap(file=>file.sections.filter(section=>section.text.trim()).map(section=>{
   const chunks:string[]=[];let start=0;
-  while(start<section.text.length){let end=Math.min(section.text.length,start+excerptChars);if(end<section.text.length){const boundary=Math.max(section.text.lastIndexOf('\n',end),section.text.lastIndexOf('。',end),section.text.lastIndexOf('！',end),section.text.lastIndexOf('？',end));if(boundary>start+Math.floor(excerptChars*.55))end=boundary+1}const chunk=section.text.slice(start,end).trim();if(chunk)chunks.push(chunk);start=Math.max(end,start+excerptChars)}
+  while(start<section.text.length){let end=Math.min(section.text.length,start+excerptChars);if(end<section.text.length){const boundary=Math.max(section.text.lastIndexOf('\n',end),section.text.lastIndexOf('。',end),section.text.lastIndexOf('！',end),section.text.lastIndexOf('？',end));if(boundary>start+Math.floor(excerptChars*.55))end=Math.min(end,boundary+1)}const chunk=section.text.slice(start,end).trim();if(chunk)chunks.push(chunk);start=end}
   return {file,section,chunks};
  }));
  const totalChunks=groups.reduce((sum,group)=>sum+group.chunks.length,0),hits:DocumentHit[]=[];let budget=maxChars;
@@ -238,4 +246,10 @@ export function commitTeachingStudioTurn(s:Store,u:User,input:{id:string;courseI
  const usage:TeachingUsage={id:input.id,userId:actor.id,courseId:course.id,modelId:model.id,model:input.result.model,inputTokens,outputTokens,points,time:new Date(time).toISOString()};
  return {...s,teachingUsage:[usage,...(s.teachingUsage||[])],personal:{...s.personal,[actor.id]:{...p,points:roundPoints(p.points-points),
   ledger:[{id:time,amount:-points,reason:'AI教学助手 · Studio创作',courseId:course.id,walletParts:parts},...p.ledger],courseChats:[...(p.courseChats||[]),chat]}}};
+}
+export function commitCourseImageTurn(s:Store,u:User,input:{courseId:number;mode:string;question:string;hits:DocumentHit[];attachment:import('./chat-attachments').ChatAttachment}):Store{
+ const actor=activeUser(s,u.id),course=s.courses.find(item=>item.id===input.courseId),usage=(s.mediaUsage||[]).find(item=>item.userId===u.id&&item.task==='image-generation'&&item.attachment.id===input.attachment.id&&item.courseId===input.courseId);
+ if(!actor||!['教师端','学生端'].includes(actor.role)||!course||!courseIds(s,actor).includes(course.id)||!input.question.trim()||input.question.length>2000||!input.hits.length||!usage||input.hits.some(hit=>!course.materials.includes(hit.material)||course.materialAssets?.[hit.material]?.id!==hit.assetId)||contentBlocked(s,input.question,'对话输入'))return s;
+ const p=s.personal[actor.id]||emptyPersonal(),time=Math.max(Date.now(),...(p.courseChats||[]).map(chat=>chat.time+1)),sources=[...new Set(input.hits.map(hit=>hit.material))],chat:CourseChat={courseId:course.id,q:input.question,a:'已生成课程学习图片。',mode:input.mode,time,sources,sourceVersions:Object.fromEntries(input.hits.map(hit=>[hit.material,hit.assetId])),imageAttachment:input.attachment};
+ return {...s,personal:{...s.personal,[actor.id]:{...p,courseChats:[...(p.courseChats||[]),chat]}}};
 }

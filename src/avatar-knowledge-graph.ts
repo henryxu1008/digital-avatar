@@ -1,22 +1,41 @@
+import type {MaterialAsset} from './course-file-meta.ts';
+
 export type KnowledgeGraphSourceRef={baseId:string;baseName:string;entryId:string;entryTitle:string;sectionLabel?:string};
 export type KnowledgeGraphNode={id:string;label:string;kind:'知识库'|'主题'|'知识点';summary:string;sources:KnowledgeGraphSourceRef[];position?:{x:number;y:number}};
 export type KnowledgeGraphEdge={id:string;from:string;to:string;label:string;sources:KnowledgeGraphSourceRef[]};
 export type AvatarKnowledgeGraph={status:'待审核'|'已启用';generatedAt:string;sourceFingerprint:string;sourceKeys?:string[];layoutVersion?:number;nodes:KnowledgeGraphNode[];edges:KnowledgeGraphEdge[]};
-export type KnowledgeGraphSource={id:string;name:string;entries:{id:string;title:string;content:string;enabled:boolean;updatedAt?:string;sections?:{label:string;text:string}[]}[]};
+export type KnowledgeGraphSource={id:string;name:string;entries:{id:string;title:string;content:string;enabled:boolean;updatedAt?:string;sections?:{label:string;text:string}[];asset?:MaterialAsset}[]};
 export type KnowledgeGraphExtraction={concepts:{source:string;label:string;summary:string}[];relations:{from:{source:string;label:string};to:{source:string;label:string};label:string}[]};
 
 export function knowledgeGraphFingerprint(sources:KnowledgeGraphSource[]){
  return JSON.stringify(sources.map(base=>[base.id,base.name,base.entries.filter(entry=>entry.enabled).map(entry=>[entry.id,entry.title,entry.updatedAt??'',entry.sections?.map(section=>section.label)||[]]) ]));
 }
 export function knowledgeGraphSourceKey(baseId:string,entryId:string){return JSON.stringify([baseId,entryId])}
-export function defaultKnowledgeGraphPositions(nodes:KnowledgeGraphNode[]){
- const positions=new Map<string,{x:number;y:number}>(),knowledgeCount=nodes.filter(node=>node.kind==='知识库').length,topicCount=nodes.filter(node=>node.kind==='主题').length;
- let knowledgeIndex=0,topicIndex=0,conceptIndex=0;
+export function defaultKnowledgeGraphPositions(nodes:KnowledgeGraphNode[],edges:KnowledgeGraphEdge[]=[]){
+ const positions=new Map<string,{x:number;y:number}>(),knowledgeNodes=nodes.filter(node=>node.kind==='知识库'),topicNodes=nodes.filter(node=>node.kind==='主题'),concepts=nodes.filter(node=>node.kind==='知识点'),byId=new Map(nodes.map(node=>[node.id,node]));
+ let knowledgeIndex=0,topicIndex=0;
+ const branches:{root:string;nodes:Set<string>}[]=[],assigned=new Set<string>(),rootIds=new Set(edges.filter(edge=>topicNodes.some(topic=>topic.id===edge.from)&&byId.get(edge.to)?.kind==='知识点').map(edge=>edge.to));
+ const makeBranch=(root:string)=>{const branch={root,nodes:new Set<string>([root])},queue=[root];assigned.add(root);while(queue.length){const parent=queue.shift()!;for(const edge of edges)if(edge.from===parent&&byId.get(edge.to)?.kind==='知识点'&&(edge.to===root||!rootIds.has(edge.to))&&!branch.nodes.has(edge.to)&&!assigned.has(edge.to)){branch.nodes.add(edge.to);assigned.add(edge.to);queue.push(edge.to)}}return branch};
+ for(const topic of topicNodes)for(const edge of edges)if(edge.from===topic.id&&byId.get(edge.to)?.kind==='知识点'&&!assigned.has(edge.to))branches.push(makeBranch(edge.to));
+ for(const concept of concepts)if(!assigned.has(concept.id))branches.push(makeBranch(concept.id));
+ const conceptPositions=new Map<string,{x:number;y:number}>();let cursorY=210;
+ for(const branch of branches){
+  const levels=new Map<string,number>([[branch.root,0]]),queue=[branch.root];
+  while(queue.length){const parent=queue.shift()!,level=levels.get(parent)||0;for(const edge of edges)if(edge.from===parent&&branch.nodes.has(edge.to)&&!levels.has(edge.to)){levels.set(edge.to,level+1);queue.push(edge.to)}}
+  const maxLevel=Math.max(0,...[...branch.nodes].map(id=>levels.get(id)||0)),layers=Array.from({length:maxLevel+1},(_,level)=>[...branch.nodes].filter(id=>(levels.get(id)||0)===level).map(id=>byId.get(id)!));
+  for(let pass=0;pass<4;pass++){
+   for(let level=1;level<layers.length;level++){const previous=new Map(layers[level-1].map((node,index)=>[node.id,index]));layers[level].sort((a,b)=>{const score=(node:KnowledgeGraphNode)=>{const parents=edges.filter(edge=>edge.to===node.id).map(edge=>previous.get(edge.from)).filter((value):value is number=>value!==undefined);return parents.length?parents.reduce((sum,value)=>sum+value,0)/parents.length:Infinity};return score(a)-score(b)})}
+   for(let level=layers.length-2;level>=0;level--){const next=new Map(layers[level+1].map((node,index)=>[node.id,index]));layers[level].sort((a,b)=>{const score=(node:KnowledgeGraphNode)=>{const children=edges.filter(edge=>edge.from===node.id).map(edge=>next.get(edge.to)).filter((value):value is number=>value!==undefined);return children.length?children.reduce((sum,value)=>sum+value,0)/children.length:Infinity};return score(a)-score(b)})}
+  }
+  const rows=Math.max(1,...layers.map(layer=>layer.length)),blockTop=cursorY;
+  for(let level=0;level<layers.length;level++){const x=Math.min(534,28+level*245),layer=layers[level],startY=blockTop+(rows-layer.length)*42;layer.forEach((node,index)=>conceptPositions.set(node.id,{x,y:startY+index*84}))}
+  cursorY+=rows*84+36;
+ }
  for(const node of nodes){
   let x=275,y=24;
-  if(node.kind==='知识库'){x=275+(knowledgeIndex-(knowledgeCount-1)/2)*220;knowledgeIndex++}
-  else if(node.kind==='主题'){x=275+(topicIndex-(topicCount-1)/2)*220;y=108;topicIndex++}
-  else{x=conceptIndex%2===0?105:445;y=210+Math.floor(conceptIndex/2)*84;conceptIndex++}
+  if(node.kind==='知识库'){x=275+(knowledgeIndex-(knowledgeNodes.length-1)/2)*220;knowledgeIndex++}
+  else if(node.kind==='主题'){x=275+(topicIndex-(topicNodes.length-1)/2)*220;y=108;topicIndex++}
+  else{const point=conceptPositions.get(node.id);x=point?.x??28;y=point?.y??210}
   positions.set(node.id,{x,y});
  }
  return positions;
@@ -63,8 +82,11 @@ export function generateAvatarKnowledgeGraph(sources:KnowledgeGraphSource[],extr
     const key=label.normalize('NFKC').toLocaleLowerCase(),known=conceptIds.get(key);let conceptId=known;
     if(!conceptId){conceptId=addNode({id:crypto.randomUUID(),label,kind:'知识点',summary,sources:[source]});conceptIds.set(key,conceptId)}
     else{const node=nodes.find(item=>item.id===conceptId)!;if(!node.sources.some(item=>item.baseId===source.baseId&&item.entryId===source.entryId))node.sources.push(source)}
-    addEdge(entryNodeId,conceptId,'包含',source);
    }
+   const conceptLabelsForSource=extracted.map(concept=>concept.label.trim()),childLabels=new Set((extraction?.relations||[]).filter(relation=>relation.to.source===sourceId).map(relation=>relation.to.label.trim().normalize('NFKC').toLocaleLowerCase()));
+   const roots=extraction?conceptLabelsForSource.filter(label=>!childLabels.has(label.normalize('NFKC').toLocaleLowerCase())):conceptLabels(entry).slice(0,1);
+   const sourceRoots=roots.length?roots:conceptLabelsForSource.slice(0,1);
+   for(const label of sourceRoots){const rootId=conceptIds.get(label.normalize('NFKC').toLocaleLowerCase());if(rootId)addEdge(entryNodeId,rootId,'包含',source)}
   }
  }
  if(extraction){
@@ -77,10 +99,10 @@ export function generateAvatarKnowledgeGraph(sources:KnowledgeGraphSource[],extr
    else edges.push({id:crypto.randomUUID(),from,to,label:relation.label,sources:[fromSource,toSource].filter((ref):ref is KnowledgeGraphSourceRef=>!!ref)});
   }
  }
- const positions=defaultKnowledgeGraphPositions(nodes);
+ const positions=defaultKnowledgeGraphPositions(nodes,edges);
  for(const node of nodes)node.position=positions.get(node.id);
  const sourceKeys=sources.flatMap(base=>base.entries.filter(entry=>entry.enabled).map(entry=>knowledgeGraphSourceKey(base.id,entry.id)));
- return {status:'待审核',generatedAt:new Date().toISOString(),sourceFingerprint:knowledgeGraphFingerprint(sources),sourceKeys,layoutVersion:3,nodes,edges};
+ return {status:'待审核',generatedAt:new Date().toISOString(),sourceFingerprint:knowledgeGraphFingerprint(sources),sourceKeys,layoutVersion:6,nodes,edges};
 }
 
 export function removeKnowledgeGraphNode(graph:AvatarKnowledgeGraph,nodeId:string):AvatarKnowledgeGraph{

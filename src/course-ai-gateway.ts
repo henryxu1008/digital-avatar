@@ -3,7 +3,7 @@ import {beginModelOperation} from './model-operation-journal.ts';
 
 // A 423 is returned before model execution when another account task owns the wallet.
 const retryableBusy=(action:string,status:number,message:unknown)=>
- ['course-ai-quiz','course-ai-studio','course-ai-teaching','course-ai-knowledge-graph','course-ai-chat','general-ai-chat','avatar-test-chat','review-ai-chat','market-ai-chat'].includes(action)&&status===423&&typeof message==='string'&&
+ ['course-ai-quiz','course-ai-studio','course-ai-teaching','course-ai-knowledge-graph','knowledge-ocr','course-ai-chat','general-ai-chat','avatar-test-chat','review-ai-chat','market-ai-chat'].includes(action)&&status===423&&typeof message==='string'&&
  /当前账户已有(?:对话|模型)任务/.test(message);
 const resumableAction=(action:string)=>['course-ai-quiz','course-ai-studio','course-ai-teaching','course-ai-knowledge-graph','course-ai-chat','general-ai-chat','avatar-test-chat','review-ai-chat','market-ai-chat'].includes(action);
 function waitForAccount(ms:number,signal?:AbortSignal):Promise<void>{

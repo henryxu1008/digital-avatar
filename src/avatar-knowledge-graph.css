@@ -32,3 +32,6 @@
 .avatar-graph-connect-preview{stroke-width:2.6;stroke-dasharray:0}
 .avatar-graph-edge-handles.is-active .avatar-graph-edge-handle{filter:drop-shadow(0 1px 3px rgba(50,40,100,.18))}
 .avatar-graph-node.is-drop-target rect{fill:#f0edff;stroke:#6754d5;stroke-width:2.4;filter:drop-shadow(0 0 5px rgba(103,84,213,.25))}
+
+/* Each first-level knowledge branch shares one border and connector color. */
+.avatar-graph-node.branch-0.kind-知识点 rect,.avatar-graph-edge.branch-0 .avatar-graph-edge-line{stroke:#5376cf}.avatar-graph-node.branch-1.kind-知识点 rect,.avatar-graph-edge.branch-1 .avatar-graph-edge-line{stroke:#168a70}.avatar-graph-node.branch-2.kind-知识点 rect,.avatar-graph-edge.branch-2 .avatar-graph-edge-line{stroke:#c27a20}.avatar-graph-node.branch-3.kind-知识点 rect,.avatar-graph-edge.branch-3 .avatar-graph-edge-line{stroke:#c04e7b}.avatar-graph-node.branch-4.kind-知识点 rect,.avatar-graph-edge.branch-4 .avatar-graph-edge-line{stroke:#31869b}.avatar-graph-node.branch-5.kind-知识点 rect,.avatar-graph-edge.branch-5 .avatar-graph-edge-line{stroke:#8059b7}.avatar-graph-node.branch-6.kind-知识点 rect,.avatar-graph-edge.branch-6 .avatar-graph-edge-line{stroke:#b45540}.avatar-graph-node.branch-7.kind-知识点 rect,.avatar-graph-edge.branch-7 .avatar-graph-edge-line{stroke:#66853b}.avatar-graph-edge.branch-neutral .avatar-graph-edge-line{stroke:#b8b6c2}

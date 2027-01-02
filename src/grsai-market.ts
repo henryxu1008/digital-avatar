@@ -4,6 +4,7 @@ import {activeUser} from './identity.ts';
 import type {MarketEntry,MarketPrincipal,MarketConversation} from './market-conversations';
 import {serviceTurnEstimate} from './market-conversations.ts';
 import {recallInteractionMemory} from './interaction-memory.ts';
+import {officialInteractionMemoriesFor} from './official-interaction-memory.ts';
 import {resolveModelRoute,routingFor} from './model-routing.ts';
 import {isGrsaiProvider,validGrsaiModel} from './grsai-client.ts';
 import type {GrsaiMessage} from './grsai-client';
@@ -80,7 +81,7 @@ export function grsaiMarketMessages(s:Store,entry:MarketEntry,buyerId:string,inp
  const memories=entry.ownerId&&entry.avatarId!==undefined?[
   ...recallInteractionMemory(s,entry.ownerId,entry.avatarId,groupId?{groupId,participantId:buyerId}:{participantId:buyerId}),
   ...(!groupId&&entry.ownerId===buyerId?recallOwnServiceMemory(s,buyerId,entry.ownerId,entry.avatarId,conversation?.id):[])
- ].slice(0,3):courseId===undefined?recallOwnServiceMemory(s,buyerId,entry.ownerId,entry.avatarId,conversation?.id):buyer?recallCourseMemory(s,buyer,courseId):[];
+ ].slice(0,3):courseId===undefined?entry.kind==='智能体'?officialInteractionMemoriesFor(s,product.id,buyerId):recallOwnServiceMemory(s,buyerId,entry.ownerId,entry.avatarId,conversation?.id):buyer?recallCourseMemory(s,buyer,courseId):[];
  const memoryContext=memories.length?'以下为该分身与当前互动对象（或当前小组）此前互动后蒸馏的记忆，仅用于当前同一对象的连续交流；不要跨对象引用：\n'+JSON.stringify(memories.map(m=>m.content)):undefined;
  const system=agent&&!entry.ownerId?officialSystemInstruction(s,agent,product.description,input,[context,knowledgeInstruction].filter(Boolean).join('\n\n'),memoryContext):[context?'【本轮检索资料】\n'+context:undefined,memoryContext,agent?.prompt||(!entry.ownerId?entry.intro:undefined),agent?.personality?personalityInstruction(agent.personality):undefined,entry.ownerId&&product?personalityInstruction(productPersonality(s,entry.ownerId,product)):undefined,product?productSkillInstruction(product,skill,input):undefined,product?.description,...platformSkills(s).filter(k=>k.enabled&&agent?.skillIds.includes(k.id)).map(k=>grsaiSkillInstruction({id:k.id,name:k.name,description:k.description,kind:'builtin',config:k.instruction,skillPackage:k.skillPackage},input)),courseId!==undefined&&product?courseAssistantGuidance(s,courseId,product,mode):undefined,knowledgeInstruction].filter(Boolean).join('\n\n').slice(0,24000)||'你是教学助手。';
  const historyLimit=knowledgeMatches.length?6:12,historyChars=knowledgeMatches.length?1600:4000;

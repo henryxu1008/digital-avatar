@@ -143,10 +143,56 @@ export function refreshKnowledgeEntry(s:Store,u:User,id:string,eid:string,expect
 }
 export function searchKnowledge(s:Store,u:User,id:string,query:string,avatarId?:number):KnowledgeEntry[]{
  const k=knowledgeFor(s,u).find(x=>x.id===id),q=normalizeKnowledgeText(query);if(!k||!q)return [];
- return k.entries.filter(e=>e.enabled&&(avatarId===undefined||e.targetAvatarId===undefined||e.targetAvatarId===avatarId)&&sourceAllowed(s,u,e)&&normalizeKnowledgeText([e.title,e.content,e.courseName,...e.sourceMaterials].join(' ')).includes(q));
+ // A short conversational ending such as “吗/呢/吧” should not prevent an
+ // otherwise exact title/content hit (e.g. title “月月睡觉会打呼” vs question
+ // “月月睡觉会打呼吗”). Keep this conservative: only retry after removing one
+ // trailing particle, and only when a meaningful phrase remains.
+ const variants=knowledgeQueryVariants(q);
+ const eligible=k.entries.filter(entry=>entry.enabled&&(avatarId===undefined||entry.targetAvatarId===undefined||entry.targetAvatarId===avatarId)&&sourceAllowed(s,u,entry));
+ const exact=eligible.map(entry=>({entry,score:knowledgeEntryExactMatchScore(entry,variants)})).filter(item=>item.score>0);
+ const ranked=exact.length?exact:eligible.map(entry=>({entry,score:knowledgeEntryFuzzyMatchScore(entry,variants)})).filter(item=>item.score>=.62);
+ return ranked
+  .sort((a,b)=>b.score-a.score||b.entry.updatedAt.localeCompare(a.entry.updatedAt)).map(({entry})=>entry);
 }
 /** Ignore punctuation and spacing differences in natural-language questions, while preserving their words. */
 function normalizeKnowledgeText(value:string){return value.normalize('NFKC').toLocaleLowerCase().replace(/[\p{P}\p{S}\s]+/gu,'')}
+function knowledgeQueryVariants(query:string){
+ const variants=[query],withoutQuestionParticle=query.replace(/(?:吗|呢|吧|嘛|么)$/u,'');
+ if(withoutQuestionParticle.length>=3&&withoutQuestionParticle!==query)variants.push(withoutQuestionParticle);
+ return variants;
+}
+function characterBigrams(value:string){return new Set(Array.from({length:Math.max(0,value.length-1)},(_,i)=>value.slice(i,i+2)))}
+function fuzzyPhraseScore(query:string,candidate:string){
+ if(query.length<5||candidate.length<5)return 0;
+ const queryPairs=characterBigrams(query);if(!queryPairs.size)return 0;
+ const candidatePairs=characterBigrams(candidate);let possibleOverlap=0;
+ for(const pair of queryPairs)if(candidatePairs.has(pair))possibleOverlap++;
+ if(possibleOverlap/queryPairs.size<.4)return 0;
+ let best=0;
+ for(const size of [query.length-1,query.length,query.length+1]){
+  if(size<5||candidate.length<size)continue;
+  for(let start=0;start<=candidate.length-size;start++){
+   const pairs=characterBigrams(candidate.slice(start,start+size));let overlap=0;
+   for(const pair of queryPairs)if(pairs.has(pair))overlap++;
+   const score=2*overlap/(queryPairs.size+pairs.size);if(score>best)best=score;
+   if(best>=.999)return 1;
+  }
+ }
+ return best;
+}
+function knowledgeEntryFields(entry:KnowledgeEntry){
+ return [entry.title,...knowledgeSegments(entry).map(section=>section.text),entry.courseName||'',...entry.sourceMaterials].map(normalizeKnowledgeText).filter(Boolean);
+}
+function knowledgeEntryExactMatchScore(entry:KnowledgeEntry,queries:string[]){
+ const fields=knowledgeEntryFields(entry);
+ return queries.some(query=>fields.some(field=>field.includes(query)))?1:0;
+}
+function knowledgeEntryFuzzyMatchScore(entry:KnowledgeEntry,queries:string[]){
+ const fields=knowledgeEntryFields(entry);
+ let best=0;
+ for(const query of queries)for(const field of fields)best=Math.max(best,fuzzyPhraseScore(query,field));
+ return best;
+}
 export function knowledgeSegments(e:KnowledgeEntry){return e.sections||splitKnowledgeSections([{label:'正文',text:e.content}])}
 export function recordKnowledgeHits(s:Store,u:User,id:string,query:string,avatarId?:number):Store{
  const hits=new Set(searchKnowledge(s,u,id,query,avatarId).map(e=>e.id));return hits.size?changeEntries(s,u,id,k=>k.entries.map(e=>hits.has(e.id)?{...e,hitCount:(e.hitCount||0)+1}:e)):s

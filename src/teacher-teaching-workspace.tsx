@@ -17,7 +17,7 @@ import {artifactsFor,saveTeachingArtifact} from './learning-artifacts';
 import {knowledgeFor,knowledgeAvatarIds,addKnowledgeEntry,knowledgeRefreshSource,refreshKnowledgeEntry} from './personal-knowledge';
 import {avatarBlocked} from './avatar-moderation';
 import {useDialogKeyboard} from './use-dialog-keyboard';
-import {teachingScenes,teachingContext,teachingCoverageContext,isTeachingCoverageQuestion,teachingMessages,teachingQuote,commitTeachingTurn,commitTeachingStudioTurn} from './teaching-intelligence';
+import {teachingScenes,teachingContext,teachingImageTopicMatches,teachingCoverageContext,isTeachingCoverageQuestion,teachingMessages,teachingQuote,commitTeachingTurn,commitTeachingStudioTurn,commitCourseImageTurn} from './teaching-intelligence';
 import {isStudentPromptRequest,sanitizeCoverageReview,teachingIntent} from '../shared/teaching-format.mjs';
 import type {PrepDraftContext,TeachingContinuationContext,TeachingCoverageScope,TeachingPrompt,TeachingQuiz,TeachingResult} from './teaching-intelligence';
 import {teacherQuestions,saveQuestion} from './course-quiz';
@@ -38,7 +38,11 @@ import type {StudioKind,StudioOutput} from './studio-tasks';
 import {spendablePoints} from './wallet-allocation';
 import {persistEditorStore} from './local-persistence';
 import {contentBlocked} from './content-safety';
-import {removeChatAttachment} from './chat-attachments';
+import {copyChatAttachment,removeChatAttachment} from './chat-attachments';
+import {AttachmentView} from './chat-attachments';
+import type {ChatAttachment} from './chat-attachments';
+import {ChatImageGeneration} from './chat-image-generation';
+import {marketMediaIntent,marketMediaInput} from './market-media';
 import {requestTeachingAI} from './teaching-ai-client';
 import {teacherAIStudyInsightMultiScopePrompt as teacherAIStudyInsightPrompt} from './teacher-ai-study-insight';
 import {markdownToEditableHtml,editableHtmlToMarkdown} from './editable-markdown';
@@ -120,16 +124,24 @@ function parseGeneratedClassroomPrompts(value:string):StudentPrepPrompt[]{
   return legacy?{label:legacy[1].replace(/^\*\*|\*\*$/g,'').trim(),prompt:legacy[2].trim()}:{label:'',prompt:''};
  }).filter(item=>!!item.label&&!!item.prompt).slice(0,3);
 }
-function classroomPromptsForReply(result:TeachingResult|undefined,rawAnswer:string):StudentPrepPrompt[]{
+function splitClassroomPromptAnswer(prompt:string,answer=''):{prompt:string;answer:string}{
+ const enclosed=prompt.match(/\s*[（(【]\s*(?:教师)?参考答案\s*[:：]?\s*([\s\S]*?)\s*[）)】]\s*$/);
+ if(enclosed)return {prompt:prompt.slice(0,enclosed.index).trim(),answer:answer.trim()||enclosed[1].trim()};
+ const trailing=prompt.match(/\s*(?:教师)?参考答案\s*[:：]\s*([\s\S]+)$/);
+ if(trailing)return {prompt:prompt.slice(0,trailing.index).trim(),answer:answer.trim()||trailing[1].trim()};
+ return {prompt:prompt.trim(),answer:answer.trim()};
+}
+type ClassroomPromptDetails=StudentPrepPrompt&{answer?:string};
+function classroomPromptsForReply(result:TeachingResult|undefined,rawAnswer:string):ClassroomPromptDetails[]{
  const structured=result?.studentPrompts?.filter(item=>item&&typeof item.label==='string'&&typeof item.prompt==='string'&&item.label.trim()&&item.prompt.trim()).slice(0,3);
- if(structured?.length===3)return structured.map(item=>({label:item.label.trim(),prompt:item.prompt.trim()}));
+ if(structured?.length===3)return structured.map(item=>({label:item.label.trim(),...splitClassroomPromptAnswer(item.prompt,item.answer)}));
  const parsed=parseGeneratedClassroomPrompts(rawAnswer);
- return parsed.length===3?parsed:parseGeneratedClassroomPrompts(result?.answer||'');
+ return (parsed.length===3?parsed:parseGeneratedClassroomPrompts(result?.answer||'')).map(item=>({label:item.label,...splitClassroomPromptAnswer(item.prompt)}));
 }
 function classroomPromptDetailsForReply(result:TeachingResult|undefined,rawAnswer:string){
  const structured=result?.studentPrompts?.filter(item=>item&&typeof item.label==='string'&&typeof item.prompt==='string'&&item.label.trim()&&item.prompt.trim()).slice(0,3);
- if(structured?.length===3)return structured.map(item=>({label:item.label.trim(),prompt:item.prompt.trim(),answer:typeof item.answer==='string'?item.answer.trim():''}));
- return classroomPromptsForReply(result,rawAnswer).map(item=>({...item,answer:''}));
+ if(structured?.length===3)return structured.map(item=>({label:item.label.trim(),...splitClassroomPromptAnswer(item.prompt,typeof item.answer==='string'?item.answer:'')}));
+ return classroomPromptsForReply(result,rawAnswer).map(item=>({...item,answer:item.answer||''}));
 }
 type QuizReviewDraft={key:string;type:QuizType;point:string;question:string;options:string[];matchingLeft:string[];matchingRight:string[];blankAnswers:string[][];tolerance:number;correct:number;correctAnswers:number[];answer:string;explanation:string;material:string;sourceUnverified:boolean;selected:boolean;alreadySaved:boolean};
 function normalizedQuizQuestion(value:string){return value.toLocaleLowerCase().replace(/[\s\p{P}\p{S}]/gu,'')}
@@ -206,14 +218,16 @@ export function TeacherTeachingWorkspace({store,user,course,courses,onCourse,set
  const [classPickerOpen,setClassPickerOpen]=useState(false);
  const classPickerRef=useRef<HTMLDivElement>(null);
  const [feedback,setFeedback]=useState('');
+ const [courseImageRequest,setCourseImageRequest]=useState<{id:string;question:string;prompt:string;billingPrompt:string;hits:DocumentHit[];mode:string}|null>(null);
  const [reviewWorkId,setReviewWorkId]=useState<number|undefined>(),[reviewQueueOpen,setReviewQueueOpen]=useState(false);
  const [aiReviewDraft,setAIReviewDraft]=useState<{workId:number;sourceTime:number;grades:Record<string,{score:string;comment:string}>;overallComment:string}|null>(null);
  const [reviewBatch,setReviewBatch]=useState<{status:'idle'|'running'|'paused'|'done';total:number;completed:number;currentWorkId?:number}>({status:'idle',total:0,completed:0});
  const [interventionDraft,setInterventionDraft]=useState<{courseId:number;studentId:string;kind:'复习资料'|'定向答疑';material:string;message:string;point:string}|null>(null);
  const reviewBatchStopRef=useRef(false);
  const [toolsOpen,setToolsOpen]=useState(false),[focusTeaching,setFocusTeaching]=useState(false),[recentNoteId,setRecentNoteId]=useState<string|null>(null);
- const [studioPickerOpen,setStudioPickerOpen]=useState(false),[studioKind,setStudioKind]=useState<StudioKind>('记忆闪卡'),[studioInstructions,setStudioInstructions]=useState('');
+ const [studioPickerOpen,setStudioPickerOpen]=useState(false),[studioKind,setStudioKind]=useState<StudioKind>('记忆闪卡'),[studioInstructions,setStudioInstructions]=useState(''),[studioBackground,setStudioBackground]=useState<{kind:StudioKind;mode:typeof modes[number];status:'running'|'complete'|'failed';message:string}|null>(null);
  const [studioCardCount,setStudioCardCount]=useState(6);
+ const studioBackgroundRunning=useRef(false);
  const [freeStudioOpen,setFreeStudioOpen]=useState(false);
  const [avatarKnowledgeOpen,setAvatarKnowledgeOpen]=useState(false),[avatarKnowledgeTargetId,setAvatarKnowledgeTargetId]=useState(''),[avatarKnowledgeBaseId,setAvatarKnowledgeBaseId]=useState('');
  const [qaReviewLaunch,setQaReviewLaunch]=useState(0);
@@ -378,27 +392,27 @@ export function TeacherTeachingWorkspace({store,user,course,courses,onCourse,set
   return {files:files.filter((f):f is NonNullable<typeof f>=>!!f),unavailable:selected.filter(m=>!files.some(f=>f?.material===m))};
  }
  async function generateStudioInConversation(){
-  const selected=[...new Set(sources.filter(name=>course.materials.includes(name)))],instruction=studioInstructions.trim();
-  if(activeOperation.current||busy)return;
+  const selected=[...new Set(sources.filter(name=>course.materials.includes(name)))],instruction=studioInstructions.trim(),kind=studioKind,modeForResult=mode,cardCount=studioCardCount,courseForResult=course;
+  if(activeOperation.current||busy||studioBackgroundRunning.current)return;
   if(!selected.length){setFeedback('请先在左侧勾选课程资料，再生成 Studio 学习资源。');return}
-  const prompt=`请根据当前选中的课程资料制作${studioKind==='知识卡片与学习笔记'?'知识卡片':studioKind}${instruction?`。补充要求：${instruction}`:''}`;
+  const prompt=`请根据当前选中的课程资料制作${kind==='知识卡片与学习笔记'?'知识卡片':kind}${instruction?`。补充要求：${instruction}`:''}`;
   if(contentBlocked(latestStore.current,prompt,'对话输入')){setFeedback('补充要求未通过内容安全规则，请调整后再试。');return}
-  const token=++operation.current;activeOperation.current=true;keepTurnRunning.current=true;setBusy(true);setPendingTurn({question:prompt,mode:'Studio 创作'});setFeedback('正在依据已选资料生成并核对结构化成果…');
+  studioBackgroundRunning.current=true;setStudioBackground({kind,mode:modeForResult,status:'running',message:'已提交后台生成；你可以关闭此弹窗继续操作，完成后会自动保存到会话和教学产物。'});setStudioPickerOpen(false);setFeedback('');
   try{
-   const loaded=await loadSelected(token,selected);if(operation.current!==token)return;
+   const results=await Promise.all(selected.map(async material=>{const asset=courseForResult.materialAssets?.[material];if(!asset)return null;try{return {material,assetId:asset.id,sections:(await loadCourseFile(asset)).sections}}catch{return null}})),loadedFiles=results.filter((file):file is NonNullable<typeof file>=>!!file),unavailable=selected.filter(material=>!loadedFiles.some(file=>file.material===material));
+   const loaded={files:loadedFiles,unavailable};
    if(!loaded.files.length)throw Error('所选课程资料无法读取，请检查文件后重试。');
-    const current=latestStore.current,studioFiles=loaded.files.map(file=>({name:file.material,assetId:file.assetId,sections:file.sections})),generated=await generateStudentStudio(current,user,course.id,teachingScenes[mode],studioKind,studioFiles,crypto.randomUUID(),studioCardCount,[],instruction);
-   if(operation.current!==token)return;
+    const current=latestStore.current,studioFiles=loaded.files.map(file=>({name:file.material,assetId:file.assetId,sections:file.sections})),generated=await generateStudentStudio(current,user,courseForResult.id,teachingScenes[modeForResult],kind,studioFiles,crypto.randomUUID(),cardCount,[],instruction);
    const hits:DocumentHit[]=[];for(const card of generated.output.cards){const source=loaded.files.find(file=>file.material===card.source);if(!source)continue;const label=card.label||source.sections[0]?.label||'课程资料';if(!hits.some(hit=>hit.material===card.source&&hit.label===label))hits.push({material:card.source,assetId:source.assetId,label,excerpt:(card.evidence||card.text).slice(0,800)})}
-    const latest=latestStore.current,turnId=crypto.randomUUID();let next=commitTeachingStudioTurn(latest,user,{id:turnId,courseId:course.id,mode,question:prompt,hits,modelId:generated.model.id,modelFingerprint:JSON.stringify(generated.model),result:generated.result,studioOutput:generated.output});
+    const latest=latestStore.current,turnId=crypto.randomUUID();let next=commitTeachingStudioTurn(latest,user,{id:turnId,courseId:courseForResult.id,mode:modeForResult,question:prompt,hits,modelId:generated.model.id,modelFingerprint:JSON.stringify(generated.model),result:generated.result,studioOutput:generated.output});
     if(next===latest)throw Error('成果已生成，但课程权限、资料版本、模型配置或积分状态已变化，本次未保存。请核对后重试。');
-    const chat=next.personal[user.id]?.courseChats?.at(-1),artifactTitle=(course.name+' · '+(generated.output.kind==='知识卡片与学习笔记'?'知识卡片':generated.output.kind)).slice(0,120),artifactContent=studioOutputText(generated.output),artifactMaterials=[...new Set(hits.map(hit=>hit.material))],artifactVersions=Object.fromEntries(hits.map(hit=>[hit.material,hit.assetId]));
+    const chat=next.personal[user.id]?.courseChats?.at(-1),artifactTitle=(courseForResult.name+' · '+(generated.output.kind==='知识卡片与学习笔记'?'知识卡片':generated.output.kind)).slice(0,120),artifactContent=studioOutputText(generated.output),artifactMaterials=[...new Set(hits.map(hit=>hit.material))],artifactVersions=Object.fromEntries(hits.map(hit=>[hit.material,hit.assetId]));
     if(!chat)throw Error('成果已生成，但无法创建会话记录；本次未保存。请重试。');
-    next=saveTeachingArtifact(next,user,{sourceId:'reply:'+chat.time,artifactType:'教学内容',title:artifactTitle,content:artifactContent,courseId:course.id,materials:artifactMaterials,sourceVersions:artifactVersions,studio:generated.output});
-    if(!artifactsFor(next,user).some(item=>item.kind==='教学产物'&&item.sourceId==='reply:'+chat.time&&item.courseId===course.id&&item.studio?.kind===generated.output.kind))throw Error('成果已生成，但未能自动保存到教学产物；本次未保存，请检查资料后重试。');
-    persistEditorStore(next,latest);latestStore.current=next;setStore(next);setStudioPickerOpen(false);setStudioInstructions('');setHistoryLimit(20);setFeedback(loaded.unavailable.length?`Studio 成果已自动保存到教学产物并放入会话；${loaded.unavailable.length} 份资料无法读取，未纳入生成。`:'Studio 成果已自动保存到教学产物并放入当前会话。');
-  }catch(error){if(operation.current===token)setFeedback(error instanceof Error?error.message:'生成失败，请检查资料后重试。')}
-  finally{if(operation.current===token){keepTurnRunning.current=false;activeOperation.current=false;if(mounted.current){setBusy(false);setPendingTurn(null);setProgress(null)}}}
+    next=saveTeachingArtifact(next,user,{sourceId:'reply:'+chat.time,artifactType:'教学内容',title:artifactTitle,content:artifactContent,courseId:courseForResult.id,materials:artifactMaterials,sourceVersions:artifactVersions,studio:generated.output});
+    if(!artifactsFor(next,user).some(item=>item.kind==='教学产物'&&item.sourceId==='reply:'+chat.time&&item.courseId===courseForResult.id&&item.studio?.kind===generated.output.kind))throw Error('成果已生成，但未能自动保存到教学产物；本次未保存，请检查资料后重试。');
+    persistEditorStore(next,latest);latestStore.current=next;setStore(next);setStudioInstructions('');setHistoryLimit(20);const message=loaded.unavailable.length?`已完成并保存到当前会话和教学产物；${loaded.unavailable.length} 份资料无法读取，未纳入生成。`:'已完成并保存到当前会话和教学产物。';if(mounted.current){setStudioBackground({kind,mode:modeForResult,status:'complete',message});setFeedback('')}
+  }catch(error){if(mounted.current)setStudioBackground({kind,mode:modeForResult,status:'failed',message:error instanceof Error?error.message:'生成失败，请检查资料后重试。'})}
+  finally{studioBackgroundRunning.current=false}
  }
  function cancelReading(){if(quizBatchProgress?.running)quizBatchStopRef.current=true;operation.current++;keepTurnRunning.current=false;abortRef.current?.abort();activeOperation.current=false;setBusy(false);setBackgroundGenerating(false);setPendingTurn(null);setProgress(null);setFeedback(quizBatchProgress?.running?'已暂停本轮批量生成；未完成题型可单独重试。':'已停止等待，输入内容已保留。模型服务可能已处理请求。')}
  function citeSection(name:string,section?:{label:string;text:string}){
@@ -432,8 +446,8 @@ export function TeacherTeachingWorkspace({store,user,course,courses,onCourse,set
  function updateClassroomPrompt(index:number,field:'label'|'prompt',value:string){
   setCustomTeachingPrompts(current=>{const stored=current[teachingPromptKey]||[],rows=defaultAnswerPrompts.map((fallback,i)=>classroomPromptParts(stored[i]||fallback,i));const next=rows.map((row,i)=>i===index?{...row,[field]:value}:row);return {...current,[teachingPromptKey]:next.map(row=>`${row.label}|||${row.prompt}`)}});
  }
- function applyGeneratedClassroomPrompts(value:string|StudentPrepPrompt[]){
-  const prompts=Array.isArray(value)?value.filter(item=>item&&typeof item.label==='string'&&typeof item.prompt==='string').map(item=>({label:item.label.trim(),prompt:item.prompt.trim()})):parseGeneratedClassroomPrompts(value);
+ function applyGeneratedClassroomPrompts(value:string|ClassroomPromptDetails[]){
+  const prompts=Array.isArray(value)?value.filter(item=>item&&typeof item.label==='string'&&typeof item.prompt==='string').map(item=>({label:item.label.trim(),...splitClassroomPromptAnswer(item.prompt,item.answer)})):parseGeneratedClassroomPrompts(value).map(item=>({label:item.label,...splitClassroomPromptAnswer(item.prompt)}));
   if(prompts.length!==3){setFeedback('这次回复没有按三条快捷问题格式返回，请继续手动编辑右侧内容或重新生成。');return}
   setCustomTeachingPrompts(current=>({...current,[teachingPromptKey]:prompts.map(item=>`${item.label}|||${item.prompt}`)}));
   setFeedback('三条问题已填入右侧，正在同步到学生端；你也可以先在右侧修改。');
@@ -441,7 +455,23 @@ export function TeacherTeachingWorkspace({store,user,course,courses,onCourse,set
  async function send(inputQuestion?:string,inputMode?:typeof modes[number],qaRequest?:{question:string;requestIds:string[]},prepDraft?:PrepDraftContext,homeworkWorkId?:number):Promise<TeachingResult|undefined>{
   // Retrieve course material locally, then let the configured model compose
   // the response using those excerpts and any matching published answer.
-   const currentStore=latestStore.current,turnMode=inputMode||mode,q=(inputQuestion??question).trim(),isReviewTurn=turnMode==='学情分析'&&q.startsWith(reviewPromptPrefix),quizRevisionTargetCount=turnMode==='出题'?continuationContextRef.current?.quizzes?.length||0:0,isQuizRevision=quizRevisionTargetCount>0,turnRoute=resolveModelRoute(currentStore,user,teachingScenes[turnMode],course.id,true),draftContext=prepDraft||(turnMode==='备课'?prepDraftContextRef.current:undefined);
+   const currentStore=latestStore.current,turnMode=inputMode||mode,q=(inputQuestion??question).trim(),isReviewTurn=turnMode==='学情分析'&&q.startsWith(reviewPromptPrefix),quizRevisionTargetCount=turnMode==='出题'?continuationContextRef.current?.quizzes?.length||0:0,isQuizRevision=quizRevisionTargetCount>0,draftContext=prepDraft||(turnMode==='备课'?prepDraftContextRef.current:undefined);
+  if(marketMediaIntent(q)==='image-generation'){
+   if(activeOperation.current||!q)return;
+   if(contentBlocked(currentStore,q,'对话输入')){setFeedback('图片要求未通过内容安全规则，请调整后重试。');return}
+   if(!sources.length){setFeedback('课程模式下生成图片需要先选择课程资料。');return}
+   const token=++operation.current;activeOperation.current=true;keepTurnRunning.current=true;setBusy(true);setFeedback('正在检查图片要求与所选课程资料的关联…');
+   try{
+    const loaded=await loadSelected(token);if(operation.current!==token)return;
+    const hits=teachingContext(loaded.files,q,{maxChars:6500,maxHits:8,excerptChars:700,maxPerSection:3});
+    if(!hits.length||!teachingImageTopicMatches(q,hits)){setFeedback('课程模式只允许生成与当前课程资料相关的图片。所选资料没有找到这项图片内容的依据；请改成课程内主题，或切换到“自由对话”生成其他主题。');return}
+    const requestText=marketMediaInput(q)||q,evidence=hits.map(hit=>`【${hit.material} · ${hit.label}】${hit.excerpt}`).join('\n'),evidenceBudget=Math.max(0,1980-requestText.length),billingPrompt=`用户要求：${requestText}${evidenceBudget?`\n课程资料依据：\n${evidence.slice(0,evidenceBudget)}`:''}`;
+    setCourseImageRequest({id:crypto.randomUUID(),question:q,prompt:marketMediaInput(q)||q,billingPrompt,hits,mode:scene[turnMode]});setFeedback(loaded.unavailable.length?`已找到课程依据；另有 ${loaded.unavailable.length} 份资料无法读取。正在生成图片。`:'课程资料已匹配，正在生成图片…');
+   }catch(reason){if(mounted.current&&operation.current===token)setFeedback(reason instanceof Error?reason.message:'读取课程资料失败，请重试。')}
+   finally{if(operation.current===token){keepTurnRunning.current=false;activeOperation.current=false;if(mounted.current)setBusy(false)}}
+   return;
+  }
+  const turnRoute=resolveModelRoute(currentStore,user,teachingScenes[turnMode],course.id,true);
   if(turnRoute.modelId===undefined){if(inputQuestion||turnMode==='学情分析'||continuationContextRef.current){setFeedback(turnRoute.error||'当前没有可用的教学模型，请检查模型配置。');return}await sendLocal();return}
    const selectedModel=currentStore.models.find(m=>m.id===turnRoute.modelId),connection=selectedModel&&modelConnection(selectedModel);
    const rates=selectedModel&&modelPointRates(currentStore,selectedModel.id);
@@ -456,9 +486,9 @@ export function TeacherTeachingWorkspace({store,user,course,courses,onCourse,set
   activeOperation.current=true;keepTurnRunning.current=true;setBusy(true);setFeedback('');
   try{
    const loaded=turnMode==='学情分析'&&!isReviewTurn?{files:[],unavailable:[]}:await loadSelected(token);if(operation.current!==token)return;
-   const isCoverageCheck=turnMode==='备课'&&isTeachingCoverageQuestion(q),isStudentGuide=turnMode==='备课'&&isStudentLearningGuide(q),isContinuation=!!continuationContextRef.current,coverage=isCoverageCheck||isStudentGuide||turnMode==='备课'&&isContinuation?teachingCoverageContext(loaded.files):undefined,coverageScope:TeachingCoverageScope|undefined=coverage?.scope;
+   const isCoverageCheck=turnMode==='备课'&&isTeachingCoverageQuestion(q),isStudentGuide=turnMode==='备课'&&isStudentLearningGuide(q),isStudentPrompts=(turnMode==='答疑'||turnMode==='备课')&&isStudentPromptRequest(turnMode,q),isMaterialRevision=turnMode==='备课'&&teachingIntent('备课',q)==='material-revision',isContinuation=!!continuationContextRef.current,coverage=isCoverageCheck||isStudentGuide||isStudentPrompts||isMaterialRevision||turnMode==='备课'&&isContinuation||isReviewTurn?teachingCoverageContext(loaded.files):undefined,coverageScope:TeachingCoverageScope|undefined=turnMode==='备课'?coverage?.scope:undefined;
    const contextLimits=turnMode==='出题'?{maxChars:6000,maxHits:10,excerptChars:700,maxPerSection:3}:turnMode==='批阅'?{maxChars:5000,maxHits:8,excerptChars:700,maxPerSection:2}:turnMode==='答疑'?{maxChars:5500,maxHits:8,excerptChars:700,maxPerSection:2}:{maxChars:7500,maxHits:12,excerptChars:800,maxPerSection:4};
-   const matchedHits=turnMode==='学情分析'&&!isReviewTurn?[]:coverage?.hits||teachingContext(loaded.files,q,contextLimits),hits=matchedHits.length?matchedHits:isContinuation?teachingCoverageContext(loaded.files,contextLimits).hits:matchedHits;if(!hits.length&&(turnMode!=='学情分析'||isReviewTurn)){const readable=loaded.files.some(file=>file.sections.some(section=>section.text.trim()));setFeedback(readable?'没有找到与当前要求匹配的资料段落；请写明要修改的具体内容。':'所选资料没有可读取的原文，请检查文件。');return}
+   const matchedHits=turnMode==='学情分析'&&!isReviewTurn?[]:coverage?.hits||teachingContext(loaded.files,q,contextLimits),hits=matchedHits.length?matchedHits:isContinuation?teachingCoverageContext(loaded.files,contextLimits).hits:matchedHits;if(!hits.length&&(turnMode!=='学情分析'||isReviewTurn)){const readable=loaded.files.some(file=>file.sections.some(section=>section.text.trim()));setFeedback(isReviewTurn?'已选资料没有可读取的正文，暂时无法按课程资料生成复习计划。':readable?'没有找到与当前要求匹配的资料段落；请写明要修改的具体内容。':'所选资料没有可读取的原文，请检查文件。');return}
     const publishedQA=turnMode==='答疑'&&!citation?resolvePublishedCourseQA(currentStore,user,course.id,q):undefined;
    const studyInsightContext=turnMode==='学情分析'?studyInsightContextRef.current:undefined,studyInsightData=studyInsightContext?.data;
     const messages=teachingMessages(turnMode,q,hits,turnMode==='学情分析'&&!isReviewTurn?[]:visibleCourseChats(currentStore,user,course.id).filter(h=>h.mode===scene[turnMode]&&h.time>(clearedPageAt[turnMode]||0)&&h.sources.every(s=>sources.includes(s))),publishedQA?{question:publishedQA.qaRef.question,answer:publishedQA.answer}:undefined,draftContext,coverageScope,continuationContextRef.current,studyInsightData);
@@ -466,7 +496,7 @@ export function TeacherTeachingWorkspace({store,user,course,courses,onCourse,set
     const estimate=teachingQuote(messages,rates),wallet=currentStore.personal[user.id];
    const available=wallet?Math.min(wallet.points,spendablePoints(wallet.ledger)):0;
    if(available<estimate){setFeedback('可用积分不足，预计需 '+estimate.toFixed(4)+' 积分。');return}
-   const coveragePurpose=isStudentGuide?'将按章节整理课程资料片段，用于生成学生自学讲解。':isContinuation?'将把原课程资料和上一条 AI 回复一并交给模型继续处理。':'本次将检查';
+   const coveragePurpose=isStudentGuide?'将按章节整理课程资料片段，用于生成学生自学讲解。':isStudentPrompts?'将结合已选资料生成学生端快捷问题。':isMaterialRevision?'将结合上一条核查报告和已选资料修订内容。':isContinuation?'将把原课程资料和上一条 AI 回复一并交给模型继续处理。':'本次将检查';
    const coverageNotice=coverageScope?`${coveragePurpose} ${coverageScope.fileCount} 份可读取资料、${coverageScope.sectionCount} 个章节，发送 ${coverageScope.sentChunks}/${coverageScope.totalChunks} 个文本片段。${coverageScope.exhaustive?'本次已覆盖提取出的全部文本。':'资料较长，本次为均匀抽样，生成内容只能覆盖本次已提取的部分。'}${loaded.unavailable.length?`另有 ${loaded.unavailable.length} 份资料无法读取，未纳入本次生成。`:''}`:'';
    setQuestionPromptPickerOpen(false);if(!qaRequest)setQuestion('');setCitation(undefined);setPendingTurn({question:qaRequest?.question||q,mode:isReviewTurn?'AI 复习':turnMode});setProgress(null);setBackgroundGenerating(true);setFeedback(`${coverageNotice?coverageNotice+' ':''}预计消耗 ${estimate.toFixed(4)} 积分，实际按模型返回用量结算。AI 正在整理回复；内容较长时会自动续写，完成后显示并保存完整回复。`);
     const result=await requestTeachingAI(currentStore,user,course.id,selectedModel,turnMode,q,hits,messages,controller.signal,draftContext,coverageScope,studyInsightData,continuationContextRef.current);
@@ -577,6 +607,20 @@ export function TeacherTeachingWorkspace({store,user,course,courses,onCourse,set
   const next=removeLearningNote(store,user,note.id);if(next===store){notify('删除失败，请检查课程权限。');return}
   try{persistEditorStore(next,store);latestStore.current=next;setStore(next);setStudentMaterialPreviewId(id=>id===note.id?null:id);void Promise.all((note.attachments||[]).map(attachment=>removeChatAttachment(attachment.id)));notify('已撤回并删除转发资料。')}catch(e){notify(e instanceof Error?e.message:'保存失败，请重试')}
  }
+ async function forwardGeneratedImage(message:CourseChat){
+  const source=message.imageAttachment;if(!source)return;
+  const current=latestStore.current,existing=publishedMaterialsForTeacher(current,user,course.id).find(note=>note.chatSnapshot?.time===message.time&&note.attachments?.some(attachment=>attachment.id===source.id));
+  if(existing){notify('这张图片已经转发给学生。');return}
+  let attachment:ChatAttachment|undefined;
+  try{
+   attachment=await copyChatAttachment(source);
+   const classIds=[...new Set(selectedCoursesForScope.map(item=>item.classId))],studentScene:import('./identity').LearningMode=message.mode===scene['备课']?'课前预习':message.mode===scene['答疑']?'课堂答疑':message.mode===scene['批阅']?'作业辅导':message.mode===scene['出题']?'考前冲刺':'课后复习';
+   const topic=message.q.replace(/^帮我生成一张\s*/,'').replace(/的学习图片\s*$/,'').trim(),title=(course.name+' · '+(topic?topic+'学习图片':'课程学习图片')).slice(0,120);
+   const next=saveLearningNote(current,user,{title,content:'教师生成的课程学习图片。',courseId:course.id,classIds,attachments:[attachment],origin:'课程对话',chatSnapshot:message,publishedForStudents:true,studentScene,studentDisplayMode:'supplement'});
+   if(next===current){await removeChatAttachment(attachment.id);notify('转发失败，请检查课程与班级权限后重试。');return}
+   persistEditorStore(next,current);latestStore.current=next;setStore(next);notify(`图片已转发给${classIds.map(id=>store.classes.find(item=>item.id===id)?.name||id).join('、')}学生。`);
+  }catch(error){if(attachment)void removeChatAttachment(attachment.id);notify(error instanceof Error?error.message:'图片转发失败，请重试。')}
+ }
  function findDraftSourceChat(content:string,sourceId?:string,chatSnapshot?:import('./identity').CourseChat){
   const chats=store.personal[user.id]?.courseChats?.filter(item=>item.courseId===course.id)||[];
   if(chatSnapshot){const current=chats.find(item=>item.time===chatSnapshot.time);if(current)return current}
@@ -596,7 +640,7 @@ export function TeacherTeachingWorkspace({store,user,course,courses,onCourse,set
  }
  function revealDraftSourceChat(chat:import('./identity').CourseChat){const index=messages.findIndex(item=>item.time===chat.time);if(index>=0)setHistoryLimit(current=>Math.max(current,messages.length-index))}
  function editPublishedStudentNote(note:import('./learning-notes').LearningNote){
-  const materials=(note.sourceMaterials||[note.material||'']).filter(name=>name&&course.materials.includes(name)),content=note.content,title=note.title,sourceChat=findDraftSourceChat(content,undefined,note.chatSnapshot);
+  const materials=(note.sourceMaterials||[note.material||'']).filter(name=>name&&course.materials.includes(name)),content=note.attachments?.some(attachment=>/\.(png|jpe?g|gif|webp|bmp)$/i.test(attachment.name))&&note.content.startsWith('教师生成的课程学习图片。')?note.content.replace(/\n\s*生成请求：[\s\S]*$/,'').trim():note.content,title=note.title,sourceChat=findDraftSourceChat(content,undefined,note.chatSnapshot);
   if(sourceChat)revealDraftSourceChat(sourceChat);
   setDraftSources(materials);setSavedDraft({title,content,sources:materials,versions:note.sourceVersions||{},sourceId:'published-note:'+note.id,noteId:note.id,wasPublished:true,classIds:note.classIds,studentIds:note.studentIds,studentScene:learningNoteScene(note),studentPrompts:note.studentPrompts,...(note.studioOutput?{contentKind:'studio' as const,studioOutput:note.studioOutput,...(sourceChat?{chatTime:sourceChat.time}:{})}:sourceChat?{chatTime:sourceChat.time,contentKind:draftKindForChat(sourceChat,content)}:{})});setDraft({title,content});
  }
@@ -931,6 +975,7 @@ ${answers}`.slice(0,12000);
          {m.mode===scene['备课']&&m.teachingResult?.review&&<section className="teach-prep-review"><header><div><b>备课核查</b><span className={m.teachingResult.coverageComplete===false?'teach-prep-review-status is-pending':'teach-prep-review-status'}>{m.teachingResult.coverageComplete===false?'发现待完善项':'核查完成'}</span></div><small>仅核查本轮实际发送的资料，不会自动补齐</small></header><p className="teach-prep-review-summary">{coverageReviewSummary(m.teachingResult.answer||m.a,m.teachingResult.coverageComplete)}</p>{savedDraft?.chatTime===m.time&&draft&&savedDraft.contentKind==='review'?<details className="teach-prep-review-details" open><summary>编辑详细回答</summary><div ref={teachingReviewEditorRef} className="teach-prep-review-editable" contentEditable suppressContentEditableWarning role="textbox" aria-label="可直接编辑的备课核查详细回答" aria-multiline="true" onBlur={e=>changeDraft({...draft,content:editableHtmlToMarkdown(e.currentTarget)})}><ModelTestResponse text={draft.content} organize/></div></details>:<details className="teach-prep-review-details"><summary>查看详细回答与资料依据</summary><ModelTestResponse text={sanitizeCoverageReview(m.teachingResult.answer||m.teachingResult.review)} organize/></details>}</section>}
         {m.mode!==scene['备课']&&!!m.teachingResult?.quizzes.length&&<div className="teach-generated-list"><div className="teach-generated-head"><b>生成题目 · {m.teachingResult.quizzes.length} 道</b><button type="button" onClick={()=>openQuizReview(m.time)}>审核题目</button></div>{m.teachingResult.quizzes.map((q:TeachingQuiz,i:number)=><div className="teach-generated-item" key={i}><span><small>{q.type}</small>{i+1}. {q.question}</span><small>{savedQuizTexts.has(normalizedQuizQuestion(q.question))?'已加入题库':'待整理'}</small></div>)}</div>}
         {m.qaRequest&&<section className="teach-qa-review-inline"><header><div><b>学生疑问 · 审核后处理</b><small>核对上方标准答案和课程资料来源，确认后再向学生提供。</small></div></header><div className="teach-qa-student-question"><span>学生疑问</span><p>{m.qaRequest.question}</p></div>{m.qaRequest.requestIds.some(id=>store.courseQARequests?.some(row=>row.id===id&&!row.handledAt))?<div className="teach-qa-review-actions"><button type="button" onClick={()=>markReviewedQuestionHandled(m)}>只标记已处理</button><button type="button" className="primary" onClick={()=>publishReviewedQuestion(m)}>审核通过并启用答案</button></div>:<small className="teach-qa-review-done">此疑问已处理</small>}</section>}
+       {m.imageAttachment&&<><AttachmentView attachment={m.imageAttachment}/>{user.role==='教师端'&&<div className="teach-image-share-actions"><button type="button" className="primary" disabled={publishedStudentNotes.some(note=>note.chatSnapshot?.time===m.time&&note.attachments?.some(attachment=>attachment.id!==m.imageAttachment!.id&&attachment.name===m.imageAttachment!.name))} onClick={()=>void forwardGeneratedImage(m)}>{publishedStudentNotes.some(note=>note.chatSnapshot?.time===m.time)?'已转发给学生':'转发给学生'}</button><small>发布到当前选择的班级，学生可在学习来源中预览图片。</small></div>}</>}
        <div className="teach-answer-actions">
         {m.teachingResult&&<>
          {m.teachingResult.citations.map((h,i)=><button key={i} onClick={()=>setPreview({name:h.material,label:h.label})}>来源 {i+1} · {h.label}</button>)}
@@ -957,6 +1002,7 @@ ${answers}`.slice(0,12000);
       </div>
      </article>)}
      {qaPreview&&<section className="teach-qa-review-inline teach-qa-add-preview" aria-label="问答库内容预览"><header><div><b>加入课程问答库前预览</b><small>核对问题和标准答案；快捷问题会分别作为独立问答加入。</small></div><button type="button" onClick={()=>setQAPreview(null)}>关闭预览</button></header><div className="teach-qa-preview-list">{qaPreview.rows.map((row,index)=><article key={index}><label className="teach-qa-preview-select"><input type="checkbox" checked={row.selected} onChange={e=>setQAPreview(current=>current?{...current,rows:current.rows.map((item,i)=>i===index?{...item,selected:e.target.checked}:item)}:current)}/>加入第 {index+1} 条</label><label>问题<textarea rows={2} maxLength={300} value={row.question} onChange={e=>setQAPreview(current=>current?{...current,rows:current.rows.map((item,i)=>i===index?{...item,question:e.target.value}:item)}:current)}/></label><label>标准答案<textarea rows={4} maxLength={5000} value={row.answer} onChange={e=>setQAPreview(current=>current?{...current,rows:current.rows.map((item,i)=>i===index?{...item,answer:e.target.value}:item)}:current)}/></label></article>)}</div><footer><small>来源：{qaPreview.source}</small><div><button type="button" onClick={()=>setQAPreview(null)}>取消</button><button type="button" className="primary" disabled={!qaPreview.rows.some(row=>row.selected&&row.question.trim()&&row.answer.trim())||qaPreview.rows.some(row=>row.selected&&(!row.question.trim()||!row.answer.trim()))} onClick={saveTeachingQAPreview}>确认加入问答库</button></div></footer></section>}
+     {studioBackground&&<aside className={'teach-studio-background-status is-'+studioBackground.status} role="status" aria-live="polite"><div><b>{studioBackground.status==='running'?'Studio 后台生成中':studioBackground.status==='complete'?'Studio 生成完成':'Studio 生成失败'} · {studioBackground.kind}</b><span>{studioBackground.message}</span></div>{studioBackground.status==='complete'?<button type="button" onClick={()=>{setMode(studioBackground.mode);setShowAllModeHistory(false);setHistoryLimit(20);setStudioBackground(null)}}>查看生成结果</button>:studioBackground.status==='failed'?<button type="button" onClick={()=>{setStudioBackground(null);setStudioPickerOpen(true)}}>返回设置重试</button>:null}</aside>}
      {pendingTurn&&(showAllModeHistory||pendingTurn.mode===mode||pendingTurn.mode==='Studio 创作')&&<article className="teach-pending-turn" aria-live="polite"><small className="teach-message-meta">{pendingTurn.mode} · 已发送</small><p className="teach-question">{pendingTurn.question}</p><div className="teach-pending-answer">正在生成回复…</div></article>}
     </div>
     {qaScopeDialog&&<div className="teach-avatar-knowledge-backdrop" onMouseDown={event=>{if(event.target===event.currentTarget)setQAScopeDialog(null)}}><section className="teach-qa-scope-dialog" role="dialog" aria-modal="true" aria-label="选择问答适用范围" ref={qaScopeDialogRef}>
@@ -998,7 +1044,7 @@ ${answers}`.slice(0,12000);
     {continuationTime!==null&&<div className="teach-continue-context"><div><b>{continuationContextRef.current?.quizzes?.length?'继续修改这组题目':'继续处理这条 AI 回复'}</b><span>{continuationContextRef.current?.quizzes?.length?'已带入原题、答案和解析。直接在下方写修改条件，可点名题号；未点名的题会保留。':'已带入该回复与它使用的原资料。输入下一步要求后发送；你仍可调整左侧资料勾选。'}</span></div><button type="button" disabled={busy} onClick={cancelTeachingContinuation}>取消</button></div>}
     {aiReviewMode&&mode==='学情分析'&&<div className="teach-review-quickbar" aria-label="AI 复习快捷指令"><div><span>快捷指令</span><small>填入后可在输入框中继续修改，再发送给 AI</small></div><button type="button" disabled={busy||!sources.length} aria-pressed={question.startsWith(reviewPromptPrefix)} onClick={prepareReviewPrompt}><span className="teach-review-quick-icon" aria-hidden="true">AI</span><b>生成学生课后复习计划</b><small>仅依据已选课程资料</small><i aria-hidden="true">{question.startsWith(reviewPromptPrefix)?'✓':'＋'}</i></button></div>}
     <form onSubmit={e=>{e.preventDefault();submitComposer()}}><textarea ref={questionRef} aria-label="教学问题" placeholder={continuationContextRef.current?.quizzes?.length?'写下修改条件，可说明题号、难度、场景或答案要求':mode==='出题'&&questionPromptPickerOpen?'补充主题/场景，或直接写完整出题要求':backgroundGenerating?'可继续输入下一条教学问题':'输入教学问题或备课要求'} maxLength={mode==='批阅'?12000:2000} disabled={busy&&!backgroundGenerating||!!quizBatchProgress?.running} value={question} onChange={e=>{setQuestion(e.target.value);setFeedback('')}} onKeyDown={e=>{if((e.ctrlKey||e.metaKey)&&e.key==='Enter'&&!e.nativeEvent.isComposing){e.preventDefault();submitComposer()}}}/>
-     <div className="teach-compose-actions"><small>{mode==='出题'&&questionPromptPickerOpen?(question.trim()&&isNaturalQuizRequest(question.trim())?'已识别自然语言出题要求 · 将按完整指令生成':`${quizSelectedTypes.length} 种题型 · 每种 ${Math.min(quizCountPerType,quizPerTypeLimit)} 道 · 可补充主题，或直接写完整出题要求`):backgroundGenerating?'当前内容已发送 · 可继续输入，完成后发送下一条':mode==='学情分析'&&question.startsWith(reviewPromptPrefix)?'仅依据所选课程资料 · Ctrl/⌘ + Enter 发送':mode==='学情分析'?'学情分析 · Ctrl/⌘ + Enter 发送':sources.length?'结合所选课程资料 · Ctrl/⌘ + Enter 发送':'请先勾选课程资料'}</small><button className="primary" disabled={busy||!!quizBatchProgress?.running||(mode==='出题'&&questionPromptPickerOpen?(!quizSelectedTypes.length&&!isNaturalQuizRequest(question.trim())):!question.trim())||(mode!=='学情分析'&&!sources.length)}>{backgroundGenerating?'生成中…':quizBatchProgress?.running?'分题型生成中…':busy?'处理中…':mode==='出题'&&questionPromptPickerOpen?'生成题目':'发送'}</button></div></form>
+     <div className="teach-compose-actions"><small>{mode==='出题'&&questionPromptPickerOpen?(question.trim()&&isNaturalQuizRequest(question.trim())?'已识别自然语言出题要求 · 将按完整指令生成':`${quizSelectedTypes.length} 种题型 · 每种 ${Math.min(quizCountPerType,quizPerTypeLimit)} 道 · 可补充主题，或直接写完整出题要求`):backgroundGenerating?'当前内容已发送 · 可继续输入，完成后发送下一条':mode==='学情分析'&&question.startsWith(reviewPromptPrefix)?'仅依据所选课程资料 · Ctrl/⌘ + Enter 发送':mode==='学情分析'?'学情分析 · Ctrl/⌘ + Enter 发送':sources.length?'结合所选课程资料 · Ctrl/⌘ + Enter 发送':'请先勾选课程资料'}</small><div className="teach-compose-buttons"><button type="button" className="teach-generate-image-button" disabled={busy||!!quizBatchProgress?.running||!question.trim()||!sources.length} onClick={()=>{const text=question.trim();if(!text)return;const prompt=marketMediaIntent(text)==='image-generation'?text:'帮我生成一张'+text+'的学习图片';void send(prompt,mode)}}>生成图片</button><button className="primary" disabled={busy||!!quizBatchProgress?.running||(mode==='出题'&&questionPromptPickerOpen?(!quizSelectedTypes.length&&!isNaturalQuizRequest(question.trim())):!question.trim())||(mode!=='学情分析'&&!sources.length)}>{backgroundGenerating?'生成中…':quizBatchProgress?.running?'分题型生成中…':busy?'处理中…':mode==='出题'&&questionPromptPickerOpen?'生成题目':'发送'}</button></div></div></form>
     </section>}
      {workspaceMode==='教学模式'&&<section className="teach-panel teach-tools" aria-label="教学工具"><div className="teach-tools-heading"><h2>教学工具</h2><button type="button" onClick={()=>setToolsOpen(false)} aria-label="收起教学工具">×</button></div>
       <div className="teach-tool-section"><div className="teach-tool-section-heading"><h3>AI 教学辅助</h3><span>生成后在会话中处理</span></div>
@@ -1017,7 +1063,8 @@ ${answers}`.slice(0,12000);
     {!!notes.length&&<button onClick={()=>onTool('学习笔记',course.id)}>查看备课笔记 →</button>}
    </section>}
   </div>
-  <TeacherStudioPicker open={studioPickerOpen} busy={busy} courseName={course.name} mode={mode} selectedMaterials={sources.filter(name=>course.materials.includes(name))} kind={studioKind} cardCount={studioCardCount} onCardCount={setStudioCardCount} instructions={studioInstructions} onInstructions={setStudioInstructions} onClose={()=>setStudioPickerOpen(false)} onGenerate={()=>void generateStudioInConversation()}/>
+  {courseImageRequest&&<ChatImageGeneration key={courseImageRequest.id} store={store} user={user} setStore={setStore} courseId={course.id} prompt={courseImageRequest.prompt} billingPrompt={courseImageRequest.billingPrompt} onCancel={()=>setCourseImageRequest(null)} onGenerated={(attachment,settledStore)=>{const current=latestStore.current,next=commitCourseImageTurn(settledStore,user,{courseId:course.id,mode:courseImageRequest.mode,question:courseImageRequest.question,hits:courseImageRequest.hits,attachment});if(next===settledStore){void removeChatAttachment(attachment.id);setFeedback('图片已生成并结算，但课程资料版本或会话授权已变化，图片没有加入课程会话。');return}persistEditorStore(next,current);latestStore.current=next;setStore(next);setQuestion('');setFeedback('课程图片已加入当前会话。')}}/>}
+  <TeacherStudioPicker open={studioPickerOpen} busy={busy||studioBackground?.status==='running'} courseName={course.name} mode={mode} selectedMaterials={sources.filter(name=>course.materials.includes(name))} kind={studioKind} cardCount={studioCardCount} onCardCount={setStudioCardCount} instructions={studioInstructions} onInstructions={setStudioInstructions} onClose={()=>setStudioPickerOpen(false)} onGenerate={()=>void generateStudioInConversation()}/>
   {studyInsightOpen&&<div className="teach-avatar-knowledge-backdrop" onMouseDown={event=>{if(event.target===event.currentTarget)setStudyInsightOpen(false)}}><div className="teach-study-insight-dialog" role="dialog" aria-modal="true" aria-label="选择 AI 学情分析范围" ref={studyInsightDialog}><header><div><span>AI 教学辅助</span><h2>选择分析范围</h2><p>分析结果会带入会话输入框，发送前可以检查或修改。</p></div><button type="button" aria-label="关闭学情分析范围选择" onClick={()=>setStudyInsightOpen(false)}>×</button></header><div className="teach-study-insight-options"><button type="button" className={studyInsightTarget==='class'?'is-selected':''} aria-pressed={studyInsightTarget==='class'} onClick={()=>setStudyInsightTarget('class')}><span className="teach-study-insight-option-icon"><TeachIcon name="chart"/></span><span><b>班级分析</b><small>汇总当前已选班级的自测、成绩和复习记录</small></span><i>{studyInsightTarget==='class'?'已选择':'选择'}</i></button><button type="button" className={studyInsightTarget==='student'?'is-selected':''} aria-pressed={studyInsightTarget==='student'} onClick={()=>setStudyInsightTarget('student')}><span className="teach-study-insight-option-icon"><TeachIcon name="target"/></span><span><b>个人分析</b><small>仅分析一位学生的个人学习记录，不向模型发送姓名或学号</small></span><i>{studyInsightTarget==='student'?'已选择':'选择'}</i></button></div>{studyInsightTarget==='student'&&<label className="teach-study-insight-student-picker">选择学生<select value={studyInsightStudentId} onChange={event=>setStudyInsightStudentId(event.target.value)}><option value="">请选择学生</option>{activeStudents.map(id=>{const student=store.users.find(row=>row.id===id);return student?<option key={id} value={id}>{student.name}{student.studentNumber?` · ${student.studentNumber}`:''}</option>:null})}</select></label>}<div className="teach-study-insight-scope"><span>课程范围</span><b>{course.name}</b><span>班级范围</span><b>{selectedClasses.map(row=>row.name).join('、')||'当前课程授权班级'}</b></div><footer><small>分析只依据当前课程已有记录；样本不足时会标明证据有限。</small><button type="button" className="primary" disabled={studyInsightTarget==='student'&&!studyInsightStudentId} onClick={applyStudyInsightTarget}>带入会话</button></footer></div></div>}
   {avatarKnowledgeOpen&&<div className="teach-avatar-knowledge-backdrop" onMouseDown={event=>{if(event.target===event.currentTarget)setAvatarKnowledgeOpen(false)}}><div className="teach-avatar-knowledge-dialog" role="dialog" aria-modal="true" aria-label="选择分身知识库" ref={avatarKnowledgeDialog}><header><div><span>知识沉淀目标</span><h2>选择分身知识库</h2><p>设置保存目标后，教学内容可以直接写入对应知识库，无需再从列表中二次纳入。</p></div><button type="button" aria-label="关闭知识库选择" onClick={()=>setAvatarKnowledgeOpen(false)}>×</button></header>
    <div className="teach-avatar-knowledge-context"><span>当前课程</span><b>{course.name}</b><span>知识沉淀目标</span><b>{knowledgeTargetAvatar?.name||'尚未选择'}</b></div>

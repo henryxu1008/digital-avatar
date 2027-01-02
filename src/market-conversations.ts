@@ -25,6 +25,7 @@ import {productKnowledgeMatches} from './product-knowledge.ts';
 import {officialKnowledgeIssue,officialKnowledgeMatch} from './official-knowledge.ts';
 import {officialAvatarUnavailableReason} from './official-avatar-readiness.ts';
 import {captureInteractionMemory,recallInteractionMemory} from './interaction-memory.ts';
+import {captureOfficialInteractionMemory,officialInteractionMemoriesFor} from './official-interaction-memory.ts';
 
 export type VisitorAccount={id:string;name:string;credential?:VisitorCredential;profilePhoto?:string;status?:'启用'|'停用';createdAt?:string;points:number;ledger:{orderId:string;amount:number;time:string}[]};
 export type MarketPrincipal={userId:string}|{visitorId:string};
@@ -183,7 +184,7 @@ export function serviceTurnEstimate(s:Store,entry:MarketEntry,buyerId:string,inp
  const memories=entry.ownerId&&entry.avatarId!==undefined?[
   ...recallInteractionMemory(s,entry.ownerId,entry.avatarId,interactionGroupId?{groupId:interactionGroupId,participantId:buyerId}:{participantId:buyerId}),
   ...(!interactionGroupId&&entry.ownerId===buyerId?recallOwnServiceMemory(s,buyerId,entry.ownerId,entry.avatarId,sessionId):[])
- ].slice(0,3):policy.courseId!==undefined&&buyer?recallCourseMemory(s,buyer,policy.courseId):recallOwnServiceMemory(s,buyerId,entry.ownerId,entry.avatarId,sessionId);
+ ].slice(0,3):policy.courseId!==undefined&&buyer?recallCourseMemory(s,buyer,policy.courseId):entry.kind==='智能体'?officialInteractionMemoriesFor(s,product.id,buyerId):recallOwnServiceMemory(s,buyerId,entry.ownerId,entry.avatarId,sessionId);
  const answer=baseAnswer+(memories.length?'\n【该分身与当前互动对象的历史记忆】'+memories.map(m=>m.content).join('\n'):'');
  const inputTokens=estimateTokens(input+(memories.length?'\n'+memories.map(m=>m.content).join('；'):'')+(attached?'\n'+attached.excerpt:'')+(knowledge?'\n'+knowledge.text:'')),outputTokens=estimateTokens(answer);
  const {points,basePoints}=creatorCharge(policy,rates,inputTokens,outputTokens);
@@ -224,5 +225,6 @@ function consumeServiceTurn(s:Store,p:MarketPrincipal,entry:MarketEntry,buyerId:
  next={...next,marketConversations:[row,...(next.marketConversations||[]).filter(c=>c.id!==sessionId)]};
  if(entry.ownerId===buyerId&&entry.avatarId!==undefined&&courseId===undefined){const actor=activeUser(next,buyerId);if(actor)next=captureMarketMemory(next,actor,entry.avatarId,sessionId,row.messages[row.messages.length-2].id)}
  if(!interactionGroupId&&entry.ownerId&&entry.avatarId!==undefined){const other=activeUser(next,buyerId),visitorBuyer=next.visitorAccounts?.find(v=>visitorKey(v.id)===buyerId&&v.status!=='停用');if(other||visitorBuyer)next=captureInteractionMemory(next,{ownerId:entry.ownerId,avatarId:entry.avatarId,participantId:buyerId,participantName:other?.name||visitorBuyer!.name,kind:courseId===undefined?'普通会话':'课程学习',courseId,sourceRef:'market:'+sessionId+':'+row.messages[row.messages.length-2].id,question:input,answer})}
+ if(!entry.ownerId&&entry.kind==='智能体'){const other=activeUser(next,buyerId),visitorBuyer=next.visitorAccounts?.find(v=>visitorKey(v.id)===buyerId&&v.status!=='停用');if(other||visitorBuyer)next=captureOfficialInteractionMemory(next,product.id,buyerId,other?.name||visitorBuyer!.name,'market:'+sessionId+':'+row.messages[row.messages.length-2].id,input,answer)}
  return {...next,serviceUsage:[{id,sessionId,productId:product.id,productName:product.name,version:product.updatedAt,ownerId,buyerId,inputRate:rates.inputRate,outputRate:rates.outputRate,inputTokens,outputTokens,points,...(policy.pricingMode==='markup'?{basePoints,pricingMultiplier:policy.multiplier}:{}),commission,authorShare,platformRetained,commissionRate,commissionVersion,courseId,learningMode:courseId!==undefined?mode:undefined,assistantConfig,time,estimated:!external,modelProvider:external?(external.provider||'Grsai'):undefined,modelName:external?.model,fallbackFrom:external?.fallbackFrom,fallbackReason:external?.fallbackReason,requestMs:external?.requestMs},...(next.serviceUsage||[])]};
 }

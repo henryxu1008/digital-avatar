@@ -51,7 +51,32 @@
   align-items: center;
   gap: 8px;
 }
-.experiment-workspace .experiment-library-filters { align-items: flex-end; }
+.experiment-workspace .experiment-library-filters {
+  display: grid;
+  grid-template-columns: minmax(185px,1.2fr) minmax(145px,.9fr) minmax(185px,1.1fr) auto;
+  flex: 1 1 620px;
+  max-width: 780px;
+  margin-left: auto;
+  align-items: end;
+  gap: 8px;
+}
+.experiment-workspace .experiment-library-filters.experiment-result-filters {
+  grid-template-columns: minmax(185px,1.2fr) minmax(145px,.9fr) minmax(210px,1fr);
+  flex-basis: 560px;
+  max-width: 660px;
+}
+.experiment-workspace .experiment-library-filters :is(input,select) {
+  min-height: 38px;
+  border: 1px solid #dce0ea;
+  border-radius: 8px;
+  padding: 8px 12px;
+  background: #fff;
+  color: var(--exp-ink);
+  font-size: 13px;
+  box-sizing: border-box;
+}
+.experiment-workspace .experiment-library-filters > input { width: 100%; min-width: 0; box-sizing: border-box; }
+.experiment-workspace .experiment-library-filters > button { min-height: 38px; font-size: 13px; white-space: nowrap; }
 .experiment-workspace .experiment-filter-field {
   display: flex;
   flex-direction: column;
@@ -142,6 +167,8 @@
 .experiment-workspace .course-filters button { min-height: 38px; font-size: 13px; }
 .experiment-workspace .course-filters .experiment-class-options input { width: 15px; height: 15px; min-height: 15px; margin: 0; padding: 0; border: 0; border-radius: 3px; background: transparent; }
 .experiment-workspace .course-filters .experiment-class-options header button { min-height: 25px; font-size: 11px; }
+.experiment-workspace .experiment-library-filters .experiment-class-options input { width: 15px; height: 15px; min-height: 15px; margin: 0; padding: 0; border: 0; border-radius: 3px; background: transparent; }
+.experiment-workspace .experiment-library-filters .experiment-class-options header button { min-height: 25px; font-size: 11px; }
 .experiment-workspace .experiment-library-grid {
   grid-template-columns: repeat(auto-fill,minmax(min(100%,300px),1fr));
   gap: 16px;
@@ -347,6 +374,13 @@
   .experiment-workspace .course-list-toolbar { padding: 15px; }
   .experiment-workspace .course-filters { width: 100%; }
   .experiment-workspace .course-filters :is(input,select) { flex: 1 1 140px; min-width: 0; width: auto; }
+  .experiment-workspace .experiment-library-filters { flex-basis: 100%; max-width: none; margin-left: 0; grid-template-columns: repeat(2,minmax(0,1fr)); }
+  .experiment-workspace .experiment-library-filters.experiment-result-filters { grid-template-columns: repeat(2,minmax(0,1fr)); }
+  .experiment-workspace .experiment-library-filters .experiment-filter-field,
+  .experiment-workspace .experiment-library-filters > input,
+  .experiment-workspace .experiment-library-filters > button { min-width: 0; width: 100%; box-sizing: border-box; }
+  .experiment-workspace .experiment-library-filters .experiment-filter-field > select,
+  .experiment-workspace .experiment-library-filters .experiment-class-filter { min-width: 0; width: 100%; }
   .experiment-workspace .experiment-library-card { padding: 16px; }
 }
 @media (prefers-reduced-motion: reduce) {

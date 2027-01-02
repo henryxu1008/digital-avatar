@@ -28,7 +28,11 @@ export function OfficialCapabilities({store,agent,selfId,onChange}:{store:Store;
    <p>{g.description}</p>
    <div className="avatar-selected-summary avatar-resource-summary">{g.ids.length?g.ids.map(id=><span key={id}>{g.options.find(o=>o.id===id)?.name||'已失效的资源'}</span>):<small>暂未关联{g.kind}</small>}</div>
    <div className="actions"><button type="button" onClick={()=>setPicker(g.kind)}>选择{g.kind}</button></div>
-  </section>)}</div>
+  </section>)}<section className="avatar-feature avatar-interaction-memory">
+   <div className="avatar-capability-heading"><h2>互动记忆</h2><small>{agent.interactionMemoryEnabled?'已开启':'已关闭'}</small></div>
+   <p>开启后自动整理该官方分身与各互动对象的交流摘要，并在同一对象的后续会话中召回；不同对象的记忆相互隔离。关闭后停止新增与召回，已有记录仍可在记忆治理中查看和删除。</p>
+   <label className="avatar-memory-switch"><input type="checkbox" role="switch" aria-label="启用官方分身互动记忆" checked={agent.interactionMemoryEnabled===true} onChange={event=>onChange({interactionMemoryEnabled:event.target.checked})}/><span>启用互动记忆</span></label>
+  </section></div>
   {active&&<ResourcePicker key={active.kind} title={'选择'+active.kind} options={active.options} selected={active.ids} onClose={()=>setPicker(null)}
    onConfirm={ids=>{active.apply(ids);setPicker(null)}}/>}
  </>;
