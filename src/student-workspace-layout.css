@@ -75,7 +75,7 @@
  .student-workbench>.workbench.wb-focus{grid-template-columns:minmax(0,1fr)}
 }
 @media(max-width:1000px){
- .student-workbench .wb-studio-toggle,.student-workbench .wb-studio-close{display:none}
+ .student-workbench .wb-studio-toggle{display:none}
 }
 @media(max-width:720px){
  .student-workbench .wb-chat .response-markdown{font-size:14px}
