@@ -26,4 +26,3 @@ export function DownloadSchoolOriginal({asset,source}:{asset:MaterialAsset;sourc
  }
  return <><button type="button" onClick={()=>void download()} disabled={busy}>{busy?'正在核对原件…':'下载原件'}</button>{error&&<small role="alert">{error}</small>}</>;
 }
-

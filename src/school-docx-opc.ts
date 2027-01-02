@@ -49,4 +49,3 @@ export function verifyDocxParts(files:Record<string,Uint8Array>,measure:(bytes:U
   }
  }
 }
-

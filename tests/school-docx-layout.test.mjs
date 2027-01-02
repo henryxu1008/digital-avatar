@@ -27,4 +27,3 @@ test('optional layout refuses incomplete, unsupported or oversized material with
  assert.throws(()=>checkDocxLayoutPackage(new Uint8Array(12*1024*1024+1)));
  assert.doesNotThrow(()=>checkDocxLayoutPackage(wordLesson()));
 });
-

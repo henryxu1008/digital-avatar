@@ -10,4 +10,3 @@ export function docxSandbox(){
  const script=(v:string)=>'<script nonce="'+nonce+'">'+v.replace(/<\/script/gi,'<\\/script')+'\n</script>';
  return '<!doctype html><html><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src \'none\'; script-src \'nonce-'+nonce+'\'; style-src \'unsafe-inline\'; img-src data:; font-src \'none\'; connect-src \'none\'; object-src \'none\'; frame-src \'none\'; form-action \'none\'; base-uri \'none\'"><meta name="referrer" content="no-referrer"><style>html,body{margin:0;background:#eee;font-family:sans-serif}#paper{width:max-content;min-width:100%}.docx-wrapper{padding:8px!important}</style></head><body><main id="paper"></main>'+script(zip)+script(renderer)+script(runtime)+'</body></html>';
 }
-

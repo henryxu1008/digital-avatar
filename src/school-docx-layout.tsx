@@ -48,4 +48,3 @@ export function SchoolDocxLayout({asset,source,zoom,onClose}:{asset:MaterialAsse
  {html&&<iframe title="Word 版式预览" sandbox="allow-scripts" referrerPolicy="no-referrer" srcDoc={html} ref={frame} onLoad={()=>start.current?.()}/>}</>}
  </div>;
 }
-
