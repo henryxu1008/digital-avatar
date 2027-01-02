@@ -36,7 +36,7 @@ export function useSchoolAnswers(me:Me|undefined,id:number,open:boolean,set:Disp
     if(JSON.stringify(owner.courseChats)===JSON.stringify(courseChats))return store;
     return {...store,personal:{...store.personal,[me.userId]:{...owner,courseChats}}};
    });
-   return ok;
+   return ok&&(!exact||turns.some(t=>t.schoolDiscussionId===exact));
   };
   const refresh=()=>{
    watch?.abort();const guard=watch=new AbortController();

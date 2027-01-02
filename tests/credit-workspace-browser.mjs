@@ -17,7 +17,7 @@ try{
   s.personal[id]=emptyPersonal();
  }
  s=createCreditCode(s,activeUser(s,'A001'),{code:'CAMPUS-TEST',amount:5,kind:'赠送',limit:2,expiresAt:new Date(Date.now()+86400000).toISOString()});
- browser=await chromium.launch();const context=await browser.newContext({viewport:{width:1440,height:900}}),p=await context.newPage();
+ browser=await chromium.launch({channel:process.env.DIGITAL_AVATAR_BROWSER_CHANNEL});const context=await browser.newContext({viewport:{width:1440,height:900}}),p=await context.newPage();
  const errors=[];p.on('pageerror',e=>errors.push(e.message));
  await p.goto(origin);
  await p.evaluate(s=>{localStorage.setItem('digital-avatar-demo-v2',JSON.stringify(s));sessionStorage.setItem('digital-avatar-session-v2','A001')},s);

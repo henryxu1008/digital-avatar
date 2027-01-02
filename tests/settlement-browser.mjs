@@ -54,7 +54,7 @@ async function sendAndReadUsage(p,button,productId){
  return saved.serviceUsage[0];
 }
 try{
- browser=await chromium.launch();
+ browser=await chromium.launch({channel:process.env.DIGITAL_AVATAR_BROWSER_CHANNEL});
  for(const actor of [student,teacher]){
   const {context,p,errors}=await openAs(actor);
   // Empty rooms enter recent chats only after the user opens them.
