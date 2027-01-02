@@ -51,13 +51,13 @@ export function DeckGraphic({page}:{page:DeckPage}){
  </svg>
 }
 
-type Props={output:StudioOutput;source:(citation:SlideCitation)=>ReactNode;jumpTo?:{index:number}};
-export default function StudioDeck({output,source,jumpTo}:Props){
+type Props={output:StudioOutput;source:(citation:SlideCitation)=>ReactNode;jumpTo?:{index:number};sourcePrefix?:string};
+export default function StudioDeck({output,source,jumpTo,sourcePrefix}:Props){
  const result=useMemo(()=>{
-  try{return {pages:deckPages(output)}}catch(error){
+  try{return {pages:deckPages(output,sourcePrefix)}}catch(error){
    return {error:error instanceof Error?error.message:'课件排版失败'};
   }
- },[output]);
+ },[output,sourcePrefix]);
  const [index,setIndex]=useState(0),[full,setFull]=useState(false);
  useLayoutEffect(()=>{
   if(!jumpTo)return;

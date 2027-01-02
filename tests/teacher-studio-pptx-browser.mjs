@@ -17,7 +17,7 @@ test('saved teacher Studio PPTX matches every preview slide and refuses a change
  const origin='http://127.0.0.1:'+site.httpServer.address().port;
  const browser=await chromium.launch({channel:process.env.DIGITAL_AVATAR_BROWSER_CHANNEL||(process.platform==='win32'?'msedge':undefined)});
  const errors=[],devices=[],submissions=[],downloadReads=[];
- let readCase='',changeAfterFirst,subjectId;
+ let readCase='',changeAfterFirst,subjectId,heldRead;
  let closing=false;const pending=new Set();
  async function device(width){
   const p=await browser.newPage({viewport:{width,height:900},acceptDownloads:true,serviceWorkers:'block'});
@@ -48,6 +48,13 @@ test('saved teacher Studio PPTX matches every preview slide and refuses a change
      if(changeAfterFirst){
       assert.equal(res.status,200);
       const change=changeAfterFirst;changeAfterFirst=undefined;await change();
+     }
+     if(heldRead&&readCase==='closed'&&downloadReads.filter(r=>r.case==='closed').length===2){
+      const held=heldRead;assert.equal(res.status,200);
+      held.arrived.resolve();await held.release.promise;
+      try{return await route.fulfill({status:res.status,headers:{'content-type':res.headers.get('content-type')||'application/json'},body:bytes})}
+      catch(e){if(!held.dismissed||req.failure()?.errorText!=='net::ERR_ABORTED')throw e}
+      finally{held.done.resolve()}
      }
     }
     return route.fulfill({status:res.status,headers:{'content-type':res.headers.get('content-type')||'application/json'},body:bytes});
@@ -127,7 +134,7 @@ test('saved teacher Studio PPTX matches every preview slide and refuses a change
    const actual=[...xml.matchAll(/<p:sp>[\s\S]*?<\/p:sp>/gu)].map(m=>
     [...m[0].matchAll(/<a:t>([\s\S]*?)<\/a:t>/gu)].map(t=>unescape(t[1])).join('')).filter(Boolean);
    assert.deepEqual(actual.map(flat),shown.map(flat),'editable slide '+(i+1)+' must match the actual SVG preview in order');
-   assert.ok(flat(actual.join('')).includes(flat('来源：'+material+' · '+original.artifact.output.cards[0].label)));
+   assert.ok(flat(actual.join('')).includes(flat('教师整理稿 · V1；原生成出处：'+material+' · '+original.artifact.output.cards[0].label)));
    assert.ok(actual.some(s=>s===(i+1)+'/'+count));
    exported.push(...actual);
   }
@@ -136,6 +143,22 @@ test('saved teacher Studio PPTX matches every preview slide and refuses a change
   assert.ok(flat(exported.join('')).includes('##示例'));
   for(const line of body.split('\n'))assert.ok(flat(exported.join('')).includes(flat(line)));
   assert.equal(downloads,1);
+
+  // A successful, but delayed, final read belongs to the open detail.
+  // Dismiss the detail while that previously authorized reply is in flight.
+  readCase='closed';
+  heldRead={arrived:Promise.withResolvers(),release:Promise.withResolvers(),done:Promise.withResolvers(),dismissed:false};
+  await button(detail,'下载PPT').click();
+  await heldRead.arrived.promise;
+  await button(detail,'关闭详情').click();
+  await detail.waitFor({state:'detached'});
+  heldRead.dismissed=true;heldRead.release.resolve();await heldRead.done.promise;
+  await second.waitForTimeout(500);
+  assert.equal(downloads,1,'a late response cannot release a file after closing its detail');
+  assert.deepEqual(downloadReads.filter(r=>r.case==='closed').map(r=>r.status),[200,200]);
+  heldRead=undefined;readCase='';
+  await button(row,'查看').click();
+  await detail.getByText(title,{exact:true}).waitFor();
 
   readCase='stale';
   changeAfterFirst=async()=>{
@@ -152,7 +175,8 @@ test('saved teacher Studio PPTX matches every preview slide and refuses a change
   await button(detail,'关闭详情').click();
   await button(row,'查看').click();
   await detail.getByText('教师修改后的第二版',{exact:true}).waitFor();
-  await detail.getByText(/教师整理稿 · V2/).waitFor();
+  await detail.getByText('教师整理稿 · V2，原生成回执及出处未修改。',{exact:true}).waitFor();
+  await preview.locator('svg').getByText(/教师整理稿 · V2；原生成出处：/).waitFor();
 
   readCase='withdrawn';changeAfterFirst=()=>f.revise(1,true);
   await button(detail,'下载PPT').click();
@@ -165,13 +189,13 @@ test('saved teacher Studio PPTX matches every preview slide and refuses a change
   assert.equal(submissions.length,1);assert.equal(f.calls.length,1);
   assert.equal(Number(await f.redis(['GET','wallet:units:T001'])),998000);
   assert.deepEqual(errors,[]);
-  t.diagnostic('Saved version 1: '+count+' PPTX pages match browser SVG previews; no downloads after same-task revision change or original material withdrawal.');
+  t.diagnostic('Saved version 1: '+count+' PPTX pages match browser SVG previews; teacher attribution is visible on every slide; no download after closing detail, same-task revision change or original material withdrawal.');
  }catch(e){
   for(const p of devices)if(!p.isClosed())t.diagnostic((await p.locator('body').innerText()).slice(-4000));
   t.diagnostic('submissions='+submissions.length+' calls='+f.calls.length+' reads='+JSON.stringify(downloadReads)+' errors='+errors.join('|'));
   throw e;
  }finally{
-  closing=true;
+  closing=true;heldRead?.release.resolve();
   await browser.close();
   await Promise.allSettled([...pending]);
   await site.close();

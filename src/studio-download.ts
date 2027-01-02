@@ -1,11 +1,11 @@
 import type {StudioOutput} from './studio-tasks';
 
-export async function studioPresentationFile(title:string,output:StudioOutput,subject?:string){
+export async function studioPresentationFile(title:string,output:StudioOutput,options?:{subject?:string;sourcePrefix?:string}){
  const [{default:PptxGenJS},{deckPages},{buildPresentation,presentationBlob}]=await Promise.all([
   import('pptxgenjs'),import('./studio-deck-layout'),import('./studio-deck-pptx')
  ]);
- const deck=buildPresentation(PptxGenJS,title,deckPages(output));
- if(subject)deck.subject=subject;
+ const deck=buildPresentation(PptxGenJS,title,deckPages(output,options?.sourcePrefix));
+ if(options?.subject)deck.subject=options.subject;
  return presentationBlob(deck);
 }
 

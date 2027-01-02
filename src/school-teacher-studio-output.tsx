@@ -15,9 +15,10 @@ import {knowledgeAvatarIds} from './personal-knowledge';
 import {avatarBlocked} from './avatar-moderation';
 import {teacherStudioRead,teacherStudioList,teacherStudioSave} from './school-teacher-studio';
 const kindName=(s:string)=>s==='知识卡片与学习笔记'?'知识卡片':s;
+const teacherDeckSource=(revision:number)=>'教师整理稿 · V'+revision+'；原生成出处：';
 const message=(e:unknown)=>e instanceof Error?e.message:'未能核对原教师会话。';
 type Viewer={store:Store;user:User;setStore:Dispatch<SetStateAction<Store>>;notify:(s:string)=>void};
-function RecordBody({r,draft,editable=false,onChange,...viewer}:Viewer&{r:StudioRecord;draft?:TeacherStudioDraftFields;editable?:boolean;onChange?:(output:StudioOutput)=>void}){
+function RecordBody({r,draft,editable=false,onChange,savedVersion,...viewer}:Viewer&{r:StudioRecord;draft?:TeacherStudioDraftFields;editable?:boolean;savedVersion?:number;onChange?:(output:StudioOutput)=>void}){
  if(!r.artifact)return null;
  const name=viewer.store.courses.find(c=>c.id===r.plan.courseId)?.name||'课程',refs=r.plan.sourceRefs||[];
  const output=draft?teacherDraftOutput(draft,r.artifact.output):r.artifact.output;
@@ -25,7 +26,7 @@ function RecordBody({r,draft,editable=false,onChange,...viewer}:Viewer&{r:Studio
   title:draft?.title??(name+' · '+kindName(r.plan.kind)),courseName:name,courseId:r.plan.courseId,createdAt:r.artifact.createdAt,
   materials:refs.map(v=>v.material),sourceVersions:Object.fromEntries(refs.map(v=>[v.material,v.fileId])),
   content:output.cards.map(c=>c.heading+'：'+c.text).join('\n'),studio:output};
- return <StudioArtifactView {...viewer} item={item} preview editable={editable} onOutputChange={onChange}/>;
+ return <StudioArtifactView {...viewer} item={item} preview editable={editable} onOutputChange={onChange} deckSourcePrefix={savedVersion!==undefined?teacherDeckSource(savedVersion):undefined}/>;
 }
 function TeacherStudioResult({r,me,onContinue,...viewer}:Viewer&{r:StudioRecord;me:Me;onContinue:(r:StudioRecord)=>void}){
  const [edit,setEdit]=useState<{draft:TeacherStudioDraftFields;revision:number}|null>(null),[saving,setSaving]=useState(false),[warning,setWarning]=useState('');
@@ -143,7 +144,7 @@ function TeacherPptxDownload({r,me,courseName,notify}:Pick<Viewer,'notify'>&{r:S
    const live=await current(),draft=live.teacherDraft,original=live.artifact!.output;
    const title=draft?.title??(courseName+' · 课件PPT');
    const output=draft?teacherDraftOutput(draft,original):original;
-   const file=await studioPresentationFile(title,output,draft?'教师整理稿 · V'+draft.revision+'；原文出处保持不变，修改内容由教师核对。':undefined);
+   const file=await studioPresentationFile(title,output,draft?{subject:'教师整理稿 · V'+draft.revision+'；原文出处保持不变，修改内容由教师核对。',sourcePrefix:teacherDeckSource(draft.revision)}:undefined);
    // The server revalidates original material versions, school access,
    // owner and the saved revision after the asynchronous package build.
    await current();
@@ -172,6 +173,6 @@ export function SchoolTeacherStudioArtifacts({me,courses,onSource,...viewer}:Vie
  if(!courseId)return null;
  return <section aria-label="教师会话已保存成果"><h3>我的教学产物</h3><label>课程 <select value={courseId} onChange={e=>{setChoice(Number(e.target.value));setCursor(undefined);setView(undefined)}}>{allowed.map(c=><option value={c.id} key={c.id}>{c.name}</option>)}</select></label>
  {page.map(r=><p key={r.id}><b>{r.teacherDraftTitle??(allowed.find(c=>c.id===r.courseId)?.name+' · '+kindName(r.kind))}</b> · {new Date(r.createdAt).toLocaleString()} <button onClick={()=>setView(r.id)}>查看</button> <button onClick={()=>onSource(r.courseId,r.id)}>回到来源会话</button></p>)}
- {detail&&detail.id===view&&detail.plan.courseId===courseId&&page.some(r=>r.id===detail.id)&&<div role="region" aria-label="教师 Studio 成果详情"><h4>{detail.teacherDraft?.title??kindName(detail.plan.kind)}</h4><p>资料来源：{detail.plan.sourceRefs?.map(r=>r.material).join('、')}</p>{detail.teacherDraft&&<small>教师整理稿 · V{detail.teacherDraft.revision}，原生成回执及出处未修改。</small>}<RecordBody r={detail} draft={detail.teacherDraft} {...viewer}/>{detail.plan.kind==='课件PPT'&&<TeacherPptxDownload key={JSON.stringify([me.school,me.role,me.userId,detail.id,detail.digest,detail.teacherDraft?.revision])} me={me} r={detail} courseName={allowed.find(c=>c.id===courseId)?.name||'课程'} notify={viewer.notify}/>}<button onClick={()=>setView(undefined)}>关闭详情</button></div>}
+ {detail&&detail.id===view&&detail.plan.courseId===courseId&&page.some(r=>r.id===detail.id)&&<div role="region" aria-label="教师 Studio 成果详情"><h4>{detail.teacherDraft?.title??kindName(detail.plan.kind)}</h4><p>资料来源：{detail.plan.sourceRefs?.map(r=>r.material).join('、')}</p>{detail.teacherDraft&&<small>教师整理稿 · V{detail.teacherDraft.revision}，原生成回执及出处未修改。</small>}<RecordBody r={detail} draft={detail.teacherDraft} savedVersion={detail.teacherDraft?.revision} {...viewer}/>{detail.plan.kind==='课件PPT'&&<TeacherPptxDownload key={JSON.stringify([me.school,me.role,me.userId,detail.id,detail.digest,detail.teacherDraft?.revision])} me={me} r={detail} courseName={allowed.find(c=>c.id===courseId)?.name||'课程'} notify={viewer.notify}/>}<button onClick={()=>setView(undefined)}>关闭详情</button></div>}
  {loading&&<p role="status">正在读取本课程成果…</p>}{!loading&&!page.length&&!notice&&<p>本课程暂无已保存成果</p>}{notice&&<p role="status">{notice}</p>}{cursor&&<button onClick={()=>setCursor(undefined)}>返回最新</button>}{next&&<button onClick={()=>setCursor(next)}>下一页</button>}</section>;
 }
