@@ -1,8 +1,9 @@
 import {readPointer,recoveryScope,rememberPointer,forgetPointer,dismissPointer} from './recovery-pointer';
+import {schoolSession} from './school-session';
 import {marketWorkspace,workspaceKey,workspacePrincipal} from './market-workspace-data.ts';
 import {marketEnabled} from './service-market-route.ts';
-import {refreshMarket,useMarketCatalog,visitorCommand,useMarketRoomEdit} from './market-catalog.ts';
-import {purchase,waitForMarketTask} from './market-purchase.ts';
+import {refreshMarket,useMarketCatalog,visitorCommand,useMarketRoomEdit,readMarketRequestStatus,type MarketRequestStatus} from './market-catalog.ts';
+import {purchase,waitForMarketTask,acknowledgePurchase} from './market-purchase.ts';
 import {useServiceRetrieval} from './service-retrieval';
 import {ServiceReceipt} from './commerce-list';
 import {avatarHref,visitorHref} from './app-routes';
@@ -95,8 +96,10 @@ export function MarketConversation({store,setStore,platform,principal,entryKey,d
  const roomEdit=useMarketRoomEdit(store,principal,(id,change)=>setStore(s=>updateMarketConversation(s,principal,id,change)));
  const actor=unified&&workspacePrincipal(unified,principal);
  const scope=actor?recoveryScope('market',store.school?.school,actor.role,actor.sub,entryKey,requestedSession||'new'):undefined;
+ const currentScope=useRef(scope);currentScope.current=scope;
  const [unconfirmed,setUnconfirmed]=useState<{scope?:string;requestId:string;question:string}>();
  const [bound,setBound]=useState<{scope?:string;source?:string;id:string}>();
+ const [receiptFocus,setReceiptFocus]=useState<{scope:string;room:string;requestId:string;revision:number;total:number;after:number}>();
  const sessionId=bound&&bound.scope===scope&&bound.source===requestedSession?bound.id:requestedSession;
  const resolved=resolveMarketEntry(store,platform,entryKey,principal);
  const entry=resolved?.products.length?resolved:undefined;
@@ -126,28 +129,46 @@ export function MarketConversation({store,setStore,platform,principal,entryKey,d
  },[officialVisitor,catalogPresentation,platformManaged,localVoiceKey,store]);
  const publishedVoiceId=entry?.key.startsWith('service:platform:')?store.platformAgents?.find(a=>a.id===entry.products[0]?.skillId)?.voicePresetId:localVoice?.key===localVoiceKey?localVoice?.id:undefined;
  const publishedService=entry?.key.startsWith('service:platform:')?{id:entry.products[0].id,version:entry.products[0].updatedAt}:personalPublication?.service;
- const chatHistory=useChatWindow(store,selectedChat),conversation=chatHistory.current;
+ const chatHistory=useChatWindow(store,selectedChat,false,receiptFocus?.scope===scope?receiptFocus:undefined),conversation=chatHistory.current;
  const reader=useReplyReadAloud(chatHistory.playback,onVisitorLogin||(officialVisitor||catalogPresentation||platformManaged)&&!publishedVoiceId?{disabled:true}:publishedVoiceId&&publishedService?{publishedVoice:{presetId:publishedVoiceId,service:publishedService}}:undefined);
  const [text,setText]=useState(()=>initialText||drafts?.get(draftKey)?.text||''),[product,setProduct]=useState(()=>drafts?.get(draftKey)?.product||''),[notice,setNotice]=useState('');
  useEffect(()=>{
-  if(!scope||!unified)return;
+  if(!scope||!unified||!actor)return;
   const id=readPointer(scope);
   if(!id)return;
   const saved=unified.state.calls.find(row=>row.requestId===id&&workspaceKey(row)===entryKey);
-  if(!saved)return; // A missing recent row is neither a rejection nor permission to re-invoke.
-  if(saved.status==='revoked'||!unified.entries.some(e=>e.key===entryKey)||saved.archivedAt||
-    requestedSession&&!requestedSession.startsWith('draft:')&&saved.conversationId!==requestedSession){
-   forgetPointer(scope,id);return;
+  const life=new AbortController();
+  const signal=!unified.visitor&&schoolSession?schoolSession.guardRead(life.signal):life.signal;
+  function confirmed(row:Pick<MarketRequestStatus,'conversationId'|'requestId'|'id'|'version'|'status'|'revision'>,position?:MarketRequestStatus){
+   if(signal.aborted||currentScope.current!==scope||readPointer(scope)!==id)return;
+   if(row.status==='revoked'||!unified!.entries.some(e=>e.key===entryKey)||
+     requestedSession&&!requestedSession.startsWith('draft:')&&row.conversationId!==requestedSession){forgetPointer(scope,id!);return}
+   // A racing catalog refresh can precede the exact receipt's transaction.
+   // Let the next catalog snapshot provide the matching authorized room.
+   const current=unified!.state.calls.find(r=>r.conversationId===row.conversationId&&workspaceKey(r)===entryKey);
+   if(!current||current.revision!==row.revision||current.archivedAt)return;
+   if(position)setReceiptFocus({scope:scope!,room:row.conversationId,requestId:id!,revision:row.revision,total:position.total,after:position.after});
+   if(unconfirmed&&unconfirmed.scope===scope&&unconfirmed.requestId===id){
+    const original=unconfirmed.question;
+    setText(value=>value.trim()===original?'':value);setUnconfirmed(undefined);
+   }
+   setBound(old=>old?.scope===scope&&old?.id===row.conversationId?old:{scope,source:requestedSession,id:row.conversationId});
+   void acknowledgePurchase(actor!,row).catch(()=>{});
+   // Read-only recovery: never call purchase, resolve-invoke or a model.
+   if(row.status==='completed'||row.status==='failed'){forgetPointer(scope,id!);setNotice('已按原请求确认服务记录。')}
+   else if(row.status==='uncertain')setNotice('正在核对费用与结果，请勿重复提交。');
   }
-  if(unconfirmed?.scope===scope&&unconfirmed.requestId===id){
-   setText(value=>value.trim()===unconfirmed.question?'':value);setUnconfirmed(undefined);
-  }
-  setBound(old=>old?.scope===scope&&old?.id===saved.conversationId?old:{scope,source:requestedSession,id:saved.conversationId});
-  // Authoritative catalog polling already projects the server's task/result;
-  // do not call purchase, resolve-invoke or any model from this effect.
-  if(saved.status==='completed'||saved.status==='failed'){forgetPointer(scope,id);setNotice('已按原请求确认服务记录。')}
-  else if(saved.status==='uncertain')setNotice('正在核对费用与结果，请勿重复提交。');
- },[unconfirmed,unified,scope,entryKey,requestedSession]);
+  // Last turn is normally fully projected. Older turns or trimmed answers
+  // need the exact request's authorized history position, not a guess.
+  if(saved?.archivedAt){forgetPointer(scope,id);return}
+  if(saved&&unified.state.calls.find(r=>r.conversationId===saved.conversationId)===saved&&
+      (saved.status!=='completed'||typeof saved.answer==='string'))confirmed(saved);
+  else if(unified.entries.some(e=>e.key===entryKey))
+   void readMarketRequestStatus(unified,entryKey,id,signal).then(row=>confirmed(row,row)).catch(()=>{
+    if(!signal.aborted&&currentScope.current===scope&&readPointer(scope)===id)setNotice('上次请求尚未确认，请先核对原请求及服务记录。');
+   });
+  return()=>life.abort();
+ },[unconfirmed,unified,scope,entryKey,requestedSession,actor]);
  const [mediaConfirmText,setMediaConfirmText]=useState('');
  const [mode,setMode]=useState<LearningMode>(()=>drafts?.get(draftKey)?.mode||'课堂答疑');
  const [sources,setSources]=useState<string[]|undefined>(()=>drafts?.get(draftKey)?.sources);

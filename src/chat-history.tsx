@@ -36,15 +36,22 @@ function authorizedChat(store:Store,chat:Chat,info:NonNullable<ReturnType<typeof
  return ctx;
 }
 const pageSize=32;
-export function useChatWindow<T extends Chat>(store:Store,chat?:T,fresh=false){
+type MarketFocus={room:string;requestId:string;revision:number;total:number;after:number};
+export function useChatWindow<T extends Chat>(store:Store,chat?:T,fresh=false,focus?:MarketFocus){
  const info=chat&&chatProjection(chat);
  const revision=store.school&&chat&&'schoolRevision' in chat?chat.schoolRevision:undefined;
  const market=chat&&'principalId' in chat?marketWorkspace(store):undefined;
  const total=market?.state.calls.find(r=>r.conversationId===chat?.id)?.total;
  const count=total??(revision?revision-1:(info?.count??0)+(chat?.messages.length??0)-(info?.preview??0));
  const id=JSON.stringify([info?.owner,info?.kind,chat?.id]);
- const [selection,select]=useState({id,count,page:0});
- const page=selection.id===id&&selection.count===count?selection.page:0;
+ // Only use a server-authorized exact receipt's coordinates against its
+ // identical room revision/count. The normal pager may then be used freely.
+ const focused=focus&&market&&focus.room===chat?.id&&focus.total===count&&
+  market.state.calls.find(r=>r.conversationId===chat.id)?.revision===focus.revision?focus:undefined;
+ const focusKey=focused?.requestId;
+ const [selection,select]=useState({id,count,page:0,focusKey:undefined as string|undefined});
+ const page=selection.id===id&&selection.count===count&&selection.focusKey===focusKey?selection.page:
+  focused?Math.floor(focused.after/pageSize):0;
  const end=count-page*pageSize,start=Math.max(0,end-pageSize);
  const request=useMemo(()=>market&&chat&&total&&total>chat.messages.length?async(signal:AbortSignal)=>{
   const messages=await readMarketMessages(market,chat.id,start,end-start,signal);
@@ -101,9 +108,9 @@ export function useChatWindow<T extends Chat>(store:Store,chat?:T,fresh=false){
  const current=chat?{...chat,messages:recent} as T:undefined;
  const pages=Math.ceil(count/pageSize);
  const status=<><HistoryReadStatus {...history}/>{pages>1&&<div className="pagination">
-  <button type="button" disabled={start===0} onClick={()=>select({id,count,page:page+1})}>上一页</button>
+  <button type="button" disabled={start===0} onClick={()=>select({id,count,page:page+1,focusKey})}>上一页</button>
   <span>{pages-page} / {pages}</span>
-  <button type="button" disabled={!page} onClick={()=>select({id,count,page:page-1})}>下一页</button>
+  <button type="button" disabled={!page} onClick={()=>select({id,count,page:page-1,focusKey})}>下一页</button>
  </div>}</>;
  // Opening a page must not trigger automatic playback of a historical reply.
  const initial=useMemo(()=>!fresh&&info?.replyId?[{id:info.replyId,role:'assistant',text:''}]:[],[id]);

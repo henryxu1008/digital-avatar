@@ -15,10 +15,10 @@ try{
  const actor={sub:'visitor-'+randomUUID(),role:'访客端',permissions:['browse','invoke']};
  const product={id:'personal-'+randomUUID(),version:1,name:'原页测试服务',description:'答疑',state:'live',category:'高阶训练',
   capabilityNotice:'此版本仅支持文字输入与答复，图片、音频和视频生成暂不可用。',ownerId:'T001',ownerRole:'教师端',avatarName:'教师',inputRate:'1',outputRate:'2',audience:'public'};
- const events=[],requests=[],errors=[],probes=[],visits=new Set();
+ const events=[],requests=[],errors=[],probes=[],statusChecks=[],visits=new Set();
  const cutoff=new Date().toISOString(),historical=[];
  const reopened=Promise.withResolvers(),releaseReload=Promise.withResolvers();
- let interruptedId,priorReceipt;
+ let interruptedId,priorReceipt,oldReceipt;
  let call,charge,withdrawn=false,drop=true,interrupted=false;
  async function device(share=false){
   const p=await browser.newPage();
@@ -48,8 +48,22 @@ try{
      archivedAt:body.archived===undefined?call.archivedAt:body.archived?cutoff:null};
     return route.fulfill({json:{requestId:body.requestId,conversationId:call.conversationId,preferenceRevision:call.preferenceRevision}});
    }
+   if(body.action==='request-status'){
+    statusChecks.push(body.requestId);
+    assert.equal(body.id,product.id);assert.equal(body.version,product.version);
+    if(withdrawn||oldReceipt?.requestId!==body.requestId)return route.fulfill({status:404,json:{error:'不可用'}});
+    return route.fulfill({json:{id:product.id,version:product.version,requestId:oldReceipt.requestId,
+      taskId:oldReceipt.taskId,conversationId:oldReceipt.conversationId,status:'completed',revision:call.revision,total:68,after:66}});
+   }
    if(body.action==='room-history'){
     assert.equal(body.conversationId,call.conversationId);
+    if(oldReceipt){
+     assert.equal(body.revision,call.revision);
+     const messages=Array.from({length:68},(_,i)=>({id:'newer-'+i,role:i%2?'分身':'用户',text:'后续原文 '+i}));
+     messages[0]={id:oldReceipt.requestId,role:'用户',text:oldReceipt.question};
+     messages[1]={id:oldReceipt.taskId,role:'分身',text:oldReceipt.answer,usageId:oldReceipt.requestId};
+     return route.fulfill({json:{messages:messages.slice(body.start,body.start+body.size)}});
+    }
     assert.equal(body.revision,6);
     const messages=Array.from({length:34},(_,i)=>({id:'response-'+i,role:i%2?'分身':'用户',text:'跨页原文 '+i}));
     messages[33].text='停止等待后收到的结果';
@@ -252,12 +266,20 @@ try{
   const markers=()=>third.evaluate(()=>Object.entries(sessionStorage).filter(([k])=>k.startsWith('digital-avatar:receipt-v1:')));
   const seen=await markers();
   assert.ok(seen.some(([,v])=>JSON.parse(v).id===receipt.requestId));assert.ok(!JSON.stringify(seen).includes(receipt.question));
+  // The pending receipt has fallen entirely out of the recent purchase
+  // projection. Only the room's latest row remains; exact status locates
+  // the older reply on its existing authorized history page.
+  oldReceipt=receipt;
+  call={...receipt,requestId:randomUUID(),taskId:randomUUID(),question:'最新请求',answer:'最新答复',revision:68,total:68};
   try{await third.reload({waitUntil:'domcontentloaded'})}finally{releaseReload.resolve()}
   if(await third.getByRole('navigation',{name:'访客导航'}).waitFor().then(()=>third.getByLabel('会话消息').count())===0)await open(third);
   await third.getByText('刷新接回原回执',{exact:true}).last().waitFor();
   await third.waitForFunction(id=>!Object.entries(sessionStorage).some(([k,v])=>k.startsWith('digital-avatar:receipt-v1:')&&JSON.parse(v).id===id),receipt.requestId);
   assert.equal(requests.length,beforeRequests+1);assert.equal(probes.length,beforeProbe);
-  await third.close();
+  assert.ok(statusChecks.includes(receipt.requestId));
+  await third.getByRole('button',{name:'下一页',exact:true}).click();
+  await third.getByText('后续原文 4',{exact:true}).waitFor();
+  await third.close();oldReceipt=undefined;
   console.log('Original market workspace: retry, cursor, cross-device readback and withdrawal passed.');
  }catch(error){
   console.error(errors,(await first.locator('body').innerText()).slice(0,380));
