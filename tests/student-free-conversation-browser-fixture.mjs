@@ -2,7 +2,7 @@ import {existsSync} from 'node:fs';
 import {chromium} from 'playwright';
 import {createServer} from 'vite';
 
-export async function freeBrowser(t,f,{dropKnowledge=false,dropMemory=false}={}){
+export async function freeBrowser(t,f,{dropKnowledge=false,dropMemory=false,schoolTransport}={}){
  const site=await createServer({cacheDir:'node_modules/.vite-school-free-reply-'+(f.sub.startsWith('T')?'teacher':'student'),server:{host:'127.0.0.1',port:0,hmr:false},logLevel:'error'});
  await site.listen();t.after(()=>site.close());
  const origin='http://127.0.0.1:'+site.httpServer.address().port;
@@ -23,9 +23,10 @@ export async function freeBrowser(t,f,{dropKnowledge=false,dropMemory=false}={})
     return route.fulfill({response:result,body:html.replace('<head>','<head><meta name="school-login" content="oidc">')});
    }
    if(!path.startsWith('/api/'))return route.continue();
-   if(path==='/api/school/session')return route.fulfill({json:{authenticated:true,sessionTag:'free-test',expiresAt:Math.floor(Date.now()/1000)+600}});
+   if(path==='/api/school/session'&&!schoolTransport)return route.fulfill({json:{authenticated:true,sessionTag:'free-test',expiresAt:Math.floor(Date.now()/1000)+600}});
    if(path==='/api/school/changes')return route.fulfill({status:204});
    if(path==='/api/skill-gateway'&&req.method()==='POST'){
+    if(schoolTransport)return route.fulfill({status:503,json:{error:'Isolated browser fixture'}});
     const body=req.postDataJSON();
     if(body.action==='memory'){
      try{
@@ -36,12 +37,12 @@ export async function freeBrowser(t,f,{dropKnowledge=false,dropMemory=false}={})
     }
     if(body.action==='course-ai-studio-batch')return route.fulfill({json:{rows:[]}});
    }
-   if(!path.startsWith('/api/teaching/'))return route.fulfill({status:503,json:{}});
-   const forward=Object.fromEntries(Object.entries(headers).filter(([h])=>['content-type','x-teaching-format','x-teaching-actor','idempotency-key','x-part-sha256'].includes(h)));
+   if(!path.startsWith('/api/teaching/')&&!(schoolTransport&&path==='/api/school/session'))return route.fulfill({status:503,json:{}});
+   const forward=Object.fromEntries(Object.entries(headers).filter(([h])=>['content-type','x-teaching-format','x-teaching-actor','idempotency-key','x-part-sha256','x-school-session'].includes(h)));
    let response;
    try{
-    response=await fetch(f.api.origin+path+url.search,{method:req.method(),body:req.postDataBuffer()??undefined,headers:{
-     ...forward,origin:f.api.env.PLATFORM_ORIGIN,authorization:f.api.authorization(sub)}});
+    response=await fetch((schoolTransport?.origin||f.api.origin)+path+url.search,{method:req.method(),body:req.postDataBuffer()??undefined,headers:{
+     ...forward,origin:f.api.env.PLATFORM_ORIGIN,...(schoolTransport?schoolTransport.credentials(sub):{authorization:f.api.authorization(sub)})}});
    }catch{
     // The disposable server may close before the browser's last refresh.
     // A failed forward remains a failed read/write, never mock success.
