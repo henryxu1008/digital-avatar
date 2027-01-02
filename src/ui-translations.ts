@@ -4279,6 +4279,9 @@ PowerPoint 原始版式预览不可用，当前显示真实文件提取文本。
 分身当前已挂载、启用且对课程有权限的内容会自动带入；需要增删挂载时，请到「我的分身」管理。|Enabled content linked to this avatar and authorized for the course is included automatically. Manage linked content in My Avatars.
 条可用资料|available resources
 自动沿用|Use automatically
+个人记忆记录|Personal memory records
+仅查看和管理本人主动保存及已有的个人记忆。|Review and manage only your own saved and existing personal memories.
+课程学习记忆已停用|Course learning memory is retired
 保存到个人记忆|Save to personal memory
 保存到知识库|Save to knowledge base
 原问题会作为记忆标题，编辑后的回复会直接保存为记忆内容。|The original question becomes the memory title, and the edited reply is saved as the memory content.
