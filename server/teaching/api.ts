@@ -313,6 +313,10 @@ export function createTeachingApp(pool:Pool,authenticate:Auth,publicOrigin:strin
  const tasks='/courses/{courseId}/teacher-tasks';
  app.openapi(createRoute({method:'get',path:tasks,request:{headers,params:courseParams},responses:response(teacherTaskList)}),
   async c=>c.json(teacherTaskList.parse(await listTeacherTasks(pool,c.get('actor'),c.req.valid('param').courseId)),200));
+ app.openapi(createRoute({method:'get',path:tasks+'/{requestId}',request:{headers,params:courseParams.extend({requestId:z.uuid()})},responses:response(teacherTaskRow)}),
+  async c=>{const {courseId,requestId}=c.req.valid('param');const {items:[row]}=await listTeacherTasks(pool,c.get('actor'),courseId,requestId);
+   if(!row)fail(404,'教学资源不存在。');
+   return c.json(teacherTaskRow.parse(row),200)});
  app.openapi(createRoute({method:'post',path:tasks,request:{headers:write,params:courseParams,body:payload(teacherTaskInput)},responses:response(teacherTaskRow)}),
   async c=>c.json(teacherTaskRow.parse(await registerTeacherTask(pool,c.get('actor'),c.req.valid('param').courseId,c.req.valid('header')['idempotency-key'],c.req.valid('json'))),200));
  const reviews='/works/{workId}/review-requests';

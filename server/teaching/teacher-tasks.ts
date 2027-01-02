@@ -93,11 +93,11 @@ export function registerTeacherTask(pool:Pool,actor:Actor,courseId:number,id:str
   return view(row);
  });
 }
-export function listTeacherTasks(pool:Pool,actor:Actor,courseId:number){
+export function listTeacherTasks(pool:Pool,actor:Actor,courseId:number,id?:string){
  return inTransaction(pool,async c=>{
   await course(c,actor,courseId);
   const {rows}=await c.query<Row>(`SELECT ${fields} FROM teaching.teacher_task_refs WHERE iss=$1 AND teacher_id=$2 AND course_id=$3
-   ORDER BY created_at DESC,id DESC LIMIT 30`,[actor.iss,actor.sub,courseId]);
+   AND ($4::uuid IS NULL OR id=$4) ORDER BY created_at DESC,id DESC LIMIT 30`,[actor.iss,actor.sub,courseId,id??null]);
   const current=await editions(c,courseId,[...new Set(rows.flatMap(r=>r.sources.map(s=>s.edition)))]);
   return {items:rows.filter(r=>available(r.sources,current)).map(view)};
  });

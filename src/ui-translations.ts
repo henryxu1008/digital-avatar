@@ -1,4 +1,8 @@
 export const extraTranslations=`
+教师回答已变更或暂时无法读取，请关闭后刷新。|The teacher’s answer has changed or could not be loaded. Close this dialog and refresh.
+正在读取教师回答…|Loading the teacher’s answer…
+标准答案，可直接编辑|Reference answer, edit directly
+原任务不可访问或回执已过期。|The original task is unavailable or its receipt has expired.
 本机预览仅显示本人分身普通会话的可核对来源，不收集其他成员的发言。|The local preview shows only verifiable sources from your own avatar chats. Other participants’ messages are not collected.
 还没有互动记忆。开启后，仅记录本人分身普通会话的来源。|No interaction memories yet. When enabled, only references to your own avatar chats are saved.
 将整理后的问题和回复保存为私人笔记。|Save the edited question and reply as a private note.

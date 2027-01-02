@@ -43,6 +43,9 @@ test('teacher paperless tasks: shared registration, original gateway debit, inde
  const record=rows[0].data;
  assert.equal(rows[1].data.id,record.id);
  assert.equal((await request(owner,path)).data.items.length,1);
+ assert.deepEqual((await request(owner,path+'/'+record.id)).data,record);
+ assert.equal((await request('S001',path+'/'+record.id)).status,403);
+ assert.equal((await request(owner,'/courses/'+otherCourseId+'/teacher-tasks/'+record.id)).status,404);
  assert.equal((await request(owner,'/courses/'+otherCourseId+'/teacher-tasks')).data.items.length,0);
  assert.equal((await register(randomUUID(),{},'S001')).status,403);
  assert.equal((await register(randomUUID(),{sources:[{...refs[0],revision:2}]})).status,409);

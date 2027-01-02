@@ -13,6 +13,8 @@ const path=(n:number)=>'/courses/'+n+'/teacher-tasks';
 const scope=(me:Me,courseId:number,r:TeacherTask)=>({id:r.id,modelId:r.modelId,revision:r.revision,courseId,teacherTask:true,teachingActor:actorKey(me)});
 const updated=()=>window.dispatchEvent(new Event('school-teacher-tasks'));
 export const readTeacherTasks=(me:Me,n:number,signal:AbortSignal)=>request(path(n),teacherTaskList,me,signal);
+export const readTeacherTask=(me:Me,courseId:number,id:string,signal:AbortSignal)=>
+ request(path(courseId)+'/'+encodeURIComponent(id),teacherTaskRow,me,signal);
 function sourceRefs(course:Course,hits:DocumentHit[]){
  const refs=new Map<string,TeacherTaskInput['sources'][number]>();
  for(const hit of hits){

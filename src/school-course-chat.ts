@@ -46,7 +46,7 @@ export function useSchoolAnswers(me:Me|undefined,id:number,open:boolean,set:Disp
     if(pendingCourseTurn(me,id)?.id!==p.id)return true;
     let receipt;
     try{receipt=await request('/courses/'+id+'/chat-receipts/'+p.id,courseChatReceipt,me,signal)}
-    catch(e){if(e instanceof TeachingError&&[401,403].includes(e.status)){forgetCourseTurn(me,id,p.id);void load();return true}throw e}
+    catch(e){if(!signal.aborted&&e instanceof TeachingError&&[401,403].includes(e.status)){forgetCourseTurn(me,id,p.id);void load();return true}throw e}
     if(signal.aborted||receipt.state!=='complete')return false;
     selected=receipt.discussionId;
     if(!await load(selected)||signal.aborted)return false;

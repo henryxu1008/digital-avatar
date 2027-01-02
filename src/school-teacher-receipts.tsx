@@ -1,7 +1,7 @@
 import {useEffect,useRef,useState} from 'react';
 import type {Me} from '../shared/teaching-api.ts';
 import type {TeacherTask} from '../shared/teacher-tasks.ts';
-import {readTeacherReceipt,readTeacherTasks} from './school-teacher-tasks';
+import {readTeacherReceipt,readTeacherTask,readTeacherTasks} from './school-teacher-tasks';
 import {errorMessage,TeachingError} from './remote-teaching/client';
 import {CourseGatewayError} from './course-ai-gateway';
 import {forgetCourseTurn,observeCourseReceipt,pendingCourseTurn} from './school-course-pending';
@@ -40,12 +40,13 @@ export function SchoolTeacherReceipts({me,courseId}:{me:Me;courseId:number}){
     try{
      const {items}=await readTeacherTasks(me,courseId,signal);
      if(signal.aborted)return true;
-     setRows(items);const row=items.find(x=>x.id===resumeId&&!x.expired);
-     if(!row){forgetCourseTurn(me,courseId,resumeId);setMessage('原任务不可访问或回执已过期。');return true}
+     setRows(items);const row=items.find(x=>x.id===resumeId)??await readTeacherTask(me,courseId,resumeId,signal);
+     if(signal.aborted)return true;
+     if(row.expired||row.id!==resumeId){forgetCourseTurn(me,courseId,resumeId);setMessage('原任务不可访问或回执已过期。');return true}
      const result=await readTeacherReceipt(me,courseId,row,signal);
      if(signal.aborted)return true;
      show(result);if(result.state==='complete')forgetCourseTurn(me,courseId,resumeId);
-     return result.state!=='pending';
+     return result.state==='complete'||(result.state!=='pending'&&pendingCourseTurn(me,courseId)?.id!==resumeId);
     }catch(e){
      if(signal.aborted)return true;
      setRaw('');setMessage(errorMessage(e));

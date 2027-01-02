@@ -4,7 +4,7 @@ import {meSchema} from '../shared/teaching-api.ts';
 import type {QuizQuestion} from './course-quiz.ts';
 import {actorKey,request} from './remote-teaching/client.ts';
 import {editionQuestion,editionTargets,listEditions,saveEdition} from './school-editions.ts';
-import {readTeacherReceipt,readTeacherTasks} from './school-teacher-tasks.ts';
+import {readTeacherReceipt,readTeacherTask} from './school-teacher-tasks.ts';
 
 function ordered(value:unknown):unknown{
  if(Array.isArray(value))return value.map(ordered);
@@ -15,8 +15,8 @@ const equal=(a:unknown,b:unknown)=>JSON.stringify(ordered(a))===JSON.stringify(o
 // Teacher-reviewed drafts only. Stable item IDs let a partial batch resume;
 // never auto-enable a generated question or overwrite someone else's edit.
 export async function saveSchoolQuizDrafts(me:Me,courseId:number,operation:string,items:{index:number;question:QuizQuestion}[],signal:AbortSignal){
- const row=(await readTeacherTasks(me,courseId,signal)).items.find(r=>r.id===operation&&r.mode==='出题'&&!r.expired);
- if(!row||(await readTeacherReceipt(me,courseId,row,signal)).state!=='complete')throw Error('原出题任务或课程资料已失效，请重新核对。');
+ const row=await readTeacherTask(me,courseId,operation,signal);
+ if(row.id!==operation||row.mode!=='出题'||row.expired||(await readTeacherReceipt(me,courseId,row,signal)).state!=='complete')throw Error('原出题任务或课程资料已失效，请重新核对。');
  let saved=0;
  for(const {index,question} of items){
   signal.throwIfAborted();
