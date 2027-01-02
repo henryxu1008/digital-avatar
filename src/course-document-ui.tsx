@@ -17,6 +17,8 @@ import {loadCourseFile,openPdf,prepareCourseFile,discardCourseFile,releaseCourse
 import {locateStudioEvidence} from './studio-citation-location';
 import {materialReferenceCount} from './course-materials';
 import './course-library.css';
+import {DownloadSchoolOriginal,originalKey} from './school-original-controls';
+import {SchoolDocxLayout} from './school-docx-layout';
 import {useDialogKeyboard} from './use-dialog-keyboard';
 type Loaded=Awaited<ReturnType<typeof loadCourseFile>>;
 function PdfPage({doc,page,zoom,fitWidth,onError}:{doc:Loaded;page:number;zoom:number;fitWidth?:number;onError:(s:string)=>void}){
@@ -36,7 +38,8 @@ type LocateChapter=(doc:Loaded,asset:MaterialAsset,label:string,signal:AbortSign
 export function CourseDocumentPreview({course,name,onClose,onStudy,studyLabel,initialLabel,initialEvidence,locateChapter,archiveInfo,fitToWidth=false}:{course:Course;name:string;onClose:()=>void;onStudy?:(section?:{label:string;text:string})=>void;studyLabel?:string;initialLabel?:string;initialEvidence?:string;locateChapter?:LocateChapter;archiveInfo?:string;fitToWidth?:boolean}){
  const asset=course.materialAssets?.[name];const [loaded,setLoaded]=useState<Loaded|null>(null),[error,setError]=useState(''),[page,setPage]=useState(1),[zoom,setZoom]=useState(1),[loading,setLoading]=useState(true),[attempt,setAttempt]=useState(0);
  const previewDialog=useDialogKeyboard(true,onClose);
- const [textView,setTextView]=useState(false);
+ const [textView,setTextView]=useState(false),[wordLayout,setWordLayout]=useState(false);
+ const currentAsset=originalKey(asset);
  const [missingChapter,setMissingChapter]=useState(false);
  const body=useRef<HTMLDivElement>(null),[fitWidth,setFitWidth]=useState<number>();
  useEffect(()=>{
@@ -46,9 +49,9 @@ export function CourseDocumentPreview({course,name,onClose,onStudy,studyLabel,in
  },[fitToWidth]);
  useEffect(()=>{
   const controller=new AbortController(),{signal}=controller;
-  setLoaded(null);setError('');setPage(1);setZoom(1);setTextView(false);setMissingChapter(false);setLoading(true);
+  setLoaded(null);setError('');setPage(1);setZoom(1);setTextView(false);setWordLayout(false);setMissingChapter(false);setLoading(true);
   if(!asset){setLoading(false);setError('该资料尚未上传原文，请联系教师补充。');return}
-  loadCourseFile(asset).then(async doc=>{
+  loadCourseFile(asset,signal).then(async doc=>{
    signal.throwIfAborted();
    const index=initialLabel?doc.sections.findIndex(s=>s.label===initialLabel):0;
    if(initialEvidence){
@@ -66,9 +69,11 @@ export function CourseDocumentPreview({course,name,onClose,onStudy,studyLabel,in
   }).catch(e=>{if(!signal.aborted)setError(e instanceof Error?e.message:'文件读取失败')})
    .finally(()=>{if(!signal.aborted)setLoading(false)});
   return ()=>controller.abort();
- },[asset?.id,name,initialLabel,initialEvidence,locateChapter,attempt]);
+ },[currentAsset,name,initialLabel,initialEvidence,locateChapter,attempt]);
  const total=loaded?(loaded.pageCount||loaded.sections.length):0;const loc=materialLocation(course,name);const section=loaded?.sections[page-1];
  return <div className="overlay document-overlay" onClick={onClose}><div ref={previewDialog} className="modal document-modal" role="dialog" aria-modal="true" aria-label="课程资料预览" onClick={e=>e.stopPropagation()}><div className="modal-head"><div className="document-name"><h2>{name}</h2>{archiveInfo&&<p className="course-archive-badge">归档原文 · 只读 · {archiveInfo}</p>}<p className="muted">{course.name}{loc?' · '+loc.book+' / '+loc.chapter:''}{asset?.demo?' · 演示教材':''}</p></div><button aria-label="关闭预览" onClick={onClose}>×</button></div>
+ {asset?.school&&<div className="school-original-toolbar"><DownloadSchoolOriginal key={currentAsset} asset={asset} source={asset.school}/>
+ {loaded&&asset.kind==='docx'&&<button type="button" aria-pressed={wordLayout} onClick={()=>setWordLayout(v=>!v)}>{wordLayout?'查看提取文本':'查看 Word 版式'}</button>}</div>}
  {loaded&&<div className="document-toolbar">
  {total>1&&(asset?.kind==='xlsx'?<label>工作表 <select aria-label="选择工作表" value={page} onChange={e=>{setPage(Number(e.target.value));setError('')}}>{loaded.sections.map((s,i)=><option key={i} value={i+1}>{s.label}</option>)}</select></label>:<>
  <button aria-label={asset?.kind==='pptx'?'上一张':'上一页'} disabled={page<=1} onClick={()=>{setPage(p=>p-1);setError('')}}>‹</button>
@@ -77,10 +82,10 @@ export function CourseDocumentPreview({course,name,onClose,onStudy,studyLabel,in
  {fitToWidth&&asset?.kind==='pdf'&&<button type="button" aria-pressed={textView} onClick={()=>{setTextView(v=>!v);setError('')}}>{textView?'页面预览':'查看提取文本'}</button>}
  {total>1&&<span className="document-toolbar-divider"/>}<button aria-label="缩小" disabled={zoom<=.5} onClick={()=>setZoom(z=>Math.max(.5,z-.25))}>−</button><span>{Math.round(zoom*100)}%</span><button aria-label="放大" disabled={zoom>=2} onClick={()=>setZoom(z=>Math.min(2,z+.25))}>＋</button></div>}
  {loaded&&missingChapter&&<small role="status" className="document-preview-note">未能定位引用“{initialLabel}”，请在原文中核对。</small>}
- {loaded&&asset?.kind!=='pdf'&&asset?.kind!=='pptx'&&<small className="document-preview-note">真实文件的正文 / 数据预览，不保证原始版式；表格最多显示每个工作表前 2000 行、100 列。</small>}
+ {loaded&&!wordLayout&&asset?.kind!=='pdf'&&asset?.kind!=='pptx'&&<small className="document-preview-note">真实文件的正文 / 数据预览，不保证原始版式；表格最多显示每个工作表前 2000 行、100 列。</small>}
  {loaded&&asset?.kind==='xlsx'&&loaded.indexLimited&&<small className="document-preview-note" role="status">部分行或列超出解析范围，未纳入知识库检索。</small>}
  {loaded&&fitToWidth&&asset?.kind==='pdf'&&(textView||loaded.indexLimited)&&<small className="document-preview-note">{loaded.indexLimited?'文本索引仅覆盖前 200 页，完整原文仍可翻阅。':'知识库使用提取文本进行检索，扫描图片需先进行 OCR。'}</small>}
- <div ref={body} className="document-preview-body" aria-busy={loading}>{loading?<p className="muted">正在读取原文…</p>:error?<><p role="alert">{error}</p>{asset&&<button onClick={()=>setAttempt(n=>n+1)}>重新读取</button>}</>:loaded&&asset?.kind==='pdf'&&!textView?<PdfPage doc={loaded} page={page} zoom={zoom} fitWidth={fitWidth} onError={setError}/>:loaded&&asset?.kind==='pptx'?<div className="document-pptx-fallback"><p className="document-preview-note" role="status">PowerPoint 原始版式预览不可用，当前显示真实文件提取文本。</p>{section?<SectionContent section={section} zoom={zoom}/>:<p className="muted">当前幻灯片暂无可读取文本。</p>}</div>:section?.text.trim()||section?.rows?<SectionContent section={section} zoom={zoom}/>:<p className="muted">{textView?'此页没有可检索文本，可能是扫描图片或超出索引范围。':'暂无可读取内容'}</p>}</div>
+ <div ref={body} className="document-preview-body" aria-busy={loading}>{loading?<p className="muted">正在读取原文…</p>:error?<><p role="alert">{error}</p>{asset&&<button onClick={()=>setAttempt(n=>n+1)}>重新读取</button>}</>:loaded&&asset?.kind==='pdf'&&!textView?<PdfPage doc={loaded} page={page} zoom={zoom} fitWidth={fitWidth} onError={setError}/>:loaded&&wordLayout&&asset?.kind==='docx'&&asset.school?<SchoolDocxLayout key={currentAsset} asset={asset} source={asset.school} zoom={zoom}/>:loaded&&asset?.kind==='pptx'?<div className="document-pptx-fallback"><p className="document-preview-note" role="status">PowerPoint 原始版式预览不可用，当前显示真实文件提取文本。</p>{section?<SectionContent section={section} zoom={zoom}/>:<p className="muted">当前幻灯片暂无可读取文本。</p>}</div>:section?.text.trim()||section?.rows?<SectionContent section={section} zoom={zoom}/>:<p className="muted">{textView?'此页没有可检索文本，可能是扫描图片或超出索引范围。':'暂无可读取内容'}</p>}</div>
  {onStudy&&<div className="modal-actions"><button className="primary" disabled={!loaded||!!error||!!studyLabel&&!section?.text.trim()} onClick={()=>onStudy(section)}>{studyLabel||'AI学习'}</button></div>}</div></div>;
 }
 type Draft={courseId:number;rowKey?:string;original?:string;name:string;book:string;chapter:string;classIds:string[];file?:File;requiresFile?:boolean};

@@ -4215,6 +4215,14 @@ CSV 名单预览|CSV roster preview
 ＋ 从题库添加题目|＋ Add from question bank
 条，共|entries, total
 题库分页|Question bank pagination
+下载原件|Download original
+正在核对原件…|Verifying original…
+未能核对原件或访问权限，请重新打开资料。|Could not verify the file or your access. Reopen the material.
+查看 Word 版式|View Word layout
+Word 版式预览|Word layout preview
+此文件无法进行本地版式预览。可查看提取文本或下载原件。|Layout preview is unavailable for this file. View the extracted text or download the original.
+正在本机生成版式预览…|Preparing layout on this device…
+本地 Word 兼容预览；字体和分页可能与原应用不同。|Local Word-compatible preview. Fonts and pagination may differ from Word.
 PowerPoint 原始版式预览不可用，当前显示真实文件提取文本。|Native PowerPoint layout preview is unavailable. Showing text extracted from the original file.
 当前幻灯片暂无可读取文本。|This slide contains no readable text.
 资料列表按所选班级汇总；上传时可再次调整关联范围。|Materials are combined for the selected classes. You can adjust sharing when uploading.
