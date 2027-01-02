@@ -4249,4 +4249,30 @@ STUDIO 创作|Studio Creation
 暂无待批阅作业|No assignments awaiting review
 查看待批阅作业，生成建议后由教师审核并发布。|View assignments awaiting review. Generate suggestions for the teacher to review and publish.
 直接与平台模型交流。每条回复可保存到分身知识库供服务检索，或保存到个人记忆仅供自己使用。|Chat directly with a platform model. Save replies to the avatar knowledge base for service retrieval, or to personal memories for your own use.
+教师分享|Teacher shares
+· 发布版本 V|· Published version V
+· 教师整理稿 V|· Teacher draft V
+上一版本已不可见，重新发布需再次选择班级。|The previous version is no longer visible. Select the classes again to republish.
+关闭闪卡发布|Close flashcard publishing
+刷新版本|Refresh version
+发布前请确认卡片内容有权提供给所选学生。学生只收到教师确认的卡片标题、答案与已授权来源，不会收到原始个人输入、私有记忆或模型回执。班级或原资料权限变化时须重新核对发布。|Confirm that this flashcard content may be shared with the selected students before publishing. Students receive only the teacher-approved card titles, answers and authorized sources, not private input, private memories or model receipts. Review the publication again if class or source permissions change.
+尚未发布。|Not yet published.
+已保存整理稿 V|Saved draft V
+张答案|Card answer
+张问题|Card question
+当前分享版本 V|Current shared version V
+当前没有可分享此成果的教学班。|There are no classes currently eligible to receive this work.
+撤回后学生将无法查看此发布版本。确定撤回？|Students will no longer be able to view this version after withdrawal. Withdraw it?
+放弃尚未保存的闪卡编辑？|Discard unsaved flashcard edits?
+整理稿与原生成回执分别保存，仅发布确认的版本。|The draft and original generation receipt are saved separately. Only confirmed versions are published.
+本页暂无可查看的教师分享闪卡。|No teacher-shared flashcards are available on this page.
+校园教师分享|School teacher shares
+正在核对原成果…|Verifying the original work…
+正在核对教师分享…|Verifying the teacher's shared work…
+编辑、发布闪卡|Edit and publish flashcards
+编辑与发布闪卡|Edit and publish flashcards
+重新发布|Republish
+重新读取会覆盖尚未保存的编辑。|Reloading will replace unsaved edits.
+闪卡标题|Flashcard title
+需要先确认并保存编辑内容。|Confirm and save edits first.
 `;
