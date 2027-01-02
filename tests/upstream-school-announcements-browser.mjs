@@ -11,10 +11,10 @@ test('existing admin announcement editor publishes text to actual school recipie
  await vite.listen();t.after(()=>vite.close());
  const site='http://127.0.0.1:'+vite.httpServer.address().port;
  const browser=await chromium.launch({channel:process.env.DIGITAL_AVATAR_BROWSER_CHANNEL||(!existsSync(chromium.executablePath())&&process.platform==='win32'?'msedge':undefined)});
- const errors=[],devices=[];
+ const errors=[],devices=[],net=new Map();
  async function device(sub,role,section,mobile=false){
   const page=await browser.newPage({viewport:mobile?{width:390,height:844}:{width:1210,height:840},serviceWorkers:'block'});
-  devices.push(page);page.setDefaultTimeout(20000);page.on('pageerror',e=>errors.push(e.message));
+  devices.push(page);net.set(page,{});page.setDefaultTimeout(20000);page.on('pageerror',e=>errors.push(e.message));
   await page.route('**/*',async route=>{
    const r=route.request(),u=new URL(r.url());
    if(u.origin!==site)return route.abort();
@@ -24,8 +24,14 @@ test('existing admin announcement editor publishes text to actual school recipie
    if(u.pathname==='/api/school/changes')return route.fulfill({status:204});
    if(!u.pathname.startsWith('/api/teaching/'))return route.fulfill({status:503,json:{}});
    assert.equal(r.headers()['x-school-session'],'notice-test');
+   const gate=net.get(page);
+   if(r.method()==='GET'&&u.pathname.endsWith('/workspace-announcements')){
+    if(gate.pause)await gate.pause;
+    if(gate.fail)return route.fulfill({status:503,json:{error:'school-announcements-test-offline'}});
+   }
    const headers=Object.fromEntries(Object.entries(r.headers()).filter(([k])=>['content-type','idempotency-key','x-teaching-actor','x-teaching-format'].includes(k)));
    const res=await fetch(school.origin+u.pathname+u.search,{method:r.method(),body:r.postDataBuffer()??undefined,headers:{...headers,origin:school.env.PLATFORM_ORIGIN,authorization:school.authorization(sub,role==='管理端'?{permissions:['products:operate']}:{})}});
+   if(gate.old&&u.pathname.endsWith('/me')&&res.ok){const me=await res.json();delete me.campusAnnouncements;return route.fulfill({json:me})}
    return route.fulfill({status:res.status,body:await res.text(),contentType:'application/json'});
   });
   await page.goto(site+'/#/'+encodeURIComponent(role)+'/'+encodeURIComponent(section));return page;
@@ -53,7 +59,30 @@ test('existing admin announcement editor publishes text to actual school recipie
  await btn(inbox2,'刷新公告').click();await inbox2.getByText('时间更新到六点',{exact:true}).waitFor();await waitRead(2);
  await btn(row,'停用').click();await btn(admin.getByRole('dialog',{name:'确认公告操作'}),'确认停用').click();await row.getByText('已停用',{exact:true}).waitFor();
  await btn(inbox2,'刷新公告').click();await inbox2.getByText('暂无平台公告',{exact:true}).waitFor();
- assert.equal(await inbox2.getByRole('heading',{name:'今晚实验室开放'}).count(),0);assert.deepEqual(errors,[]);
+ assert.equal(await inbox2.getByRole('heading',{name:'今晚实验室开放'}).count(),0);
+ // A real database page boundary: one new audience revision removes the only item on the cursor page.
+ const iss=school.env.SKILL_SESSION_ISSUER;
+ await school.pool.query(`INSERT INTO teaching.school_announcement_versions(iss,id,version,actor_id,request_id,status,audience,title,content,created_at)
+  SELECT $1,gen_random_uuid(),1,'A001',gen_random_uuid(),'已发布','学生端','分页公告 '||n,'正文',now()-n*interval '1 second' FROM generate_series(1,101) n`,[iss]);
+ await btn(inbox2,'刷新公告').click();await btn(inbox2,'下一页').click();
+ await inbox2.getByRole('heading',{name:'分页公告 101',exact:true}).waitFor();
+ const {items:[old]}=(await school.request('S001','/workspace-announcements?page=2')).data;
+ const changed=await school.request('A001','/workspace-announcements',{overrides:{permissions:['products:operate']},body:{
+  id:old.id,expectedVersion:1,status:'已发布',title:old.title,content:old.content,audience:'教师端'}});
+ assert.equal(changed.status,200);await btn(inbox2,'刷新公告').click();
+ await inbox2.getByRole('heading',{name:'分页公告 1',exact:true}).waitFor();
+ assert.equal(await btn(inbox2,'上一页').count(),0);
+ const channel=net.get(second);let release;
+ channel.pause=new Promise(r=>release=r);await btn(inbox2,'刷新公告').click();
+ await inbox2.getByText('正在读取本校公告…',{exact:true}).waitFor();
+ assert.equal(await inbox2.getByText('暂无平台公告',{exact:true}).count(),0);
+ channel.fail=true;channel.pause=undefined;release();await inbox2.getByRole('alert').waitFor();
+ assert.equal(await inbox2.getByText('暂无平台公告',{exact:true}).count(),0);
+ channel.fail=false;await btn(inbox2,'刷新公告').click();await inbox2.getByRole('heading',{name:'分页公告 1',exact:true}).waitFor();
+ channel.old=true;await second.reload();await second.getByRole('button',{name:'消息通知',exact:true}).filter({visible:true}).click();
+ const legacy=second.getByRole('dialog',{name:'消息通知'});await legacy.getByRole('button',{name:/平台公告/}).click();
+ await legacy.getByText('正式公告暂不可用，不显示演示记录。',{exact:true}).waitFor();assert.equal(await legacy.getByText('暂无平台公告',{exact:true}).count(),0);
+ assert.deepEqual(errors,[]);
  }catch(e){for(const p of devices)t.diagnostic((await p.locator('body').innerText()).slice(-900));t.diagnostic(JSON.stringify(errors));throw e}
  finally{try{await Promise.all(devices.map(p=>p.unrouteAll({behavior:'wait'})))}finally{await browser.close()}}
 });

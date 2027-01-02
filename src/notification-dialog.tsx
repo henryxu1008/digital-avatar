@@ -25,7 +25,7 @@ function ReadItem({item,reads,onRead,children}:{item:NotificationVersion;reads:R
  },[item.key,item.version,read]);
  return <article ref={ref} className="notification-item">{children}</article>;
 }
-export function NotificationDialog({teaching,teachingNotices,announcements,reads,onRead,onReadAll,onClose,teachingTarget,schoolBoard}:{schoolBoard?:{page:number;total:number;unread:number;error?:string;refresh:()=>void;changePage:(p:number)=>void};teaching:string[];teachingNotices?:(Notice&{className:string;authorName:string})[];announcements:PlatformAnnouncement[];reads:Record<string,string>;onRead:(item:NotificationVersion)=>void;onReadAll:(items:NotificationVersion[])=>void|Promise<void>;onClose:()=>void;teachingTarget?:number}){
+export function NotificationDialog({teaching,teachingNotices,announcements,reads,onRead,onReadAll,onClose,teachingTarget,schoolBoard,schoolUnavailable}:{schoolUnavailable?:boolean;schoolBoard?:{page:number;total:number;unread:number;pending:boolean;ready:boolean;error?:string;refresh:()=>void;changePage:(p:number)=>void};teaching:string[];teachingNotices?:(Notice&{className:string;authorName:string})[];announcements:PlatformAnnouncement[];reads:Record<string,string>;onRead:(item:NotificationVersion)=>void;onReadAll:(items:NotificationVersion[])=>void|Promise<void>;onClose:()=>void;teachingTarget?:number}){
  const teachingItems=teachingNotices?.map(n=>teachingVersion(n.id))||[],platformItems=announcements.map(platformVersion);
  const teachingUnread=unreadNotificationCount(teachingItems,reads),pageUnread=unreadNotificationCount(platformItems,reads),platformUnread=schoolBoard?.unread??pageUnread;
  const [category,setCategory]=useState<'teaching'|'platform'>(()=>teachingTarget!==undefined?'teaching':platformUnread?'platform':teachingUnread?'teaching':announcements.length||!teaching.length?'platform':'teaching');
@@ -42,12 +42,13 @@ export function NotificationDialog({teaching,teachingNotices,announcements,reads
    <div className="notification-layout">
     <nav className="notification-nav" aria-label="通知类别">
      <button aria-pressed={category==='teaching'} onClick={()=>select('teaching')}>教学通知 {teachingUnread>0&&<span>{teachingUnread}</span>}</button>
-     <button aria-pressed={category==='platform'} onClick={()=>select('platform')}>平台公告 {platformUnread>0&&<span>{platformUnread}</span>}</button>
+     <button aria-pressed={category==='platform'} onClick={()=>select('platform')}>平台公告 {schoolUnavailable||schoolBoard&&!schoolBoard.ready?<span aria-label="公告未读数尚未确认">…</span>:platformUnread>0&&<span>{platformUnread}</span>}</button>
     </nav>
     <section ref={content} key={category} className="notification-content" aria-label={category==='teaching'?'教学通知':'平台公告'}>
      <div className="notification-content-head"><h3>{category==='teaching'?'教学通知':'平台公告'}</h3>
       {(category==='teaching'?teachingUnread:pageUnread)>0&&<button onClick={markAll}>{schoolBoard&&category==='platform'&&schoolBoard.total>100?'本页全部标为已读':'全部标为已读'}</button>}</div>
-     {category==='platform'&&schoolBoard&&<div>{schoolBoard.error&&<span role="alert">{schoolBoard.error} </span>}<button onClick={schoolBoard.refresh}>刷新公告</button>{schoolBoard.total>100&&<><button disabled={schoolBoard.page===1} onClick={()=>schoolBoard.changePage(schoolBoard.page-1)}>上一页</button>{schoolBoard.page}/{Math.ceil(schoolBoard.total/100)}<button disabled={schoolBoard.page*100>=schoolBoard.total} onClick={()=>schoolBoard.changePage(schoolBoard.page+1)}>下一页</button></>}</div>}
+     {category==='platform'&&schoolUnavailable&&<p role="status">正式公告暂不可用，不显示演示记录。</p>}
+     {category==='platform'&&schoolBoard&&<div>{schoolBoard.pending&&<span role="status">正在读取本校公告… </span>}{schoolBoard.error&&<span role="alert">{schoolBoard.error} </span>}<button onClick={schoolBoard.refresh}>刷新公告</button>{schoolBoard.total>100&&<><button disabled={schoolBoard.page===1} onClick={()=>schoolBoard.changePage(schoolBoard.page-1)}>上一页</button>{schoolBoard.page}/{Math.ceil(schoolBoard.total/100)}<button disabled={schoolBoard.page*100>=schoolBoard.total} onClick={()=>schoolBoard.changePage(schoolBoard.page+1)}>下一页</button></>}</div>}
      {feedback&&<p className="notification-feedback" role="status">{feedback}</p>}
      {category==='teaching'?(teachingNotices?.length?teachingNotices.map(n=><ReadItem item={teachingVersion(n.id)} reads={reads} onRead={onRead} key={n.id}>
        <h4 data-notice-id={n.id}>{n.title||'教学通知'}</h4><small>{n.className} · 发布人 {n.authorName}</small>{n.createdAt&&<time dateTime={n.createdAt}>{new Date(n.createdAt).toLocaleString()}</time>}
@@ -56,7 +57,7 @@ export function NotificationDialog({teaching,teachingNotices,announcements,reads
       (orderedAnnouncements.length?orderedAnnouncements.map(a=><ReadItem item={platformVersion(a)} reads={reads} onRead={onRead} key={a.id}>
        <h4>{a.title}</h4>{a.publishedAt&&<time dateTime={a.publishedAt}>{new Date(a.publishedAt).toLocaleString()}</time>}
        <p>{a.content}</p>{a.media?.map(m=><AnnouncementMediaView key={m.id} item={m}/>)}
-      </ReadItem>):<p className="notification-empty">暂无平台公告</p>)}
+      </ReadItem>):schoolUnavailable||schoolBoard&&!schoolBoard.ready?null:<p className="notification-empty">暂无平台公告</p>)}
     </section>
    </div>
   </div>

@@ -1,5 +1,6 @@
 export const extraTranslations=`
 公告状态已更新|Announcement status updated
+公告未读数尚未确认|Announcement unread count not confirmed
 刷新公告|Refresh announcements
 发布本校文字公告。受众按当前学校身份核对，停用后不再推送。|Publish school text announcements. Current school roles determine access; deactivated announcements are withdrawn.
 本校尚未接入版本公告发布和已读回执；本机演示公告不会向师生发布。|School announcements and read receipts are not connected. Local demo announcements are not published to teachers or students.
