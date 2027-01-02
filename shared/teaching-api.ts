@@ -58,6 +58,7 @@ const course=z.strictObject({
   disclosure:z.enum(['practice','retest','feedback','legacy']).optional()})),
 });
 export const meSchema=z.strictObject({
+ personalLanguage:z.literal(true).optional(),
  permissions:z.array(z.string()).optional(),
  routingTargets:z.strictObject({
   people:z.array(z.strictObject({id:z.string(),name:z.string(),role:z.enum(['学生端','教师端'])})),

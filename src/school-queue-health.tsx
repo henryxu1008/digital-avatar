@@ -36,6 +36,6 @@ export function SchoolQueueHealth({store,user,revision=0}:{store:Store;user:User
  return <section>{bar('学校服务队列',<button onClick={()=>bump(n=>n+1)}>刷新队列</button>)}
  <p>当前学校各实例共享的数据库计数，不是全站 API 请求数。后台每分钟采样一次。</p>
  {s?<><small>{Date.now()-Date.parse(s.sampledAt)>180000?'历史样本，当前状态未知':'最近采样'} · {date(s.sampledAt)}</small>
- {info([['等待超过 5 分钟的调用',s.blocked],['结果待核对',s.uncertain],['未送达的服务发布',s.delivery],['超过 24 小时未处理的运营记录',s.overdue]])}</>:
+ {info([['等待超过 5 分钟的调用',s.blocked],['结果待核对',s.uncertain],['超期或多次重试仍未送达的服务发布',s.delivery],['超过 24 小时未完结且无更新的运营记录',s.overdue]])}</>:
  <p role="status">{!v?'正在读取学校队列…':v.error?'学校队列不可用：'+v.error:'尚无后台采样，不能判断队列状态。'}</p>}</section>;
 }

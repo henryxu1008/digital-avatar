@@ -40,6 +40,7 @@ import {applyRuntimeSettings} from './runtime-settings';
 import {getPlatformBrand} from './platform-brand';
 import {PlatformBrandMark,brandName} from './platform-brand-mark';
 import './admin-accounts.css';
+import {SchoolLanguage} from './school-language';
 import {LanguageSwitch} from './language-switch';
 import {useLanguage,translate,applyDefaultLanguage} from './i18n';
 import {PersonalSettings} from './personal-settings';
@@ -296,7 +297,7 @@ function PersistentApp(){
    icon.type=brand.logo?(brand.logo.match(/^data:([^;]+)/)?.[1]||'image/png'):'image/svg+xml';
   }
  },[store.platformBrand,uiLanguage]);
- useEffect(()=>{applyDefaultLanguage(getPlatformBrand(store).defaultLanguage)},[store.platformBrand?.defaultLanguage]);
+ useEffect(()=>{if(!store.school)applyDefaultLanguage(getPlatformBrand(store).defaultLanguage)},[!!store.school,store.platformBrand?.defaultLanguage]);
  const [issue,setIssue]=useState(blocked.current);
  const [recovery,setRecovery]=useState(0);
  const allowUnload=useRef(false),restoreInput=useRef<HTMLInputElement>(null);const [restoreError,setRestoreError]=useState('');
@@ -486,7 +487,8 @@ function App({store,setStore,commitStore,recovery,activate}:AppStoreProps&{activ
    {(staff||visitor)&&selected&&<section className="ticket-market-chat"><button onClick={()=>setTicketChat('')}>关闭会话</button><MarketConversation key={selected.key} store={store} setStore={setStore} platform={featuredAgents} principal={staff&&user?{userId:user.id}:{visitorId:visitor!.id}} entryKey={selected.key}/></section>}</>;
  }
  if(!user)return <><LanguageSwitch/><Login key={entry} store={store} role={entry} onRole={chooseEntry} onLogin={signIn} onRegister={signUp} error={error}/><a className="visitor-login-link" href={visitorHref()}>访客登录</a></>;
- return <Workspace key={user.id} store={store} user={user} setStore={setStore} commitStore={commitStore} recovery={recovery} onLogout={signOut}/>;
+ const workspace=<Workspace key={user.id} store={store} user={user} setStore={setStore} commitStore={commitStore} recovery={recovery} onLogout={signOut}/>;
+ return store.school?<SchoolLanguage key={JSON.stringify([store.school.school,user.id,user.role])} me={store.school}>{workspace}</SchoolLanguage>:workspace;
 }
 function Workspace({store:inputStore,user,setStore,commitStore,recovery,onLogout}:AppStoreProps&{user:User;onLogout:()=>void}){
  const store=useMarketCatalog(inputStore,user.id,setStore);

@@ -128,7 +128,7 @@ function StatusConfirm({announcement,status,onCancel,onConfirm}:{announcement:Pl
 export function AnnouncementsPanel({store,user,setStore,notify,leaveGuard}:Props){
  const [editor,setEditor]=useState<{draft:Draft;view:boolean}|null>(null),[filter,setFilter]=useState('全部'),[query,setQuery]=useState('');
  const [action,setAction]=useState<{item:PlatformAnnouncement;status:'已发布'|'已停用'|'删除'}|null>(null);
- const rows=announcementsFor(store,user),shown=rows.filter(a=>(filter==='全部'||a.status===filter)&&[a.title,a.content].join(' ').toLowerCase().includes(query.trim().toLowerCase()));
+ const rows=store.school?[]:announcementsFor(store,user),shown=rows.filter(a=>(filter==='全部'||a.status===filter)&&[a.title,a.content].join(' ').toLowerCase().includes(query.trim().toLowerCase()));
  function open(a?:PlatformAnnouncement,view=false){setEditor({draft:a?{...a,media:a.media||[]}:blank(),view})}
  function commit(next:Store){
   persistEditorStore(next,store);setStore(next);
@@ -143,10 +143,10 @@ export function AnnouncementsPanel({store,user,setStore,notify,leaveGuard}:Props
   notify(action.status==='已发布'?'公告已发布':action.status==='删除'?'草稿已删除':'公告已停用');setAction(null);
  }
  return <section className="announcement-panel">
-  <div className="announcement-toolbar"><div className="announcement-title"><div className="announcement-heading-icon"><Icon kind="notice"/></div><div><h2>公告列表 <span>{rows.length}</span></h2><p>发布版本更新，师生可在消息通知中查看。</p></div></div><button className="primary" onClick={()=>open()}>＋ 新增公告</button></div>
+  <div className="announcement-toolbar"><div className="announcement-title"><div className="announcement-heading-icon"><Icon kind="notice"/></div><div><h2>公告列表 <span>{rows.length}</span></h2><p>{store.school?'本校尚未接入版本公告发布和已读回执；本机演示公告不会向师生发布。':'发布版本更新，师生可在消息通知中查看。'}</p></div></div><button className="primary" disabled={!!store.school} onClick={()=>open()}>＋ 新增公告</button></div>
   <div className="announcement-filters"><div className="announcement-tabs" aria-label="公告状态">{['全部','草稿','已发布','已停用'].map(s=><button key={s} aria-pressed={filter===s} onClick={()=>setFilter(s)}>{s}</button>)}</div>
    <label className="announcement-search"><Icon kind="search"/><input aria-label="搜索公告" placeholder="搜索标题或内容" value={query} onChange={e=>setQuery(e.target.value)}/></label></div>
-  {!shown.length?<div className="announcement-empty"><div className="announcement-empty-icon"><Icon kind="notice"/></div><b>{rows.length?'暂无匹配公告':'暂无公告'}</b><p>{rows.length?'试试其他关键词或状态。':'新增公告后，可附加图片、音频或视频。'}</p>
+  {!shown.length?<div className="announcement-empty"><div className="announcement-empty-icon"><Icon kind="notice"/></div><b>{rows.length?'暂无匹配公告':'暂无公告'}</b><p>{rows.length?'试试其他关键词或状态。':store.school?'正式公告暂不可用，不显示演示记录。':'新增公告后，可附加图片、音频或视频。'}</p>
    {(query||filter!=='全部')&&<button onClick={()=>{setQuery('');setFilter('全部')}}>清除筛选</button>}</div>:
    <div className="announcement-list">{shown.map(a=><article key={a.id} className="announcement-row">
     <div className="announcement-row-content"><div className="announcement-row-heading"><h3>{a.title}</h3><span className={'announcement-badge status-'+(a.status==='已发布'?'published':a.status==='草稿'?'draft':'off')}>{a.status}</span></div>

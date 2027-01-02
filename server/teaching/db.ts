@@ -166,7 +166,7 @@ export async function teachingDatabaseReady(pool:Pool,issuer:string,studioEnable
      ('teaching.conversation_receipts'),('teaching.studio_templates'),('teaching.studio_editions'),
      ('teaching.studio_citations'),('teaching.studio_reviews'),('teaching.studio_receipts'),
      ('teaching.wallet_intents'),('teaching.wallet_confirmations'),('teaching.wallet_entries'),('teaching.wallet_heads'),
-     ('teaching.market_products'),('teaching.market_versions'),('teaching.market_decisions'),('teaching.market_receipts'),('teaching.market_deliveries'),('teaching.market_calls'),('teaching.market_accruals'),('teaching.market_visitors'),('teaching.market_visitor_sessions'),('teaching.market_cases'),('teaching.market_events'),('teaching.market_health'),
+     ('teaching.personal_language'),('teaching.market_products'),('teaching.market_versions'),('teaching.market_decisions'),('teaching.market_receipts'),('teaching.market_deliveries'),('teaching.market_calls'),('teaching.market_accruals'),('teaching.market_visitors'),('teaching.market_visitor_sessions'),('teaching.market_cases'),('teaching.market_events'),('teaching.market_health'),
      ('teaching.market_settlements'),('teaching.market_settlement_lines'),('teaching.market_settlement_decisions'),
      ('teaching.market_settlement_claims'),('teaching.market_settlement_payments'),
      ('teaching.wallet_automation'),('teaching.wallet_automation_awards'),
@@ -175,6 +175,7 @@ export async function teachingDatabaseReady(pool:Pool,issuer:string,studioEnable
      ('teaching.roster_proposals'),('teaching.roster_reviews'),('teaching.roster_proposal_receipts')) AS writable(rel)
     WHERE NOT has_table_privilege(rel,'SELECT') OR NOT has_table_privilege(rel,'INSERT')
    )
+   AND NOT EXISTS(SELECT FROM unnest('{revision,language,request_id}'::text[]) col WHERE NOT has_column_privilege('teaching.personal_language',col,'UPDATE'))
    AND has_table_privilege('teaching.market_visitor_sessions','DELETE')
    AND NOT EXISTS(SELECT FROM unnest('{revision,version,state,reason,updated_at}'::text[]) col WHERE NOT has_column_privilege('teaching.market_products',col,'UPDATE'))
    AND NOT EXISTS(SELECT FROM unnest('{delivered_at,attempts,due_at}'::text[]) col WHERE NOT has_column_privilege('teaching.market_deliveries',col,'UPDATE'))
@@ -303,6 +304,15 @@ async function lockSchoolSession(client:PoolClient,actor:Actor):Promise<void>{
  if(recheck)await recheck(client);
 }
 
+// Personal presentation can be edited by any active workspace identity, not by a posted account ID.
+export async function lockOwnPreferences(client:PoolClient,actor:Actor){
+ await lockSchoolSession(client,actor);
+ await accountName(client,actor);
+ const {rows:[row]}=await client.query(`SELECT 1 FROM teaching.accounts a WHERE a.iss=$1 AND a.id=$2
+  AND NOT EXISTS(SELECT FROM teaching.school_identities i WHERE i.iss=a.iss AND i.account_id=a.id AND (NOT i.active OR NOT a.directory_current))
+  AND NOT EXISTS(SELECT FROM teaching.school_holds h WHERE h.iss=a.iss AND h.active AND h.target IN ('',a.id))`,[actor.iss,actor.sub]);
+ if(!row)fail(403,'当前校园账号不可编辑偏好。');
+}
 // Management of a single capability grants no course or library access.
 export async function lockCapability(client:PoolClient,actor:Actor,grant:'skills:manage'|'mcp:manage'|'sandbox:manage'){
  if(actor.role!=='管理端'||!actor.permissions?.includes(grant))fail(403,'缺少能力管理授权。');
