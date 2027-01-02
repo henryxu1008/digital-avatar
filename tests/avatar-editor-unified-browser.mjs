@@ -42,7 +42,7 @@ try{
  await page.locator('.avatar-config-tabs').getByRole('button',{name:'能力配置',exact:true}).click();
  assert.equal(await page.getByRole('switch',{name:'启用记忆',exact:true}).count(),0,'memory recall setting is managed from the memory page');
  await page.getByRole('button',{name:'管理个人记忆',exact:true}).click();
- await page.getByRole('heading',{name:'个人记忆',exact:true}).waitFor();
+ await page.getByRole('heading',{name:'记忆管理',exact:true}).waitFor();
  await page.getByRole('button',{name:'我的分身',exact:true}).click();
   const saved=(await readPersistedStore(page)).personal[id].avatars.find(a=>a.name===role+'测试分身');
   assert.equal(saved.visibility,'仅自己');

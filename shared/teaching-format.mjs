@@ -21,6 +21,23 @@ function lessonText(value){
 export const classroomPromptPrefix='为学生端生成三条课堂答疑快捷问题：';
 export const classroomPromptInstructions='只能使用本轮已选课程资料，返回 JSON：answer 简述结果，sources 列出实际使用的资料编号，studentPrompts 仅三项，每项 label（按钮名称）、prompt（学生问题）、answer（一句供教师核对的参考答案），不编造资料无法支持的答案。';
 export const isExplicitPrepReview=question=>/只做核查[，,；;、\s]*不自动补齐/.test(question||'');
+export function sanitizeCoverageReview(value=''){
+ return String(value||'')
+  .replace(/(?:已|已经)自动(?:补齐|补充|生成)[^。；\n]*(?:[。；]|$)/g,'尚未自动补齐。')
+  .replace(/(?:已|已经)依据[^。；\n]*(?:补齐|补充|生成)[^。；\n]*(?:[。；]|$)/g,'该项尚未补充。')
+  .replace(/(?:已|已经)在\s*lesson\s*中[^。；\n]*(?:[。；]|$)/gi,'该项尚未补充。')
+  .replace(/\s*[（(][^）)]*见\s*lesson[^）)]*[）)]/gi,'')
+  .replace(/coverageComplete\s*标记为\s*false\s*以提示[^。；\n]*[。；]?/gi,'coverageComplete=false，表示存在未覆盖项。')
+  .replace(/[ \t]{2,}/g,' ')
+  .replace(/。{2,}/g,'。')
+  .trim();
+}
+export function isStudentPromptRequest(mode,question=''){
+ if(/设计学生(?:课前)?预习(?:问题|指令)|设计学生课堂答疑问题|三条点选问题|为学生端生成三条课堂答疑快捷问题/.test(question))return true;
+ if(!['答疑','备课'].includes(mode))return false;
+ const asksToGenerate=/(?:生成|设计|编写|整理|拟定|提供|给我|帮我|告诉我|推荐|做|出|来|列出|列|想|写|准备|需要)/.test(question),asksForThree=/(?:3|三)\s*(?:条|个|道)/.test(question),asksForQuestions=/(?:问题|提问|题目|指令|按钮|快捷提问)/.test(question),studentContext=/(?:学生|课堂|答疑|预习|快捷)/.test(question),isQuizRequest=/(?:选择题|单选题|多选题|判断题|填空题|测验题|考试题|试题|题库|小测|测验)/.test(question);
+ return asksToGenerate&&asksForThree&&asksForQuestions&&!isQuizRequest&&(mode==='答疑'||studentContext);
+}
 export function teachingIntent(mode,question=''){
  if(mode==='答疑'&&question.trimStart().startsWith(classroomPromptPrefix))return 'classroom-prompts';
  if(mode!=='备课')return 'other';
@@ -49,6 +66,14 @@ export function normalizeTeachingOutput(raw,sourceCount,mode,requestQuestion='',
   // published. Keep a useful plain-text model answer instead of spending a
   // second long model call trying to wrap it in JSON.
   if(!data&&mode==='批阅'&&!/^[{\[]/.test(source))return JSON.stringify({answer:source,sources:[]});
+  // When the provider returns a complete lesson as ordinary Markdown instead
+  // of JSON, preserve it locally. A second model call should not be required
+  // just to wrap an already useful student document in the response schema.
+  const rawIntent=prepIntent(mode,requestQuestion,prepStage),looksLikeJson=/^\s*(?:```(?:json)?\s*)?[\[{]/i.test(source);
+  if(!data&&mode==='备课'&&['lesson','material-revision'].includes(rawIntent)&&!looksLikeJson&&source.replace(/\s/g,'').length>=80){
+   return JSON.stringify({answer:'学生学习资料已生成；请教师发布前核对课程事实与资料依据。',lesson:source,review:'请核对资料依据、课程事实与补充内容后再发布。',sources:[]});
+  }
+  if(!data&&mode==='备课'&&rawIntent==='direct'&&!looksLikeJson)return JSON.stringify({answer:source,sources:[]});
   if(!data)return null;
  }
  if(!data||typeof data!=='object'||Array.isArray(data)){

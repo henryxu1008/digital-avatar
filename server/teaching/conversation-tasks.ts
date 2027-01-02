@@ -1,6 +1,6 @@
 import type {Pool,PoolClient} from 'pg';
 import {personalInput} from '../../shared/personal-studio-format.mjs';
-import {personalSpec,personalOutput,type PersonalSpec} from '../../shared/personal-studio.ts';
+import {isPersonalStudioRole,personalSpec,personalOutput,type PersonalSpec} from '../../shared/personal-studio.ts';
 import {gatewayContinuationMs} from '../../shared/gateway-limits.mjs';
 import type {ConversationModels,ConversationTask,SendMessage} from '../../shared/conversation-api.ts';
 import {fail,TeachingError,PersonalStudioOutputRejected,type Actor} from './context.ts';
@@ -47,7 +47,7 @@ async function authorize(c:PoolClient,j:Job,config:ConversationConfig,policy?:Pu
   return {grant:await config.market(c,j.id),discussion:undefined};
  }
  const current=await accessRoom(c,actor,j.room_id,true,!!j.plan.personalStudio);
- if(j.plan.personalStudio&&(actor.role!=='学生端'||j.course_id!==null||current.room.isGroup||current.room.ownerId!==j.author_id||current.room.participants.length!==1||j.attachments?.length||Object.keys(j.plan.selection).length))return missing();
+ if(j.plan.personalStudio&&(!isPersonalStudioRole(actor.role)||j.course_id!==null||current.room.isGroup||current.room.ownerId!==j.author_id||current.room.participants.length!==1||j.attachments?.length||Object.keys(j.plan.selection).length))return missing();
  await verifyTaskSession(c,actor,j.session_ref);
  if(!j.attachments)return missing();
  await authorizeMessageFiles(c,actor,j.attachments,policy);

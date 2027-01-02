@@ -1,5 +1,5 @@
 import {createHash,randomUUID} from 'node:crypto';
-import {linkedFreeReply,pinFreeReply} from './student-free-conversation.ts';
+import {linkedFreeReply,pinFreeReply,originalFreeTurn} from './student-free-conversation.ts';
 import type {Pool,PoolClient} from 'pg';
 import type {FileInfo} from '../../shared/resource-files.ts';
 import type {Resource,ResourceCommand,ResourceInput,ResourceReceipt,StudioNoteInput,TeacherStudioKnowledgeInput} from '../../shared/resource-api.ts';
@@ -72,6 +72,12 @@ async function inputFile(client:PoolClient,actor:Actor,input:ResourceInput,prior
 
 async function validateSource(client:PoolClient,actor:Actor,input:ResourceInput,policy?:PublicationPolicy){
  const meta=input.privateMeta;
+ if(input.noteReply){
+  if(input.kind!=='note'||input.expectedRevision||input.resourceId||input.freeReply||input.runId||input.published||input.indexed||
+   meta?.kind!=='note'||meta.courseId||meta.material||meta.book||meta.chapter||meta.studio||meta.files?.length||input.library||input.fileId||input.links.length)
+   fail(400,'此回复只能另存为本人的私人笔记。');
+  await originalFreeTurn(client,actor,input.noteReply);
+ }
  if(meta&&meta.kind!=='skill'){
   if(meta.material&&!meta.courseId)fail(400,'请先选择课程。');
   if(meta.courseId){
@@ -183,6 +189,13 @@ function resourceFields(command:Exclude<ResourceCommand,{kind:'mount'}>,prior?:R
  const input=command.body,meta=input.privateMeta;
  if(meta?.kind==='knowledge'&&(meta.teacherStudio||meta.source==='学习产物'))
   fail(400,'教师 Studio 知识来源只能由服务器从原整理稿确认。');
+ if(meta?.kind==='note'&&meta.conversation)fail(400,'原会话来源由服务器确认。');
+ if(input.noteReply&&meta?.kind==='note')return {...input,privateMeta:{...meta,conversation:input.noteReply}};
+ if(source?.kind==='note'&&source.conversation){
+  if(meta?.kind!=='note'||meta.courseId||meta.material||meta.studio||input.indexed)
+   fail(409,'不能改变原会话笔记的使用范围。');
+  return {...input,privateMeta:{...meta,conversation:source.conversation}};
+ }
  if(meta?.kind==='note'&&meta.studio)fail(400,'学习产物来源只能由服务器确认。');
  if(source?.kind==='note'&&source.studio){
   if(meta?.kind!=='note'||meta.courseId!==source.courseId||meta.material!==source.material||input.indexed)
@@ -247,7 +260,7 @@ export async function executeResource(pool:Pool,actor:Actor,requestId:string,com
   const pre=await inTransaction(pool,async client=>{
    await lockIntent(client,actor,requestId);
    const replay=await receipt(client,actor,requestId,checksum);
-   if(replay)return {replay};
+   if(replay){if(command.kind==='resource'&&command.body.noteReply)await originalFreeTurn(client,actor,command.body.noteReply);return {replay}};
    const prior=await previous(client,actor,command,false);
    const input=resourceFields(command,prior);
    rules(actor,input);

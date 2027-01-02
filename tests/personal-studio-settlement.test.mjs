@@ -17,9 +17,9 @@ import {teachingTestClient} from './teaching-test-client.mjs';
 import {setTimeout as delay} from 'node:timers/promises';
 import {once} from 'node:events';
 
-test('formal private Studio validates output before charging, settles on the general route and never buys the completed receipt twice', {timeout:180000},async t=>{
+for(const [sub,role] of [['S001','学生端'],['T001','教师端']]) test(role+' formal private Studio validates output before charging, settles on the general route and never buys the completed receipt twice', {timeout:180000},async t=>{
  const {pool,connectionString}=await teachingDatabase(t),{redis}=await loadRedis(t);
- const env={...base,PLATFORM_ORIGIN:base.SKILL_ALLOWED_ORIGIN,TEACHING_DATABASE_URL:connectionString},iss=env.SKILL_SESSION_ISSUER,sub='S001',actor={iss,sub,role:'学生端',courseIds:[]};
+ const env={...base,PLATFORM_ORIGIN:base.SKILL_ALLOWED_ORIGIN,TEACHING_DATABASE_URL:connectionString},iss=env.SKILL_SESSION_ISSUER,actor={iss,sub,role,courseIds:[]};
  await migrate(pool);await replaceRoster(pool,{...teachingSnapshot(),iss});
  const managedIssuer=createHash('sha256').update(iss).digest('hex'),slot='platform-models:v1:'+managedIssuer;
  await redis(['SET',slot,JSON.stringify({ids:[9,11],revision:7,routing:{restrictUsers:false,allowedUserIds:[],sensitiveCourseIds:[],automaticRouting:false,scenes:{'通用对话':9,'课堂答疑':11}}})]);

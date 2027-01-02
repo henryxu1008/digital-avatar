@@ -9,6 +9,8 @@ export function openStudentCitation(chat:CourseChat,key:string){
  const index=chat.aiCitationKeys?.indexOf(key)??-1;
  if(index<0)return;
  const element=document.getElementById(`course-citation-${chat.time}-${index}`);
+ const evidence=element?.closest('.study-evidence-panel');
+ if(evidence instanceof HTMLDetailsElement)evidence.open=true;
  if(element instanceof HTMLDetailsElement){element.open=true;element.scrollIntoView({block:'nearest'})}
  else if(element instanceof HTMLButtonElement)element.click();
 }
@@ -19,11 +21,12 @@ export function StudentAIControls({needsReconnect,checking,onRefresh,reason}:{ne
 }
 
 export function StudentAICitations({chat,store,user,onDocument}:{chat:CourseChat;store:Store;user:User;onDocument:(material:string,label:string)=>void}){
- if(!chat.aiSources&&!chat.modelUsage)return null;
+ if(!chat.aiSources&&!chat.aiEvidence&&!chat.modelUsage)return null;
  const actor=activeUser(store,user.id),authorized=!!actor&&courseIds(store,actor).includes(chat.courseId);
  const course=authorized?store.courses.find(c=>c.id===chat.courseId):undefined;
  return <div className="study-answer-evidence">
-  {!!chat.aiSources?.length&&<div className="study-evidence-heading"><FileText aria-hidden="true"/>引用来源</div>}
+  {!!(chat.aiSources?.length||chat.aiEvidence?.length)&&<details className="study-evidence-panel">
+  <summary className="study-evidence-heading"><FileText aria-hidden="true"/><span>引用来源</span><small>展开查看资料出处与原文依据</small></summary>
   <div className="course-citation">
   {chat.aiSources?.map((source,i)=>{
    if(source.kind==='qa'){
@@ -50,6 +53,7 @@ export function StudentAICitations({chat,store,user,onDocument}:{chat:CourseChat
   </div>
   {!!chat.aiEvidence?.length&&<div className="study-answer-verified-evidence"><b>已核对原文片段</b>{chat.aiEvidence.map((item,index)=><blockquote key={item.source+':'+index}><small>引用 {Math.max(0,chat.aiCitationKeys?.indexOf(item.source)??-1)+1}</small>{item.quote}</blockquote>)}</div>}
   {!!chat.aiSources?.length&&(!chat.aiEvidence?.length||chat.aiEvidence.length<chat.aiSources.length)&&<small className="study-answer-evidence-note">部分引用没有返回可逐字核对的原文摘录，请打开上方来源核对。</small>}
+  </details>}
   {chat.modelUsage&&<small className="study-answer-cost">本次消耗 {chat.modelUsage.points.toFixed(4)} 积分</small>}
  </div>;
 }

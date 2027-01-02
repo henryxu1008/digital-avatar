@@ -5,6 +5,13 @@ import {freeConversationFixture} from './student-free-conversation-fixture.mjs';
 
 test('student free reply: settled source, atomic private library pin, cross-device original and no duplicate vector cost', {timeout:200000},async t=>{
  const f=await freeConversationFixture(t),{source,ack,answer}=await f.createTurn();
+ const noteReply={roomId:source.roomId,seq:source.seq},nk=randomUUID(),note={kind:'note',privateMeta:{kind:'note'},title:'整理后的私人笔记',text:f.edited,indexed:false,published:false,links:[],expectedRevision:0,noteReply};
+ const nr=await f.ok('/resources',note,{key:nk});assert.deepEqual(await f.ok('/resources',note,{key:nk}),nr);
+ const stored=await f.ok('/resources/'+nr.resourceId);assert.deepEqual(stored.privateMeta.conversation,noteReply);assert.equal(stored.text,f.edited);assert.equal(stored.indexed,false);assert.equal(stored.published,false);
+ assert.equal((await f.api.request('S002','/resources/'+nr.resourceId)).status,404);
+ for(const bad of [{...note,noteReply:{...noteReply,seq:source.seq-1}},{...note,published:true},{...note,indexed:true}])assert.notEqual((await f.api.request('S001','/resources',{body:bad})).status,200);
+ assert.notEqual((await f.api.request('S002','/resources',{body:note})).status,200);
+ assert.equal((await f.ok('/conversations/'+source.roomId)).messages.at(-1).text,answer);assert.deepEqual(f.calls,[]);
  const text='问题：\n'+f.prompt+'\n\n整理后的回复：\n'+f.edited,title=f.prompt+' · 自由对话';
  const body={...f.base,freeReply:source,title,text,fileId:await f.textFile(text)},key=randomUUID();
  const created=await f.ok('/resources',body,{key});

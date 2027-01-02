@@ -63,9 +63,13 @@ test('student creates a personal topic through the school UI; a second mobile de
  assert.equal(await row(peer).count(),0);assert.equal(posts,1);assert.equal(lookups,1);
  assert.equal(posted[0].modelId,91);assert.equal(posted[0].revision,1);
  catalog='actual';
- const wb=await device('S001',false,true),cardButton=wb.getByRole('button',{name:'知识卡片',exact:true});
- await wb.getByRole('navigation',{name:'学生端导航'}).waitFor();if(!await cardButton.isVisible())await wb.getByRole('button',{name:'Studio 创作',exact:true}).click();await cardButton.click();
- const work=wb.getByRole('dialog',{name:'生成学习资源'});await work.getByRole('button',{name:'个人使用',exact:true}).click();
+ const wb=await device('S001',false,true);
+ await wb.getByRole('navigation',{name:'学生端导航'}).waitFor();
+ await wb.getByRole('button',{name:'自由对话',exact:true}).click();
+ const free=wb.getByRole('region',{name:'学生自由对话'});
+ await free.getByRole('button',{name:'Studio 创作',exact:true}).click();
+ await free.getByRole('button',{name:'记忆闪卡',exact:true}).click();
+ const work=wb.getByRole('dialog',{name:'生成学习资源'});
  const second='个人独立主题：回顾平抛运动';await work.getByLabel('个人主题或学习内容').fill(second);
  const wbPicker=work.getByLabel('模型'),wbGenerate=work.getByRole('button',{name:'生成',exact:true});
  await wbPicker.locator('option[value="91:1"]').waitFor({state:'attached'});

@@ -11,7 +11,7 @@ import {inTransaction,lockSchool} from './db.ts';
 import {listRooms,readRoom,writeRoom,conversationReceipt,type Write} from './conversations.ts';
 import {readTask,type Conversations} from './conversation-tasks.ts';
 
-import {personalStudioPath,personalCommand,personalList,personalDetail} from '../../shared/personal-studio.ts';
+import {isPersonalStudioRole,personalStudioPath,personalCommand,personalList,personalDetail} from '../../shared/personal-studio.ts';
 import {listPersonalStudio,personalStudioItem} from './personal-studio.ts';
 const headers=z.object({'x-teaching-actor':z.string().min(1)});
 const write=headers.extend({'idempotency-key':z.uuid()});
@@ -38,7 +38,7 @@ export function registerConversations(app:OpenAPIHono<Env,{},typeof teachingBase
  app.openapi(createRoute({method:'get',path:personalStudioPath+'/models',request:{headers},responses:response(conversationModelsSchema)}),
   async c=>{const a=c.get('actor');await inTransaction(pool,async client=>lockSchool(client,a));
    const cfg=service?.config;
-   const items=a.role==='学生端'&&cfg?.enabled&&cfg.issuer===a.iss?await cfg.gateway.models(a,'通用对话'):[];
+   const items=isPersonalStudioRole(a.role)&&cfg?.enabled&&cfg.issuer===a.iss?await cfg.gateway.models(a,'通用对话'):[];
    return c.json(conversationModelsSchema.parse({items}),200);
   });
  app.openapi(createRoute({method:'get',path:personalStudioPath+'/{id}',request:{headers,params},responses:response(personalDetail)}),

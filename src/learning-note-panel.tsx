@@ -31,6 +31,7 @@ function noteCardTitle(note:LearningNote){
 function noteOriginLabel(note:LearningNote){
  if(note.origin==='Studio')return '学习产物';
  if(note.origin==='分身对话')return '分身对话';
+ if(note.origin==='自由对话')return '自由对话';
  if(note.origin==='旧笔记')return '历史笔记';
  if(note.origin==='手工记录')return '手工记录';
  return '课程对话';

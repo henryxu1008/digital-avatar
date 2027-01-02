@@ -1,3 +1,4 @@
+import {SchoolInteractionMemory} from './school-interaction-memory';
 import {useState,useEffect,useRef,type ReactNode} from 'react';
 import {Activity,ChevronRight,Layers,MessageCircle,Plus,ShieldCheck,Sparkles,UserRound,Users} from 'lucide-react';
 import {type Store,type User} from './identity';
@@ -17,8 +18,8 @@ type Dialog={title:string;row?:Row;form?:Form;reason?:string;body?:string;refs?:
 type Turn=Answer&{message:string;saved?:string;ignored?:boolean};
 export function RemoteMemory({store,user,avatarId,startChat}:Props){
  const admin=user.role==='管理端';
- const tabs=admin?['运行概览','记忆引擎','模型配置','记忆治理','安全与策略']:['记忆概览','我的记忆','记忆设置'];
- const [page,P]=useState(startChat?5:0),[state,S]=useState<Snapshot>(),[error,E]=useState(''),[busy,B]=useState(false);
+ const tabs=admin?['运行概览','记忆引擎','模型配置','记忆治理','安全与策略']:['记忆概览','我的记忆','记忆设置',...(store.school?['分身互动记忆']:[])];
+ const [page,P]=useState(startChat?5:!admin&&store.school?3:0),[state,S]=useState<Snapshot>(),[error,E]=useState(''),[busy,B]=useState(false);
  const [modal,M]=useState<Dialog>(),[search,Q]=useState(''),[filter,F]=useState(''),[message,T]=useState('');
  const [avatar,A]=useState(avatarId===undefined?'':'avatar:'+avatarId),[temporary,U]=useState(false);
  const [session,H]=useState(()=>crypto.randomUUID()),[turns,L]=useState<Turn[]>([]);
@@ -207,7 +208,7 @@ export function RemoteMemory({store,user,avatarId,startChat}:Props){
  {busy&&<p role="status">正在处理，请勿重复提交…</p>}
  {!s.routes&&<div className="mm-note">记忆模型未发布。{admin?'请从“模型配置”选择已配置的供应商模型。':'请联系管理员，现有记忆仍可管理。'}</div>}
  {s.stale>0&&<div className="mm-note">{s.stale} 条记忆等待更新索引，暂不召回。{!admin&&btn('更新下一条（调用向量模型）',()=>run('reindex'))}</div>}
-  {page===0?overview():page===6?inbox():page===7?logs(200):page===5?chat():!admin?page===1?list():settings():
+  {!admin&&store.school&&page===3?<SchoolInteractionMemory key={JSON.stringify([store.school.school,user.id,user.role])} store={store} user={user}/>:page===0?overview():page===6?inbox():page===7?logs(200):page===5?chat():!admin?page===1?list():settings():
   page===1?<section><h2>记忆引擎</h2>{line('SQLite · 余弦相似度检索','当前向量占用 '+(s.stats.bytes/1024).toFixed(1)+' KiB','已连接')}
    {line('向量模型',s.routes?.vector.model||'未配置',s.routes?.vector.provider)}
    {line('重排序',s.routes?.rank?.model||'未启用',s.routes?.rank?.provider)}{btn('配置模型 →',()=>go(2))}</section>:

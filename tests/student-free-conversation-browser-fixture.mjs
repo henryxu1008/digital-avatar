@@ -49,7 +49,7 @@ export async function freeBrowser(t,f,{dropKnowledge=false,dropMemory=false}={})
    }
    const bytes=Buffer.from(await response.arrayBuffer());if(req.method()!=='GET'||!response.ok)network.push([req.method(),path,response.status,...(!response.ok?[bytes.toString().slice(0,100)]:[])]);
    if(req.method()==='POST'&&path.endsWith('/messages'))state.submitted++;
-   if(req.method()==='POST'&&path.endsWith('/resources')&&response.ok&&state.dropKnowledge){state.dropKnowledge=false;return route.abort()}
+   if(req.method()==='POST'&&path.endsWith('/resources')&&response.ok&&state.dropKnowledge&&req.postDataJSON()?.kind==='knowledge'){state.dropKnowledge=false;return route.abort()}
    return route.fulfill({status:response.status,body:bytes,contentType:response.headers.get('content-type')||'application/json'});
   });
   await page.goto(origin+'/#/'+hash.split('/').map(encodeURIComponent).join('/'),{waitUntil:'domcontentloaded'});

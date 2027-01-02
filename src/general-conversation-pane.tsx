@@ -4,7 +4,8 @@ import {tokenById} from './account-history';
 import {HistoryReadStatus,useHistoryRead} from './history-list';
 import type {Dispatch,SetStateAction} from 'react';
 import type {Avatar,Store,User} from './identity';
-import {generalChats,generalRoute,completeGeneralTurn,generalContext} from './general-conversation';
+import {captureInteractionMemory,recallInteractionMemory} from './interaction-memory';
+import {generalChats,generalRoute,completeGeneralTurn,generalContext,appendGeneralLocalTurn} from './general-conversation';
 import {requestModelConnection} from './model-connection';
 import {courseAIAvailable} from './course-ai-gateway';
 import {managedChatTurn} from './managed-chat-turn';
@@ -62,9 +63,9 @@ function MessageUsage({store,user,id,reviewId}:{store:Store;user:User;id:string;
  return <div ref={ref}>{history.failed&&<HistoryReadStatus {...history}/>}{usage&&<small className="muted">输入 {usage.inputTokens+(review?.inputTokens||0)} / 输出 {usage.outputTokens+(review?.outputTokens||0)} Token · {(usage.points+(review?.points||0)).toFixed(4)} 积分{review?' · 已独立复核':''}</small>}</div>;
 }
 
-export function GeneralConversationPane({store,user,setStore,id,preferredModelId,personaAvatar,personaRequired=false,onBusyChange,onCreated,draft,setDraft,file,setFile,listening,setListening,reader,onSaveResponse,onSaveMemory,focusOnMount=false,history}:{
+export function GeneralConversationPane({store,user,setStore,id,preferredModelId,personaAvatar,personaRequired=false,onBusyChange,onCreated,draft,setDraft,file,setFile,listening,setListening,reader,onSaveResponse,onSaveMemory,onSaveNote,focusOnMount=false,history}:{
  store:Store;user:User;setStore:Dispatch<SetStateAction<Store>>;id?:string;preferredModelId?:number;personaAvatar?:Avatar;personaRequired?:boolean;
- onBusyChange:(busy:boolean)=>void;onCreated:(id:string,remaining:{text:string;file:File|null})=>void;reader:ReturnType<typeof useReplyReadAloud>;onSaveResponse?:(prompt:string,answer:string,messageId:string)=>boolean|void|Promise<boolean|void>;onSaveMemory?:(prompt:string,answer:string,messageId:string)=>boolean|void|Promise<boolean|void>;
+ onBusyChange:(busy:boolean)=>void;onCreated:(id:string,remaining:{text:string;file:File|null})=>void;reader:ReturnType<typeof useReplyReadAloud>;onSaveResponse?:(prompt:string,answer:string,messageId:string)=>boolean|void|Promise<boolean|void>;onSaveNote?:(prompt:string,answer:string,messageId:string)=>boolean|void|Promise<boolean|void>;onSaveMemory?:(prompt:string,answer:string,messageId:string)=>boolean|void|Promise<boolean|void>;
  draft:string;setDraft:(s:string)=>void;file:File|null;setFile:(f:File|null)=>void;listening:boolean;setListening:(v:boolean)=>void;focusOnMount?:boolean;history?:ReturnType<typeof useChatWindow<GeneralChat>>;
 }){
  const opened=generalChats(store,user).find(c=>c.id===id);
@@ -75,7 +76,7 @@ export function GeneralConversationPane({store,user,setStore,id,preferredModelId
  const [failed,setFailed]=useState<{id:string;text:string;file:File|null;error:string}[]>([]);
  const currentDraft=useRef({text:draft,file});currentDraft.current={text:draft,file};
  const [showLatest,setShowLatest]=useState(false);
- const [editingResponse,setEditingResponse]=useState<{messageId:string;prompt:string;saveAs:'knowledge'|'memory'}|null>(null);
+ const [editingResponse,setEditingResponse]=useState<{messageId:string;prompt:string;saveAs:'knowledge'|'memory'|'note'}|null>(null);
   const [responseEditError,setResponseEditError]=useState('');
  const [responseSaving,setResponseSaving]=useState(false),responseWrite=useRef(false);
  const responseEditor=useRef<HTMLDivElement>(null),responseDraft=useRef<string|undefined>(undefined);
@@ -119,7 +120,7 @@ export function GeneralConversationPane({store,user,setStore,id,preferredModelId
     const live=personaAvatar&&latest.current.personal[user.id]?.avatars.find(a=>a.id===personaAvatar.id);
     if((personaRequired||opened?.schoolAvatarId)&&!live)throw Error('此对话原分身已不可用，请重新选择。');
     if(personaAvatar&&(!live?.school||avatarBlocked(latest.current,user.id,live.id)))throw Error('当前个人分身不可用，请重新选择。');
-    const selection=live?.school?{avatar:{avatarId:live.school.avatarId,avatarRevision:live.school.revision,mountRevision:live.school.mountRevision}}:undefined;
+    const selection=live?.school?{knowledgeOnly:true as const,avatar:{avatarId:live.school.avatarId,avatarRevision:live.school.revision,mountRevision:live.school.mountRevision}}:undefined;
     let prompt=text;
     let attachments;
     if(file){
@@ -148,8 +149,6 @@ export function GeneralConversationPane({store,user,setStore,id,preferredModelId
    finally{running.current=false;if(controller.current===current){controller.current=null;setBusy(false)}}
    return;
   }
-  if(!selected){setError('暂无符合本轮能力、权限及积分费率要求的模型，请联系管理员。');return}
-  if(!remoteAccountCredits&&!(store.personal[user.id]?.points>0)){setError('可用积分不足。');return}
   running.current=true;setBusy(true);setError('');
   const sentFile=file;
   setOutgoing({text,file:sentFile});setDraft('');setFile(null);
@@ -158,6 +157,29 @@ export function GeneralConversationPane({store,user,setStore,id,preferredModelId
   let managed=false;
   let attachment:Awaited<ReturnType<typeof storeChatAttachment>>|undefined;
   try{
+   let personaContext:string|undefined;
+   if(personaAvatar){
+    const liveAvatar=latest.current.personal[user.id]?.avatars.find(a=>a.id===personaAvatar.id);
+    if(!liveAvatar||avatarBlocked(latest.current,user.id,personaAvatar.id))throw Error('当前个人分身不可用，请重新选择。');
+    const source=latest.current;
+    const [memories,knowledge]=await Promise.all([withTestMemories(source,user,personaAvatar.id,text),readAvatarKnowledge(source,user,personaAvatar.id,text,abort.signal)]);
+    abort.signal.throwIfAborted();
+    if(source!==latest.current)throw Error('分身权限已变更，请重试。');
+    const context=testAvatar(memories,user,personaAvatar.id,text,knowledge);
+    if(!context?.hits.length){
+     const refusal='「'+liveAvatar.name+'」的知识库暂未找到能回答这个问题的资料，因此不会猜测或使用通用知识作答。请先补充到该分身的知识库，再继续提问。';
+     if(file)attachment=await storeChatAttachment(file,limit);abort.signal.throwIfAborted();checkThread();
+     const current=latest.current,local=appendGeneralLocalTurn(current,user,id,text,refusal,personaAvatar.id,attachment);
+     if(!local)throw Error('会话已变化，请刷新后重试。');
+     const saved=await persistPrivateTurn(local.store,current);checkThread();latest.current=saved;setStore(saved);onCreated(local.id,currentDraft.current);return;
+    }
+    const instructions=skillsFor(latest.current,user).filter(skill=>skill.enabled&&skill.avatarIds.includes(personaAvatar.id)&&isInstructionSkill(skill)).map(skill=>grsaiSkillInstruction(skill,text)).filter(Boolean);
+    const scopedMemories=recallInteractionMemory(latest.current,user.id,personaAvatar.id,{participantId:user.id});
+    personaContext='你正在以用户选择的个人分身「'+liveAvatar.name+'」身份回答。事实仅依据本轮命中的知识资料；人格、技能和互动记忆不作为事实。资料不支持时明确说明，不能猜测。\n'+[liveAvatar.identity||defaultSoul.identity,liveAvatar.values||defaultSoul.values,liveAvatar.style||defaultSoul.style,liveAvatar.boundaries||defaultSoul.boundaries,...instructions,...(context?.hits||[]).map(hit=>hit.title+'：'+hit.content),...scopedMemories.map(memory=>memory.title+'：'+memory.content)].filter(Boolean).join('\n');
+    if(personaContext.length>12000)throw Error('分身配置与参考资料超出上下文长度，请精简后重试。');
+   }
+   if(!selected)throw Error('暂无符合本轮能力、权限及积分费率要求的模型，请联系管理员。');
+   if(!remoteAccountCredits&&!(store.personal[user.id]?.points>0))throw Error('可用积分不足。');
    // Attachment parsing and gateway discovery are independent. Start both together.
    const prepareDocument=async()=>{
     if(!file||isImageAttachment(file))return undefined;
@@ -193,19 +215,6 @@ export function GeneralConversationPane({store,user,setStore,id,preferredModelId
     documentText=documentBody.slice(0,12000);
    }
    const messages=generalContext(chat,text,documentText,file?.name);
-   let personaContext:string|undefined;
-   if(personaAvatar){
-    const liveAvatar=latest.current.personal[user.id]?.avatars.find(a=>a.id===personaAvatar.id);
-    if(!liveAvatar||avatarBlocked(latest.current,user.id,personaAvatar.id))throw Error('当前个人分身不可用，请重新选择。');
-    const source=latest.current;
-    const [memories,knowledge]=await Promise.all([withTestMemories(source,user,personaAvatar.id,text),readAvatarKnowledge(source,user,personaAvatar.id,text,abort.signal)]);
-    abort.signal.throwIfAborted();
-    if(source!==latest.current)throw Error('分身权限已变更，请重试。');
-    const context=testAvatar(memories,user,personaAvatar.id,text,knowledge);
-    const instructions=skillsFor(latest.current,user).filter(skill=>skill.enabled&&skill.avatarIds.includes(personaAvatar.id)&&isInstructionSkill(skill)).map(skill=>grsaiSkillInstruction(skill,text)).filter(Boolean);
-    personaContext='你正在以用户选择的个人分身「'+liveAvatar.name+'」身份回答。请严格遵守其人格、已挂载资料和技能；回答自然、准确，不要声称具备资料未支持的事实。\n'+[liveAvatar.identity||defaultSoul.identity,liveAvatar.values||defaultSoul.values,liveAvatar.style||defaultSoul.style,liveAvatar.boundaries||defaultSoul.boundaries,...instructions,...(context?.hits||[]).map(hit=>hit.title+'：'+hit.content),...(context?.memories||[]).map(memory=>memory.title+'：'+memory.content)].filter(Boolean).join('\n');
-    if(personaContext.length>12000)throw Error('分身配置与参考资料超出上下文长度，请精简后重试。');
-   }
    const modelMessages=personaContext?[{role:'system' as const,content:personaContext},...messages]:messages;
    const image=file&&isImageAttachment(file)?await readModelImage(file):undefined;
    const owner=JSON.stringify([user.id,id]);
@@ -246,7 +255,9 @@ export function GeneralConversationPane({store,user,setStore,id,preferredModelId
    // Publish the committed directory for local replies too. Showing the full
    // draft first would unmount its bubbles when the async write compacts it.
    const reviewed=second&&completed.store.tokenUsage?.some(x=>x.id===second?.id);
-   const saved=await persistPrivateTurn(completed.store,current);
+   let next=completed.store;
+   if(personaAvatar){const room=next.personal[user.id]?.generalChats?.find(c=>c.id===completed.id),q=room?.messages.at(-2),a=room?.messages.at(-1);if(q?.role==='user'&&a?.role==='assistant')next=captureInteractionMemory(next,{ownerId:user.id,avatarId:personaAvatar.id,participantId:user.id,participantName:user.name,kind:'普通会话',sourceRef:'general:'+completed.id+':'+q.id,question:q.text,answer:a.text})}
+   const saved=await persistPrivateTurn(next,current);
    primary?.complete();
    if(second&&reviewed)second.complete();
    latest.current=saved;setStore(saved);onCreated(completed.id,currentDraft.current);
@@ -271,7 +282,7 @@ export function GeneralConversationPane({store,user,setStore,id,preferredModelId
    if(!answer.trim()){setResponseEditError('回复内容不能为空。');return}
    if(answer.length>100000){setResponseEditError('回复内容超过 100,000 字，请先精简。');return}
    if(editingResponse.saveAs==='memory'&&answer.length>4000){setResponseEditError('个人记忆最多 4000 字，请精简后保存。');return}
-   const save=editingResponse.saveAs==='memory'?onSaveMemory:onSaveResponse;if(!save)return;
+   const save=editingResponse.saveAs==='memory'?onSaveMemory:editingResponse.saveAs==='note'?onSaveNote:onSaveResponse;if(!save)return;
    responseWrite.current=true;setResponseSaving(true);
    try{
     if((await save(prompt,answer,editingResponse.messageId))!==false){responseDraft.current=undefined;setEditingResponse(null);setResponseEditError('')}
@@ -282,7 +293,7 @@ export function GeneralConversationPane({store,user,setStore,id,preferredModelId
  return <div className="chat-new-workspace">
   <div ref={log} className="chat-new-history market-chat-log" role="log" aria-label="聊天记录" tabIndex={0} onScroll={()=>{const el=log.current;if(el)setShowLatest(el.scrollHeight-el.scrollTop-el.clientHeight>96)}}>
    {history?.status&&<div inert={responseSaving}>{history.status}</div>}
-    {(history?.messages??chat?.messages)?.map((m,index,messages)=>{const previous=messages[index-1],isEditing=editingResponse?.messageId===m.id;return <div key={m.id} className={'market-message '+(m.role==='user'?'from-user':'')}>{m.role==='user'&&<ProfilePhoto className="market-user-avatar" photo={user.profilePhoto} name={user.name}/>}<div className="market-bubble">{isEditing?<><div className="general-response-prompt"><b>原问题（可编辑）</b><textarea aria-label="编辑原问题" rows={2} maxLength={2000} readOnly={responseSaving} value={editingResponse.prompt} onChange={event=>setEditingResponse(current=>current?{...current,prompt:event.target.value}:current)}/></div><div className="general-response-toolbar" role="toolbar" aria-label="文本格式"><button type="button" aria-label="加粗" title="加粗" onMouseDown={event=>event.preventDefault()} onClick={()=>formatResponse('bold')}><b>加粗</b></button><button type="button" aria-label="斜体" title="斜体" onMouseDown={event=>event.preventDefault()} onClick={()=>formatResponse('italic')}><i>斜体</i></button><span aria-hidden="true"/><button type="button" onMouseDown={event=>event.preventDefault()} onClick={()=>formatResponse('formatBlock','h2')}>标题</button><button type="button" onMouseDown={event=>event.preventDefault()} onClick={()=>formatResponse('insertUnorderedList')}>项目列表</button><button type="button" onMouseDown={event=>event.preventDefault()} onClick={()=>formatResponse('insertOrderedList')}>编号列表</button></div><div ref={mountResponseEditor} className="general-response-rich-editor" contentEditable={!responseSaving} onInput={e=>{responseDraft.current=editableHtmlToMarkdown(e.currentTarget)}} suppressContentEditableWarning role="textbox" aria-label="可直接编辑的 AI 回复" aria-multiline="true" tabIndex={0} dangerouslySetInnerHTML={{__html:markdownToEditableHtml(m.text)}}/></>:m.role==='assistant'?<ModelTestResponse text={m.text}/>:m.text}{m.attachment&&<AttachmentView attachment={m.attachment}/>}{m.reviewNote&&<small className="muted">{m.reviewNote}</small>}</div>{isEditing?<div className="general-response-inline-footer"><small>{editingResponse.saveAs==='memory'?(store.school?'整理后的回复会保存为该分身的个人记忆，原对话不变。':'原问题会作为记忆标题，编辑后的回复会直接保存为记忆内容。'):'问题和回复都可在原位置编辑；保存后加入当前选择的分身知识库。'}</small><div>{responseEditError&&<small className="general-response-inline-error" role="alert">{responseEditError}</small>}<button type="button" disabled={responseSaving} onClick={()=>{responseDraft.current=undefined;setEditingResponse(null);setResponseEditError('')}}>取消</button><button type="button" className="primary" disabled={responseSaving} onClick={saveEditedResponse}>{editingResponse.saveAs==='memory'?'保存到个人记忆':'保存到知识库'}</button></div></div>:<>{m.role==='assistant'&&m.text.trim()&&<ReplyActions id={m.id} text={m.text} playing={reader.playing} supported={reader.supported} onPlay={reader.play}/>} {m.role==='assistant'&&previous?.role==='user'&&<div className="general-response-memory-actions">{onSaveResponse&&<button type="button" className="general-response-edit-trigger" disabled={responseSaving} onClick={()=>{if(responseWrite.current)return;responseDraft.current=m.text;setResponseEditError('');setEditingResponse({messageId:m.id,prompt:previous.text,saveAs:'knowledge'})}}>保存到知识库</button>}{onSaveMemory&&<button type="button" className="general-response-edit-trigger" disabled={responseSaving} onClick={()=>{if(responseWrite.current)return;responseDraft.current=m.text;setResponseEditError('');setEditingResponse({messageId:m.id,prompt:previous.text,saveAs:'memory'})}}>保存到个人记忆</button>}</div>}</>}{m.usageId&&<MessageUsage store={store} user={user} id={m.usageId} reviewId={m.reviewUsageId}/>}</div>})}
+    {(history?.messages??chat?.messages)?.map((m,index,messages)=>{const previous=messages[index-1],isEditing=editingResponse?.messageId===m.id;return <div key={m.id} className={'market-message '+(m.role==='user'?'from-user':personaAvatar?'from-persona':'')}>{m.role==='user'&&<ProfilePhoto className="market-user-avatar" photo={user.profilePhoto} name={user.name}/>}<div className="market-bubble">{isEditing?<><div className="general-response-prompt"><b>原问题（可编辑）</b><textarea aria-label="编辑原问题" rows={2} maxLength={2000} readOnly={responseSaving} value={editingResponse.prompt} onChange={event=>setEditingResponse(current=>current?{...current,prompt:event.target.value}:current)}/></div><div className="general-response-toolbar" role="toolbar" aria-label="文本格式"><button type="button" aria-label="加粗" title="加粗" onMouseDown={event=>event.preventDefault()} onClick={()=>formatResponse('bold')}><b>加粗</b></button><button type="button" aria-label="斜体" title="斜体" onMouseDown={event=>event.preventDefault()} onClick={()=>formatResponse('italic')}><i>斜体</i></button><span aria-hidden="true"/><button type="button" onMouseDown={event=>event.preventDefault()} onClick={()=>formatResponse('formatBlock','h2')}>标题</button><button type="button" onMouseDown={event=>event.preventDefault()} onClick={()=>formatResponse('insertUnorderedList')}>项目列表</button><button type="button" onMouseDown={event=>event.preventDefault()} onClick={()=>formatResponse('insertOrderedList')}>编号列表</button></div><div ref={mountResponseEditor} className="general-response-rich-editor" contentEditable={!responseSaving} onInput={e=>{responseDraft.current=editableHtmlToMarkdown(e.currentTarget)}} suppressContentEditableWarning role="textbox" aria-label="可直接编辑的 AI 回复" aria-multiline="true" tabIndex={0} dangerouslySetInnerHTML={{__html:markdownToEditableHtml(m.text)}}/></>:m.role==='assistant'?<ModelTestResponse text={m.text}/>:m.text}{m.attachment&&<AttachmentView attachment={m.attachment}/>}{m.reviewNote&&<small className="muted">{m.reviewNote}</small>}</div>{isEditing?<div className="general-response-inline-footer"><small>{editingResponse.saveAs==='note'?'将整理后的问题和回复保存为私人笔记。':editingResponse.saveAs==='memory'?(store.school?'整理后的回复会保存为该分身的个人记忆，原对话不变。':'原问题会作为记忆标题，编辑后的回复会直接保存为记忆内容。'):'问题和回复都可在原位置编辑；保存后加入当前选择的分身知识库。'}</small><div>{responseEditError&&<small className="general-response-inline-error" role="alert">{responseEditError}</small>}<button type="button" disabled={responseSaving} onClick={()=>{responseDraft.current=undefined;setEditingResponse(null);setResponseEditError('')}}>取消</button><button type="button" className="primary" disabled={responseSaving} onClick={saveEditedResponse}>{editingResponse.saveAs==='memory'?'保存到个人记忆':editingResponse.saveAs==='note'?'保存到笔记':'保存到知识库'}</button></div></div>:<>{m.role==='assistant'&&m.text.trim()&&<ReplyActions id={m.id} text={m.text} playing={reader.playing} supported={reader.supported} onPlay={reader.play}/>} {m.role==='assistant'&&previous?.role==='user'&&<div className="general-response-memory-actions">{onSaveResponse&&<button type="button" className="general-response-edit-trigger" disabled={responseSaving} onClick={()=>{if(responseWrite.current)return;responseDraft.current=m.text;setResponseEditError('');setEditingResponse({messageId:m.id,prompt:previous.text,saveAs:'knowledge'})}}>保存到知识库</button>}{onSaveNote&&<button type="button" className="general-response-edit-trigger" disabled={responseSaving} onClick={()=>{if(responseWrite.current)return;responseDraft.current=m.text;setResponseEditError('');setEditingResponse({messageId:m.id,prompt:previous.text,saveAs:'note'})}}>保存到笔记</button>}{onSaveMemory&&<button type="button" className="general-response-edit-trigger" disabled={responseSaving} onClick={()=>{if(responseWrite.current)return;responseDraft.current=m.text;setResponseEditError('');setEditingResponse({messageId:m.id,prompt:previous.text,saveAs:'memory'})}}>保存到个人记忆</button>}</div>}</>}{m.usageId&&<MessageUsage store={store} user={user} id={m.usageId} reviewId={m.reviewUsageId}/>}</div>})}
    {failed.map(m=><div key={m.id} className="market-message from-user"><ProfilePhoto className="market-user-avatar" photo={user.profilePhoto} name={user.name}/><div className="market-bubble">{m.text}{m.file&&<small>附件：{m.file.name}</small>}</div><div className="chat-send-failed" role="alert"><span>{m.error}</span><button type="button" onClick={()=>restore(m)}>恢复到输入框</button></div></div>)}
    {(outgoing||busy&&opened?.schoolTask)&&<>{outgoing&&<div className="market-message from-user"><ProfilePhoto className="market-user-avatar" photo={user.profilePhoto} name={user.name}/><div className="market-bubble">{outgoing.text}{outgoing.file&&<small>附件：{outgoing.file.name}</small>}</div></div>}
     <div className="market-message"><ChatStreamPreview stream={stream} store={store} className="market-bubble" onUpdate={()=>{if(!showLatest)latestMessage()}}><div className="market-bubble chat-generating" role="status"><span className="chat-generating-dots" aria-hidden="true"><i/><i/><i/></span>正在生成回复</div></ChatStreamPreview></div></>}

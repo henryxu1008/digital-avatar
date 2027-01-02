@@ -13,7 +13,7 @@ import {visible} from './resource-read.ts';
 import {authorizeAgent} from './agent-runtime.ts';
 import type {PublicationPolicy} from './library-graph.ts';
 
-import type {PersonalCommand} from '../../shared/personal-studio.ts';
+import {isPersonalStudioRole,type PersonalCommand} from '../../shared/personal-studio.ts';
 export type Write={kind:'personalStudio';body:PersonalCommand}|{kind:'create';body:CreateRoom}|{kind:'send';id:string;body:SendMessage}|
  {kind:'participants';id:string;body:ChangeParticipants}|{kind:'preferences';id:string;body:RoomPreference};
 export type Proof={voice?:AgentContext['voice'];citations:Omit<AgentContext['citations'][number],'text'>[]};
@@ -197,7 +197,7 @@ export function writeRoom(pool:Pool,a:Actor,key:string,cmd:Write,policy?:Publica
   const checksum=digest(cmd),old=await prior(c,a,key,checksum);
   if(old)return old;
   if(cmd.kind==='personalStudio'){
-   if(a.role!=='学生端')fail(403,'请用学生账号创作个人学习资源。');
+   if(!isPersonalStudioRole(a.role))fail(403,'请用教师或学生账号创作本人的个人成果。');
    const {content,...settings}=cmd.body.spec;
    // The same original key replays above. A second device may have no
    // browser intent at all: do not buy the same unresolved topic again.

@@ -191,9 +191,11 @@ export function refreshKnowledgeEntry(s:Store,u:User,id:string,eid:string,expect
  return next===s?s:audit(next,u,'更新知识库来源 '+old.title);
 }
 export function searchKnowledge(s:Store,u:User,id:string,query:string,avatarId?:number):KnowledgeEntry[]{
- const k=knowledgeFor(s,u).find(x=>x.id===id),q=query.trim().toLowerCase();if(!k||!q)return [];
- return k.entries.filter(e=>e.enabled&&(avatarId===undefined||e.targetAvatarId===undefined||e.targetAvatarId===avatarId)&&sourceAllowed(s,u,e)&&[e.title,e.content,e.courseName,...e.sourceMaterials].join(' ').toLowerCase().includes(q));
+ const k=knowledgeFor(s,u).find(x=>x.id===id),q=normalizeKnowledgeText(query);if(!k||!q)return [];
+ return k.entries.filter(e=>e.enabled&&(avatarId===undefined||e.targetAvatarId===undefined||e.targetAvatarId===avatarId)&&sourceAllowed(s,u,e)&&normalizeKnowledgeText([e.title,e.content,e.courseName,...e.sourceMaterials].join(' ')).includes(q));
 }
+/** Ignore punctuation and spacing differences in natural-language questions, while preserving their words. */
+function normalizeKnowledgeText(value:string){return value.normalize('NFKC').toLocaleLowerCase().replace(/[\p{P}\p{S}\s]+/gu,'')}
 export function knowledgeSegments(e:KnowledgeEntry){return e.sections||splitKnowledgeSections([{label:'正文',text:e.content}])}
 export function recordKnowledgeHits(s:Store,u:User,id:string,query:string,avatarId?:number):Store{
  return recordKnowledgeIds(s,u,id,new Set(searchKnowledge(s,u,id,query,avatarId).map(e=>e.id)));

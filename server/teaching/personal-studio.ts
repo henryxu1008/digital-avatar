@@ -1,7 +1,7 @@
 import type {Pool} from 'pg';
 import {inTransaction,lockSchool} from './db.ts';
 import {fail,type Actor} from './context.ts';
-import {personalSummary,personalOutput} from '../../shared/personal-studio.ts';
+import {isPersonalStudioRole,personalSummary,personalOutput} from '../../shared/personal-studio.ts';
 
 const joined=`FROM teaching.conversation_tasks t JOIN teaching.conversations r ON r.iss=t.iss AND r.id=t.room_id
  JOIN teaching.conversation_members m ON m.iss=t.iss AND m.room_id=t.room_id AND m.account_id=t.author_id AND m.role=t.author_role
@@ -10,7 +10,7 @@ const joined=`FROM teaching.conversation_tasks t JOIN teaching.conversations r O
 const projection=`t.id,t.plan#>>'{personalStudio,kind}' AS kind,
  left((SELECT body FROM teaching.conversation_messages
  WHERE task_id=t.id AND role='user'),120) AS title,t.created_at AS "createdAt",t.status,t.points`;
-const actor=(a:Actor)=>{if(a.role!=='学生端')fail(403,'请用学生账号查看个人学习资源。');return [a.iss,a.sub,a.role]};
+const actor=(a:Actor)=>{if(!isPersonalStudioRole(a.role))fail(403,'请用教师或学生账号查看本人的个人成果。');return [a.iss,a.sub,a.role]};
 const summary=(row:any)=>personalSummary.parse({...row,createdAt:row.createdAt.toISOString(),points:row.points===null?null:Number(row.points)});
 export function listPersonalStudio(pool:Pool,a:Actor,page:number){
  return inTransaction(pool,async c=>{await lockSchool(c,a);

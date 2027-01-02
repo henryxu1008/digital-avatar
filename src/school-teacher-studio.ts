@@ -43,7 +43,7 @@ export async function teacherStudioSave(me:Me,r:StudioRecord,fields:TeacherStudi
  window.dispatchEvent(new Event('school-teacher-studio-changed'));
  return restored.teacherDraft;
 }
-export async function submitTeacherStudio(me:Me,course:Course,mode:StudioDeckMode,kind:TeacherStudioKind,instructions:string,selected:string[],hits:DocumentHit[],modelId:number,revision:number,signal:AbortSignal,assertCurrent:()=>void,parent?:StudioRecord){
+export async function submitTeacherStudio(me:Me,course:Course,mode:StudioDeckMode,kind:TeacherStudioKind,instructions:string,selected:string[],hits:DocumentHit[],modelId:number,revision:number,signal:AbortSignal,assertCurrent:()=>void,parent?:StudioRecord,cardCount?:number){
  if(!teacherStudioKinds.includes(kind)||selected.length<1||selected.length>12||instructions.trim().length>500)throw Error('请选择 1–12 份课程原件和一种创作类型。');
  const sourceRefs=selected.map(material=>{
   const asset=course.materialAssets?.[material],ref=asset?.school;
@@ -54,7 +54,7 @@ export async function submitTeacherStudio(me:Me,course:Course,mode:StudioDeckMod
  if(parent&&(!parent.artifact||parent.state!=='completed'||parent.plan.kind!==kind||parent.plan.courseId!==course.id||
   !parent.plan.teacherConversation||!parent.plan.sourceRefs?.every(ref=>sourceRefs.some(r=>r.material===ref.material&&r.edition===ref.edition&&r.revision===ref.revision&&r.fileId===ref.fileId))))
   throw Error('原成果资料已变化，请核对原会话及原件。');
- const plan:StudioPlan={id:'',courseId:course.id,kind,modelId,revision,count:1,goal:'',avoidQuestion:'',sources,sourceRefs,deckMode:mode,teacherConversation:{instructions:instructions.trim(),...(parent?.artifact?{continuation:teacherStudioContinuation(parent.plan,parent.digest,parent.artifact.output)}:{})}};
+ const plan:StudioPlan={id:'',courseId:course.id,kind,modelId,revision,count:1,goal:'',avoidQuestion:'',sources,sourceRefs,deckMode:mode,teacherConversation:{instructions:instructions.trim(),...(kind==='记忆闪卡'&&cardCount!==undefined&&cardCount!==6?{cardCount}:{}),...(parent?.artifact?{continuation:teacherStudioContinuation(parent.plan,parent.digest,parent.artifact.output)}:{})}};
  plan.id=await teacherStudioId({iss:me.school,sub:me.userId,role:me.role},plan);
  const digest=await studioHash(studioPlanInput(plan));
  assertCurrent();

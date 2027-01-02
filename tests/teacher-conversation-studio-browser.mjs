@@ -73,9 +73,8 @@ test('original teacher workspace → lost submission → new 390px device → sa
   const src=first.getByRole('checkbox',{name:new RegExp(material)}).first();
   await src.check();
   const tools=button(first,'教学工具');if(await tools.isVisible())await tools.click();
-  await first.getByRole('button',{name:/新建学习资源/}).click();
-  const picker=first.getByRole('dialog',{name:'新建 Studio 学习资源'});
-  await picker.getByRole('button',{name:/知识信息图/}).click();
+  await first.locator('.teach-studio-tools').getByRole('button',{name:/知识信息图/}).click();
+  const picker=first.getByRole('dialog',{name:'生成学习资源'});
   await picker.getByRole('textbox').fill('面向新生，突出四个原件知识点。');
   await button(picker,'生成并放入会话').click();
   for(let i=0;drop&&i<180;i++)await new Promise(r=>setTimeout(r,100));

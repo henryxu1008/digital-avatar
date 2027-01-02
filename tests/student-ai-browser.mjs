@@ -71,7 +71,7 @@ try{
  await page.getByText('智能体能够感知环境并执行目标。',{exact:false}).waitFor();
  const card=page.locator('.study-answer-card').last();
  assert.equal(await card.getByText('引用来源',{exact:true}).isVisible(),true);
- assert.equal(await card.locator('.study-answer-actions').getByRole('button',{name:'保存笔记'}).isVisible(),true);
+ assert.equal(await card.locator('.study-answer-actions').getByRole('button',{name:'编辑学习笔记'}).isVisible(),true);
  await card.locator('.study-selected-sources summary').click();
  assert.equal(await card.locator('.study-selected-sources p').isVisible(),true);
 

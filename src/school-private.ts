@@ -47,7 +47,7 @@ function note(me:Me,r:Resource):LearningNote{
  const meta=r.privateMeta?.kind==='note'?r.privateMeta:undefined;
  const {courseId,material,book,chapter}=meta??{};
  const studio=meta?.studio;
- return {id:r.resourceId,title:r.title,content:r.text,createdAt:r.updatedAt,updatedAt:r.updatedAt,origin:studio?'Studio':'手工记录',
+ return {id:r.resourceId,title:r.title,content:r.text,createdAt:r.updatedAt,updatedAt:r.updatedAt,origin:studio?'Studio':meta?.conversation?'自由对话':'手工记录',
   courseId,courseName:me.courses.find(c=>c.id===courseId)?.name,material,book,chapter,
   ...(studio?{sourceArtifactId:studio.taskId,sourceMaterials:studio.sources.map(s=>s.material),
    sourceVersions:Object.fromEntries(studio.sources.map(s=>[s.material,s.fileId])),

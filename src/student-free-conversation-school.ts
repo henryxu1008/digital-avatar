@@ -13,7 +13,7 @@ export function exactReply(roomId:string,messageId:string,avatarId:string):FreeR
  if(!messageId.startsWith(prefix)||!Number.isSafeInteger(seq)||seq<3||String(seq)!==part)throw stale();
  return {roomId,seq,avatarId};
 }
-async function operationId(parts:unknown[]){
+export async function operationId(parts:unknown[]){
  const h=await fingerprintOf(parts);
  // Namespaced deterministic UUIDv8, same operation across devices. The
  // edited content changes the intent; no prompt or answer in a storage key.
