@@ -111,7 +111,7 @@ test('formal course library aggregates exact authorized editions and never merge
  const received=p.waitForEvent('download');await button(paper,'下载原件').click();
  const saved=await received;assert.equal(saved.suggestedFilename(),'版式课程.docx');assert.deepEqual(await readFile(await saved.path()),lesson);
  await button(paper,'关闭预览').click();
- // A PDF without a text layer still paints the real red area, not a placeholder.
+ // A graphics-only page still paints the real red area. A separate caption page supplies the required search text.
  await upload(p,'彩页.pdf',coloredPdf(),1);await button(row(p,'彩页.pdf'),'预览').click();
  const canvas=paper.locator('canvas');await canvas.waitFor();
  await p.waitForFunction(()=>{const c=document.querySelector('.document-pdf-page');if(!c)return false;const [r,g,b,a]=c.getContext('2d').getImageData(50,30,1,1).data;return r>230&&g<15&&b<15&&a===255});
