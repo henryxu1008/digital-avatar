@@ -1,11 +1,20 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {unzipSync,zipSync,strToU8} from 'fflate';
+import {unzipSync,zipSync,strToU8,strFromU8} from 'fflate';
+import {DOMParser} from '@xmldom/xmldom';
+globalThis.DOMParser=DOMParser;
 import {checkDocxLayoutPackage} from '../src/school-docx-package.ts';
 import {wordLesson} from './course-original-fixtures.mjs';
 
 test('Word-compatible layout admits a real Word package with inline raster media',()=>{
  assert.doesNotThrow(()=>checkDocxLayoutPackage(wordLesson()));
+ const paths=unzipSync(wordLesson());paths['drawings/capture.png']=paths['word/media/red.png'];delete paths['word/media/red.png'];
+ paths['word/_rels/document.xml.rels']=strToU8(strFromU8(paths['word/_rels/document.xml.rels']).replace('media/red.png','../drawings/capture.png'));
+ assert.doesNotThrow(()=>checkDocxLayoutPackage(zipSync(paths)));
+ const ordinary=paths['drawings/capture.png'];paths['drawings/capture.png']=ordinary.slice();new DataView(paths['drawings/capture.png'].buffer).setUint32(16,25000000);
+ assert.throws(()=>checkDocxLayoutPackage(zipSync(paths)));paths['drawings/capture.png']=ordinary;
+ paths['[Content_Types].xml']=strToU8(strFromU8(paths['[Content_Types].xml']).replace('image/png','image/jpeg'));
+ assert.throws(()=>checkDocxLayoutPackage(zipSync(paths)));
 });
 test('optional layout refuses incomplete, unsupported or oversized material without touching the original',()=>{
  const original=unzipSync(wordLesson());
