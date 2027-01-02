@@ -72,8 +72,11 @@ test('official library text preview uses the current authorized graph, never the
  });
  const open=async()=>{
   await page.goto(origin+'/#/'+encodeURIComponent('管理端')+'/'+encodeURIComponent('知识库治理'));
-  await page.getByRole('navigation',{name:'管理端导航'}).waitFor({timeout:45000});
-  await page.locator('.okw-card').filter({hasText:body.name}).getByRole('button',{name:'查看资料'}).click();
+  // At the mobile breakpoint the sidebar is deliberately collapsed. Wait
+  // for the authorized governance content itself, not visibility of desktop navigation.
+  const card=page.locator('.okw-card').filter({hasText:body.name});
+  await card.waitFor({timeout:45000});
+  await card.getByRole('button',{name:'查看资料'}).click();
   await page.getByRole('row').filter({hasText:title}).waitFor();
  };
  const row=page.getByRole('row').filter({hasText:title});
@@ -116,6 +119,10 @@ test('official library text preview uses the current authorized graph, never the
   assert.ok([403,404].includes(reads.at(-1).status));
   assert.deepEqual(posts,[],'click-to-read, stale and revoked previews cannot write or invoke any model');
   assert.deepEqual(errors,[]);
+ }catch(error){
+  t.diagnostic(JSON.stringify({reads,posts,errors}));
+  t.diagnostic((await page.locator('body').innerText()).slice(-1200));
+  throw error;
  }finally{
   try{await page.unrouteAll({behavior:'wait'})}finally{await browser.close()}
  }
