@@ -82,7 +82,9 @@ test('original Studio save and learning-note page recover a lost response across
   const records=a.getByRole('region',{name:'云端生成记录'});
   await button(records.locator('.studio-library-row').filter({hasText:'知识卡片与学习笔记'}),'找回').click();
   await records.waitFor({state:'hidden'});
-  const row=a.locator('.studio-task-row').filter({hasText:'知识卡片与学习笔记'});
+  // Cloud restore keeps the original wire kind; the working view uses the
+  // upstream display label while the note body remains a separate tab.
+  const row=a.locator('.studio-task-row').filter({has:a.getByText('知识卡片',{exact:true})});
   await button(row,'查看').click();
   const dialog=a.getByRole('dialog',{name:'学习产物详情'});
   await button(dialog,'学习笔记').click();

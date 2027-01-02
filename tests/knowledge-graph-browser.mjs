@@ -164,6 +164,7 @@ test('knowledge graphs respect source visibility and open the selected material 
    const page=await visit(id,'AI学习工作台');
    const teacher=id==='T001';
    await page.getByLabel(teacher?'教学工作台课程':'工作台当前课程').selectOption(String(course.id));
+   if(teacher)assert.equal(await button(page.locator('.teach-sources'),'知识图谱').count(),1,'the teaching source panel retains its authorized graph entry');
    const dialog=await openGraph(page);
    await node(dialog,question.material).waitFor();
    await node(dialog,question.point).click();
@@ -173,8 +174,12 @@ test('knowledge graphs respect source visibility and open the selected material 
    const quiz=button(details,'针对性自测');
    if(teacher){
     assert.equal(await quiz.count(),0);
-    await page.keyboard.press('Escape');
+    assert.equal(await button(dialog,'针对性自测').count(),0,'teacher graph never opens student attempts');
+    await node(dialog,question.material).click();
+    await button(details,'查看资料').click();
     await dialog.waitFor({state:'hidden'});
+    const preview=page.getByRole('dialog',{name:'课程资料预览'});
+    await preview.getByRole('heading',{name:question.material,exact:true}).waitFor();
    }else{
     await quiz.click();
     await dialog.waitFor({state:'hidden'});
