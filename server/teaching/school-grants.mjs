@@ -48,6 +48,9 @@ export function schoolGrants(key,login){
   grant('UPDATE','teaching.open_runs',['revision','result','status','reviews','updated_at']);
   tables('SELECT','roster_candidates','roster_observations');
   tables('SELECT,INSERT','roster_proposals','roster_reviews','roster_proposal_receipts');
+  // Only append class publication versions; private draft edits touch three fields.
+  tables('SELECT,INSERT','flashcard_publications','personal_flashcard_drafts');
+  grant('UPDATE','teaching.personal_flashcard_drafts',['revision','draft','saved_at']);
   tables('SELECT,INSERT','course_editions','edition_receipts','review_events','course_plans','course_qa_requests');
   for(const table of ['resources','faqs']){
    grant('INSERT','teaching.'+table);

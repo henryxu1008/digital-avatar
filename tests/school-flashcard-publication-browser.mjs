@@ -2,10 +2,11 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {chromium} from 'playwright';
 import {createServer} from 'vite';
+import {schoolFlashcardWeb} from './school-flashcard-web-fixture.mjs';
 import {cardDeckFixture,material} from './studio-card-deck-fixture.mjs';
 
 test('teacher edits/publishes in existing Studio, student reads the shared version on desktop/mobile, teacher withdraws cross-device',{timeout:240000},async t=>{
- const f=await cardDeckFixture(t);await f.redis(['SET','wallet:units:T001',1000000]);
+ const f=await cardDeckFixture(t);await f.redis(['SET','wallet:units:T001',1000000]);const runtime=await schoolFlashcardWeb(t,f);
  const site=await createServer({cacheDir:'node_modules/.vite-school-flashcard-publication',server:{host:'127.0.0.1',port:0,hmr:false},logLevel:'error'});
  await site.listen();const origin='http://127.0.0.1:'+site.httpServer.address().port;
  const browser=await chromium.launch({channel:process.env.DIGITAL_AVATAR_BROWSER_CHANNEL||(process.platform==='win32'?'msedge':undefined)});
@@ -22,7 +23,7 @@ test('teacher edits/publishes in existing Studio, student reads the shared versi
     if(endpoint==='/api/school/changes')return route.fulfill({status:204});
     if(!endpoint.startsWith('/api/teaching/')&&endpoint!=='/api/skill-gateway')return route.fulfill({status:503,json:{error:'已隔离外部服务'}});
     const forwarded=Object.fromEntries(Object.entries(req.headers()).filter(([k])=>['accept','content-type','x-teaching-format','x-teaching-actor','idempotency-key','x-part-sha256'].includes(k)));
-    const res=await fetch(f.base+endpoint+url.search,{method:req.method(),body:req.postDataBuffer()??undefined,headers:{...forwarded,origin:f.env.PLATFORM_ORIGIN,authorization:f.authorization(sub)},redirect:'error'});
+    const res=await fetch((endpoint.startsWith('/api/teaching/')?runtime.base:f.base)+endpoint+url.search,{method:req.method(),body:req.postDataBuffer()??undefined,headers:{...forwarded,origin:f.env.PLATFORM_ORIGIN,authorization:f.authorization(sub)},redirect:'error'});
     return route.fulfill({status:res.status,headers:{'content-type':res.headers.get('content-type')||'application/json'},body:Buffer.from(await res.arrayBuffer())});
    }catch(e){if(!closing&&!p.isClosed()&&!req.failure())throw e}
   });
@@ -50,6 +51,14 @@ test('teacher edits/publishes in existing Studio, student reads the shared versi
    const p=await device(sub,'学生端',width,'学习产物');await btn(p,'教师分享').click({timeout:65000});return p;
   }
   const first=await share('S001',1280),second=await share('S002',390),other=await share('S003',390);
+  await first.getByRole('columnheader',{name:'类型',exact:true}).waitFor();await first.getByRole('columnheader',{name:'发布时间',exact:true}).waitFor();
+  const search=first.getByLabel('搜索教师分享');
+  await search.fill('不存在的闪卡');await first.getByText('本页暂无可查看的教师分享闪卡。',{exact:true}).waitFor();
+  await search.fill(title);await first.getByText('共 1 条 · 1/1 页',{exact:true}).waitFor();
+  await search.fill('');
+  await first.goto(origin+'/#/'+encodeURIComponent('学生端')+'/'+encodeURIComponent('AI学习工作台'),{waitUntil:'domcontentloaded'});
+  await first.getByRole('region',{name:'校园教师分享'}).getByText(title,{exact:true}).waitFor();
+  await first.goto(origin+'/#/'+encodeURIComponent('学生端')+'/'+encodeURIComponent('学习产物'),{waitUntil:'domcontentloaded'});await btn(first,'教师分享').click();
   for(const p of [first,second]){
    const row=p.getByRole('region',{name:'校园教师分享'}).getByRole('row').filter({hasText:title});
    await btn(row,'查看与复习').click();
@@ -67,5 +76,5 @@ test('teacher edits/publishes in existing Studio, student reads the shared versi
   for(const p of [first,second]){await p.getByRole('dialog',{name:'教师分享闪卡'}).waitFor({state:'hidden'});await p.getByText('本页暂无可查看的教师分享闪卡。',{exact:true}).waitFor()}
   assert.equal(f.calls.length,1);assert.deepEqual(errors,[]);
  }catch(e){for(const p of pages)if(!p.isClosed())t.diagnostic((await p.locator('body').innerText()).slice(-3000));throw e}
- finally{closing=true;await browser.close();await site.close()}
+ finally{closing=true;await browser.close();await site.close();await runtime.close()}
 });

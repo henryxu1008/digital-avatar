@@ -172,9 +172,11 @@ export async function teachingDatabaseReady(pool:Pool,issuer:string,studioEnable
      ('teaching.wallet_automation'),('teaching.wallet_automation_awards'),
      ('teaching.teacher_task_refs'),('teaching.teacher_task_settlements'),('teaching.teacher_task_quiz_refs'),
      ('teaching.teacher_task_dispatches'),('teaching.teacher_task_quiz_counts'),('teaching.teacher_task_qa'),('teaching.teacher_task_business_refs'),
-     ('teaching.roster_proposals'),('teaching.roster_reviews'),('teaching.roster_proposal_receipts')) AS writable(rel)
+     ('teaching.roster_proposals'),('teaching.roster_reviews'),('teaching.roster_proposal_receipts'),
+      ('teaching.flashcard_publications'),('teaching.personal_flashcard_drafts')) AS writable(rel)
     WHERE NOT has_table_privilege(rel,'SELECT') OR NOT has_table_privilege(rel,'INSERT')
    )
+   AND NOT EXISTS(SELECT FROM unnest('{revision,draft,saved_at}'::text[]) col WHERE NOT has_column_privilege('teaching.personal_flashcard_drafts',col,'UPDATE'))
    AND has_table_privilege('teaching.market_visitor_sessions','DELETE')
    AND NOT EXISTS(SELECT FROM unnest('{revision,version,state,reason,updated_at}'::text[]) col WHERE NOT has_column_privilege('teaching.market_products',col,'UPDATE'))
    AND NOT EXISTS(SELECT FROM unnest('{delivered_at,attempts,due_at}'::text[]) col WHERE NOT has_column_privilege('teaching.market_deliveries',col,'UPDATE'))
@@ -222,6 +224,8 @@ export async function teachingDatabaseReady(pool:Pool,issuer:string,studioEnable
     a.evidence,a.basis,a.note,a.watch_until,a.item_id,r.alert_decision_id
     FROM teaching.alert_decisions a,teaching.receipts r LIMIT 0;
    SELECT historical_at,stale_batches FROM teaching.graph_revocations LIMIT 0;
+   SELECT d.teacher_id,d.task_id,d.revision,d.draft,d.saved_at,p.version,p.source,p.target_pins,p.output,p.removed
+    FROM teaching.personal_flashcard_drafts d,teaching.flashcard_publications p LIMIT 0;
    SELECT a.source_space,a.source_digest,a.legacy_id,v.values_text,r.request_id,r.digest
     FROM teaching.avatars a,teaching.avatar_revisions v,teaching.avatar_receipts r LIMIT 0;
    SELECT f.backend,p.part_index,h.revision,v.indexed_at,v.skill_policy,c.ordinal,m.avatar_revision,r.digest

@@ -48,8 +48,8 @@ test('DBA grants bind one school, initialize each role atomically and detect pri
  await migrate(pool);
  const installed=(await pool.query('SELECT version,filename,digest FROM teaching.migrations ORDER BY version')).rows;
  assert.deepEqual(installed.slice(0,oldVersions.length),oldVersions);
- assert.deepEqual(installed.slice(oldVersions.length).map(row=>row.version),[70,71,72,73,76,77,78,79]);
- assert.equal(installed.at(-1).filename,'079_interaction_memory.sql');
+ assert.deepEqual(installed.slice(oldVersions.length).map(row=>row.version),[70,71,72,73,76,77,78,79,81]);
+ assert.equal(installed.at(-1).filename,'081_teacher_flashcard_publications.sql');
  assert.equal(await studioCardDecksReady(pool),true);
  const {roles}=grantFixture(site);
  const credentials={};
@@ -97,15 +97,24 @@ test('DBA grants bind one school, initialize each role atomically and detect pri
  for(const [permission,table] of [['INSERT','avatar_receipts'],['SELECT','avatar_revisions'],['UPDATE(archived)','avatars'],['INSERT','teacher_task_dispatches'],['SELECT','teacher_task_quiz_counts'],['INSERT','teacher_task_qa'],['INSERT','teacher_task_business_refs'],['SELECT(active)','school_holds'],
   ['SELECT','school_execution_requests'],['INSERT','school_execution_requests'],['UPDATE(receipt)','school_execution_requests'],
   ['UPDATE(task_id)','school_execution_requests'],['UPDATE(retryable)','school_execution_requests'],
+  ['SELECT','flashcard_publications'],['INSERT','flashcard_publications'],['SELECT','personal_flashcard_drafts'],['INSERT','personal_flashcard_drafts'],['UPDATE(revision)','personal_flashcard_drafts'],['UPDATE(draft)','personal_flashcard_drafts'],['UPDATE(saved_at)','personal_flashcard_drafts'],
   ['SELECT','roster_candidates'],['SELECT','roster_observations'],['INSERT','roster_reviews'],['INSERT','roster_proposals'],['INSERT','roster_proposal_receipts']]){
   await pool.query('REVOKE '+permission+' ON teaching.'+table+' FROM school_web');
-  assert.equal(await as('web',db=>teachingDatabaseReady(db,iss,false,true)),false);
+  assert.equal(await as('web',db=>teachingDatabaseReady(db,iss,false,true)),false,permission+' '+table);
   await pool.query('GRANT '+permission+' ON teaching.'+table+' TO school_web');
  }
  await assert.rejects(as('web',db=>db.query('UPDATE teaching.avatars SET owner_id=owner_id')),{code:'42501'});
  await assert.rejects(as('directory',db=>db.query('SELECT * FROM teaching.avatar_revisions')),{code:'42501'});
  // Verify forbidden write edges at the actual SQL boundary, not only API role claims.
  for(const [key,query] of [
+  ['web','UPDATE teaching.flashcard_publications SET output=output'],
+  ['web','DELETE FROM teaching.flashcard_publications'],
+  ['web','UPDATE teaching.personal_flashcard_drafts SET teacher_id=teacher_id'],
+  ['web','UPDATE teaching.personal_flashcard_drafts SET task_id=task_id'],
+  ['web','DELETE FROM teaching.personal_flashcard_drafts'],
+  ['web','UPDATE teaching.studio_batches SET data=data'],
+  ['directory','SELECT * FROM teaching.flashcard_publications'],
+  ['worker','SELECT * FROM teaching.personal_flashcard_drafts'],
   ['web','UPDATE teaching.interaction_records SET task_id=task_id'],
   ['web','UPDATE teaching.interaction_consent SET owner_id=owner_id'],
   ['directory','SELECT edited FROM teaching.interaction_records'],

@@ -2,7 +2,7 @@ import type {Pool,PoolClient} from 'pg';
 import {authorizeCourse,authorizedCourses,lockSchool,lockCourseActivity,inTransaction,accountName,type CourseRow} from './db.ts';
 import {fail,TeachingError,type Actor} from './context.ts';
 import {teacherStudioProof} from './teacher-studio-export.ts';
-import {requireTeacherStudioRecord,saveTeacherStudioDraft} from './teacher-studio-record.ts';
+import {requireTeacherStudioRecord} from './teacher-studio-record.ts';
 import {requireStudioCardSources} from './studio-card-sources.ts';
 import {personalFlashcardProof} from './personal-studio.ts';
 import {teacherDraftFields,teacherDraftPayload,validTeacherDraft,teacherDraftOutput} from '../../shared/teacher-studio.mjs';
@@ -38,9 +38,10 @@ async function proof(c:PoolClient,a:Actor,id:string,source:FlashcardSource,write
   return {output,title:p.title,saved,course:undefined,plan:undefined,record:undefined};
  }
  const course=await authorizeCourse(c,a,source.courseId,false);
- const original=await teacherStudioProof(c,a,{...source,taskId:id},write);
+ const original=await teacherStudioProof(c,a,{...source,taskId:id},false);
  if(original.output.kind!=='记忆闪卡')missing();
- const record=await requireTeacherStudioRecord(c,a,course,id,source.digest,write);
+ const record=await requireTeacherStudioRecord(c,a,course,id,source.digest,false);
+ if(write)await requireStudioCardSources(c,a,course,record.row.data.plan,true);
  return {output:original.output,title:(course.name+' · 记忆闪卡').slice(0,120),saved:original.savedDraft,
   course,plan:record.row.data.plan,record};
 }
@@ -79,9 +80,9 @@ export function editFlashcardDraft(pool:Pool,a:Actor,id:string,input:FlashcardDr
  teacher(a);
  return inTransaction(pool,async c=>{
   await lockSchool(c,a);await serialize(c,a,id);await lockCourseActivity(c,a.courseIds);
+  if(input.source.kind!=='personal')fail(403,'请在原课程 Studio 中保存教师整理稿。');
   const p=await proof(c,a,id,input.source,true);
   if(!validTeacherDraft(input.draft,p.output))fail(400,'编辑时须保留原闪卡张数。');
-  if(p.record)return flashcardDraft.parse(await saveTeacherStudioDraft(c,p.record.key,p.record.row,input.expectedRevision,input.draft));
   if(p.saved&&p.saved.revision>=input.expectedRevision&&teacherDraftPayload(p.saved)===teacherDraftPayload(input.draft))return p.saved;
   if((p.saved?.revision??0)!==input.expectedRevision)stale();
   const revision=input.expectedRevision+1,updated=await c.query<{saved_at:Date}>(`INSERT INTO teaching.personal_flashcard_drafts
@@ -149,18 +150,38 @@ async function studentView(c:PoolClient,a:Actor,row:Row,studentCourses:CourseRow
 }
 const latest=`SELECT DISTINCT ON(teacher_id,task_id) * FROM teaching.flashcard_publications
  WHERE iss=$1 ORDER BY teacher_id,task_id,version DESC`;
-export function listSharedFlashcards(pool:Pool,a:Actor,page:number,courseId?:number){
+export function listSharedFlashcards(pool:Pool,a:Actor,page:number,courseId?:number,query=''){
  student(a);
  return inTransaction(pool,async c=>{
+  // One consistent receipt/source/class snapshot for the page and its exact
+  // authorized total. We scan matching metadata in bounded chunks, and never
+  // assemble or transfer every student's candidate card body to the browser.
+  await c.query('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ');
   await lockSchool(c,a);await hold(c,a);
   const courses=(await authorizedCourses(c,a)).filter(r=>courseId===undefined||r.course_id===courseId);
-  if(!courses.length)return {items:[],hasMore:false};
-  const {rows}=await c.query<Row>(`SELECT * FROM (${latest}) f WHERE NOT removed AND target_courses && $2::int[] AND ($4::boolean=false OR source->>'kind'='course')
-   ORDER BY created_at DESC,teacher_id,task_id LIMIT 21 OFFSET $3`,[a.iss,courses.map(s=>s.course_id),(page-1)*20,courseId!==undefined]);
-  await lockCourseActivity(c,[...new Set([...courses.map(x=>x.course_id),...rows.flatMap(r=>[...r.target_courses,...(r.source.kind==='course'?[r.source.courseId]:[])])])]);
-  const items=[];
-  for(const row of rows.slice(0,20)){const view=await studentView(c,a,row,courses);if(view){const {cards,...summary}=view;items.push(summary)}}
-  return {items,hasMore:rows.length>20};
+  if(!courses.length)return {items:[],hasMore:false,total:0};
+  const result:Omit<NonNullable<Awaited<ReturnType<typeof studentView>>>,'cards'>[]=[];
+  const ids=courses.map(s=>s.course_id),first=(page-1)*20,last=page*20;
+  type Candidate=Row&{scan_at:string};
+  let total=0,after:Candidate|undefined;
+  do{
+   const rows:Candidate[]=(await c.query<Candidate>(`SELECT f.*,f.created_at::text AS scan_at FROM (${latest}) f
+    JOIN teaching.accounts author ON author.iss=f.iss AND author.id=f.teacher_id AND author.enabled AND author.role='教师端'
+    WHERE NOT f.removed AND f.target_courses && $2::int[] AND ($3::boolean=false OR f.source->>'kind'='course')
+    AND ($4::text='' OR strpos(lower(f.output->>'title'),lower($4))>0 OR strpos(lower(author.name),lower($4))>0
+     OR EXISTS(SELECT 1 FROM jsonb_array_elements(f.output->'cards') card
+      WHERE strpos(lower(card->>'heading'),lower($4))>0 OR strpos(lower(card->>'text'),lower($4))>0))
+    AND ($5::timestamptz IS NULL OR (f.created_at,f.teacher_id,f.task_id)<($5,$6,$7::uuid))
+    ORDER BY f.created_at DESC,f.teacher_id DESC,f.task_id DESC LIMIT 64`,
+    [a.iss,ids,courseId!==undefined,query,after?.scan_at??null,after?.teacher_id??null,after?.task_id??null])).rows;
+   for(const row of rows){
+    const view=await studentView(c,a,row,courses);if(!view)continue;
+    if(total>=first&&total<last){const {cards,...summary}=view;result.push(summary)}
+    total++;
+   }
+   after=rows.length===64?rows.at(-1):undefined;
+  }while(after);
+  return {items:result,hasMore:total>last,total};
  });
 }
 export function readSharedFlashcard(pool:Pool,a:Actor,id:string,version:number){

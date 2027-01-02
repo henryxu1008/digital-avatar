@@ -24,7 +24,7 @@ export const flashcardReceipt=z.strictObject({requestId:z.uuid(),taskId:z.uuid()
 export const studentFlashcard=z.strictObject({id:z.uuid(),version,teacherName:z.string(),title:text(120),createdAt:z.iso.datetime(),
  courseId:version.optional(),courseName:z.string().optional(),
  cards:z.array(z.strictObject({heading:text(160),text:text(6000),source:z.string(),label:z.string()})).min(1).max(20)});
-export const studentFlashcardList=z.strictObject({items:z.array(studentFlashcard.omit({cards:true})),hasMore:z.boolean()});
+export const studentFlashcardList=z.strictObject({items:z.array(studentFlashcard.omit({cards:true})),hasMore:z.boolean(),total:z.int().nonnegative()});
 export type FlashcardSource=z.infer<typeof flashcardSource>;
 export type FlashcardDraftInput=z.infer<typeof flashcardDraftInput>;
 export type FlashcardPublicationInput=z.infer<typeof flashcardPublicationInput>;

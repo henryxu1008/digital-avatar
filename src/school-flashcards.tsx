@@ -5,6 +5,7 @@ import type {Me} from '../shared/teaching-api';
 import type {Store,User} from './identity';
 import {StudioArtifactView} from './studio-workbench';
 import {request,TeachingError} from './remote-teaching/client';
+import {teacherStudioRead,teacherStudioSave} from './school-teacher-studio';
 import {teacherFlashcardsPath,sharedFlashcardsPath,flashcardState,flashcardDraft,flashcardReceipt,studentFlashcard,studentFlashcardList,type FlashcardSource,type FlashcardState,type FlashcardDraftInput,type FlashcardPublicationInput} from '../shared/flashcard-publication.ts';
 const message=(e:unknown)=>e instanceof Error?e.message:'未确认校园共享结果，请刷新后核对。';
 type Props={me:Me;taskId:string;source:FlashcardSource;notify:(s:string)=>void;onClosed?:()=>void};
@@ -38,7 +39,11 @@ function TeacherEditor({me,taskId,source,notify,onClosed}:Props){
   const serialized=JSON.stringify([action,body]);if(pending.current?.body!==serialized)pending.current={body:serialized,key:crypto.randomUUID()};
   const requestId=pending.current.key,c=new AbortController();flight.current=c;setBusy(true);setNotice('');
   try{
-   if(action==='draft')await request(path+'/draft',flashcardDraft,me,c.signal,{id:requestId,command:{kind:'flashcard',body}});
+   if(action==='draft'&&source.kind==='course'){
+    const original=await teacherStudioRead(me,source.courseId,taskId,c.signal);
+    if(original.digest!==source.digest||(original.teacherDraft?.revision??0)!==state.revision)throw new TeachingError(409,'原整理稿版本已变化，请核对。');
+    await teacherStudioSave(me,original,draft,c.signal,state.revision,false);
+   }else if(action==='draft')await request(path+'/draft',flashcardDraft,me,c.signal,{id:requestId,command:{kind:'flashcard',body}});
    else await request(path+'/publication',flashcardReceipt,me,c.signal,{id:requestId,command:{kind:'flashcard',body}});
    if(c.signal.aborted)return;
    pending.current=undefined;version.current++;
@@ -82,13 +87,16 @@ export function SchoolSharedFlashcards(props:Viewer){
 function StudentShares({me,store,user,setStore,notify,courseId,query=''}:Viewer){
  const [page,setPage]=useState(1),[data,setData]=useState<z.infer<typeof studentFlashcardList>>(),[notice,setNotice]=useState(''),
  [selection,setSelection]=useState<{id:string;version:number}>(),[detail,setDetail]=useState<z.infer<typeof studentFlashcard>>();
+ const [search,setSearch]=useState(query);
+ useEffect(()=>{const timer=setTimeout(()=>setSearch(query),160);return()=>clearTimeout(timer)},[query]);
+ useEffect(()=>{setPage(1);setSelection(undefined);setDetail(undefined);setData(undefined)},[search]);
  useEffect(()=>{
   const c=new AbortController();let flight:AbortController|undefined;let timer:ReturnType<typeof setTimeout>;
   const read=async(clear=false)=>{
    flight?.abort();flight=new AbortController();const signal=AbortSignal.any([c.signal,flight.signal]);clearTimeout(timer);
    if(clear)setDetail(undefined);
    try{
-    const rows=await request(sharedFlashcardsPath+'?page='+page+(courseId===undefined?'':'&courseId='+courseId),studentFlashcardList,me,signal);
+    const rows=await request(sharedFlashcardsPath+'?page='+page+(courseId===undefined?'':'&courseId='+courseId)+'&q='+encodeURIComponent(search.trim().slice(0,200)),studentFlashcardList,me,signal);
     if(signal.aborted)return;setData(rows);
     if(selection){
      const current=rows.items.find(r=>r.id===selection.id&&r.version===selection.version);
@@ -103,15 +111,15 @@ function StudentShares({me,store,user,setStore,notify,courseId,query=''}:Viewer)
   void read(true);
   const focus=()=>void read(true);window.addEventListener('focus',focus);document.addEventListener('visibilitychange',focus);
   return()=>{c.abort();flight?.abort();clearTimeout(timer);window.removeEventListener('focus',focus);document.removeEventListener('visibilitychange',focus)};
- },[me,page,selection,courseId]);
- const rows=data?.items.filter(i=>!query||[i.title,i.teacherName,i.courseName].join(' ').toLowerCase().includes(query.toLowerCase()));
+ },[me,page,selection,courseId,search]);
+ const rows=data?.items;
  const close=()=>{setSelection(undefined);setDetail(undefined)};
  if(courseId!==undefined&&!notice&&!selection&&data&&!rows?.length&&!data.hasMore&&page===1)return null;
  return <section className="table-wrap artifact-table" aria-label="校园教师分享">
  {notice&&<p role="status">{notice}</p>}
- <table><thead><tr><th>分享内容</th>{courseId===undefined&&<th>关联课程</th>}<th>分享教师</th><th>操作</th></tr></thead><tbody>{rows?.map(i=><tr key={i.id}><td>{i.title}</td>{courseId===undefined&&<td>{i.courseName||'独立创作'}</td>}<td>{i.teacherName}</td><td><button onClick={()=>setSelection({id:i.id,version:i.version})}>查看与复习</button></td></tr>)}</tbody></table>
+ <table><thead><tr><th>分享内容</th><th>类型</th><th>分享教师</th><th>发布时间</th><th>操作</th></tr></thead><tbody>{rows?.map(i=><tr key={i.id}><td>{i.title}</td><td>记忆闪卡</td><td>{i.teacherName}</td><td>{new Date(i.createdAt).toLocaleString('zh-CN')}</td><td><button onClick={()=>setSelection({id:i.id,version:i.version})}>查看与复习</button></td></tr>)}</tbody></table>
  {data&&!rows?.length&&<p className="muted">本页暂无可查看的教师分享闪卡。</p>}
- {data&&(page>1||data.hasMore)&&<div className="artifact-pagination"><button disabled={page===1} onClick={()=>{close();setPage(p=>p-1)}}>上一页</button><button disabled={!data.hasMore} onClick={()=>{close();setPage(p=>p+1)}}>下一页</button></div>}
+ {data&&data.total>0&&<div className="artifact-pagination"><span className="muted">共 {data.total} 条 · {page}/{Math.max(1,Math.ceil(data.total/20))} 页</span><button disabled={page===1} onClick={()=>{close();setPage(p=>p-1)}}>上一页</button><button disabled={!data.hasMore} onClick={()=>{close();setPage(p=>p+1)}}>下一页</button></div>}
  {selection&&createPortal(<div className="overlay" onMouseDown={e=>{if(e.target===e.currentTarget)close()}}><section className="modal experiment-modal artifact-detail-modal studio-flashcard-detail" role="dialog" aria-modal="true" aria-label="教师分享闪卡">
  <div className="modal-head"><h2>{detail?.title??'正在核对教师分享…'}</h2><button aria-label="关闭教师分享" onClick={close}>×</button></div>
  {detail&&<><p>{detail.teacherName} · 发布版本 V{detail.version}</p><StudioArtifactView store={store} user={user} setStore={setStore} notify={notify} key={detail.id+':'+detail.version} publicView preview item={{id:detail.id,sourceId:detail.id,kind:'记忆闪卡',title:detail.title,materials:[],content:'',createdAt:detail.createdAt,studio:{kind:'记忆闪卡',cards:detail.cards}}}/></>}

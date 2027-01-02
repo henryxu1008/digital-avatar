@@ -20,8 +20,8 @@ export function registerFlashcardPublications(app:OpenAPIHono<{Variables:{actor:
   async c=>c.json(flashcardDraft.parse(await editFlashcardDraft(pool,c.get('actor'),c.req.valid('param').id,c.req.valid('json'))),200));
  app.openapi(createRoute({method:'post',path:teacherPath+'/publication',request:{headers:write,params,body:payload(flashcardPublicationInput)},responses:response(flashcardReceipt)}),
   async c=>c.json(flashcardReceipt.parse(await publishFlashcard(pool,c.get('actor'),c.req.valid('param').id,c.req.valid('header')['idempotency-key'],c.req.valid('json'))),200));
- app.openapi(createRoute({method:'get',path:sharedFlashcardsPath,request:{headers,query:z.object({page:counter.default(1),courseId:counter.optional()})},responses:response(studentFlashcardList)}),
-  async c=>c.json(studentFlashcardList.parse(await listSharedFlashcards(pool,c.get('actor'),c.req.valid('query').page,c.req.valid('query').courseId)),200));
+ app.openapi(createRoute({method:'get',path:sharedFlashcardsPath,request:{headers,query:z.object({page:counter.default(1),courseId:counter.optional(),q:z.string().trim().max(200).default('')})},responses:response(studentFlashcardList)}),
+  async c=>c.json(studentFlashcardList.parse(await listSharedFlashcards(pool,c.get('actor'),c.req.valid('query').page,c.req.valid('query').courseId,c.req.valid('query').q)),200));
  app.openapi(createRoute({method:'get',path:sharedFlashcardsPath+'/{id}',request:{headers,params,query:z.object({version:counter})},responses:response(studentFlashcard)}),
   async c=>c.json(studentFlashcard.parse(await readSharedFlashcard(pool,c.get('actor'),c.req.valid('param').id,c.req.valid('query').version)),200));
 }
