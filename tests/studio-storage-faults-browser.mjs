@@ -78,7 +78,7 @@ async function exercise(browser,origin,phase){
   },STORE_KEY);
   await page.getByRole('button',{name:'自测题',exact:true}).click();
   const dialog=page.getByRole('dialog',{name:'生成学习资源'});
-  await dialog.getByLabel('自定义题量').fill('1');
+  await dialog.getByRole('spinbutton',{name:'题量',exact:true}).fill('1');
   const started=phase==='peers'?page.waitForRequest(r=>r.url().endsWith('/api/skill-gateway')&&r.postDataJSON().action==='course-ai-quiz'):null;
   await dialog.getByRole('button',{name:'生成',exact:true}).click();
   if(started){

@@ -78,6 +78,10 @@ test('original Studio page creates both card deck types, restores a lost respons
   await button(item,'查看').waitFor({timeout:45000});
   await button(item,'查看').click();
   const dialog=page.getByRole('dialog',{name:'学习产物详情'});
+  if(kind==='知识信息图'){
+   await dialog.getByRole('img',{name:/知识信息图/}).waitFor();
+   await dialog.getByText('查看图中文字与来源',{exact:true}).click();
+  }
   await dialog.getByText('训练验证',{exact:true}).waitFor();
   const reference=dialog.getByRole('button',{name:/来源：卡片原件\.docx/}).first();
   await reference.click();

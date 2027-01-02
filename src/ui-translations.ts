@@ -4493,6 +4493,7 @@ PDF 扫描页识别|Scanned PDF page recognition
 下载 SVG 矢量图|Download SVG image
 知识信息图|Knowledge infographic
 编辑图中文字|Edit infographic text
+查看图中文字与来源|View infographic text and sources
 要点标题|Key point title
 要点说明|Key point description
 全部班级|All classes

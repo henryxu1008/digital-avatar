@@ -87,7 +87,7 @@ try{
  await open();
  await page.getByRole('button',{name:'自测题',exact:true}).click();
  const dialog=page.getByRole('dialog',{name:'生成学习资源'});
- await dialog.getByLabel('自定义题量').fill('3');
+ await dialog.getByRole('spinbutton',{name:'题量',exact:true}).fill('3');
  await dialog.getByRole('button',{name:'生成',exact:true}).click();
  const row=page.locator('.studio-task-row').filter({hasText:'自测题'}).first();
  const retry=row.getByRole('button',{name:'重试',exact:true});
