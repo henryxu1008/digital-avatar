@@ -553,7 +553,7 @@ async function teacherDraftRecovery(t,backend,office,qa,open,classroom){
    await page.locator('.teach-source-row').filter({hasText:'讲义.docx'}).getByRole('checkbox').check();
    const tools=button(page,'教学工具');if(await tools.isVisible())await tools.click();
    await page.getByRole('button',{name:/^AI 备课/}).click();
-   return page.getByRole('region',{name:'AI 备课示例'});
+   return page.getByRole('region',{name:'AI 备课指令',exact:true});
   };
   const prep=await openPrep(recovery);
   const reviewButton=prep.getByRole('button',{name:/只做核查，不自动补齐/}),supplementButton=prep.getByRole('button',{name:/根据上一条核查报告/});

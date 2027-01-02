@@ -216,9 +216,9 @@ export function StudioTaskList({store,user,setStore,notify,courseId,personalOnly
    <ArtifactReadStatus {...history}/>
    {history.rows.map(t=>{
     const artifact=t.artifactId?artifacts.get(t.artifactId):undefined;
-    return <div className="studio-task-row" key={t.id}>
+    return <div className="studio-task-row" key={t.id} data-studio-origin={t.batchId.startsWith('demo-artifact-v1-')?'preloaded':'generated'}>
      <div>
-      <b>{t.batchId.startsWith('demo-artifact-v1-')?'':''}{studioKindLabel(t.kind)}{!!t.outlinePart&&<> · 分册 {t.outlinePart}</>}</b>
+      <b>{studioKindLabel(t.kind)}{!!t.outlinePart&&<> · 分册 {t.outlinePart}</>}</b>
       <small>{t.courseName} · {t.materials.length}份来源{t.kind==='记忆闪卡'?' · '+(t.cardCount||6)+'张':''} · {t.status}</small>
       {t.kind==='自测题'&&t.quizCount&&savedCount(t)>0&&t.status!=='已完成'&&<small>已保存 {savedCount(t)}/{t.quizCount} 题{t.status==='失败'?'，重试会继续补齐':''}</small>}
       {t.kind==='记忆闪卡'&&savedCount(t)>0&&t.status!=='已完成'&&<small>已生成 {savedCount(t)}/{t.cardCount||6} 张{t.status==='失败'?'，重试会从已完成部分继续':''}</small>}
