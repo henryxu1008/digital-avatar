@@ -296,7 +296,7 @@ export function bindSchoolSession(actor:Actor,check:(client:PoolClient)=>Promise
  sessionChecks.set(actor,check);
 }
 
-async function lockSchoolSession(client:PoolClient,actor:Actor):Promise<void>{
+export async function lockSchoolSession(client:PoolClient,actor:Actor):Promise<void>{
  if(!await lockRoster(client,actor.iss))fail(404,'教学账户不存在。');
  const recheck=sessionChecks.get(actor);
  if(recheck)await recheck(client);

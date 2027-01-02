@@ -1843,7 +1843,7 @@ export function createSkillGateway({env=process.env,fetcher=fetch,redis,teaching
     const shared=sharedState(env);
     if(!shared&&!env.MEMORY_DB)throw fail(503,'未设置 MEMORY_DB，记忆服务未启用');
     const {openMemory}=await import('./memory-service.mjs');
-    memory??=openMemory(env.MEMORY_DB,env.SKILL_SESSION_ISSUER,env.SKILL_SESSION_AUDIENCE,shared?sharedPool(env):undefined);
+    memory??=openMemory(env.MEMORY_DB,env.SKILL_SESSION_ISSUER,env.SKILL_SESSION_AUDIENCE,shared?sharedPool(env):undefined,!!env.SCHOOL_OIDC_ISSUER);
     const timeoutMs=limit=>modelTimeout(deadline,limit);
     const credential=async(sub,p)=>{
      const id=providerSlot({iss:actor.iss,sub},p),raw=await db(['GET',id],timeoutMs(10000));

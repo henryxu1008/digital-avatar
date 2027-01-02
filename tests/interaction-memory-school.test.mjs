@@ -131,12 +131,54 @@ test('two school devices: only the original settled private avatar turn; current
  await turn();assert.equal((await list()).total,1);
  const active=(await list()).rows[0].id;
  const policy=(days,version,auto=true)=>two(admin,'policy',{read:true,auto,limit:3,days,threshold:0.35,daily:100,version});
- await policy(1,0);
+ // Suspend an actual worker on its final, still-uncommitted insert. A concurrent
+ // administrator shortening retention must wait before computing its UPDATE.
+ const race=await turn({run:false});
+ let inserted,release;
+ const staged=new Promise(ok=>{inserted=ok}),barrier=new Promise(ok=>{release=ok});
+ const guarded={query:runtime.query.bind(runtime),connect:async()=>{
+  const c=await runtime.connect();
+  return {release:c.release.bind(c),query:async(sql,...args)=>{
+   const result=await c.query(sql,...args);
+   if(typeof sql==='string'&&sql.includes('INSERT INTO teaching.interaction_records')){
+    inserted(c.processID);await barrier;
+   }
+   return result;
+  }};
+ }};
+ const completing=runNextConversation(guarded,config);
+ const blockedBy=await staged,shortening=policy(1,0);
+ try{
+  let blocked=false;
+  for(let i=0;i<100&&!blocked;i++){
+   blocked=(await pool.query('SELECT EXISTS(SELECT FROM pg_stat_activity WHERE $1=ANY(pg_blocking_pids(pid))) AS ok',[blockedBy])).rows[0].ok;
+   if(!blocked)await new Promise(resolve=>setTimeout(resolve,20));
+  }
+  assert.ok(blocked,'policy writer waits for the actual uncommitted capture');
+ }finally{release();await Promise.all([completing,shortening])}
+ const clamped=(await pool.query('SELECT expires=created+interval \'1 day\' AS ok FROM teaching.interaction_records WHERE task_id=$1',[race.taskId])).rows[0];
+ assert.equal(clamped.ok,true);
+ await pool.query("UPDATE teaching.interaction_records SET created=created-interval '2 days',expires=expires-interval '2 days' WHERE task_id=$1",[race.taskId]);
  const stored=(await pool.query('SELECT expires FROM teaching.interaction_records WHERE task_id=$1',[active])).rows[0];
  assert.ok(stored.expires);
- await policy(0,1,false);assert.equal((await list()).policyEnabled,false);assert.equal((await list()).total,0);
+ await policy(0,1,false);assert.equal((await pool.query('SELECT count(*)::int AS n FROM teaching.interaction_records WHERE task_id=$1',[race.taskId])).rows[0].n,0,'extension cannot resurrect the expired raced capture');assert.equal((await list()).policyEnabled,false);assert.equal((await list()).total,0);
  await turn();await policy(0,2);assert.equal((await list()).total,1);
  assert.equal((await pool.query('SELECT expires FROM teaching.interaction_records WHERE task_id=$1',[active])).rows[0].expires.getTime(),stored.expires.getTime());
+ // Let a policy write authenticate, then revoke its school session while
+ // it waits for the shared writer lock; it must not change any setting.
+ const lock=await pool.connect();await lock.query('BEGIN');
+ await lock.query('SELECT pg_advisory_xact_lock(hashtextextended($1,0))',['memory:'+realm]);
+ const denied=policy(1,3).then(()=>false,e=>[401,403].includes(e.status));
+ try{
+  let waiting=false;
+  for(let i=0;i<120&&!waiting;i++){
+   waiting=(await pool.query('SELECT EXISTS(SELECT FROM pg_stat_activity WHERE $1=ANY(pg_blocking_pids(pid))) AS ok',[lock.processID])).rows[0].ok;
+   if(!waiting)await new Promise(resolve=>setTimeout(resolve,20));
+  }
+  assert.ok(waiting);await endSchoolSession(pool,iss,admin.sessionId);
+ }finally{await lock.query('ROLLBACK');lock.release()}
+ assert.ok(await denied,'cancelled administrator must not change retention after waiting');
+ assert.equal((await pool.query("SELECT (value::jsonb->>'days')::int AS days FROM teaching.memory_settings WHERE realm=$1 AND k='policy'",[realm])).rows[0].days,0);
  await one(first,'clear');assert.equal((await list()).enabledSince,null);assert.equal((await list()).total,0);
  await endSchoolSession(pool,iss,first.sessionId);await rejected(one(first,'interaction-list'),401);
 });

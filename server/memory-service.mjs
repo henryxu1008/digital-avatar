@@ -25,8 +25,8 @@ const validInt=(n,min,max)=>Number.isInteger(n)&&n>=min&&n<=max;
 const dot=(a,b)=>a.length===b.length?a.reduce((s,x,i)=>s+x*b[i],0):-1;
 const day=86400000;
 
-export function openMemory(file,issuer,audience,pool){
- if(pool)return Object.assign(memoryService(null,issuer,audience,pool),{close(){}});
+export function openMemory(file,issuer,audience,pool,formalSchool=false){
+ if(pool)return Object.assign(memoryService(null,issuer,audience,pool,formalSchool),{close(){}});
  if(file!==':memory:')mkdirSync(dirname(file),{recursive:true,mode:0o700});
  const db=new DatabaseSync(file);
  try{
@@ -38,7 +38,7 @@ export function openMemory(file,issuer,audience,pool){
  }
 }
 
-function memoryService(db,issuer,audience,pool){
+function memoryService(db,issuer,audience,pool,formalSchool=false){
  const realm=JSON.stringify([issuer,audience]);
  if(db){
  db.exec(`
@@ -79,6 +79,14 @@ function memoryService(db,issuer,audience,pool){
   // another preference. Read the version again under the write lock.
   function setting(key,fallback,value){
    return tx(async c=>{
+    if(pool&&formalSchool){
+     const {taskSession}=await import('./teaching/school-sessions.ts');
+     if(actor.iss!==issuer||!taskSession(actor)||!has(key==='policy'?'memory:manage':'memory:use'))fail(403,'学校会话或记忆权限无效');
+     // Does not require teaching admin privileges; rechecks the active session's
+     // exact school permissions/expiry after waiting for the realm writer.
+     const {lockSchoolSession}=await import('./teaching/db.ts');
+     await lockSchoolSession(c,actor);
+    }
     const {version=0,...current}=await get(key,fallback);
     const same=Object.entries(value).every(([k,v])=>JSON.stringify(current[k])===JSON.stringify(v));
     if(same)return {ok:true};
