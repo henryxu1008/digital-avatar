@@ -131,6 +131,9 @@ test('a read-only primary or account cannot accept grades; no elevated permissio
     teaching.teacher_task_qa,teaching.teacher_task_business_refs TO grade_reader`);
   assert.equal(await limited.ready(issuer,false),false);
   await pool.query(`GRANT INSERT ON teaching.roster_proposals,teaching.roster_reviews,teaching.roster_proposal_receipts TO grade_reader`);
+  assert.equal(await limited.ready(issuer,false),false);
+  await pool.query(`GRANT INSERT ON teaching.flashcard_publications,teaching.personal_flashcard_drafts TO grade_reader;
+   GRANT UPDATE(revision,draft,saved_at) ON teaching.personal_flashcard_drafts TO grade_reader`);
   assert.equal(await limited.ready(issuer,false),true);
   await pool.query('REVOKE UPDATE(form) ON teaching.market_cases FROM grade_reader');
   assert.equal(await limited.ready(issuer,false),false);

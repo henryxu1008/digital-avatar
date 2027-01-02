@@ -98,6 +98,8 @@ test('DBA grants bind one school, initialize each role atomically and detect pri
   ['SELECT','school_execution_requests'],['INSERT','school_execution_requests'],['UPDATE(receipt)','school_execution_requests'],
   ['UPDATE(task_id)','school_execution_requests'],['UPDATE(retryable)','school_execution_requests'],
   ['SELECT','flashcard_publications'],['INSERT','flashcard_publications'],['SELECT','personal_flashcard_drafts'],['INSERT','personal_flashcard_drafts'],['UPDATE(revision)','personal_flashcard_drafts'],['UPDATE(draft)','personal_flashcard_drafts'],['UPDATE(saved_at)','personal_flashcard_drafts'],
+  ['SELECT','school_announcement_versions'],['INSERT','school_announcement_versions'],['SELECT','school_announcement_reads'],['INSERT','school_announcement_reads'],
+  ['SELECT','personal_language'],['INSERT','personal_language'],['UPDATE(revision)','personal_language'],['UPDATE(language)','personal_language'],['UPDATE(request_id)','personal_language'],
   ['SELECT','roster_candidates'],['SELECT','roster_observations'],['INSERT','roster_reviews'],['INSERT','roster_proposals'],['INSERT','roster_proposal_receipts']]){
   await pool.query('REVOKE '+permission+' ON teaching.'+table+' FROM school_web');
   assert.equal(await as('web',db=>teachingDatabaseReady(db,iss,false,true)),false,permission+' '+table);
@@ -107,6 +109,11 @@ test('DBA grants bind one school, initialize each role atomically and detect pri
  await assert.rejects(as('directory',db=>db.query('SELECT * FROM teaching.avatar_revisions')),{code:'42501'});
  // Verify forbidden write edges at the actual SQL boundary, not only API role claims.
  for(const [key,query] of [
+  ['web','UPDATE teaching.school_announcement_versions SET title=title'],
+  ['web','DELETE FROM teaching.school_announcement_versions'],
+  ['web','DELETE FROM teaching.school_announcement_reads'],
+  ['web','UPDATE teaching.personal_language SET account_id=account_id'],
+  ['directory','SELECT * FROM teaching.school_announcement_reads'],
   ['web','UPDATE teaching.flashcard_publications SET output=output'],
   ['web','DELETE FROM teaching.flashcard_publications'],
   ['web','UPDATE teaching.personal_flashcard_drafts SET teacher_id=teacher_id'],
