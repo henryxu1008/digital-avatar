@@ -31,7 +31,7 @@ import './avatar-test-dialog.css';
 
 type Message={role:'user'|'assistant';content:string;cost?:number;attachment?:string;prompt?:string;seconds?:number};
 type Pending={question:string;file:File|null;failed:boolean};
-export function AvatarTestDialog({store,user,avatar,setStore,onClose,review}:{store:Store;user:User;avatar:Avatar;setStore:Dispatch<SetStateAction<Store>>;onClose:()=>void;review?:{owner:User;product:TrainingProduct}}){
+export function AvatarTestDialog({store,user,avatar,setStore,onClose,review,conversationMode=false}:{store:Store;user:User;avatar:Avatar;setStore:Dispatch<SetStateAction<Store>>;onClose:()=>void;review?:{owner:User;product:TrainingProduct};conversationMode?:boolean}){
  const [messages,setMessages]=useState<Message[]>([]),[input,setInput]=useState(''),[error,setError]=useState(''),[sending,setSending]=useState(false);
  const [file,setFile]=useState<File|null>(null),[listening,setListening]=useState(false);
  const [pending,setPending]=useState<Pending|null>(null);
@@ -183,9 +183,9 @@ export function AvatarTestDialog({store,user,avatar,setStore,onClose,review}:{st
   finally{finish(controller,completed)}
  }
  return <div className="avatar-test-backdrop" onMouseDown={e=>{if(e.target===e.currentTarget)close()}}>
-  <div className="avatar-test-dialog" ref={dialog} role="dialog" aria-modal="true" aria-label="分身对话测试">
+  <div className="avatar-test-dialog" ref={dialog} role="dialog" aria-modal="true" aria-label={conversationMode?'个人分身对话':'分身对话测试'}>
    <header className="avatar-test-header">
-    <div className="avatar-test-identity"><div className="avatar-test-face">{avatar.image?<img src={avatar.image} alt=""/>:<span>{avatar.name.trim().slice(0,1)||'AI'}</span>}</div><div className="avatar-test-title"><small>{review?'服务审核':'分身工作室'} <span> / </span> 对话测试</small><h2>{review?.product.name||avatar.name}</h2></div></div>
+    <div className="avatar-test-identity"><div className="avatar-test-face">{avatar.image?<img src={avatar.image} alt=""/>:<span>{avatar.name.trim().slice(0,1)||'AI'}</span>}</div><div className="avatar-test-title"><small>{conversationMode?'个人分身':review?'服务审核':'分身工作室'} <span> / </span> {conversationMode?'对话':'对话测试'}</small><h2>{review?.product.name||avatar.name}</h2></div></div>
     <button className="avatar-test-close" aria-label="关闭对话测试" onClick={close}><X size={19}/></button>
    </header>
    <div className="avatar-test-voice"><span><Volume2 size={15}/> {reader.loading?'加载关联声音…':reader.supported?'关联声音 · '+reader.avatarVoiceName:'尚未关联可用声音'}</span>
@@ -196,7 +196,7 @@ export function AvatarTestDialog({store,user,avatar,setStore,onClose,review}:{st
    {reader.notice&&<VoiceNotice notice={reader.notice} onDismiss={reader.dismissNotice}/>}
    {quote.error&&<div role="status" className="avatar-test-notice"><ShieldAlert size={17}/><span>{quote.error}</span></div>}
    <div className="avatar-test-log" ref={log} role="log" aria-label="测试聊天记录" onScroll={e=>{const el=e.currentTarget;nearBottom.current=el.scrollHeight-el.scrollTop-el.clientHeight<72}}>
-    {!messages.length&&!pending&&<div className="avatar-test-empty"><div className="avatar-test-emblem" aria-hidden="true"><MessageSquareText size={30} strokeWidth={1.6}/><Sparkles className="avatar-test-spark" size={15}/></div><b>开始测试对话</b><p>输入问题，体验当前分身的回答与表达风格。</p>
+    {!messages.length&&!pending&&<div className="avatar-test-empty"><div className="avatar-test-emblem" aria-hidden="true"><MessageSquareText size={30} strokeWidth={1.6}/><Sparkles className="avatar-test-spark" size={15}/></div><b>{conversationMode?'开始对话':'开始测试对话'}</b><p>{conversationMode?'输入问题，与当前个人分身交流。':'输入问题，体验当前分身的回答与表达风格。'}</p>
      <div className="avatar-test-starters" aria-label="快捷提问">{['介绍你的主要能力','举一个相关案例'].map(q=><button key={q} type="button" onClick={()=>{setInput(q);composer.current?.focus()}}>{q}</button>)}</div>
     </div>}
     {messages.map((m,i)=><div key={i} className={'avatar-test-message '+m.role}><small className="avatar-test-speaker">{m.role==='user'?'我':review?.product.name||avatar.name}</small><div>{m.role==='assistant'?<ModelTestResponse text={m.content}/>:m.content}</div>{m.attachment&&<small>附件 · {m.attachment}</small>}{m.cost!==undefined&&<small>{review?'平台用量':'本轮扣除'} {m.cost.toFixed(4)} 积分{m.seconds!==undefined?' · 模型耗时 '+m.seconds.toFixed(1)+' 秒':''}</small>}{m.role==='assistant'&&reader.supported&&<button className="avatar-test-read" type="button" onClick={()=>reader.play('test-'+i,m.content)}><Volume2 size={14}/> {reader.playing==='test-'+i?'停止朗读':'朗读'}</button>}</div>)}
@@ -212,7 +212,7 @@ export function AvatarTestDialog({store,user,avatar,setStore,onClose,review}:{st
      {file&&<PendingAttachment file={file} disabled={sending} onRemove={()=>setFile(null)}/>}
      <div className="avatar-test-compose-tools"><ComposerTools compact attachmentLimitMB={runtimeValues(store.runtimeConfig).attachmentLimitMB} disabled={sending} accept=".pdf,.docx,.pptx,.xlsx,.txt,.md,.csv" helpText="支持可提取正文的文档，最多读取前 12000 字。" onListeningChange={setListening} onFile={f=>{if(!file||window.confirm('替换当前待发送附件？'))setFile(f)}} onInsert={v=>{const next=input+(input.trim()?'\n':'')+v;if(next.length>2000)return false;setInput(next);return true}}/>
       {sending?<button className="avatar-test-send" type="button" onClick={e=>{e.preventDefault();stop()}}><Square size={14}/>停止等待</button>:<button type="submit" className="primary avatar-test-send" disabled={listening||(!input.trim()&&!file)||!quote.model}><ArrowUp size={16}/>发送</button>}</div>
-     <small className="avatar-test-hint">{review?'测试用量记入平台，作者积分不变':'按实际 Token 用量计费'} · Shift + Enter 换行</small>
+     <small className="avatar-test-hint">{review?'测试用量记入平台，作者积分不变':conversationMode?'按实际 Token 用量计费 · 本窗口关闭后对话记录不保留':'按实际 Token 用量计费'} · Shift + Enter 换行</small>
     </div>
    </form>
   </div>

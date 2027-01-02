@@ -35,7 +35,7 @@ function withFiles(me:Me,c:Course,rows:EditionRow[]){
 
 export function useSchoolMaterials(me:Me|undefined,page:string,courseId:number,set:Dispatch<SetStateAction<Store>>,notify:(s:string)=>void){
  useEffect(()=>{
-  if(!me||!['AI学习工作台','我的课程','学习笔记','教学干预','学情分析','课程管理'].includes(page))return;
+  if(!me||!['AI学习工作台','学习产物','我的课程','学习笔记','教学干预','学情分析','课程管理'].includes(page))return;
   const controller=new AbortController();
   const {signal}=controller;
   void (async()=>{

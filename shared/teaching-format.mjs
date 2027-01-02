@@ -44,7 +44,12 @@ export function normalizeTeachingOutput(raw,sourceCount,mode,requestQuestion='',
    if(start>=0&&end>start){try{data=JSON.parse(source.slice(start,end+1))}catch{}}
    if(!data&&(source.startsWith('{')||source.startsWith('[')))return null;
    if(!data)return JSON.stringify({answer:source,sources:[]});
-  }else return null;
+  }
+  // AI grading is reviewed by the teacher before anything is saved or
+  // published. Keep a useful plain-text model answer instead of spending a
+  // second long model call trying to wrap it in JSON.
+  if(!data&&mode==='批阅'&&!/^[{\[]/.test(source))return JSON.stringify({answer:source,sources:[]});
+  if(!data)return null;
  }
  if(!data||typeof data!=='object'||Array.isArray(data)){
   const fallback=['备课','学情分析'].includes(mode)?lessonText(data):'';
@@ -54,6 +59,8 @@ export function normalizeTeachingOutput(raw,sourceCount,mode,requestQuestion='',
  if((prepStage==='review'||!prepStage&&mode==='备课'&&isExplicitPrepReview(requestQuestion))&&lessonText(data.lesson))return null;
  let lesson=lessonRequested?(typeof data.lesson==='string'?data.lesson.trim():lessonText(data.lesson)):'';
  let answer=(typeof data.answer==='string'?data.answer.trim():mode==='备课'||mode==='学情分析'?lessonText(data.answer):'');
+ if(!answer&&mode==='批阅')answer=lessonText(data.review??data.feedback??data.content??data.result??data.output);
+
  if(mode==='学情分析'&&!answer){
   const alternate=data.analysis??data.result??data.report??data.summary??data.content;
   answer=lessonText(alternate);

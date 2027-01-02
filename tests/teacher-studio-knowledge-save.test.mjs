@@ -1,0 +1,74 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {createHash,randomUUID} from 'node:crypto';
+import {cardDeckFixture} from './studio-card-deck-fixture.mjs';
+import {teacherStudioId,teacherDraftFields} from '../shared/teacher-studio.mjs';
+import {beginResourceFile,putResourcePart,completeResourceFile} from '../server/teaching/resource-uploads.ts';
+
+test('teacher Studio draft knowledge: current author and target, no repeat generation, stable same library resource and exact updates',{timeout:180000},async t=>{
+ const f=await cardDeckFixture(t),sub='T001',actor={iss:f.env.SKILL_SESSION_ISSUER,sub,role:'教师端',courseIds:[f.courseId]};
+ const call=async(path,body,key=randomUUID(),who=sub)=>f.request(who,path,{body,key});
+ const ok=async(path,body,key)=>{const r=await call(path,body,key);assert.equal(r.status,200,JSON.stringify(r));return r.data};
+ const main=(op,more)=>f.send({action:'course-ai-studio-batch',op,courseId:f.courseId,ownerId:sub,...more},sub);
+ await f.redis(['SET','wallet:units:'+sub,1000000]);
+ const plan=f.make('知识卡片与学习笔记',{teacherConversation:{instructions:'整理课堂相关内容'}});
+ plan.id=await teacherStudioId(actor,plan);const submit={...f.op(plan),ownerId:sub};delete submit.context;
+ assert.equal((await f.send(submit,sub)).status,200);
+ let row;
+ for(let i=0;i<180;i++){
+  const r=await main('restore',{id:plan.id});assert.equal(r.status,200,JSON.stringify(r));
+  row=r.data;if(row.state==='completed')break;assert.notEqual(row.state,'failed',JSON.stringify(row));await new Promise(r=>setTimeout(r,100));
+ }
+ assert.equal(row.state,'completed');
+ const lib=await ok('/library-graphs',{scope:'personal',name:'本人课堂知识',intro:'',enabled:true,visibility:'internal',entries:[],entities:[],relations:[],expectedRevision:0});
+ const library={libraryId:lib.libraryId,revision:1};
+ const text='私有基础资料。',bytes=Buffer.from(text),sha256=createHash('sha256').update(bytes).digest('hex');
+ const {fileId}=await beginResourceFile(f.pool,actor,randomUUID(),{name:'base.txt',size:bytes.length,sha256,purpose:'knowledge'});
+ await putResourcePart(f.pool,actor,fileId,0,sha256,bytes);await completeResourceFile(f.pool,actor,fileId);
+ const base=await ok('/resources',{kind:'knowledge',title:'基础资料',text,expectedRevision:0,published:false,indexed:true,links:[],library,fileId,
+  privateMeta:{kind:'knowledge',source:'手工文本',enabled:true}}),pin={resourceId:base.resourceId,revision:base.revision};
+ const avatarFields={name:'教师个人助教',identity:'本人助教',intro:'',style:'',values:'',boundaries:'',expectedRevision:0};
+ const {avatarId}=await ok('/avatars',avatarFields),other=(await ok('/avatars',{...avatarFields,name:'未关联'})).avatarId,mountPath='/avatars/'+avatarId+'/resources';
+ await ok(mountPath,{avatarRevision:1,expectedRevision:0,links:[pin]});
+ const draft=teacherDraftFields('教师整理稿知识',row.artifact.output);draft.cards[0].text='第一版真实整理内容。';
+ const origin={courseId:f.courseId,taskId:plan.id,digest:row.digest},body={...origin,draftRevision:1,draft,avatarId,avatarRevision:1,mountRevision:1,library};
+ const path='/resources/teacher-studio-knowledge',beforeWallet=await f.redis(['GET','wallet:units:'+sub]),beforeUsage=await f.redis(['LLEN','skill:usage:'+sub]);
+ assert.equal((await call(path,body)).status,409,'must first save the actual main artifact');
+ assert.equal((await main('teacher-save',{id:plan.id,digest:row.digest,expectedRevision:0,draft})).status,200);
+ assert.equal((await call(path,{...body,avatarId:other,mountRevision:0})).status,409);
+ assert.equal((await call(path,body,randomUUID(),'T002')).status,404);
+ const wrongDraft={...draft,title:'未确认的另一版'};
+ assert.equal((await call(path,{...body,draft:wrongDraft})).status,409);
+ const key=randomUUID(),first=await ok(path,body,key);
+ assert.deepEqual(await ok('/resources/receipts/'+key),first);assert.deepEqual(await ok(path,body,key),first);
+ assert.equal(first.revision,1);
+ const detail=await ok('/resources/'+first.resourceId+'?revision=1');
+ assert.equal(detail.privateMeta.teacherStudio.draftRevision,1);assert.equal(detail.fileId,undefined);assert.ok(detail.indexed);
+ assert.match(detail.text,/第一版真实整理内容/);
+ assert.deepEqual((await ok(mountPath)).links,[pin,{resourceId:first.resourceId,revision:1}]);
+ const sameBody={...body,mountRevision:2};
+ const duplicates=await Promise.all([ok(path,sameBody),ok(path,sameBody)]);
+ assert.ok(duplicates.every(x=>x.resourceId===first.resourceId&&x.revision===1));
+ assert.equal((await ok(mountPath)).revision,2);
+ const next={...draft,title:'同一教学产物第二版',cards:[{...draft.cards[0],text:'第二版真实整理内容。'},...draft.cards.slice(1)]};
+ assert.equal((await main('teacher-save',{id:plan.id,digest:row.digest,expectedRevision:1,draft:next})).status,200);
+ assert.equal((await call(path,sameBody)).status,409);
+ const revised=await ok(path,{...sameBody,draftRevision:2,draft:next});
+ assert.equal(revised.resourceId,first.resourceId);assert.equal(revised.revision,2);
+ assert.match((await ok('/resources/'+revised.resourceId+'?revision=2')).text,/第二版真实整理内容/);
+ assert.equal((await call('/resources/'+revised.resourceId+'?revision=1')).status,404);
+ assert.deepEqual((await ok(mountPath)).links,[pin,{resourceId:revised.resourceId,revision:2}]);
+ // The original committed acknowledgement still points to its own edition;
+ // replay cannot change the newer entry or attach the old one.
+ assert.deepEqual(await ok(path,body,key),first);
+ assert.equal((await call(path,{...sameBody,avatarId:other,mountRevision:0,draftRevision:2,draft:next})).status,409);
+ const restored=(await main('restore',{id:plan.id})).data;
+ assert.deepEqual(restored.artifact,row.artifact);assert.deepEqual(restored.steps,row.steps);
+ assert.equal(await f.redis(['GET','wallet:units:'+sub]),beforeWallet);
+ assert.equal(await f.redis(['LLEN','skill:usage:'+sub]),beforeUsage);
+ assert.equal(f.calls.length,1);
+ await f.revise(1,true);
+ assert.equal((await call(path,body,key)).status,404);
+ assert.equal((await call(path,{...sameBody,draftRevision:2,draft:next,mountRevision:3})).status,404);
+ assert.equal((await call('/resources/'+revised.resourceId)).status,404);
+});

@@ -51,7 +51,9 @@ try{
  await btn(a,'验证并发布').click();
  await btn(a,'停用记忆模型').waitFor();
  const p=await open(alice,'记忆管理');
- await btn(p,'记忆设置').click();
+ await btn(p,'管理设置 →').click();
+ await p.locator('.otabs button.chosen').filter({hasText:'记忆设置'}).waitFor();
+ await p.getByRole('heading',{name:'记忆偏好',exact:true}).waitFor();
  for(const name of ['使用记忆','自动提取']){
   const sw=p.getByRole('switch',{name,exact:true});await sw.click();
   await p.locator('button[aria-label="'+name+'"][aria-checked=true]').waitFor();

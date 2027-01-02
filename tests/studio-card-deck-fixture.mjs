@@ -16,7 +16,7 @@ export const kinds=['知识信息图','知识卡片与学习笔记'];
 export function fixtureCards(source){
  return {cards:['训练验证','独立检验','过拟合','准确率'].map((heading,i)=>({heading,text:'原件知识点 '+(i+1),source:source.id,evidence:source.text.slice(0,12)}))};
 }
-export async function cardDeckFixture(t,{origin}={}){
+export async function cardDeckFixture(t,{origin,produce=input=>fixtureCards(input.sources[0])}={}){
  let app,gateway;
  t.after(async()=>{if(app?.listening){const closed=once(app,'close');app.close();await closed;await app.teachingClosed}await gateway?.close()});
  const teaching=await teachingTestServer(t,{browser:false});
@@ -63,7 +63,7 @@ export async function cardDeckFixture(t,{origin}={}){
   const input=JSON.parse(JSON.parse(options.body).messages.at(-1).content);
   calls.push(input);
   await hooks.infer?.(input);
-  return Response.json({choices:[{message:{content:JSON.stringify(fixtureCards(input.sources[0]))},finish_reason:'stop'}],usage:{prompt_tokens:100,completion_tokens:50}});
+  return Response.json({choices:[{message:{content:JSON.stringify(produce(input))},finish_reason:'stop'}],usage:{prompt_tokens:100,completion_tokens:50}});
  }});
  app=createProductionServer({env,redis,gateway});
  app.listen(0,'127.0.0.1');await once(app,'listening');

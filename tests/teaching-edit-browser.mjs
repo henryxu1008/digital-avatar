@@ -95,7 +95,14 @@ try{
  await button(workspace,'下一页').click();
  await workspace.getByText('最近完整历史回答',{exact:true}).waitFor();
  const edit=workspace.locator('.market-message').filter({hasText:'最近完整历史回答'});
- await button(edit,'编辑并保存到分身知识库').click();
+ // Upstream #145 exposes the two independent destinations in each original
+ // reply; the knowledge entry opens the same inline editor, not a new chat.
+ await button(edit,'保存到个人记忆').waitFor();
+ await button(edit,'保存到知识库').click();
+ const originalPrompt='原问题全文 '+'问题'.repeat(130);
+ const promptEditor=workspace.getByRole('textbox',{name:'编辑原问题'});
+ assert.equal(await promptEditor.inputValue(),originalPrompt);
+ await promptEditor.fill('教师整理后的独立问题');
  await edit.locator('[contenteditable=true]').fill('整理后保存的独立知识正文');
  // Pause only the next local save transaction, then check that the
  // response editor, history switch and workspace switching are locked.
@@ -110,16 +117,19 @@ try{
    return request(name,options,...args);
   };
  });
- await button(workspace,'保存到分身知识库').click();
+ await button(workspace.locator('.general-response-inline-footer'),'保存到知识库').click();
  await page.waitForFunction(()=>window.responsePaused);
  await page.waitForFunction(()=>Array.from(document.querySelectorAll('button')).some(b=>b.textContent==='新对话'&&b.disabled)&&document.querySelector('.general-response-rich-editor')?.getAttribute('contenteditable')==='false');
  assert.equal(await button(workspace,'新对话').isDisabled(),true);
  assert.equal(await button(workspace,'教学模式').isDisabled(),true);
  assert.equal(await workspace.locator('.general-response-rich-editor').getAttribute('contenteditable'),'false');
+ assert.equal(await promptEditor.evaluate(el=>el.readOnly),true);
  await page.evaluate(()=>window.releaseResponse());
  await page.getByText('整理后的回复已保存到分身知识库，原聊天记录未修改。',{exact:true}).waitFor();
  let saved=await readPersistedStore(page);
  assert.equal(saved.personal.T001.generalChats[0].messages.at(-1).text,'最近完整历史回答');
+ assert.equal(saved.personal.T001.generalChats[0].messages.at(-2).text,originalPrompt);
+ assert.match(saved.personal.T001.knowledgeBases[0].entries[0].content,/教师整理后的独立问题/);
  assert.match(saved.personal.T001.knowledgeBases[0].entries[0].content,/整理后保存的独立知识正文/);
  console.log('free chat history paged and curated response saved separately');
  await button(workspace,'教学模式').click();

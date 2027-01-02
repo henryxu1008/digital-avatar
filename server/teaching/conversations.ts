@@ -13,7 +13,8 @@ import {visible} from './resource-read.ts';
 import {authorizeAgent} from './agent-runtime.ts';
 import type {PublicationPolicy} from './library-graph.ts';
 
-export type Write={kind:'create';body:CreateRoom}|{kind:'send';id:string;body:SendMessage}|
+import type {PersonalCommand} from '../../shared/personal-studio.ts';
+export type Write={kind:'personalStudio';body:PersonalCommand}|{kind:'create';body:CreateRoom}|{kind:'send';id:string;body:SendMessage}|
  {kind:'participants';id:string;body:ChangeParticipants}|{kind:'preferences';id:string;body:RoomPreference};
 export type Proof={voice?:AgentContext['voice'];citations:Omit<AgentContext['citations'][number],'text'>[]};
 const absent=()=>fail(404,'会话不存在或已无权访问。');
@@ -22,10 +23,14 @@ export const permissionError=(e:unknown)=>e instanceof TeachingError&&[401,403,4
 const who=(a:Actor)=>[a.iss,a.sub,a.role];
 const empty=(selection:AgentInput)=>!selection.avatar&&!selection.officialAvatar&&!selection.voice&&!selection.memory&&!selection.resources?.length;
 const pageSize=50;
-async function rooms(c:PoolClient,a:Actor,id?:string,page=1){
+async function rooms(c:PoolClient,a:Actor,id?:string,page=1,allowPersonal=false){
  const courses=(await authorizedCourses(c,a)).map(x=>x.course_id);
  const {rows}=await c.query<Room&{updated:Date;archived:Date|null}>(`SELECT r.id AS "conversationId",COALESCE(own.display_title,r.title) AS title,own.favorite,own.archived_at AS archived,own.preference_revision AS "preferenceRevision",r.owner_id AS "ownerId",
   r.owner_role AS "ownerRole",
+  CASE WHEN NOT r.is_group AND r.owner_id=$2 AND r.owner_role=$3 THEN
+   (SELECT t.plan#>>'{selection,avatar,avatarId}' FROM teaching.conversation_tasks t
+    WHERE t.iss=r.iss AND t.room_id=r.id AND t.author_id=$2 AND t.author_role=$3
+    ORDER BY t.message_seq DESC LIMIT 1) END AS "personalAvatarId",
   CASE WHEN r.is_group THEN (SELECT jsonb_object_agg(m.account_id,m.assignment)
    FROM teaching.conversation_members m WHERE m.iss=r.iss AND m.room_id=r.id
     AND m.removed_at IS NULL AND m.assignment IS NOT NULL) END AS assignments,
@@ -40,25 +45,26 @@ async function rooms(c:PoolClient,a:Actor,id?:string,page=1){
       WHERE ct.iss=r.iss AND ct.course_id=r.course_id AND ct.teacher_id=m.account_id))
     ORDER BY m.account_id) AS participants
   FROM teaching.conversations r JOIN teaching.conversation_members own ON own.iss=r.iss AND own.room_id=r.id
-  WHERE NOT r.market AND r.iss=$1 AND own.account_id=$2 AND own.role=$3 AND own.removed_at IS NULL
+  WHERE NOT r.market AND ($8 OR NOT EXISTS(SELECT 1 FROM teaching.conversation_tasks st WHERE st.iss=r.iss AND st.room_id=r.id AND st.plan ? 'personalStudio')) AND r.iss=$1 AND own.account_id=$2 AND own.role=$3 AND own.removed_at IS NULL
    AND (r.course_id IS NULL OR r.course_id=ANY($4::int[])) AND ($5::uuid IS NULL OR r.id=$5)
-  ORDER BY r.updated_at DESC,r.id LIMIT $6 OFFSET $7`,[...who(a),courses,id,pageSize+1,(page-1)*pageSize]);
+  ORDER BY r.updated_at DESC,r.id LIMIT $6 OFFSET $7`,[...who(a),courses,id,pageSize+1,(page-1)*pageSize,allowPersonal]);
  return rows.map(({updated,archived,...room})=>{
   if(!room.isGroup)delete room.ownerRole;
   else room.groupCapabilityNotice='小组讨论不支持调用付费市场商品、代扣其他成员积分或使用成员私人挂载与附件。';
   if(room.assignments)room.assignments=Object.fromEntries(Object.entries(room.assignments).filter(([id])=>room.participants.includes(id)));
   else delete room.assignments;
   if(archived)room.archivedAt=archived.toISOString();
+  if(!room.personalAvatarId)delete room.personalAvatarId;
   if(!room.courseId)delete room.courseId;
   if(!room.discussionId)delete room.discussionId;
   return {...room,updatedAt:updated.toISOString()};
  });
 }
-export async function accessRoom(c:PoolClient,a:Actor,id:string,lock=false){
+export async function accessRoom(c:PoolClient,a:Actor,id:string,lock=false,allowPersonal=false){
  await lockSchool(c,a);
  // Read the membership snapshot after waiting for a concurrent removal.
  if(lock)await c.query('SELECT id FROM teaching.conversations WHERE iss=$1 AND id=$2 FOR NO KEY UPDATE',[a.iss,id]);
- const [room]=await rooms(c,a,id);
+ const [room]=await rooms(c,a,id,1,allowPersonal);
  if(!room)return absent();
  if(!room.discussionId)return {room};
  const {questions:[q]}=await questionsFor(c,room.courseId!,a.role==='学生端'?a.sub:null,1,1,room.discussionId);
@@ -143,7 +149,7 @@ async function prior(c:PoolClient,a:Actor,key:string,checksum?:string){
   room_id AS "conversationId",revision,task_id AS "taskId",digest FROM teaching.conversation_receipts
   WHERE iss=$1 AND actor_id=$2 AND actor_role=$3 AND request_id=$4`,[...who(a),key]);
  if(!receipt)return;
- await accessRoom(c,a,receipt.conversationId);
+ await accessRoom(c,a,receipt.conversationId,false,true);
  if(checksum&&receipt.digest!==checksum)fail(409,'该请求号已用于另一项操作。');
  const {digest:_,...result}=receipt;
  if(!result.taskId)delete result.taskId;
@@ -190,12 +196,24 @@ export function writeRoom(pool:Pool,a:Actor,key:string,cmd:Write,policy?:Publica
   await c.query('SELECT pg_advisory_xact_lock(hashtextextended($1,0))',[JSON.stringify(['conversation',...who(a),key])]);
   const checksum=digest(cmd),old=await prior(c,a,key,checksum);
   if(old)return old;
-  const id=cmd.kind==='create'?await create(c,a,cmd.body):cmd.id;
+  if(cmd.kind==='personalStudio'){
+   if(a.role!=='学生端')fail(403,'请用学生账号创作个人学习资源。');
+   const {content,...settings}=cmd.body.spec;
+   // The same original key replays above. A second device may have no
+   // browser intent at all: do not buy the same unresolved topic again.
+   await c.query('SELECT pg_advisory_xact_lock(hashtextextended($1,0))',[JSON.stringify(['personal-studio',...who(a),digest(cmd.body.spec)])]);
+   const active=await c.query(`SELECT 1 FROM teaching.conversation_tasks t
+    JOIN teaching.conversation_messages m ON m.task_id=t.id AND m.role='user'
+    WHERE t.iss=$1 AND t.author_id=$2 AND t.author_role=$3 AND t.plan->'personalStudio'=$4::jsonb
+    AND m.body=$5 AND t.status IN ('queued','running','uncertain') LIMIT 1`,[...who(a),JSON.stringify(settings),content]);
+   if(active.rowCount)fail(409,'已有相同主题的个人创作待核对，请在个人使用成果查看原任务。');
+  }
+  const id=cmd.kind==='personalStudio'?await create(c,a,{title:'个人学习 · '+cmd.body.spec.kind,participants:[]}):cmd.kind==='create'?await create(c,a,cmd.body):cmd.id;
   const {room}=await accessRoom(c,a,id,true);
   if(cmd.kind==='preferences'){
    const p=cmd.body;
    await setMemberPreference(c,a,id,p);
-  }else if(cmd.kind!=='create'&&cmd.body.expectedRevision!==room.revision)conflict();
+  }else if(cmd.kind!=='create'&&cmd.kind!=='personalStudio'&&cmd.body.expectedRevision!==room.revision)conflict();
   const revision=cmd.kind==='create'?1:cmd.kind==='preferences'?cmd.body.expectedRevision+1:await advance(c,a.iss,id);
   const receipt:ConversationReceipt={requestId:key,conversationId:id,revision};
   if(cmd.kind==='participants'&&cmd.body.exit){
@@ -231,8 +249,10 @@ export function writeRoom(pool:Pool,a:Actor,key:string,cmd:Write,policy?:Publica
    await c.query(`UPDATE teaching.conversation_members SET removed_at=clock_timestamp() WHERE iss=$1 AND room_id=$2
     AND removed_at IS NULL AND NOT (account_id=ANY($3::text[]))`,[a.iss,id,[a.sub,...kept]]);
   }
-  if(cmd.kind==='send'){
-   const {text,attachments=[],generate}=cmd.body;
+  if(cmd.kind==='send'||cmd.kind==='personalStudio'){
+   const {text,attachments=[],generate}=cmd.kind==='personalStudio'?{
+    text:cmd.body.spec.content,attachments:[],generate:{modelId:cmd.body.modelId,revision:cmd.body.revision,selection:{},personalStudio:{kind:cmd.body.spec.kind,count:cmd.body.spec.count,...(cmd.body.spec.quizType?{quizType:cmd.body.spec.quizType}:{})}}
+   }:cmd.body;
    if(room.isGroup&&(attachments.length||generate&&!empty(generate.selection)))
     fail(403,'群聊不能使用私人挂载和附件。');
    await authorizeMessageFiles(c,a,attachments,policy);

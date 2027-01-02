@@ -24,7 +24,8 @@ try{
     notes=await import('/src/learning-notes.ts'),link=await import('/src/course-avatar-link.ts'),
     course=await import('/src/course-knowledge-reader.ts'),qa=await import('/src/student-ai-qa.ts'),
     graphs=await import('/src/avatar-graph-reader.ts'),directory=await import('/src/directory-state.ts'),
-    refs=await import('/src/learning-summary.ts'),memory=await import('/src/memory-reader.ts');
+    refs=await import('/src/learning-summary.ts'),memory=await import('/src/memory-reader.ts'),
+    memoryRules=await import('/src/avatar-memory.ts'),resource=await import('/src/resource-reader.ts');
    const teacher=ids.activeUser(seed,'T001'),target=seed.courses.find(c=>c.id===1),cls=seed.classes.find(c=>c.id===target.classId);
    target.courseGroupId='joint';
    seed.classes.push({...cls,id:'source-class',name:'来源班',studentIds:[]});
@@ -32,7 +33,14 @@ try{
    if(large)for(let i=0;i<70;i++)seed.orgs.push({id:'extra-'+i,name:'额外组织'+i,parentId:'O00'});
    const p=seed.personal.T001,now='2026-12-28T00:00:00Z';
    seed.personal.S001.memorySettings={enabled:true,disabledAvatarIds:[],enabledCourseIds:[1]};
-   seed.personal.S001.memories=[{id:'memory',scope:'分身级',courseId:1,title:'学习记忆',content:'需要复习边际效用',enabled:true,createdAt:now,updatedAt:now}];
+   const studentPersonal=seed.personal.S001;
+   studentPersonal.avatars=[{id:992,name:'本人分身甲',intro:'',identity:'学生',style:'清晰',visibility:'仅自己',knowledgeIds:[]},
+    {id:993,name:'本人分身乙',intro:'',identity:'学生',style:'清晰',visibility:'仅自己',knowledgeIds:[]}];
+   const memoryRow=(id,title,content,extra={})=>({id,scope:'分身级',title,content,enabled:true,createdAt:now,updatedAt:now,...extra});
+   studentPersonal.memories=[memoryRow('memory','学习记忆','需要复习边际效用',{courseId:1,source:'学习记录',sourceRef:'course:1:legacy-study'}),
+    memoryRow('own-avatar','个人记忆','边际效用：本人分身甲记得我喜欢图示。',{avatarId:992,source:'手动录入'}),
+    memoryRow('other-avatar','个人记忆','边际效用：仅本人分身乙的练习习惯。',{avatarId:993,source:'手动录入'})];
+   p.memories=[memoryRow('teacher-memory','个人记忆','边际效用：教师自己的私人工作记录。',{avatarId:991,source:'手动录入'})];
    const entry=(id,content,extra={})=>({id,title:id,content,sourceType:'手工文本',sourceMaterials:[],enabled:true,createdAt:now,updatedAt:now,sections:[{label:'本节',text:content}],...extra});
    const base=(id,entries)=>({id,name:id,intro:'',createdAt:now,updatedAt:now,entries});
    p.avatars=[{id:991,name:'课程分身',intro:'',identity:'教师',style:'清晰',visibility:'仅自己',knowledgeIds:['mounted'],officialKnowledgeIds:['public']}];
@@ -45,6 +53,7 @@ try{
    await repo.replaceProject(await repo.replacementBaseline(),seed);
    let s=repo.currentProject();
    const teacherSummary=s.personal.T001.knowledgeBases.find(b=>b.id==='mounted').entries.find(e=>e.id==='visible');
+   const teacherMemory=memoryRules.memoriesFor(s,teacher).find(m=>m.id==='teacher-memory');
    const picks=graphs.avatarGraphSources(s,teacher,991).filter(b=>b.id==='personal:mounted').map(b=>({...b,entries:b.entries.filter(e=>e.id==='visible')}));
    const material=await graphs.readAvatarGraphSources(s,teacher,991,picks);
    const teacherRead=await course.readCourseKnowledge(s,teacher,1,'边际效用');
@@ -56,6 +65,18 @@ try{
    const mounted=s.personal.T001.knowledgeBases.flatMap(b=>b.entries.map(e=>e.id));
    const hydrated=await course.readCourseKnowledge(s,student,1,'边际效用');
    const memories=await memory.courseMemoryBodies(s,student,1);
+   // #141 explicitly retired course learning-memory distillation and
+   // recall. Historic owner records remain readable in memory management,
+   // but are not injected into any course or unrelated personal avatar.
+   const legacy=memoryRules.memoriesFor(s,student).find(m=>m.id==='memory');
+   const legacyBody=await resource.readResource(s,legacy);
+   const remainsDisabled=!memoryRules.courseMemoryEnabled(s,student,1)&&
+    memoryRules.setCourseMemoryEnabled(s,student,1,true)===s&&
+    memoryRules.addCourseLearningMemory(s,student,1,'新薄弱点','new-review')===s&&
+    memoryRules.syncCourseLearningMemories(s,student,1,[{point:'新薄弱点',ref:'new-review'}])===s;
+   const privateA=await memory.withTestMemories(s,student,992,'边际效用'),privateB=await memory.withTestMemories(s,student,993,'边际效用');
+   let teacherMemoryDenied=false;try{await resource.readResource(s,teacherMemory)}catch{teacherMemoryDenied=true}
+   const teacherNotInStudent=!(memoryRules.memoriesFor(s,student).some(m=>m.id==='teacher-memory'));
    const hits=qa.studentAICandidates(hydrated,student,1,'边际效用',[],link.activeCourseAvatar(hydrated,1)).filter(x=>x.source.kind==='avatarKnowledge');
    const visible=notes.teacherPublishedNotesForStudent(s,student,1).filter(n=>n.title==='课堂补充').length,sourceExposed=s.classes.some(c=>c.id==='source-class');
    const partial=directory.directoryState(s).partial;
@@ -66,15 +87,27 @@ try{
     personal:{...seed.personal,T001:{...seed.personal.T001,avatars:seed.personal.T001.avatars.map(a=>({...a,knowledgeIds:[]}))}}};
    await repo.replaceProject(await repo.replacementBaseline(),seed);
    s=repo.currentProject();
+   const historicalAfter=await resource.readResource(s,memoryRules.memoriesFor(s,student).find(m=>m.id==='memory'));
+   const recalledAfter=await memory.courseMemoryBodies(s,student,1);
    const revoked=notes.teacherPublishedNotesForStudent(s,student,1).filter(n=>n.title==='课堂补充').length;
    const after=await course.readCourseKnowledge(s,student,1,'边际效用');
    const revokedHits=qa.studentAICandidates(after,student,1,'边际效用',[],link.activeCourseAvatar(after,1)).filter(x=>x.source.kind==='avatarKnowledge'&&x.source.origin==='personal');
    return {partial,empty:teacherSummary.content==='',ref:!!refs.reference(teacherSummary),graph:material.sources[0].entries[0].content,teacherHits:teacherHits.map(x=>x.source.text),
-    memory:memories.map(m=>m.content),mounted,hits:hits.map(x=>x.source.text),visible,sourceExposed,staleDenied,revoked,revokedHits:revokedHits.length};
+    memory:memories.map(m=>m.content),legacy:{id:legacyBody.id,courseId:legacyBody.courseId,content:legacyBody.content,sourceRef:legacyBody.sourceRef},
+    legacyReference:!!refs.reference(legacy),historicalAfter:historicalAfter.content,recalledAfter:recalledAfter.length,remainsDisabled,
+    privateA:privateA.personal.S001.memories.map(m=>[m.id,m.content]),privateB:privateB.personal.S001.memories.map(m=>[m.id,m.content]),teacherMemoryDenied,teacherNotInStudent,
+    mounted,hits:hits.map(x=>x.source.text),visible,sourceExposed,staleDenied,revoked,revokedHits:revokedHits.length};
   },{seed:legacySeedStore(),large,ambiguous,key:STORE_KEY,session:SESSION_KEY});
   assert.equal(result.empty,true);assert.equal(result.ref,true);assert.match(result.graph,/边际效用/);
   assert.equal(result.teacherHits.length,ambiguous?2:3);assert.equal(result.hits.length,ambiguous?2:3);
-  assert.deepEqual(result.mounted,ambiguous?['visible']:['visible','legacy-current']);assert.ok(result.memory.includes('需要复习边际效用')&&result.memory.every(Boolean)&&result.memory.length<=3);assert.equal(result.visible,1);assert.equal(result.staleDenied,true);
+  assert.deepEqual(result.mounted,ambiguous?['visible']:['visible','legacy-current']);
+  assert.deepEqual(result.memory,[]);assert.equal(result.remainsDisabled,true);
+  assert.equal(result.legacyReference,true);assert.deepEqual(result.legacy,{id:'memory',courseId:1,content:'需要复习边际效用',sourceRef:'course:1:legacy-study'});
+  assert.equal(result.historicalAfter,result.legacy.content);assert.equal(result.recalledAfter,0);
+  assert.deepEqual(result.privateA,[['own-avatar','边际效用：本人分身甲记得我喜欢图示。']]);
+  assert.deepEqual(result.privateB,[['other-avatar','边际效用：仅本人分身乙的练习习惯。']]);
+  assert.equal(result.teacherMemoryDenied,true);assert.equal(result.teacherNotInStudent,true);
+  assert.equal(result.visible,1);assert.equal(result.staleDenied,true);
   assert.equal(result.revoked,0);assert.equal(result.revokedHits,0);
   if(large){assert.equal(result.partial,true);assert.equal(result.sourceExposed,false)}
   console.log('teaching projection',large?'paged':'small',ambiguous?'ambiguous-name':'unique-name',result.partial,result.hits.length,'authorized text hits and cross-class withdrawal');

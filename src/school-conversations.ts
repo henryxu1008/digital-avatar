@@ -170,7 +170,7 @@ export function projectSchoolRooms(store:Store,me:Me,rooms:Room[],active?:Conver
   const messages=id===selected?active!.messages.map(m=>({id:id+':'+m.seq,text:m.redacted?'授权已失效':m.text,role:m.role})):[];
   const last=id===selected?active!.messages.at(-1):undefined;
   const schoolTask=last?.role==='user'?last.taskId:undefined;
-  return {id,title:r.title,updatedAt:r.updatedAt,archivedAt:r.archivedAt,messages,schoolTask,
+  return {id,title:r.title,updatedAt:r.updatedAt,archivedAt:r.archivedAt,messages,schoolTask,schoolAvatarId:r.personalAvatarId,avatarId:r.personalAvatarId?own.avatars.find(a=>a.school?.avatarId===r.personalAvatarId)?.id:undefined,
    schoolRevision:id===selected?r.revision:undefined};
  });
  const discussionRooms=valid.filter(r=>r.isGroup).map(r=>({id:r.conversationId,ownerId:r.ownerId,

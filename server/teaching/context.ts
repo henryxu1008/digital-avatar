@@ -29,6 +29,20 @@ export function creditAdmin(actor:Actor){
  return actor.role==='管理端'&&Array.isArray(actor.permissions)&&actor.permissions.includes('credits:manage');
 }
 
+// A private Studio result was received but locally rejected before the
+// wallet commit. This in-process proof is never decoded from provider or
+// HTTP error text. The queue must still match the originally fenced task.
+export class PersonalStudioOutputRejected extends Error{
+ readonly status=502;
+ readonly taskId:string;
+ readonly digest:string;
+ constructor(taskId:string,digest:string){
+  super('个人学习成果未通过结构或个人原文校验，不扣平台积分。');
+  this.taskId=taskId;
+  this.digest=digest;
+ }
+}
+
 export class TeachingError extends Error{
  readonly status:number;
  constructor(status:number,message:string){

@@ -15,9 +15,7 @@ export function openStudentCitation(chat:CourseChat,key:string){
 
 export function StudentAIControls({needsReconnect,checking,onRefresh,reason}:{needsReconnect:boolean;checking:boolean;onRefresh:()=>void;reason?:string}){
  if(!needsReconnect)return null;
- return <div className="study-scene-bar">
-  <small role="status">{reason||"AI 服务暂不可用，当前可查阅已发布问答和课程原文。"}</small><button type="button" disabled={checking} onClick={onRefresh}>{checking?'正在检查…':'重新检查 AI 服务'}</button>
- </div>;
+ return <div className="study-ai-connection" role="status"><span title={reason||"AI 服务暂不可用，当前可查阅已发布问答和课程原文。"}>AI 服务未连接</span><button type="button" disabled={checking} onClick={onRefresh}>{checking?'检查中…':'重新检查'}</button></div>;
 }
 
 export function StudentAICitations({chat,store,user,onDocument}:{chat:CourseChat;store:Store;user:User;onDocument:(material:string,label:string)=>void}){

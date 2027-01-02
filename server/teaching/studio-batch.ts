@@ -1,3 +1,4 @@
+import {teacherStudioId,teacherStudioKinds,teacherStudioContinuation,teacherContinuationPayload} from '../../shared/teacher-studio.mjs';
 import {setTimeout as delay} from 'node:timers/promises';
 import {createHash} from 'node:crypto';
 import {createPostgresBackend,withBackend,runMigrations,DelayedError,type Job} from 'bullmq';
@@ -8,6 +9,7 @@ import {verifyDocumentStep,documentPlanIssue,isDocumentPlan,isCardDeckPlan,cardD
  type StudioReceipt,type StudioStepRequest} from '../../shared/studio-batch.mjs';
 import {fail,type Actor} from './context.ts';
 import {authorizeCourse,inTransaction,lockCourseActivity,lockSchool,snapshot} from './db.ts';
+import {requireTeacherStudioRecord,saveTeacherStudioDraft} from './teacher-studio-record.ts';
 import {studioCardDecksReady} from './studio-upgrade.ts';
 import {requireStudioCardSources} from './studio-card-sources.ts';
 import {assertBatchAccess,batchRecord,batchView,findBatch,insertBatch,listBatches,publicReceipt,type Task} from './studio-records.ts';
@@ -29,16 +31,20 @@ const source=z.strictObject({
  id:z.string().regex(/^D(?:[1-9]|1[0-2])$/),material:z.string().min(1).max(250),
  section:z.string().max(150),text:z.string().min(1).max(800).refine(v=>!!v.trim())
 });
+const teacherEditCard=z.strictObject({heading:z.string().trim().min(1).max(160),text:z.string().trim().min(1).max(6000)});
+const teacherContinuation=z.strictObject({id:z.uuid(),digest:z.string().regex(/^[a-f0-9]{64}$/),instructions:z.string().max(500),cards:z.array(z.strictObject({heading:z.string().min(1).max(100),text:z.string().min(1).max(1800),source:z.string().min(1).max(250),label:z.string().max(150),evidence:z.string().max(500).optional(),parent:z.int().min(0).max(9).nullable().optional()})).min(1).max(10)});
 const batch=z.strictObject({
  id:z.uuid(),courseId:courseNumber,modelId:number,revision:number,kind:z.enum(['自测题','记忆闪卡','思维导图','课件PPT','知识信息图','知识卡片与学习笔记']),
  quizType:z.enum(['单选题','多选题','判断题']).optional(),
  count:number.max(20),goal:z.string().max(300),avoidQuestion:z.string().max(500),
  sources:z.array(source).min(1).max(12),
+ teacherConversation:z.strictObject({instructions:z.string().trim().max(500),continuation:teacherContinuation.optional()}).optional(),
  sourceRefs:z.array(z.strictObject({material:z.string().min(1).max(250),edition:z.string().min(1).max(160),revision:number,fileId:z.uuid()})).min(1).max(12).optional(),
  deckMode:z.enum(['课前预习','课堂答疑','课后复习','作业辅导','考前冲刺']).optional(),
  // The shared v2 validator checks the complete nested schema and its correspondence to sources.
  document:z.custom<StudioDocument>(value=>!!value&&typeof value==='object'&&!Array.isArray(value)).optional()
 }).refine(p=>p.quizType===undefined||p.kind==='自测题')
+ .refine(p=>!p.teacherConversation||teacherStudioKinds.includes(p.kind))
  .refine(p=>p.sources.every((s,i)=>s.id==='D'+(i+1)))
  .refine(p=>isDocumentPlan(p)?!documentPlanIssue(p):p.document===undefined)
  .refine(p=>isCardDeckPlan(p)?!!p.sourceRefs&&!!p.deckMode&&p.count===1&&!p.goal&&!p.avoidQuestion&&p.sources.every((s,i)=>s.section==='片段'+(i+1)):p.sourceRefs===undefined&&p.deckMode===undefined);
@@ -50,7 +56,9 @@ const command=z.strictObject({
   difficulty:z.enum(['基础','进阶','综合'])}).optional(),
  from:z.number().int().min(0).max(20).default(0)
 });
-const operation=z.union([command,z.strictObject({...scopeFields,op:z.literal('grounded'),generation:studioGroundedSchema}),
+const operation=z.union([command,
+ z.strictObject({...scopeFields,op:z.literal('teacher-list'),saved:z.boolean().default(false),before:z.uuid().optional()}),
+ z.strictObject({...scopeFields,op:z.literal('teacher-save'),id:z.uuid(),digest:z.string().regex(/^[a-f0-9]{64}$/),expectedRevision:z.int().min(0).max(2147483646),draft:z.strictObject({title:z.string().trim().min(1).max(120),cards:z.array(teacherEditCard).min(1).max(10)})}),z.strictObject({...scopeFields,op:z.literal('grounded'),generation:studioGroundedSchema}),
  z.strictObject({...scopeFields,op:z.literal('list'),before:z.uuid().optional()}),
  z.strictObject({...scopeFields,op:z.literal('previous'),kind:z.enum(['思维导图','课件PPT']),
   revision:courseNumber,part:z.int().min(0).max(84)}),
@@ -469,6 +477,17 @@ export async function studioBatches(pool:Pool,connectionString:string,issuer:str
   const request=parsed.data,{ownerId,courseId}=request;
   if(actor.sub!==ownerId||actor.iss!==issuer||!['学生端','教师端'].includes(actor.role)||
    !Array.isArray(actor.courseIds)||!actor.courseIds.includes(courseId))fail(403,'请使用原账号和课程查看任务。');
+  if(request.op==='teacher-list'||request.op==='teacher-save'){
+   if(actor.role!=='教师端')fail(403,'需要本课程的教师授权。');
+   return inTransaction(pool,async client=>{
+    await lockSchool(client,actor);await lockCourseActivity(client,[courseId]);
+    const course=await authorizeCourse(client,actor,courseId,false);
+    if(request.op==='teacher-list')return listBatches(client,actor,course,request.before,request.saved?'saved-teacher':'teacher');
+    const {key:jobId,row}=await requireTeacherStudioRecord(client,actor,course,request.id,request.digest);
+    const draft=await saveTeacherStudioDraft(client,jobId,row,request.expectedRevision,request.draft);
+    return {id:request.id,saved:true,draft};
+   });
+  }
   if(request.op==='grounded'){
    const {generation}=request;
    const {id,agent:input,goal,kind,modelId,revision,count}=generation;
@@ -534,6 +553,10 @@ export async function studioBatches(pool:Pool,connectionString:string,issuer:str
   const {op,id,courseId,digest,plan,attempt,from,context}=request;
   if(op==='submit'&&(!plan||plan.id!==id||plan.courseId!==courseId||hash(studioPlanInput(plan))!==digest))
    fail(400,'生成任务与请求摘要不匹配。');
+  if(op==='submit'&&plan?.teacherConversation){
+   if(actor.role!=='教师端'||context||agent)fail(403,'需要本课程的教师会话。');
+   if(id!==await teacherStudioId(actor,plan))fail(409,'教师创作的原件版本、说明或会话不匹配。');
+  }
   if(context&&plan&&isCardDeckPlan(plan)&&context.mode!==plan.deckMode)fail(400,'知识卡片任务与课程场景不匹配。');
   if(context&&plan&&isDocumentPlan(plan)&&(context.mode!==plan.document.mode||context.difficulty!==plan.document.difficulty))
    fail(400,'生成任务的模式或难度与导图、课件计划不匹配。');
@@ -559,9 +582,21 @@ export async function studioBatches(pool:Pool,connectionString:string,issuer:str
      if(isCardDeckPlan(plan)){
       await lockCourseActivity(client,[courseId]);
       await requireStudioCardSources(client,actor,course,plan);
+      const continuation=plan.teacherConversation?.continuation;
+      if(continuation){
+       const parent=await findBatch(client,key(actor,continuation.id));
+       if(!parent?.data.plan.teacherConversation||!parent.output||parent.state!=='completed'||parent.data.plan.kind!==plan.kind)
+        fail(404,'未找到原教师成果。');
+       assertBatchAccess(parent,actor,course,continuation.digest);
+       await requireStudioCardSources(client,actor,course,parent.data.plan,false);
+       if(!parent.data.plan.sourceRefs?.every(ref=>plan.sourceRefs.some(r=>r.material===ref.material&&r.edition===ref.edition&&r.revision===ref.revision&&r.fileId===ref.fileId)))
+        fail(409,'原成果的全部资料版本必须继续纳入本次处理。');
+       if(teacherContinuationPayload(continuation)!==teacherContinuationPayload(teacherStudioContinuation(parent.data.plan,parent.data.digest,parent.output)))
+        fail(409,'续作上下文与原教师成果不一致。');
+      }
       // A second device cannot buy the same pending or uncertain work under
       // a fresh UUID. A deliberately new task after completion is allowed.
-      deckBusinessDigest=hash(JSON.stringify([plan.kind,plan.deckMode,plan.modelId,plan.revision,
+      deckBusinessDigest=hash(JSON.stringify([...(plan.teacherConversation?[['teacher-conversation',plan.teacherConversation.instructions,...(plan.teacherConversation.continuation?[plan.teacherConversation.continuation.id,plan.teacherConversation.continuation.digest]:[])]]:[]),plan.kind,plan.deckMode,plan.modelId,plan.revision,
        plan.sourceRefs.map(r=>[r.edition,r.revision,r.fileId]).sort((a,b)=>String(a[0]).localeCompare(String(b[0])))]));
       await client.query('SELECT pg_advisory_xact_lock(hashtextextended($1,0))',[JSON.stringify(['studio-deck',actor.iss,actor.sub,actor.role,courseId,deckBusinessDigest])]);
       if((await client.query(`SELECT 1 FROM teaching.studio_batches

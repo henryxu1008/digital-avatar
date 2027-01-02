@@ -1,4 +1,121 @@
 export const extraTranslations=`
+下载PPT|Download PPT
+正在导出…|Exporting…
+原始教师创作：|Original teacher creation:
+尚未确认原始教师创作可访问|Access to the original teacher creation has not been confirmed
+教学产物已保存，但知识库未确认，请重试。|The teaching artifact was saved, but the knowledge base did not confirm the update. Please retry.
+已另存为教师笔记。|Saved as a separate teacher note.
+已保存为教学产物并纳入分身知识库。|Saved as a teaching artifact and added to the avatar’s knowledge base.
+保存为分身知识库|Save to avatar knowledge base
+另存为教师笔记|Save as a teacher note
+同步保存一份教学产物；仅可使用个人分身已关联且可写的知识库。|A teaching artifact is also saved. Choose a writable knowledge base already linked to your own avatar.
+成果目标分身|Destination avatar
+成果目标知识库|Destination knowledge base
+选择分身知识库|Select an avatar knowledge base
+搜索其他已保存成果|Search other saved artifacts
+搜索其他生成任务|Search other generation tasks
+仅搜索其他已保存成果|Search other saved artifacts only
+仅搜索其他生成任务|Search other generation tasks only
+原资料授权、版本或勾选已变化，不能继续使用原回复。请核对原件或取消续作。|The permissions, versions, or selection of the original materials have changed. Check the sources or cancel this follow-up.
+请输入下一步处理要求（最多 500 字）。|Enter a follow-up instruction, up to 500 characters.
+已从原会话恢复成果，未重复生成。|The artifact was restored from the original conversation. It was not generated again.
+已提交当前会话，生成完成后可直接在此查看。|Submitted to this conversation. The result will appear here when ready.
+原资料已更新或不可用，不能带入旧成果；请核对当前资料。|The original materials changed or are unavailable. Check the current sources before continuing from this artifact.
+原教学场景不可用。|The original teaching mode is unavailable.
+已带入原 Studio 回复及资料版本，保留输入框中的指令。|The original Studio response and material versions are ready. Your draft instruction was kept.
+已带入原 Studio 回复及资料版本，请输入下一步处理要求。|The original Studio response and material versions are ready. Enter your next instruction.
+已取消继续处理。|Follow-up cancelled.
+教师整理稿已保存，原生成回执保持不变。|The teacher-edited version was saved. The original generation receipt is unchanged.
+未能核对教师整理稿。|The teacher-edited version could not be verified.
+请补全整理稿的标题与卡片内容。|Enter a title and complete the card content before saving your edits.
+未能核对原成果。|The original artifact could not be verified.
+整理稿可能已有更新，请核对最新版本。|This artifact may have changed. Check the latest version before saving.
+原成果资料已变化，请核对原会话及原件。|The source materials changed. Check the original conversation and files.
+所选模型已撤销或配置已变更，请重新选择并确认。|The selected model was withdrawn or its configuration changed. Select and confirm a model again.
+暂无可用平台模型。|No platform models are available.
+模型加载失败|Could not load models
+任务未确认|Task not confirmed
+刷新模型|Refresh model list
+正在加载模型…|Loading models…
+请选择可用模型|Select an available model
+AI 教学辅助 · 教师审核|AI teaching assistance · Teacher review
+保存为教学产物|Save as a teaching artifact
+内容|Content
+再次编辑已保存成果|Edit the saved artifact again
+成果标题|Artifact title
+教师整理稿 · V|Teacher-edited version · V
+整理稿与原模型回复分别保存；原文出处和结构保持不变，修改内容由教师核对。|Your edited version is saved separately from the original model response. The structure and source references stay unchanged. Please review your edits.
+正在保存整理稿…|Saving your edited version…
+继续处理|Continue working
+编辑教学内容|Edit teaching content
+编辑教师Studio成果|Edit teacher Studio artifact
+项标题|item title
+，原生成回执及出处未修改。|. The original generation receipt and source references are unchanged.
+原资料：|Original materials:
+已带入原生成回复和资料版本。请写下下一步要求后发送；这里不会自动生成。|The original response and material versions are ready. Enter and send your next instruction when you’re ready. Nothing will be generated automatically.
+继续处理原Studio成果|Continue from the original Studio artifact
+继续处理这条 AI 回复 ·|Continue from this AI response ·
+输入下一步 Studio 处理要求|Enter your next instruction for Studio
+个人分身不可用|Your personal avatar is unavailable
+整理后的回复会保存为该分身的个人记忆，原对话不变。|Your edited response will be saved to this avatar’s personal memory. The original conversation will not change.
+· 不关联课程|· Not linked to a course
+个人使用 ·|Personal use ·
+个人使用 · 不关联课程 ·|Personal use · Not linked to a course ·
+个人创作|Create from my own material
+个人学习成果|Personal learning artifacts
+个人输入：|Your input:
+仅使用个人输入，不绑定课程。|Uses only your input and is not linked to a course.
+从个人成果中删除？原用量记录将保留。|Remove this from your personal artifacts? The original usage record will be kept.
+关闭个人成果|Close personal artifact
+提交中…|Submitting…
+数量|Number
+暂无个人成果|No personal artifacts yet
+生成|Generate
+Studio 创作 ·|Studio creation ·
+· 教师会话|· Teacher conversation
+。补充要求：|. Additional instructions:
+关闭详情|Close details
+回到来源会话|Return to the source conversation
+已保存到成果|Saved to artifacts
+我的教学产物|My teaching artifacts
+教师 Studio 成果详情|Teacher Studio artifact details
+教师会话已保存成果|Artifacts saved from teacher conversations
+本课程暂无已保存成果|No saved artifacts for this course yet
+查看更多 Studio 创作|View more Studio creations
+核对原任务|Check the original task
+正在生成，离开后可在原会话核对。|Generating. If you leave, check the original conversation for the result.
+正在读取本课程成果…|Loading this course’s artifacts…
+生成未完成。|Generation did not finish.
+请核对原回执，不会重复调用模型。|Check the original receipt. The model will not be called again.
+请根据当前选中的课程资料制作|Create using the selected course materials:
+资料来源：|Source materials:
+返回最新|Back to the latest
+历史对话|Conversation history
+历史自由对话|Free chat history
+已保存到该分身关联的知识库，原对话保持不变。|Saved to this avatar’s linked knowledge base. The original conversation is unchanged.
+整理后的内容单独保存，原对话和生成记录保持不变。|Your edited content is saved separately. The original conversation and generation record stay unchanged.
+正在核对原会话，未确认前不会重新发送。你也可以选择其他历史对话或开始新对话。|Checking the original conversation. Nothing will be resent before it is confirmed. You can also select a past conversation or start a new one.
+个人创作任务已提交，可在个人使用成果中查看。|Your task was submitted. You can find it in your personal artifacts.
+仅使用自己输入的主题或材料，不会检索或引用当前课程。|Use only your own topic or materials. The current course will not be searched or cited.
+从个人输入生成整组闪卡，不读取课程资料。|Generate a flashcard set from your input without reading course materials.
+关联课程时请选择已上传原文的资料，也可选择个人使用。|For course work, select an uploaded source file. Alternatively, choose Personal use.
+张内容|card content
+张标题|card title
+支持 1–20 张，生成后保存整组。|Generate 1–20 cards and save the whole set.
+结合个人输入|Use your own input
+结合所选课程原文|Use the selected course source materials
+编辑第|Edit card
+选择成果类型后，可关联课程资料或使用自己的学习内容独立创作。|Choose an artifact type, then link course materials or create from your own study content.
+正在核对原会话，不会重复发送。可选择其他历史会话或开始新对话。|Checking the original conversation without resending. You can open a past conversation or start a new one.
+编辑后可另存到选定的知识库或个人记忆，原对话保持不变。平台模型和积分规则沿用普通对话。|Save an edited copy to the selected knowledge base or your personal memory. The original conversation stays unchanged. Standard chat models and points rules apply.
+已保存到分身知识库，原对话保持不变。|Saved to the avatar knowledge base. The original conversation is unchanged.
+已保存到该分身的个人记忆，原对话保持不变。|Saved to this avatar’s personal memory. The original conversation is unchanged.
+请核对校园登录、原会话及目标分身后再保存。|Check the school sign-in, source conversation and selected avatar before saving.
+其他已保存成果|Other saved artifacts
+其他生成任务|Other generation tasks
+查看历史笔记、报告及其他成果|View earlier notes, reports and other artifacts
+查看其他任务记录|View other task records
+返回 Studio 成果|Back to Studio artifacts
 本条保存后继续核对其余|After saving this Q&A entry, you will have
 条问答。|left to review.
 取消尚未送达的试调|Cancel the test request that has not been received
@@ -902,6 +1019,15 @@ MCP 工具|MCP tools
 请从课程答疑核对回复。|Check your reply in course Q&A.
 每千词元输入|Per 1,000 tokens, input
 积分，输出|points, output
+个人分身对话|Personal Avatar Chat
+对话|Chat
+按实际 Token 用量计费 · 本窗口关闭后对话记录不保留|Billed by actual token usage · Chat history is not retained after this window closes
+输入问题，与当前个人分身交流。|Ask a question and chat with this personal avatar.
+个人分身 · 仅本人使用|Personal avatar · Only you can use it
+个人分身对话 · 按实际 Token 计费|Personal avatar chat · Billed by actual token usage
+个可用分身 · 已选|available avatars · selected
+先在分身管理中创建个人分身，再回来选择。|Create a personal avatar in Avatar Management, then return to select it.
+关闭个人分身选择|Close personal avatar selector
 已创建|Created
 在本机保存文字和关联产物，新增附件不会写入草稿|Save text and linked artifacts on this device. New attachments are not included in drafts.
 有未提交的实验草稿，仅本人可见。|You have an unsubmitted experiment draft. Only you can see it.
@@ -1696,6 +1822,7 @@ JPG、PNG、WebP，最大 5 MB，自动居中裁剪。|JPG, PNG or WebP, up to 5
 手工填写题目|Enter Questions Manually
 关联教材|Linked Textbook
 未作答|Not Answered
+已作答 / 未作答|Answered / Not Answered
 我的作答|My Answer
 参考答案|Reference Answer
 教师评语|Teacher Feedback
@@ -2918,6 +3045,29 @@ AI 辅助验收|AI review assistant
 全部服务|All services
 全部来源|All sources
 全部来源类型|All source types
+全部成果类型|All artifact types
+成果类型|Artifact type
+回到会话|Return to conversation
+学生端样式预览|Student view preview
+会保留学生端 Studio 的成果样式与资料出处|preserves the student-facing Studio layout and source references
+例如：面向初学者，控制在 6 张以内，突出概念之间的区别。|For example: for beginners, keep it within six cards, and highlight the differences between concepts.
+保存 Studio 成果|Save Studio artifact
+先勾选课程资料|Select course materials first
+关闭资源创建|Close resource creation
+只使用当前选中的课程资料；不会自动发布给学生或写入其他资源库。|Uses only the selected course materials. It will not be published to students or saved to another library automatically.
+基于当前课程已选资料生成，完成后直接放入本次会话。|Generated from the selected materials in this course and added to this conversation when ready.
+学生端快捷问题与参考答案|Student quick questions and suggested answers
+成果直接显示在会话|The artifact appears directly in the conversation
+整理并保存成果|Organize and save artifact
+新建 Studio 学习资源|Create a Studio learning resource
+新建学习资源|Create learning resource
+正在整理成果|Organizing artifact
+正在生成…|Generating…
+生成并放入会话|Generate and add to conversation
+知识卡片|Knowledge cards
+补充要求|Additional instructions
+选填 · 最多 500 字|Optional · up to 500 characters
+闪卡、思维导图、PPT、信息图、知识卡片|Flashcards, mind maps, slides, infographics, and knowledge cards
 全部使用范围|All scope of use
 全部授课课程|All courses taught
 全部学生通过验收后，平台发放教师奖励|After all students pass the acceptance test, the platform will issue teacher rewards
@@ -3817,4 +3967,88 @@ PowerPoint 原始版式预览不可用，当前显示真实文件提取文本。
 当前资料版本已变化，请关闭后重新编辑。|The material version changed. Close and reopen the editor.
 班级授权已变化，请重新选择。|Class permissions changed. Please select again.
 所选班级已有同名资料，请更换名称或编辑现有资料|A selected class already has materials with this name. Choose a different name or edit the existing item.
+已创建的个人分身|Created personal avatars
+搜索个人分身|Search personal avatars
+搜索分身名称或介绍|Search avatar names or descriptions
+没有匹配的个人分身|No matching personal avatars
+试试其他名称或关键词。|Try another name or keyword.
+还没有可用的个人分身|No personal avatars available yet
+选择个人分身|Select personal avatar
+选择已创建的分身直接开始对话，无需发布或通过资源审核。|Select a created avatar to start chatting. No publishing or resource review is required.
+个挂载库 ·|linked libraries ·
+保存关联后自动用于所选课程，不需要在这里重复添加|After saving, the linked content is used for the selected course automatically. No need to add it again here.
+分身已挂载内容|Avatar linked content
+分身当前已挂载、启用且对课程有权限的内容会自动带入；需要增删挂载时，请到「我的分身」管理。|Enabled content linked to this avatar and authorized for the course is included automatically. Manage linked content in My Avatars.
+条可用资料|available resources
+自动沿用|Use automatically
+保存到个人记忆|Save to personal memory
+保存到知识库|Save to knowledge base
+原问题会作为记忆标题，编辑后的回复会直接保存为记忆内容。|The original question becomes the memory title, and the edited reply is saved as the memory content.
+原问题（可编辑）|Original question (editable)
+编辑原问题|Edit original question
+问题和回复都可在原位置编辑；保存后加入当前选择的分身知识库。|Edit the question and reply in place. Saving adds them to the selected avatar knowledge base.
+找不到这个分身，请检查分身状态|Avatar not found. Check its status.
+与此分身对话 →|Chat with this avatar →
+个人记忆|Personal memories
+个人记忆最多 4000 字，请先在原回复中精简内容。|Personal memories are limited to 4,000 characters. Shorten the reply before saving.
+个人记忆仅你本人可用；要让其他人也能检索，请保存到分身已关联的知识库。|Personal memories are visible only to you. To make content searchable by others, save it to a knowledge base linked to the avatar.
+全部关联分身|All linked avatars
+创建个人分身后，可在这里管理它的个人记忆。|Create a personal avatar to manage its personal memories here.
+只在你使用自己的分身时生效。打开对话后，可把有用回复保存为个人记忆。|Only applies when you use your own avatar. Save useful replies as personal memories from the chat.
+对话保存|Save from chat
+开启某个分身的个人记忆后，点“与此分身对话”进入自由对话。每条回复下方都可以选择保存到个人记忆，保存前可核对内容。|Enable personal memories for an avatar, then select “Chat with this avatar” to start a free chat. Save and review useful replies as personal memories.
+怎么使用|How to use
+还没有个人记忆。进入分身自由对话，在有用的回复下点击“保存到个人记忆”。|No personal memories yet. Start a free chat with an avatar and click “Save to personal memory” below a useful reply.
+个人记忆的启用状态和记录统一在记忆管理中设置。个人记忆仅你本人使用；要供他人检索，请保存到分身关联的知识库。|Manage personal memory settings and records in Memory Management. Personal memories are visible only to you. Save content to an avatar knowledge base to make it searchable by others.
+管理个人记忆|Manage personal memories
+AI 服务未连接|AI service is not connected
+检查中…|Checking…
+不受课程资料限制|Not limited to course materials
+会话已变化，请重新打开后再保存。|The conversation has changed. Reopen it before saving.
+先为分身关联个人知识库，之后即可把整理好的回复保存进去。|Link a personal knowledge base to the avatar first. Then you can save edited replies there.
+内容与知识库现有条目重复，或会话已不可编辑。|This content duplicates an existing knowledge base entry, or the conversation can no longer be edited.
+内容可能包含密码、验证码等敏感信息，请在原回复中移除后再保存。|This content may contain sensitive information such as passwords or verification codes. Remove it from the reply before saving.
+回复为空或未通过内容安全检查，无法保存。|The reply is empty or did not pass the safety check, so it cannot be saved.
+学生自由对话|Student free chat
+当前没有可用分身，请先创建个人分身。|No avatars are available. Create a personal avatar first.
+当前目标分身|Current target avatar
+新对话|New chat
+目标分身|Target avatar
+编辑保存后，修改会同步到本次对话，并新增为分身知识库条目。平台模型和积分规则沿用普通对话。|Saving edits updates this conversation and adds a new avatar knowledge base entry. Platform models and credit rules are the same as regular chat.
+自由对话|Free chat
+记忆未保存，请检查内容是否重复或无效。|Memory not saved. Check whether the content is a duplicate or invalid.
+该分身暂无关联知识库|This avatar has no linked knowledge base
+请先选择目标分身，并关联一个知识库。|Select a target avatar and link a knowledge base first.
+内容可能包含敏感信息，请先在原回复中移除密码、验证码等内容。|The reply may contain sensitive information. Remove passwords, verification codes and similar content before saving.
+等待批阅|Awaiting review
+继续批阅|Continue reviewing
+记忆未保存，请检查是否与已有记录重复。|Memory not saved. Check whether it duplicates an existing record.
+请先选择要关联的个人分身。|Select the personal avatar to link first.
+选择目标分身|Select target avatar
+选择知识库|Select knowledge base
+不绑定课程资料，与平台模型自由交流。|Chat freely with platform models, without course materials.
+工作模式|Workspace mode
+STUDIO 创作|Studio Creation
+个人主题或学习内容|Personal topic or learning material
+个人使用|Personal use
+个人使用 · 不关联课程|Personal use · Not linked to a course
+个人使用成果|Personal work
+个人内容 ·|Personal content ·
+个人成果已删除。|Personal work deleted.
+个人成果已无法访问，请刷新后重试。|Personal work is no longer available. Refresh and try again.
+关联课程生成前，请选择已上传原文的课程资料；也可以使用个人内容独立创作。|Before generating course-linked content, select course materials with uploaded text, or create from personal content independently.
+可关联当前课程资料生成，也可用个人主题或内容独立创作；按模型实际用量扣除积分。|Generate from current course materials, or create independently from a personal topic or content. Credits are charged based on actual model usage.
+已提交后台生成，可继续操作；完成后到「我的资源 → 学习产物 → 任务」查看进度和结果|Submitted for background generation. You can continue working; check progress and results in My Resources → Learning Artifacts → Tasks.
+成果使用方式|How to use this work
+生成任务未创建，请检查输入内容或账号状态|The generation task was not created. Check the input or account status.
+至少 4 个字符，最多 12000 个字符；成果保存到个人空间，不绑定课程。|Enter 4 to 12,000 characters. The result is saved to your personal space and is not linked to a course.
+请输入至少 4 个字符的个人主题或学习内容|Enter a personal topic or learning material with at least 4 characters.
+课程成果|Course work
+输入想学习的主题，或粘贴自己的学习材料。独立创作不会引用当前课程资料。|Enter a topic you want to learn or paste your own materials. Independent creation does not use current course materials.
+专注教学|Focused teaching
+建议已生成，请逐份审核|Suggestions generated. Review each one.
+暂停|Pause
+暂无待批阅作业|No assignments awaiting review
+查看待批阅作业，生成建议后由教师审核并发布。|View assignments awaiting review. Generate suggestions for the teacher to review and publish.
+直接与平台模型交流。每条回复可保存到分身知识库供服务检索，或保存到个人记忆仅供自己使用。|Chat directly with a platform model. Save replies to the avatar knowledge base for service retrieval, or to personal memories for your own use.
 `;

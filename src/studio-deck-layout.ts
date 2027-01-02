@@ -194,13 +194,13 @@ function caseStudy(heading:string,bullets:string[],bottom:number,size:number){
 }
 
 type PageReference={credit:Text;refs:number[]};
-function cardPages(output:StudioOutput,cardIndex:number,references:PageReference[]):DeckPage[]{
+function cardPages(output:StudioOutput,cardIndex:number,references:PageReference[],sourcePrefix:string):DeckPage[]{
  const card=output.cards[cardIndex],slide=output.slides?.[cardIndex];
  const layout:Layout=slide&&Object.hasOwn(layoutNames,slide.type)&&slide.heading===card.heading&&
   Array.isArray(slide.bullets)&&slide.bullets.join('\n')===card.text?slide.type:'legacy';
  const theme=themes[layout];
  const title=card.heading.trim(),refs=slideCitationIndices(output,cardIndex);
- const citation='来源：'+citationText(refs.map(i=>output.cards[i]));
+ const citation=sourcePrefix+citationText(refs.map(i=>output.cards[i]));
  // Public V1 pages flatten all citations into the displayed location. A
  // composite slide can have five 250-character names and 150-character labels.
  const publicList=layout==='legacy'&&card.label.includes('；')&&output.cards.some(other=>
@@ -214,7 +214,7 @@ function cardPages(output:StudioOutput,cardIndex:number,references:PageReference
  const titleBox=text(heading.join('\n'),68,85,1140,size,theme.ink,true,'left',Math.ceil(size*1.25));
  let source=wrap(citation,16,1020);
  const compact=multiple&&source.length>4;
- if(compact)source=['来源：详见各主题正文页'];
+ if(compact)source=[sourcePrefix+'详见各主题正文页'];
  const footY=694-22*source.length;
  const bodyY=titleBox.y+titleBox.h+29,bodyH=footY-52-bodyY;
  const original=card.text.split(/\r\n|[\r\n\u2028\u2029]/u).map(s=>s.trim()).filter(Boolean);
@@ -261,13 +261,13 @@ function cardPages(output:StudioOutput,cardIndex:number,references:PageReference
  });
 }
 
-export function deckPages(output:StudioOutput):DeckPage[]{
+export function deckPages(output:StudioOutput,sourcePrefix='来源：'):DeckPage[]{
  const references:PageReference[]=[];
- const pages=output.cards.flatMap((_,index)=>cardPages(output,index,references));
+ const pages=output.cards.flatMap((_,index)=>cardPages(output,index,references,sourcePrefix));
  // Page numbers are known only after pagination, including continuations.
  for(const {credit,refs} of references){
   const numbers=refs.map(ref=>pages.findIndex(p=>p.cardIndex===ref)+1);
-  if(numbers.every(Boolean))credit.text='来源：详见第 '+numbers.join('、')+' 页';
+  if(numbers.every(Boolean))credit.text=sourcePrefix+'详见第 '+numbers.join('、')+' 页';
  }
  for(const [i,page] of pages.entries()){
   page.items.push(text((i+1)+'/'+pages.length,1096,671,116,17,themes[page.layout].secondary,true,'right'));

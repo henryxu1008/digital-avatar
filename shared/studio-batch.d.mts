@@ -13,16 +13,19 @@ export type StudentQuizType='单选题'|'多选题'|'判断题';
 export type StudioCardDeckKind='知识信息图'|'知识卡片与学习笔记';
 export type StudioSourceRef={material:string;edition:string;revision:number;fileId:string};
 export type StudioDeckMode='课前预习'|'课堂答疑'|'课后复习'|'作业辅导'|'考前冲刺';
+export type TeacherStudioDraftFields={title:string;cards:{heading:string;text:string}[]};
+export type TeacherStudioDraft=TeacherStudioDraftFields&{revision:number;savedAt:string};
+export type TeacherStudioContinuation={id:string;digest:string;instructions:string;cards:{heading:string;text:string;source:string;label:string;evidence?:string;parent?:number|null}[]};
 export type StudioPlan={
  quizType?:StudentQuizType;
  id:string;courseId:number;modelId:number;revision:number;kind:'自测题'|'记忆闪卡'|OutlineKind|StudioCardDeckKind;
  count:number;goal:string;avoidQuestion:string;sources:StudioSource[];document?:StudioDocument;
- sourceRefs?:StudioSourceRef[];deckMode?:StudioDeckMode;
+ teacherConversation?:{instructions:string;continuation?:TeacherStudioContinuation};sourceRefs?:StudioSourceRef[];deckMode?:StudioDeckMode;
  /** Server-created only. The queue revalidates exact agent resources before every invocation. */
  grounding?:string;
 };
 export function isDocumentPlan(plan:StudioPlan):plan is StudioPlan&{kind:OutlineKind;document:StudioDocument};
-export function isCardDeckPlan<K extends {kind:string}>(plan:K):plan is K&{kind:StudioCardDeckKind;sourceRefs:StudioSourceRef[];deckMode:StudioDeckMode};
+export function isCardDeckPlan<K extends {kind:string}>(plan:K):plan is K&({kind:StudioCardDeckKind}|{teacherConversation:{instructions:string};kind:Exclude<StudioPlan['kind'],'自测题'>})&{sourceRefs:StudioSourceRef[];deckMode:StudioDeckMode};
 export function cardDeckOutput(plan:StudioPlan,raw:string):StudioBatchOutput|undefined;
 export function studioMaterials(plan:StudioPlan):string[];
 export function documentPlanIssue(plan:StudioPlan):string|null;
@@ -58,7 +61,7 @@ export type StudioBatchOutput={
  quiz?:(Omit<StudioQuestion,'evidence'|'explanation'>&{evidence?:string;explanation?:string;review?:StudioReview})[];
 };
 export type StudioSummary={
- id:string;courseId:number;kind:StudioPlan['kind'];count:number;goal:string;
+ id:string;courseId:number;kind:StudioPlan['kind'];count:number;goal:string;teacherSaved?:boolean;teacherDraftTitle?:string;
  selection?:OutlineCoverage['selection'];
  createdAt:string;updatedAt:string;saved:number;state:StudioBatchView['state'];
 };
@@ -68,6 +71,7 @@ export type StudioStudy={
 };
 export type StudioStudyReceipt={id:string;digest:string;studyProgress:StudioStudy;requestId?:string};
 export type StudioRecord=StudioBatchView&{
+ teacherSaved?:boolean;teacherDraft?:TeacherStudioDraft;
  studyProgress?:StudioStudy;
  plan:StudioPlan;createdAt:string;updatedAt:string;
  context?:{batchId:string;mode:string;difficulty:'基础'|'进阶'|'综合'};

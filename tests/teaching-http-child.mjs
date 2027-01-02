@@ -15,6 +15,16 @@ process.once('message',({env,port,execution})=>{
    async invoke(actor,request,{begin,delta,verify}){
     const digest=createHash('sha256').update(request.input).digest('hex');
     await begin(digest);
+    if(request.personalStudio){
+     if(env.PERSONAL_TEST_LOST_RESULT==='1')throw Error('Simulated unknown after dispatch');
+     const {readPersonalOutput}=await import('../shared/personal-studio-format.mjs');
+     const s=request.personalStudio;
+     // Only this disposable HTTP fixture uses a deterministic local provider.
+     if(s.kind!=='知识卡片与学习笔记')throw Error('Unexpected fixture kind');
+     const raw=JSON.stringify({cards:Array.from({length:4},(_,i)=>({heading:'知识点'+(i+1),text:'个人学习说明'+(i+1),source:'D1',evidence:s.content.slice(0,10)}))});
+     const output=readPersonalOutput(s,raw);if(!output)throw Error('Invalid fixture');
+     await verify();return {digest,text:JSON.stringify({answer:JSON.stringify(output),citations:[]}),points:0.01};
+    }
     await delta('第一段');
     await delay(1200);
     await delta('第二段');

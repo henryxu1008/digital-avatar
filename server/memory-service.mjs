@@ -1,6 +1,6 @@
 import {memoryStore} from './memory-store.mjs';
 import {DatabaseSync} from 'node:sqlite';
-import {randomUUID} from 'node:crypto';
+import {randomUUID,createHash} from 'node:crypto';
 import {mkdirSync} from 'node:fs';
 import {dirname} from 'node:path';
 import {binding} from './memory-models.mjs';
@@ -177,7 +177,8 @@ function memoryService(db,issuer,audience,pool){
     return await tx(async()=>{await check();await set('route',next);await audit('验证并发布记忆模型');return {ok:true}});
    }
    if(!['save','chat','reindex'].includes(op))fail(400,'不支持的操作');
-   requiredRoute();
+   if(!b.freeReply)requiredRoute();
+   else if(op!=='save'||!pool||b.scope!=='avatar'||b.source!=='chat'||b.id!==undefined)fail(409,'校园自由对话记忆需要正式私人存储。');
    // Reserve before external calls, including failures. Never retry billable calls implicitly.
    const reserve=()=>tx(async()=>{
     await check();
@@ -202,10 +203,37 @@ function memoryService(db,issuer,audience,pool){
     const before=valid(b.id)&&await mine(b.id);
     if(b.id!==undefined&&(!before||b.version!==before.version))fail(409,'原记忆已变更，请刷新');
     if(b.source==='chat'&&prefs.disabled.includes(space))fail(403,'当前范围已关闭');
-    await reserve();const vec=await infer(route,'vector',content);await check();
+    let key,verifyFree;
+    if(b.freeReply){
+     const {confirmFreeReply}=await import('./teaching/student-free-conversation.ts');
+     verifyFree=async client=>{
+      const {source}=await confirmFreeReply(client,actor,b.freeReply);
+      if(space!=='avatar:'+(parseInt(source.avatarId.replaceAll('-','').slice(-13),16)+1))fail(409,'目标分身不匹配。');
+      return source;
+     };
+     // A committed reply is recoverable without another provider call. An
+     // ambiguous paid attempt stays pending; cleanup, deletion or a changed
+     // memory must never silently resurrect the original on another device.
+     const recovered=await tx(async client=>{
+      const {roomId,seq,avatarId}=await verifyFree(client);
+      key='free-reply:'+createHash('sha256').update(JSON.stringify([uid,roomId,seq,avatarId,content])).digest('hex');
+      const prior=await get(key,null);
+      if(prior){
+       const saved=prior.id&&await mine(prior.id);
+       if(!saved||!saved.enabled||saved.scope!=='avatar'||saved.space!==space||saved.content!==content)
+        fail(409,'原保存结果待核对或已变更，不会重复调用模型。');
+       return {id:saved.id};
+      }
+      if(await store.duplicate(uid,b.scope,space,content,''))fail(409,'当前分身已有相同记忆。');
+      if((await store.count(uid)).n>=500)fail(409,'已达到每人 500 条记忆上限');
+      requiredRoute();await reserve();await set(key,{pending:true});
+     });
+     if(recovered)return recovered;
+    }else await reserve();
+    const vec=await infer(route,'vector',content);await check();
     if(vec.length!==route.dimension)fail(409,'请重新验证向量模型');
-    return await tx(async()=>{
-     await check();
+    return await tx(async client=>{
+     await check();if(verifyFree)await verifyFree(client);
      const id=before?before.id:randomUUID();
      if(before&&(await mine(id))?.version!==before.version)fail(409,'原记忆已变更');
      if(await store.duplicate(uid,b.scope,space,content,id))fail(409,'已有相同记忆');
@@ -218,6 +246,7 @@ function memoryService(db,issuer,audience,pool){
        content,b.scope,space,source,Date.now(),pack(vec),keyFor(route),expires,id);
      }else await store.create(
        id,uid,b.scope,space,content,source,Date.now(),expires,pack(vec),keyFor(route));
+     if(key)await set(key,{id});
      await audit(before?'更新记忆':'新增记忆',id);return {id};
     });
    }

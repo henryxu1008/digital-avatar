@@ -8,7 +8,7 @@ import type {AgentInput,AgentCitation,AgentEvent} from '../../shared/agent-api.t
 
 export type Task={
  owner:Actor;plan:StudioPlan;digest:string;context?:StudioRecord['context'];
- publicationRoster?:number;
+ teacherSaved?:boolean;teacherDraft?:StudioRecord['teacherDraft'];publicationRoster?:number;
  deckBusinessDigest?:string;
  agent?:{input:AgentInput;intent:string;citations:AgentCitation[];events:AgentEvent[]};
  steps:StudioReceipt[];events:StudioEvent[];pendingSince?:number;error?:string;
@@ -26,7 +26,7 @@ export type BatchRow={
 // withdrawn edition. The controlled import checks its exact published ID.
 export const publishedRecord=`(substr(b.task_id,15,1)='5' AND b.data#>>'{plan,document,coverage,course,version}'='2')`;
 // Card decks bind authoritative file editions, not only their displayed name.
-const withdrawnCardDeck=`(b.data#>>'{plan,kind}' IN ('知识信息图','知识卡片与学习笔记') AND (
+const withdrawnCardDeck=`((b.data#>>'{plan,kind}' IN ('知识信息图','知识卡片与学习笔记') OR b.data#>'{plan}' ? 'teacherConversation') AND (
  NOT (b.data->'plan' ? 'sourceRefs') OR EXISTS (SELECT 1 FROM teaching.school_holds h
   WHERE h.iss=b.iss AND h.active AND h.target IN ('',b.owner_id))
  OR EXISTS(SELECT 1 FROM jsonb_array_elements(coalesce(b.data#>'{plan,sourceRefs}','[]'::jsonb)) ref
@@ -93,10 +93,10 @@ export function batchView({state,attempt,data}:BatchRow,from=0):StudioBatchView{
 }
 export function batchRecord(row:BatchRow):StudioRecord{
  const {plan,context}=row.data,createdAt=row.created_at.toISOString(),updatedAt=row.updated_at.toISOString();
- return {...batchView(row),plan,createdAt,updatedAt,...(context?{context}:{}),
+ return {...batchView(row),plan,createdAt,updatedAt,...(plan.teacherConversation?{teacherSaved:!!row.data.teacherSaved,...(row.data.teacherDraft?{teacherDraft:row.data.teacherDraft}:{})}:{}),...(context?{context}:{}),
   ...(row.output?{artifact:{id:plan.id,createdAt:updatedAt,output:row.output}}:{})};
 }
-export async function listBatches(client:PoolClient,actor:Actor,course:CourseRow,before?:string){
+export async function listBatches(client:PoolClient,actor:Actor,course:CourseRow,before?:string,scope:'general'|'teacher'|'saved-teacher'='general'){
  // A scoped task ID is the cursor. Compare the database timestamp directly
  // so a round trip through JavaScript cannot truncate sub-millisecond ties.
  const {rows}=await client.query<Omit<StudioSummary,'createdAt'|'updatedAt'|'selection'>&{
@@ -104,18 +104,21 @@ export async function listBatches(client:PoolClient,actor:Actor,course:CourseRow
  }>(`
   SELECT task_id AS id,course_id AS "courseId",data->'plan'->>'kind' AS kind,
    (data->'plan'->>'count')::int AS count,data->'plan'->>'goal' AS goal,
+   CASE WHEN b.data#>'{plan}' ? 'teacherConversation' THEN coalesce((b.data->>'teacherSaved')::boolean,false) END AS "teacherSaved",
+   b.data#>>'{teacherDraft,title}' AS "teacherDraftTitle",
    data#>'{plan,document,coverage,selection}' AS selection,
    created_at AS "createdAt",updated_at AS "updatedAt",state,jsonb_array_length(data->'steps') AS saved
   FROM teaching.studio_batches b
   WHERE iss=$1 AND owner_id=$2 AND owner_role=$3 AND course_id=$4 AND materials <@ $5::text[]
    AND NOT (b.data ? 'agent')
+   AND (($7='general') <> (b.data#>'{plan}' ? 'teacherConversation')) AND ($7<>'saved-teacher' OR b.data->>'teacherSaved'='true')
    AND NOT ${withdrawnPublication}
    AND ($6::text IS NULL OR (created_at,task_id)<(
     SELECT created_at,task_id FROM teaching.studio_batches
     WHERE iss=$1 AND owner_id=$2 AND owner_role=$3 AND course_id=$4 AND task_id=$6))
   ORDER BY created_at DESC,task_id DESC LIMIT 21`,
- [actor.iss,actor.sub,actor.role,course.course_id,course.materials,before]);
- return {rows:rows.slice(0,20).map(({createdAt,updatedAt,selection,...row})=>({...row,
+ [actor.iss,actor.sub,actor.role,course.course_id,course.materials,before,scope]);
+ return {rows:rows.slice(0,20).map(({createdAt,updatedAt,selection,teacherSaved,teacherDraftTitle,...row})=>({...row,...(teacherDraftTitle?{teacherDraftTitle}:{}),...(teacherSaved!=null?{teacherSaved}:{}),
   ...(selection?{selection:{available:selection.available,part:selection.part}}:{}),
   createdAt:createdAt.toISOString(),updatedAt:updatedAt.toISOString()})),...(rows.length>20?{next:rows[19].id}:{})};
 }

@@ -8,6 +8,9 @@ import {controlSchool} from '../server/teaching/school-controls.ts';
 import {cardDeckFixture,material,kinds} from './studio-card-deck-fixture.mjs';
 
 const button=(root,name)=>root.getByRole('button',{name,exact:true});
+// Upstream #143 uses the shorter visible name without rewriting the
+// canonical kind stored in receipts or the historical cloud library.
+const label=kind=>kind==='知识卡片与学习笔记'?'知识卡片':kind;
 test('original Studio page creates both card deck types, restores a lost response on a second device, and explicitly creates another',{timeout:240000},async t=>{
  const f=await cardDeckFixture(t);
  const site=await createServer({cacheDir:'node_modules/.vite-school-card-decks',server:{host:'127.0.0.1',port:0,hmr:false},logLevel:'error'});
@@ -64,10 +67,10 @@ test('original Studio page creates both card deck types, restores a lost respons
   const studio=button(page,width<600?'Studio创作':'Studio 创作');
   if(await studio.isVisible())await studio.click();
  }
- function row(page,kind){return page.locator('.studio-task-row').filter({hasText:kind})}
+ function row(page,kind){return page.locator('.studio-task-row').filter({has:page.getByText(label(kind),{exact:true})})}
  async function generate(page,kind){
   // Source selector is existing, never replaced with a preview page.
-  await button(page,kind).click();
+  await button(page,label(kind)).click();
   await button(page.getByRole('dialog',{name:'生成学习资源'}),'生成').click();
  }
  async function view(page,kind){
@@ -122,6 +125,7 @@ test('original Studio page creates both card deck types, restores a lost respons
   await generate(first,kinds[1]);
   await row(first,kinds[1]).filter({hasText:'已完成'}).nth(1).waitFor({timeout:45000});
   assert.equal(submissions.length,4);assert.equal(f.calls.length,4);
+  assert.deepEqual(submissions.map(r=>r.plan.kind),[kinds[0],kinds[0],kinds[1],kinds[1]]);
   assert.notEqual(submissions[2].id,submissions[3].id);
   assert.equal(Number(await f.redis(['GET',f.wallet])),992000);
   listUnavailable=true;

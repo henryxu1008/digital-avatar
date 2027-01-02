@@ -797,21 +797,14 @@ test('per-avatar memory setting preserves legacy disabled effective permissions 
  assert.equal(editMemoryContent(s,b,m.id,'非法','非法'),s);s=editMemoryContent(s,a,m.id,m.title,'喜欢图示学习');assert.equal(recallMemory(s,a,101,'案例').length,0);assert.equal(recallMemory(s,a,101,'图示').length,1);
  s=setAvatarMemoryEnabled(s,a,101,false);assert.equal(recallMemory(s,a,101,'图示').length,0);s=removeMemory(s,a,m.id);assert.equal(memoriesFor(s,a).length,0);
 });
-test('course memory is explicitly enabled, evidence-scoped and deleted source cannot regenerate',()=>{
- let {s,a,b}=setup();assert.equal(courseMemoryEnabled(s,a,1),false);assert.equal(addCourseLearningMemory(s,a,1,'模型可靠性','attempt-one'),s);
- s=setCourseMemoryEnabled(s,a,1,true);s=addCourseLearningMemory(s,a,1,'模型可靠性','attempt-one');const m=memoriesFor(s,a)[0];assert.equal(m.courseId,1);assert.equal(m.source,'学习记录');
- assert.equal(recallCourseMemory(s,a,1).length,1);assert.equal(recallCourseMemory(s,a,3).length,0);assert.equal(recallCourseMemory(s,b,1).length,0);
- s=setAvatarMemoryEnabled(s,a,101,true);assert.equal(recallMemory(s,a,101,'模型可靠性').length,0);
- s=removeMemory(s,a,m.id);assert.equal(addCourseLearningMemory(s,a,1,'模型可靠性','attempt-one'),s);assert.equal(recallCourseMemory(s,a,1).length,0);
+test('retired course learning memory stays disabled and does not create or recall records',()=>{
+ let {s,a}=setup();assert.equal(courseMemoryEnabled(s,a,1),false);assert.equal(addCourseLearningMemory(s,a,1,'模型可靠性','attempt-one'),s);
+ assert.equal(setCourseMemoryEnabled(s,a,1,true),s);assert.equal(recallCourseMemory(s,a,1).length,0);
 });
 
 import {syncCourseLearningMemories,memoryEnginePreference,saveMemoryEnginePreference,memoryGovernanceRows,governMemory} from '../src/avatar-memory.ts';
-test('learning memory stops recalling mastered points while retaining historical records and deleted evidence stays deleted',()=>{
- let {s,a}=setup();s=setCourseMemoryEnabled(s,a,1,true);
- s=syncCourseLearningMemories(s,a,1,[{point:'模型可靠性',ref:'one'},{point:'模型可靠性',ref:'two'}]);assert.equal(memoriesFor(s,a).length,1);assert.equal(recallCourseMemory(s,a,1).length,1);assert.equal(memoriesFor(s,a)[0].sourceRefs.length,2);
- s=syncCourseLearningMemories(s,a,1,[]);assert.equal(recallCourseMemory(s,a,1).length,0);assert.equal(memoriesFor(s,a).length,1);
- s=syncCourseLearningMemories(s,a,1,[{point:'模型可靠性',ref:'one'}]);assert.equal(recallCourseMemory(s,a,1).length,1);
- s=removeMemory(s,a,memoriesFor(s,a)[0].id);s=syncCourseLearningMemories(s,a,1,[{point:'模型可靠性',ref:'one'},{point:'模型可靠性',ref:'two'}]);assert.equal(memoriesFor(s,a).length,0);
+test('retired course learning memory synchronization is a no-op',()=>{
+ let {s,a}=setup();assert.equal(syncCourseLearningMemories(s,a,1,[{point:'模型可靠性',ref:'one'}]),s);assert.equal(recallCourseMemory(s,a,1).length,0);
 });
 test('authorized memory governance requires a reason, logs access, and rejects restricted admin or student',()=>{
  let {s,a,b}=setup();const admin=s.users.find(u=>u.id==='A001'),restricted=s.users.find(u=>u.id==='A002');
@@ -879,11 +872,11 @@ test('course quiz report is restored once and updated without duplicating the ar
 });
 
 
-test('course summary and Studio task context only use actual authorized prior conversation turns',()=>{
+test('Studio task context uses authorized conversation turns without auto-saving course summaries',()=>{
  let {s,a,b,admin}=setup();const course=s.courses.find(c=>c.id===1),first=course.materials[0],second=course.materials[1];
  s=recordCourseChat(s,a,{courseId:1,q:'第一章的学习问题',mode:'课前预习',sources:[first]});
  s=recordCourseChat(s,a,{courseId:1,q:'另一份资料的问题',mode:'课堂答疑',sources:[second]});
- const summaries=visibleCourseSummaryTasks(s,a);assert.equal(summaries.length,2);assert.match(summaries[0].content,/第一章的学习问题/);assert.equal(visibleCourseSummaryTasks(s,b).length,0);
+ assert.equal(visibleCourseSummaryTasks(s,a).length,0);assert.equal(visibleCourseSummaryTasks(s,b).length,0);
  s=createStudioTasks(s,a,{courseId:1,kinds:['记忆闪卡'],materials:[first],mode:'课前预习',goal:'',difficulty:'基础',batchId:'context-test'});const task=studioTasksFor(s,a).find(t=>t.batchId==='context-test');assert.ok(task);assert.equal(studioTaskChats(s,a,task.id).length,1);assert.equal(studioTaskChats(s,a,task.id)[0].q,'第一章的学习问题');assert.deepEqual(studioTaskChats(s,b,task.id),[]);
  s=recordCourseChat(s,a,{courseId:1,q:'生成之后的问题',mode:'课前预习',sources:[first]});assert.equal(studioTaskChats(s,a,task.id).length,1);
  const revoked=saveClass(s,admin,{...s.classes.find(c=>c.id==='C01'),studentIds:['S003']});assert.deepEqual(visibleCourseSummaryTasks(revoked,a),[]);assert.deepEqual(studioTaskChats(revoked,a,task.id),[]);
@@ -946,10 +939,10 @@ test('memory demonstration migration generates sourced records once without chan
  assert.equal(migrated.works,base.works);assert.equal(migrated.quizAttempts,base.quizAttempts);
  assert.equal(migrated.personal[a.id].ledger,base.personal[a.id].ledger);assert.equal(migrated.personal[a.id].points,base.personal[a.id].points);
  assert.deepEqual(migrated.personal[a.id].memorySettings,oldSettings);assert.equal(migrated.personal[c.id],base.personal[c.id]);
- assert.ok(ma.some(m=>m.id===prior.id&&m.content===prior.content));assert.equal(ma.filter(m=>m.title.startsWith('【演示】')).length,8);assert.equal(mb.length,0);
+ assert.ok(ma.some(m=>m.id===prior.id&&m.content===prior.content));assert.equal(ma.filter(m=>m.title.startsWith('【演示】')).length,5);assert.equal(mb.length,0);
  assert.deepEqual(new Set(ma.filter(m=>m.title.startsWith('【演示】')).map(m=>m.scope)),new Set(['用户级','分身级','会话级']));
  for(const m of ma.filter(m=>m.source==='受控会话提取'))assert.ok(memoryConversationSources(migrated,a,m).length);
- for(const m of ma.filter(m=>m.courseId===1))assert.ok(reviewRows(migrated,a,a.id,[1]).some(r=>(m.sourceRefs||[m.sourceRef]).includes('course:1:'+r.id)));
+ assert.equal(ma.some(m=>m.courseId!==undefined),false);
  assert.ok(memoryGovernanceRows(migrated,admin,a.id).some(m=>m.title==='【演示】学习方式偏好'));assert.equal(memoryGovernanceRows(migrated,admin,b.id).some(m=>m.title==='【演示】学习方式偏好'),false);
  assert.equal(migrateDemoMemories(migrated),migrated);
  const removed=removeMemory(migrated,a,ma.find(m=>m.title==='【演示】学习方式偏好').id);assert.equal(migrateDemoMemories(removed),removed);

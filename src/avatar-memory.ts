@@ -55,12 +55,9 @@ export function setAvatarMemoryEnabled(s:Store,u:User,id:number,enabled:boolean)
  if(enabled)disabled.delete(id);else disabled.add(id);
  return {...s,personal:{...s.personal,[u.id]:{...p,memorySettings:{...old,enabled:true,disabledAvatarIds:[...disabled]},memorySessions:!enabled?{...p.memorySessions,[String(id)]:undefined}:p.memorySessions}}};
 }
-export function courseMemoryEnabled(s:Store,u:User,cid:number){return !remoteMemory&&!!personal(s,u)&&courseIds(s,u).includes(cid)&&!!memorySettings(s,u).enabledCourseIds?.includes(cid)}
-export function setCourseMemoryEnabled(s:Store,u:User,cid:number,enabled:boolean):Store{
- const p=personal(s,u);if(!p||!courseIds(s,u).includes(cid))return s;const old=memorySettings(s,u),ids=new Set(old.enabledCourseIds||[]);
- if(enabled)ids.add(cid);else ids.delete(cid);
- return {...s,personal:{...s.personal,[u.id]:{...p,memorySettings:{...old,enabledCourseIds:[...ids]}}}};
-}
+/** Retained for compatibility with older stored settings; course learning memory is retired. */
+export function courseMemoryEnabled(_s:Store,_u:User,_cid:number){return false}
+export function setCourseMemoryEnabled(s:Store,_u:User,_cid:number,_enabled:boolean):Store{return s}
 export function editMemoryContent(s:Store,u:User,id:string,title:string,content:string):Store{
  const p=personal(s,u),old=memoriesFor(s,u).find(m=>m.id===id);title=title.trim();content=content.trim();
  if(!p||!old||!title||title.length>120||!content||content.length>4000||sensitiveMemory(title+' '+content))return s;
@@ -107,18 +104,13 @@ export function ensureMemorySession(s:Store,u:User,id:number,session:string):Sto
  return {...s,personal:{...s.personal,[u.id]:{...p,memorySessions:{...p.memorySessions,[String(id)]:session}}}};
 }
 export function addCourseLearningMemory(s:Store,u:User,cid:number,point:string,ref:string):Store{
- if(!point.trim()||point.length>180||!ref)return s;
- return putCandidate(s,u,{scope:'分身级',courseId:cid,title:'待巩固知识点',content:'需复习：'+point,learningPoint:point,source:'学习记录',sourceRef:'course:'+cid+':'+ref});
+ return s;
 }
-export function recallCourseMemory(s:Store,u:User,cid:number){return courseMemoryEnabled(s,u,cid)?memoriesFor(s,u).filter(m=>m.enabled&&!m.suppressed&&m.courseId===cid&&m.scope==='分身级').slice(0,3):[]}
+export function recallCourseMemory(_s:Store,_u:User,_cid:number){return [] as AvatarMemory[]}
 
 /** Current review evidence governs whether historical weak-point memories remain eligible. */
 export function syncCourseLearningMemories(s:Store,u:User,cid:number,rows:{point:string;ref:string}[]):Store{
- if(!courseMemoryEnabled(s,u,cid))return s;let next=s;
- for(const row of rows)next=addCourseLearningMemory(next,u,cid,row.point,row.ref);
- const p=personal(next,u)!;const points=new Set(rows.map(r=>r.point));
- const memories=(p.memories||[]).map(m=>{if(m.courseId!==cid||m.source!=='学习记录')return m;const point=m.learningPoint||m.content.replace(/^需复习：/,'');const suppressed=!points.has(point);return !!m.suppressed===suppressed?m:{...m,learningPoint:point,suppressed}});
- return memories.some((m,i)=>m!==p.memories?.[i])?{...next,personal:{...next.personal,[u.id]:{...p,memories}}}:next;
+ return s;
 }
 export type MemoryEnginePreference={backend:'pgvector'|'独立记忆服务';vectorModel:string};
 export function memoryEnginePreference(s:Store,u:User):MemoryEnginePreference|undefined{const a=activeUser(s,u.id);return a&&canManageAdminPage(s,a,'记忆治理')?s.memoryEnginePreference||{backend:'pgvector',vectorModel:''}:undefined}

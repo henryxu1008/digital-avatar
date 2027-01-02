@@ -29,6 +29,8 @@ npm install
 npm run dev
 ```
 
+本仓库使用 `npm run dev`（或 `npm run dev:frontend`）启动 Vite 前端。前端开发服务器不签发校内登录态，也不会自动运行未随仓库提供的本机演示网关。校内联调请使用本仓库的正式服务与已授权账号。
+
 构建检查：`npm run build`。
 
 ### 页面地址与书签

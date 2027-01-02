@@ -11,7 +11,10 @@ const fail=(status,message)=>Object.assign(Error(message),{status});
 const id=v=>typeof v==='string'&&/^[A-Za-z0-9_-]{1,120}$/.test(v);
 const providerId=v=>typeof v==='string'&&/^[A-Za-z0-9_-][A-Za-z0-9_.-]{0,119}$/.test(v);
 const rate=v=>typeof v==='string'&&/^\d{1,5}(?:\.\d{1,4})?$/.test(v)&&Number(v)>0;
-const cloneSupported=c=>c.cloneEnabled===true&&(c.provider!=='model'||/^qwen-audio-3\.1-tts-flash$/i.test(c.modelRef?.name||''));
+// Qwen Audio Flash exposes voice cloning as a built-in model capability. Keep
+// it available automatically for both new and previously saved configs; other
+// providers still require their explicit cloneEnabled setting.
+const cloneSupported=c=>c.provider==='model'?/^qwen-audio-3\.1-tts-flash$/i.test(c.modelRef?.name||''):c.cloneEnabled===true;
 const key=env=>{if(!env.SKILL_CONFIG_ENCRYPTION_KEY)throw fail(503,'请先配置服务端密钥加密环境。');return createHash('sha256').update(env.SKILL_CONFIG_ENCRYPTION_KEY).digest()};
 function seal(value,env){const iv=randomBytes(12),c=createCipheriv('aes-256-gcm',key(env),iv);const data=Buffer.concat([c.update(value,'utf8'),c.final()]);return [iv,data,c.getAuthTag()].map(x=>x.toString('base64')).join('.')}
 function open(value,env){const [iv,data,tag]=value.split('.').map(x=>Buffer.from(x,'base64'));const c=createDecipheriv('aes-256-gcm',key(env),iv);c.setAuthTag(tag);return Buffer.concat([c.update(data),c.final()]).toString('utf8')}
@@ -31,7 +34,7 @@ export function createVoiceConfigStore(env){
    VOICE_MODEL_REF:saved.modelRef?JSON.stringify({...saved.modelRef,owner:saved.modelOwner,issuer:saved.modelIssuer}):'',
    VOICE_PRESETS_JSON:JSON.stringify(saved.presets.filter(p=>p.enabled)),VOICE_CLONE_POINTS:saved.clonePoints,
    VOICE_PREVIEW_POINTS:saved.previewPoints,VOICE_ENABLED:saved.enabled?'true':'false',VOICE_CLONE_ENABLED:cloneSupported(saved)?'true':'false'}}
- function publicConfig(c){if(!c)return null;const {secret,modelOwner,modelIssuer,...rest}=c;return {...rest,hasKey:!!secret}}
+ function publicConfig(c){if(!c)return null;const {secret,modelOwner,modelIssuer,...rest}=c;return {...rest,cloneEnabled:cloneSupported(c),hasKey:!!secret}}
  function authorize(req){if(!env.PLATFORM_ORIGIN||req.headers.origin&&req.headers.origin!==new URL(env.PLATFORM_ORIGIN).origin||
   req.method==='POST'&&!req.headers.origin&&!req.headers.authorization)throw fail(403,'请求来源无效。');
   const actor=authenticate(req,env);if(actor.role!=='管理端'||!Array.isArray(actor.permissions)||
