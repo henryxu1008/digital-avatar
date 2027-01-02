@@ -106,7 +106,31 @@ test('private avatar knowledge-only: verified excerpts, explicit no-model outcom
  assert.equal((await bad.status()).status,'failed');assert.equal((await bad.status()).points,0);
  assert.ok(!(await bad.status()).events.some(e=>e.kind==='delta'||e.text.includes('别的事情')));assert.equal((await bad.history()).messages.length,1);assert.equal(await funds(),paid);
  const generic=await turn('太阳',{});await generic.next();assert.equal((await generic.history()).messages[1].text,'一般回复');
- const old=await turn('光合作用',pick(1));await mount(1,[]);await old.next();
+ const old=await turn('光合作用',pick(1));
+ // Use the actual mount removal, stopping it after INSERT but before COMMIT.
+ // Old history and new task admission now race that normal owner's change.
+ const staged=Promise.withResolvers(),release=Promise.withResolvers();
+ const writerPool={connect:async()=>{
+  const client=await rt.connect();
+  return {query:async (sql,...params)=>{
+   if(sql==='COMMIT'){staged.resolve();await release.promise;}
+   return client.query(sql,...params);
+  },release:discard=>client.release(discard)};
+ }};
+ const dropping=executeResource(writerPool,a,randomUUID(),{kind:'mount',avatarId,body:{avatarRevision:1,expectedRevision:1,links:[]}});
+ await Promise.race([staged.promise,dropping.then(()=>assert.fail('mount must be staged before commit'))]);
+ const waitingRead=good.history();
+ const waitingSend=turn('光合作用',pick(1)).then(()=>null,e=>e.status);
+ try{
+  let queued=false;
+  for(let i=0;i<200&&!queued;i++){
+   queued=(await pool.query("SELECT count(*)::int AS n FROM pg_stat_activity WHERE datname=current_database() AND wait_event_type='Lock' AND query ILIKE '%teaching.avatars%'")).rows[0].n>=2;
+   if(!queued)await new Promise(r=>setTimeout(r,20));
+  }
+  assert.ok(queued,'original-room read and new request are both waiting on the mount writer');
+ }finally{release.resolve()}
+ await dropping;assert.equal((await waitingRead).messages[1].redacted,true);
+ assert.equal(await waitingSend,409,'old pin cannot accept a new question after an unmount commits');await old.next();
  assert.equal((await stored(old)).status,'revoked');assert.equal(calls,3);assert.equal((await good.history()).messages[1].redacted,true);
  assert.equal((await pointers()).total,0);
  await assert.rejects(op(otherDevice,'interaction-delete',{id:good.taskId,version:1}),{status:409});

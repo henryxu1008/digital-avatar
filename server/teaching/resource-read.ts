@@ -122,6 +122,14 @@ export async function resolvePins(client:PoolClient,actor:Actor,pins:ResourcePin
   ['knowledge','skill','note','voice'].includes(item.kind));
 }
 export async function avatarMounts(client:PoolClient,actor:Actor,avatarId:string,policy?:PublicationPolicy,lock:boolean|'share'=false):Promise<Mounts>{
+ const params=[...identity(actor),avatarId];
+ if(lock){
+  // The mount history advances by INSERT, without touching its avatar head.
+  // In READ COMMITTED a SELECT waiting on the head keeps its old statement
+  // snapshot. Acquire the head first, then read the history in a new snapshot.
+  const head=await client.query('SELECT a.id FROM teaching.avatars a WHERE a.iss=$1 AND a.owner_id=$2 AND a.owner_role=$3 AND a.id=$4 AND NOT a.archived FOR '+(lock==='share'?'SHARE':'NO KEY UPDATE')+' OF a',params);
+  if(!head.rowCount)return missingResource();
+ }
  const {rows:[row]}=await client.query<Mounts>(`
   SELECT a.id AS "avatarId",a.revision AS "avatarRevision",coalesce(m.revision,0) AS revision,
    CASE WHEN EXISTS (SELECT FROM teaching.avatar_revisions r WHERE r.iss=a.iss AND r.avatar_id=a.id
@@ -130,8 +138,7 @@ export async function avatarMounts(client:PoolClient,actor:Actor,avatarId:string
     AND r.archived AND r.revision>m.avatar_revision) THEN to_jsonb(m)->'mcp' END AS mcp
   FROM teaching.avatars a LEFT JOIN LATERAL (SELECT * FROM teaching.avatar_mounts m
     WHERE m.iss=a.iss AND m.avatar_id=a.id ORDER BY m.revision DESC LIMIT 1) m ON true
-  WHERE a.iss=$1 AND a.owner_id=$2 AND a.owner_role=$3 AND a.id=$4 AND NOT a.archived
-  ${lock==='share'?'FOR SHARE OF a':lock?'FOR NO KEY UPDATE OF a':''}`,[...identity(actor),avatarId]);
+  WHERE a.iss=$1 AND a.owner_id=$2 AND a.owner_role=$3 AND a.id=$4 AND NOT a.archived`,params);
  if(!row)return missingResource();
  if(!row.mcp)delete row.mcp;
  const current=await resolvePins(client,actor,row.links,policy);

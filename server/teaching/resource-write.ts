@@ -289,9 +289,7 @@ export async function executeResource(pool:Pool,actor:Actor,requestId:string,com
    const resolved=await resolvePins(client,actor,links,policy,true);
    if(resolved.length!==links.length||resolved.filter(a=>a.kind==='voice').length>1)
     fail(409,'关联包含失效版本或多个音色，请重新核对。');
-   // The avatar row lock protects the persona revision. A concurrent insert
-   // into its separate mount history can still postdate the SELECT snapshot.
-   // Arbitrate on the unique next revision and roll back the losing receipt.
+   // Keep the unique next-revision constraint as the final write guard.
    const mcp=command.body.mcp??current.mcp;
    if(mcp?.length)await requireMcpPins(client,actor,mcp);
    const inserted=await client.query(`INSERT INTO teaching.avatar_mounts(iss,avatar_id,revision,avatar_revision,links${mcp?',mcp':''})
