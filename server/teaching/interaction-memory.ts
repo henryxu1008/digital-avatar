@@ -11,7 +11,7 @@ import {fail,type Actor} from './context.ts';
 const verified=`
  FROM teaching.conversation_tasks t JOIN teaching.conversations r ON r.iss=t.iss AND r.id=t.room_id
  JOIN teaching.conversation_messages q ON q.iss=r.iss AND q.room_id=r.id AND q.seq=t.message_seq AND q.task_id=t.id AND q.role='user'
- JOIN teaching.conversation_messages a ON a.iss=r.iss AND a.room_id=r.id AND a.task_id=t.id AND a.role='assistant' AND a.seq=q.seq+1
+ JOIN teaching.conversation_messages a ON a.iss=r.iss AND a.room_id=r.id AND a.task_id=t.id AND a.role='assistant'
  JOIN teaching.conversation_members m ON m.iss=r.iss AND m.room_id=r.id AND m.account_id=r.owner_id AND m.role=r.owner_role
  JOIN teaching.accounts u ON u.iss=r.iss AND u.id=m.account_id AND u.role=m.role AND u.enabled
  JOIN teaching.avatars v ON v.iss=r.iss AND v.owner_id=u.id AND v.owner_role=u.role AND NOT v.archived

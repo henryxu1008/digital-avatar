@@ -87,7 +87,9 @@ test('two school devices: only the original settled private avatar turn; current
  const pending=await turn({run:false});
  await consent(true,0);await runNextConversation(runtime,config);
  assert.equal((await list()).total,0,'enabling cannot backfill previous or in-flight prompts');
- const {id:room,taskId}=await turn();
+ const {id:room,taskId}=await turn({run:false});
+ await writeRoom(runtime,first.actor,randomUUID(),{kind:'send',id:room,body:{expectedRevision:2,text:'另外一条普通消息'}},undefined,true);
+ await runNextConversation(runtime,config);
  const {taskId:otherId}=await turn({avatarId:other});
  await turn({text:'请保存验证码'});await turn({selection:{}});
  const courseId=[...courseIds.values()][0];
@@ -97,7 +99,7 @@ test('two school devices: only the original settled private avatar turn; current
 
  const result=await list();assert.equal(result.total,2);
  const row=result.rows.find(r=>r.id===taskId);
- assert.equal(row.participantId,'S001');assert.equal(row.avatarId,avatar);assert.equal(row.sourceRef,room+':3');
+ assert.equal(row.participantId,'S001');assert.equal(row.avatarId,avatar);assert.equal(row.sourceRef,room+':4');
  assert.equal(row.sourceTurns[0].answer,'先画受力图。');assert.equal(result.semanticAvailable,false);
  assert.ok(result.rows.find(r=>r.id===otherId&&r.avatarId===other));assert.ok(!result.rows.some(r=>r.id===pending.taskId));
  assert.equal((await list(peer)).total,0);
