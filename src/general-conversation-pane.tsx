@@ -56,6 +56,8 @@ export function GeneralConversationPane({store,user,setStore,id,preferredModelId
  const responseEditor=useRef<HTMLDivElement>(null);
  const latest=useRef(store);latest.current=store;
  const controller=useRef<AbortController|null>(null),running=useRef(false);
+ const recoveryKey='digital-avatar:pending-general-chat:'+user.id;
+ const recoveryStarted=useRef(false);
  const limit=runtimeValues(store.runtimeConfig).attachmentLimitMB;
  useEffect(()=>{onBusyChange(busy);return()=>onBusyChange(false)},[busy,onBusyChange]);
  const log=useRef<HTMLDivElement>(null);
@@ -63,6 +65,27 @@ export function GeneralConversationPane({store,user,setStore,id,preferredModelId
  useEffect(()=>{if(focusOnMount)composer.current?.focus()},[focusOnMount]);
  const latestMessage=()=>{if(log.current){log.current.scrollTop=log.current.scrollHeight;setShowLatest(false)}};
  useEffect(()=>{latestMessage()},[chat?.messages.length,busy,outgoing,failed.length]);
+ useEffect(()=>{
+  if(recoveryStarted.current)return;
+  let saved:{version:1;userId:string;chatId?:string;modelId:number;text:string;preferredModelId?:number;authorization:TokenAuthorization;documentText?:string;avatarId?:number;params:{modelId:number;revision:number;id:string;messages:{role:'user'|'assistant';content:string}[];context?:string}}|null=null;
+  try{const raw=sessionStorage.getItem(recoveryKey);if(raw)saved=JSON.parse(raw)}catch{sessionStorage.removeItem(recoveryKey)}
+  if(!saved)return;
+  if(saved.version!==1||saved.userId!==user.id||!saved.params?.id||saved.authorization?.userId!==user.id){sessionStorage.removeItem(recoveryKey);return}
+  recoveryStarted.current=true;running.current=true;setBusy(true);onBusyChange(true);setError('');setOutgoing({text:saved.text,file:null});
+  const interrupted=saved;
+  const abort=new AbortController();controller.current=abort;
+  void (async()=>{
+   try{
+    const result=await courseAIGateway<GrsaiResult>('general-ai-chat',interrupted.params,abort.signal);
+    const current=latest.current,route=generalRoute(current,user,interrupted.text,false,interrupted.preferredModelId??interrupted.modelId);
+    if(!route||route.model.id!==interrupted.modelId)throw Error('模型或权限已变化，已恢复的回复未保存；请核对会话和积分后重试。');
+    const completed=completeGeneralTurn(current,user,interrupted.chatId,interrupted.modelId,interrupted.text,result,undefined,interrupted.preferredModelId,interrupted.authorization,interrupted.documentText,undefined,'页面刷新后已恢复回复；独立复核未恢复。',interrupted.avatarId);
+    if(!completed)throw Error('回复已恢复，但当前余额或授权状态已变化，未能写入会话。请先核对积分流水。');
+    persistEditorStore(completed.store,current);latest.current=completed.store;setStore(completed.store);onCreated(completed.id,{text:'',file:null});sessionStorage.removeItem(recoveryKey);
+   }catch(reason){setError(reason instanceof Error?'刷新恢复失败：'+reason.message:'刷新恢复失败，请检查网络后重试。')}
+   finally{running.current=false;controller.current=null;setOutgoing(null);setBusy(false);creditsChanged()}
+  })();
+ },[recoveryKey,user.id]);
  async function send(){
   if(running.current||listening||!draft.trim()&&!file)return;
   const issue=file&&(attachmentIssue(file,limit)||modelImageIssue(file)||(!isImageAttachment(file)&&!canReadCourseAttachment(file.name)?'请选择支持的图片或文档。':undefined));
@@ -157,12 +180,14 @@ export function GeneralConversationPane({store,user,setStore,id,preferredModelId
     const context=personaGrounding||testAvatar(latest.current,user,personaAvatar.id,text);
     const instructions=skillsFor(latest.current,user).filter(skill=>skill.enabled&&skill.avatarIds.includes(personaAvatar.id)&&isInstructionSkill(skill)).map(skill=>grsaiSkillInstruction(skill,text)).filter(Boolean);
     const interactionMemories=recallInteractionMemory(latest.current,user.id,personaAvatar.id,{participantId:user.id});
-    personaContext='你正在以用户选择的个人分身「'+liveAvatar.name+'」身份进行真实会话。语气要像真人自然聊天：先接住用户的问题，直接回答，简洁清楚；不要用固定开场，不要重复问题，不要解释检索过程或主动提知识库、资料片段，除非用户询问来源。\n如果问题明显超出当前分身的专业领域，答完后必须补一段自然的领域说明，通常 2–3 句：先指出这类问题为什么不属于自己的专业范畴；再说明“作为[当前分身身份]，我的核心职责是[该分身实际职责]”；最后举出 2–3 个它擅长处理的相关问题，邀请用户继续交流。每一项都必须根据当前分身自己的身份、价值观、边界和已挂载技能生成，不能把其他分身的专业领域套过来。若当前身份没有写清专业或职责，只能概括已明确的内容，不得编造。不要把这段写成风险免责声明，不要建议咨询专家。\n示例：对财税学智能教授，用户问“月月睡觉会打呼吗？”，若正文明确记录此事，先答“会，月月睡觉会打呼。”之后可以说明：“需要说明的是，这类个人信息不属于公共经济学的专业范畴（如税收、公共支出、市场失灵等）。作为财税学智能教授，我的核心职责是协助你掌握课程核心知识。如果你有经济学原理、政策分析或课程练习方面的疑问，欢迎继续问我。”如果正文没有明确答案，先自然表示不确定，再按相同结构说明专业范围。其他分身必须替换成各自真实的领域、职责和擅长问题，不能复用财税示例。\n事实规则：只能依据【本轮命中正文】中的明确内容。标题、资料名和章节名只用于定位，不能单独证明正文未表达的事实；语义相关不代表正文支持结论。正文明确回答问题时自然地给出结论；正文没回答时说明不确定，不猜是或否。不得用模型通用知识、历史对话或推测补足事实。人格设定和已挂载技能只影响身份、语气与处理方式，不能作为事实来源。互动记忆只用于理解当前用户的持续偏好和前情，不可当作知识事实；与本轮问题无关时忽略。不得声称正文乱码、字符无效、损坏或缺失，除非正文中能直接观察到这些情况。\n'+[liveAvatar.identity||defaultSoul.identity,liveAvatar.values||defaultSoul.values,liveAvatar.style||defaultSoul.style,liveAvatar.boundaries||defaultSoul.boundaries,...instructions,interactionMemories.length?'【当前账号与该分身之间的互动记忆，仅供连续交流参考】\n'+interactionMemories.map(memory=>memory.content).join('\n'):undefined,'【本轮命中正文；标题只作定位参考】',...(context?.hits||[]).map(hit=>'标题：'+hit.title+'\n正文：'+hit.content)].filter(Boolean).join('\n');
+    personaContext='你正在以用户选择的个人分身「'+liveAvatar.name+'」身份进行真实会话。语气要像真人自然聊天：先接住用户的问题，直接回答，简洁清楚；不要用固定开场，不要重复问题，不要解释检索过程或主动提知识库、资料片段，除非用户询问来源。\n如果问题明显超出当前分身的专业领域，答完后必须补一段自然的领域说明，通常 2–3 句：先指出这类问题为什么不属于自己的专业范畴；再说明“作为[当前分身身份]，我的核心职责是[该分身实际职责]”；最后举出 2–3 个它擅长处理的相关问题，邀请用户继续交流。每一项都必须根据当前分身自己的身份、价值观、边界和已挂载技能生成，不能把其他分身的专业领域套过来。若当前身份没有写清专业或职责，只能概括已明确的内容，不得编造。不要把这段写成风险免责声明，不要建议咨询专家。\n超出分身专业范围的问题，应依据当前分身已配置的真实职责自然说明边界，并邀请用户继续提出相关问题；不要引用固定人物或固定问答。\n事实规则：只能依据【本轮命中正文】中的明确内容。标题、资料名和章节名只用于定位，不能单独证明正文未表达的事实；语义相关不代表正文支持结论。正文明确回答问题时自然地给出结论；正文没回答时说明不确定，不猜是或否。不得用模型通用知识、历史对话或推测补足事实。人格设定和已挂载技能只影响身份、语气与处理方式，不能作为事实来源。互动记忆只用于理解当前用户的持续偏好和前情，不可当作知识事实；与本轮问题无关时忽略。不得声称正文乱码、字符无效、损坏或缺失，除非正文中能直接观察到这些情况。\n'+[liveAvatar.identity||defaultSoul.identity,liveAvatar.values||defaultSoul.values,liveAvatar.style||defaultSoul.style,liveAvatar.boundaries||defaultSoul.boundaries,...instructions,interactionMemories.length?'【当前账号与该分身之间的互动记忆，仅供连续交流参考】\n'+interactionMemories.map(memory=>memory.content).join('\n'):undefined,'【本轮命中正文；标题只作定位参考】',...(context?.hits||[]).map(hit=>'标题：'+hit.title+'\n正文：'+hit.content)].filter(Boolean).join('\n');
     if(personaContext.length>12000)throw Error('分身配置与参考资料超出上下文长度，请精简后重试。');
    }
    const modelMessages=personaContext?[{role:'system' as const,content:personaContext},...messages]:messages;
    const image=file&&isImageAttachment(file)?await readModelImage(file):undefined;
-   const result=shared?await courseAIGateway<GrsaiResult>('general-ai-chat',{modelId:model.id,revision:shared.revision,id:authorization.id,messages,...(personaContext?{context:personaContext}:{})},abort.signal):
+   const managedParams=shared?{modelId:model.id,revision:shared.revision,id:authorization.id,messages,...(personaContext?{context:personaContext}:{})}:undefined;
+   if(managedParams)try{sessionStorage.setItem(recoveryKey,JSON.stringify({version:1,userId:user.id,chatId:id,modelId:model.id,text,preferredModelId,authorization,documentText,avatarId:personaAvatar?.id,params:managedParams}))}catch{setError('浏览器无法暂存本轮恢复信息；若刷新页面，正在生成的回复可能无法自动接回。')}
+   const result=managedParams?await courseAIGateway<GrsaiResult>('general-ai-chat',managedParams,abort.signal):
     await requestModelConnection(connection,model.name,'',modelMessages,abort.signal,true,image);
    let review:{authorization:TokenAuthorization;result:GrsaiResult}|undefined,reviewNote:string|undefined;
    if(requestsIndependentReview(text)&&!image&&!abort.signal.aborted){
@@ -191,7 +216,7 @@ export function GeneralConversationPane({store,user,setStore,id,preferredModelId
    if(!completed)throw Error('本轮无法结算，请检查积分、模型费率和内容安全规则。');
    let saved=completed.store;
    if(personaAvatar){const chat=saved.personal[user.id]?.generalChats?.find(item=>item.id===completed.id),userMessage=chat?.messages.at(-2),assistantMessage=chat?.messages.at(-1);if(userMessage?.role==='user'&&assistantMessage?.role==='assistant')saved=captureInteractionMemory(saved,{ownerId:user.id,avatarId:personaAvatar.id,participantId:user.id,participantName:user.name,kind:'普通会话',sourceRef:'general:'+completed.id+':'+userMessage.id,question:userMessage.text,answer:assistantMessage.text})}
-   latest.current=saved;setStore(saved);onCreated(completed.id,currentDraft.current);
+   latest.current=saved;setStore(saved);onCreated(completed.id,currentDraft.current);if(shared)sessionStorage.removeItem(recoveryKey);
   }catch(e){if(attachment)await removeChatAttachment(attachment.id);
    const message=abort.signal.aborted?'已停止等待，服务可能已处理请求。':e instanceof Error?e.message:'发送失败。';
    setFailed(old=>[...old,{id:crypto.randomUUID(),text,file:sentFile,error:message}]);
@@ -230,7 +255,7 @@ export function GeneralConversationPane({store,user,setStore,id,preferredModelId
    {requestsIndependentReview(draft)&&<small className="muted">平台将尝试调用第二个模型独立复核，两个模型分别按实际用量计费。</small>}
    {file&&<PendingAttachment file={file} disabled={busy} onRemove={()=>setFile(null)}/>}
    <div className="chat-new-toolbar"><ComposerTools compact attachmentLimitMB={limit} disabled={busy} accept=".png,.jpg,.jpeg,.webp,.pdf,.docx,.pptx,.xlsx,.csv,.txt,.md" helpText="支持图片和可解析文档。图片仅用于当前轮，文档最多发送前 12000 字。历史上下文长度有限。" onListeningChange={setListening} onFile={f=>{if(!file||window.confirm('替换当前待发送附件？')){setError('');setFile(f)}}} onInsert={v=>{const next=draft+(draft.trim()?'\n':'')+v;if(next.length>2000)return false;setDraft(next);return true}}/>
-   <div className="chat-new-actions">{busy?<button type="button" onClick={()=>controller.current?.abort()}>停止等待</button>:<><button type="button" className="chat-generate-image-button" disabled={listening||busy||!draft.trim()||!!file} onClick={requestImage}>生成图片</button><button type="submit" className="primary" disabled={listening||!draft.trim()&&!file}>发送 <span aria-hidden="true">↗</span></button></>}</div></div>
+   <div className="chat-new-actions">{busy?<button type="button" onClick={()=>{sessionStorage.removeItem(recoveryKey);controller.current?.abort()}}>停止等待</button>:<><button type="button" className="chat-generate-image-button" disabled={listening||busy||!draft.trim()||!!file} onClick={requestImage}>生成图片</button><button type="submit" className="primary" disabled={listening||!draft.trim()&&!file}>发送 <span aria-hidden="true">↗</span></button></>}</div></div>
    {error&&<p role="alert">{error}</p>}
   </form>}
   {imageRequest&&<ChatImageGeneration key={imageRequest.id} store={store} user={user} setStore={setStore} prompt={marketMediaInput(imageRequest.prompt)||imageRequest.prompt} onCancel={()=>setImageRequest(null)} onGenerated={(attachment,settledStore)=>{const current=latest.current,base=settledStore.personal[user.id]?.generalChats?.find(item=>item.id===id);if(id&&(!base||base.archivedAt)){void removeChatAttachment(attachment.id);setError('会话已归档或已变化，图片没有加入会话。');return}const appended=appendGeneralGeneratedImage(settledStore,user,id,imageRequest.prompt,attachment,personaAvatar?.id);if(!appended){void removeChatAttachment(attachment.id);setError('图片已生成，但会话没有保存成功，请重试。');return}persistEditorStore(appended.store,current);latest.current=appended.store;setStore(appended.store);setDraft('');setFile(null);onCreated(appended.id,{text:'',file:null})}}/>}

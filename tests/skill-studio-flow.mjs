@@ -44,8 +44,8 @@ export async function skillStudioFlow(page,origin,key){
  assert.equal(await page.getByPlaceholder('输入一段测试材料').inputValue(),draft.sample);
  await page.getByPlaceholder('输入一段测试材料').fill('');
  assert.ok(await button('运行调试').isDisabled());
- await page.getByText('请输入测试材料，或恢复测试示例。').waitFor();
- await button('恢复测试示例').click();
+ await page.getByText('请输入测试材料，或载入默认测试输入。').waitFor();
+ await button('载入默认测试输入').click();
  assert.ok(await button('运行调试').isEnabled());
  await button('运行调试').click();
  await page.getByText('模型实际响应内容',{exact:true}).waitFor();

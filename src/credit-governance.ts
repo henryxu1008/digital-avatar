@@ -10,11 +10,10 @@ export function campusDateTime(value:string):Date|undefined{
  const local=new Date(date.getTime()+8*3600000).toISOString().slice(0,16);
  return local===value?date:undefined;
 }
-// Existing demo codes remain usable until an administrator disables them.
-export const demoCreditCodes=[{code:'DEMO-STUDY-20',amount:20,kind:'赠送' as const},{code:'DEMO-MONTH-50',amount:50,kind:'订阅' as const}];
+// DEMO-prefixed codes are retired and must never be redeemable or advertised.
+export const demoCreditCodes:CreditCode[]=[];
 function effectiveCodes(s:Store):CreditCode[]{
- const saved=s.creditCodes||[];
- return [...saved,...demoCreditCodes.filter(d=>!saved.some(c=>c.code===d.code)).map(d=>({...d,limit:100000,expiresAt:'2100-01-01T00:00:00.000Z',createdAt:'2026-01-01T00:00:00.000Z',enabled:true}))];
+ return (s.creditCodes||[]).filter(c=>!c.code.startsWith('DEMO-'));
 }
 export function creditCodesFor(s:Store,u:User){const a=activeUser(s,u.id);return a&&canManageAdminPage(s,a,'额度与兑换码')?effectiveCodes(s):[]}
 export function codeUses(s:Store,code:string){return Object.values(s.personal).filter(p=>p.ledger.some(l=>l.redeemCode===code)).length}
@@ -36,7 +35,8 @@ export function toggleCreditCode(s:Store,u:User,code:string):Store{
  return current?setCreditCodeEnabled(s,u,code,!current.enabled,current.enabled):s;
 }
 export function availableCreditCode(s:Store,code:string){
- const c=effectiveCodes(s).find(c=>c.code===code.trim().toUpperCase());
+ const normalized=code.trim().toUpperCase();if(normalized.startsWith('DEMO-'))return;
+ const c=effectiveCodes(s).find(c=>c.code===normalized);
  return c&&c.enabled&&Date.parse(c.expiresAt)>Date.now()&&codeUses(s,c.code)<c.limit?c:undefined;
 }
 export function reconciliationRows(s:Store,u:User){

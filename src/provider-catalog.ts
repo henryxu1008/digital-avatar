@@ -35,10 +35,10 @@ export function serverModel(owner:string,m?:Model){
  const p=providerFor(m)
  return p&&stored(owner,p)&&!providerKey(owner,m)?p:undefined
 }
-export function serverChat(owner:string,m:Model,system:string,input:string,signal:AbortSignal){
+export function serverChat(owner:string,m:Model,system:string,input:string,signal:AbortSignal,requestId:string=crypto.randomUUID()){
  const p=serverModel(owner,m)
  if(!p)throw Error('当前模型没有匹配的服务端密钥')
- return providerCall<{text:string;model:string;inputTokens:number;outputTokens:number}>(owner,'chat',{id:crypto.randomUUID(),provider:p.name,model:m.name,system,input},signal)
+ return providerCall<{text:string;model:string;inputTokens:number;outputTokens:number}>(owner,'chat',{id:requestId,provider:p.name,model:m.name,system,input},signal)
 }
 // Never attach credentials to the serializable store, audit records or form values.
 const keys=new Map<string,string>();

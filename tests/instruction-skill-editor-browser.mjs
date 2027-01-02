@@ -35,7 +35,7 @@ try {
  await page.getByRole('heading',{name:'能力配置'}).waitFor();
  await page.getByRole('button',{name:'选择技能'}).click();
  const picker=page.getByRole('dialog',{name:'选择技能库'});
- await picker.getByLabel('搜索资源').fill('【演示】实验数据统计');
+ await picker.getByLabel('搜索资源').fill('实验数据统计');
  assert.equal(await picker.getByRole('checkbox',{name:/实验数据统计/}).isDisabled(),true);
  await picker.getByLabel('搜索资源').fill('课堂概念讲解');
  await picker.getByRole('checkbox',{name:/课堂概念讲解/}).check();

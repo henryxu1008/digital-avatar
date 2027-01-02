@@ -26,7 +26,7 @@ export function ExperimentRunReading({detail,records,questions,practice,issue,de
      if(n<0)return;e.preventDefault();select(links[n].key);e.currentTarget.parentElement?.querySelectorAll('button')[n]?.focus();
     }}>{t.label}</button>)}
   </div>
-  <div className="experiment-reading-meta"><span>截止日期 · {dueDate}</span>{demo&&<span>教学演示记录</span>}</div>
+  <div className="experiment-reading-meta"><span>截止日期 · {dueDate}</span>{demo&&<span>流程参考记录</span>}</div>
   {issue&&<p role="status" className="experiment-run-issue">{issue}</p>}
   {links.map(t=><div key={t.key} id={id+'-panel-'+t.key} role="tabpanel" aria-labelledby={id+'-tab-'+t.key} hidden={active!==t.key} className="experiment-run-section">{panels[t.key]}</div>)}
  </div></div>;

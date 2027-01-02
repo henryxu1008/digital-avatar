@@ -8,14 +8,14 @@ import {studentModelReady} from './student-ai-client';
 import {isLocalConnection,modelConnection,requestModelConnection} from './model-connection';
 import {normalizeTeachingOutput,teachingOutputIssue} from '../shared/teaching-format.mjs';
 
-function teachingRequestIdentity(userId:string,courseId:number,mode:TeachingMode,model:Model,question:string,hits:DocumentHit[],revision?:number,prepDraft?:PrepDraftContext,studyInsightData?:Record<string,unknown>,continuation?:TeachingContinuationContext){
+function teachingRequestIdentity(userId:string,courseId:number,mode:TeachingMode,model:Model,question:string,hits:DocumentHit[],revision?:number,prepDraft?:PrepDraftContext,studyInsightData?:Record<string,unknown>,continuation?:TeachingContinuationContext,requestId?:string){
  const scope=`digital-avatar:course-teaching-request:${userId}:${courseId}:${mode}`;
  const fingerprint=JSON.stringify([model.id,model.name,revision,mode,question,hits.map(hit=>[hit.material,hit.assetId,hit.label,hit.excerpt]),prepDraft?.lessonDraft,prepDraft?.review,studyInsightData,continuation]);
  try{
   const previous=JSON.parse(sessionStorage.getItem(scope)||'null') as {fingerprint?:string;id?:string}|null;
   if(previous?.fingerprint===fingerprint&&typeof previous.id==='string')return {id:previous.id,scope,fingerprint};
   if(typeof previous?.id==='string')sessionStorage.removeItem(`digital-avatar:course-teaching-progress:${previous.id}`);
-  const id=crypto.randomUUID();sessionStorage.setItem(scope,JSON.stringify({fingerprint,id}));return {id,scope,fingerprint};
+  const id=requestId||crypto.randomUUID();sessionStorage.setItem(scope,JSON.stringify({fingerprint,id}));return {id,scope,fingerprint};
  }catch{return {id:crypto.randomUUID(),scope:'',fingerprint}}
 }
 function waitForAutoContinuation(signal:AbortSignal,ms:number){
@@ -46,7 +46,7 @@ async function repairLessonIntegrity(result:GrsaiResult,connection:NonNullable<R
 }
 
 export async function requestTeachingAI(store:Store,user:User,courseId:number,model:Model,mode:TeachingMode,
- question:string,hits:DocumentHit[],messages:GrsaiMessage[],signal:AbortSignal,prepDraft?:PrepDraftContext,coverageScope?:TeachingCoverageScope,studyInsightData?:Record<string,unknown>,continuation?:TeachingContinuationContext):Promise<GrsaiResult>{
+ question:string,hits:DocumentHit[],messages:GrsaiMessage[],signal:AbortSignal,prepDraft?:PrepDraftContext,coverageScope?:TeachingCoverageScope,studyInsightData?:Record<string,unknown>,continuation?:TeachingContinuationContext,requestId?:string):Promise<GrsaiResult>{
  const connection=modelConnection(model);
  if(!connection||!courseIds(store,user).includes(courseId))throw Error('课程模型或授权不可用。');
  if(import.meta.env.DEV&&isLocalConnection(connection)){
@@ -55,7 +55,7 @@ export async function requestTeachingAI(store:Store,user:User,courseId:number,mo
  }
  const config=await courseAIConfig(model.id,signal);
  if(!studentModelReady(model,config)||!config)throw Error('平台模型未发布或配置已变更，请联系管理员。');
- const request=teachingRequestIdentity(user.id,courseId,mode,model,question,hits,config.revision,prepDraft,studyInsightData,continuation);
+ const request=teachingRequestIdentity(user.id,courseId,mode,model,question,hits,config.revision,prepDraft,studyInsightData,continuation,requestId);
  let recentContext:unknown;
  try{const last=messages.at(-1),payload=last?.role==='user'?JSON.parse(last.content):undefined;if(Array.isArray(payload?.recentContext))recentContext=payload.recentContext.slice(-3)}catch{}
  const coverageMaterials=[...new Set(hits.map(hit=>hit.material))],input=JSON.stringify({question,mode,...(coverageScope?{coverageScope}:{}),...(mode==='学情分析'&&studyInsightData?{studyInsightData}:{}),sources:hits.map((h,i)=>({id:'D'+(i+1),material:coverageScope?'资料'+(coverageMaterials.indexOf(h.material)+1):h.material,section:h.label,text:h.excerpt})),

@@ -113,7 +113,7 @@ export function PlatformSkillsPanel({store,user,setStore,notify,leaveGuard,editI
    <section className="skill-editor-main">
     <div className="skill-section-heading"><h3>技能内容</h3><p>告诉分身这项技能做什么，以及如何完成。</p></div>
     {fillNotice&&<p className="skill-inline-note" role="status">{fillNotice}</p>}
-    {isOfficialSkill(draft.id)&&<p className="skill-inline-note">模板示例，{officialSkillExample(draft.id)}</p>}
+    {isOfficialSkill(draft.id)&&<p className="skill-inline-note">配置参考：{officialSkillExample(draft.id)}</p>}
    <div className="skill-field-row">
    <label className="field">技能名称<input ref={nameRef} required placeholder="例如：课程案例分析" maxLength={80} value={draft.name} onChange={e=>patch({name:e.target.value})}/></label><label className="field">能力分类<select required value={enabledSkillCategories(store).includes(draft.category)?draft.category:''} onChange={e=>patch({category:e.target.value})}><option value="">请选择启用分类</option>{enabledSkillCategories(store).map(c=><option key={c}>{c}</option>)}</select></label>
    </div>

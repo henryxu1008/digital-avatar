@@ -93,7 +93,7 @@ export async function simulateApi(s:Store,u:User,value:string,path:string){
 export function openApiDocument(){
  const shapes:Record<string,string[]>={courses:['id','name','classId'],classes:['id','name','orgId'],organizations:['id','name','parentId'],users:['id','role','status'],materials:['courseId','name'],results:['id','courseId','studentId','score','kind']};
  const numeric=new Set(['courseId','score']);
- return {openapi:'3.0.3',info:{title:'数字分身本地模拟接口',version:'1.0.0',description:'仅供本地演示，需由正式服务端实现并核验。'},servers:[{url:'/'}],
+ return {openapi:'3.0.3',info:{title:'数字分身接口验证',version:'1.0.0',description:'仅用于本地协议验证；正式调用需部署并核验服务端。'},servers:[{url:'/'}],
  components:{securitySchemes:{bearer:{type:'http',scheme:'bearer'}}},security:[{bearer:[]}],
  paths:Object.fromEntries(apiRoutes.map(r=>[r.path,{get:{summary:r.summary,description:'所需权限 '+r.scope,responses:{
   '200':{description:'摘要数组',content:{'application/json':{schema:{type:'array',items:{type:'object',properties:Object.fromEntries(shapes[r.path.split('/').at(-1)!].map(f=>[f,{type:numeric.has(f)||(f==='id'&&['/api/v1/courses','/api/v1/results'].includes(r.path))?'number':'string',nullable:f==='parentId'}]))}}}}},

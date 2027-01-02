@@ -66,7 +66,7 @@ export function PersonalSkillStudio({store,user,initial,onBack,onSave,leaveGuard
   const index=professionalSkillExamples.findIndex(x=>x.request===request),example=exampleSkillDrafts[index];
   if(!example){if(!text||text===request||window.confirm('替换当前需求描述？'))setText(request);return}
   if(loadedExample===example.name){setTab('技能配置');setMobilePane('编辑');return}
-  if((draft.name||draft.description||draft.config||draft.fields.length||extras.length||text.trim())&&!window.confirm('载入示例将替换当前技能配置、参考文件和未提交的需求描述。继续？'))return;
+  if((draft.name||draft.description||draft.config||draft.fields.length||extras.length||text.trim())&&!window.confirm('载入预置配置将替换当前技能配置、参考文件和未提交的需求描述。继续？'))return;
   patch({name:example.name,description:example.description,config:example.instruction,fields:example.fields.map(name=>({name,type:'string',required:true})),outputSchema:'{"type":"object"}'});
   setExtras([]);setFile('SKILL.md');setText('');setLoadedExample(example.name);setExampleNotice(`已载入「${example.name}」，可在技能配置中编辑并保存。`);setTab('技能配置');setMobilePane('编辑');
  }
@@ -75,7 +75,7 @@ export function PersonalSkillStudio({store,user,initial,onBack,onSave,leaveGuard
   setError('');await generation.generate(text,config.revision,receive);
  }
  function useText(){if(!text.trim()||locked)return;const index=professionalSkillExamples.findIndex(x=>x.request===text.trim()),example=exampleSkillDrafts[index];
-  if((draft.config||example&&(draft.name||extras.length))&&!window.confirm(example?'使用示例将替换当前技能配置及参考文件？':'用当前描述覆盖执行指令？'))return;
+  if((draft.config||example&&(draft.name||extras.length))&&!window.confirm(example?'使用预置配置将替换当前技能配置及参考文件？':'用当前描述覆盖执行指令？'))return;
   if(example){patch({name:example.name,description:example.description,config:example.instruction,fields:example.fields.map(name=>({name,type:'string',required:true})),outputSchema:'{"type":"object"}'});setExtras([]);setFile('SKILL.md')}
   else patch({name:draft.name||text.trim().split(/[，。！？\n]/)[0].slice(0,24),description:draft.description||text.trim().slice(0,120),config:text.trim()});
   setLoadedExample('');setChat(c=>[...c,{user:text,reply:'已将原指令填入配置，可继续编辑。'}]);setText('');setTab('技能配置');setMobilePane('编辑');
@@ -104,11 +104,11 @@ export function PersonalSkillStudio({store,user,initial,onBack,onSave,leaveGuard
   <SkillStudioColumns>
    <div className="sass ss"><div className="asshead"><Sparkles/><strong>创作对话</strong><span className="demo">AI</span></div>
     <div className="slog" ref={log}><div className="sintro"><div className="botico"><Sparkles/></div><h2>让 AI 帮你创建技能</h2><p>描述可重复使用的任务流程，生成后可继续编辑。</p></div>
-    <div className="skill-example-list"><h3>技能示例</h3><p className="skill-example-hint">内置示例可直接载入配置，无需调用 AI。</p>{examples.map((ex,i)=>{const Icon=exampleIcons[i%exampleIcons.length],builtin=professionalSkillExamples.some(x=>x.request===ex.request);return <button key={i} className={loadedExample===ex.name||text===ex.request?'selected':''} aria-pressed={loadedExample===ex.name||text===ex.request} title={builtin?'载入示例技能配置':'填入自定义需求描述'} disabled={locked} onClick={()=>chooseExample(ex.request)}><span className="skill-example-icon"><Icon/></span><span className="skill-example-copy"><strong>{ex.name}</strong><small>{ex.description}</small></span><ArrowRight/></button>})}</div>
+    <div className="skill-example-list"><h3>参考技能</h3><p className="skill-example-hint">可载入预置配置并按需修改。</p>{examples.map((ex,i)=>{const Icon=exampleIcons[i%exampleIcons.length],builtin=professionalSkillExamples.some(x=>x.request===ex.request);return <button key={i} className={loadedExample===ex.name||text===ex.request?'selected':''} aria-pressed={loadedExample===ex.name||text===ex.request} title={builtin?'载入预置技能配置':'填入自定义需求描述'} disabled={locked} onClick={()=>chooseExample(ex.request)}><span className="skill-example-icon"><Icon/></span><span className="skill-example-copy"><strong>{ex.name}</strong><small>{ex.description}</small></span><ArrowRight/></button>})}</div>
     {exampleNotice&&<p className="skill-example-notice" role="status">{exampleNotice}</p>}
     {chat.map((m,i)=><div className="smsg" key={i}><p>{m.user}</p><div><Bot/><span>{m.reply}</span></div></div>)}</div>
     <div className="sask"><textarea aria-label="描述技能需求" maxLength={4000} disabled={locked} value={text} placeholder="描述技能用途、输入材料和期望结果…" onChange={e=>{setText(e.target.value);setQuote(null)}} onKeyDown={e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.nativeEvent.isComposing&&canGenerate){e.preventDefault();void generate()}}}/>
-     <div className="srow"><button disabled={!text.trim()||locked} onClick={useText}>{selectedExample?'填入示例技能':'填入执行指令'}</button>{generation.busy?<button onClick={generation.stop}>停止等待</button>:generation.pending?<><button onClick={()=>void generation.check(receive)}>查询本次结果</button><button onClick={generation.dismiss}>结束查询</button></>:<button className="sp" disabled={!canGenerate} onClick={()=>void generate()}><ArrowUp/>AI 生成草稿</button>}</div>
+     <div className="srow"><button disabled={!text.trim()||locked} onClick={useText}>{selectedExample?'载入参考技能':'填入执行指令'}</button>{generation.busy?<button onClick={generation.stop}>停止等待</button>:generation.pending?<><button onClick={()=>void generation.check(receive)}>查询本次结果</button><button onClick={generation.dismiss}>结束查询</button></>:<button className="sp" disabled={!canGenerate} onClick={()=>void generate()}><ArrowUp/>AI 生成草稿</button>}</div>
     </div><small className="sdis" role="status">{generation.message|| (loading?'正在读取平台配置…':!allowed?connection||'当前账号未开放 AI 生成，可直接编辑右侧配置。':quoteError?`估算失败：${quoteError}`:text.trim()?quote?`预计预留 ${quote.estimate.toFixed(4)} 积分，按实际用量结算。`:'正在估算积分…':'AI 生成使用平台配置的模型。')}
      {connection||quoteError?<button onClick={()=>{setRefresh(n=>n+1);setQuoteRefresh(n=>n+1)}}>重新连接</button>:quote&&quote.balance!==null&&quote.balance<quote.estimate?<><span>积分不足。</span><button onClick={()=>setQuoteRefresh(n=>n+1)}>刷新余额</button></>:null}</small>
    </div>
@@ -132,7 +132,7 @@ export function PersonalSkillStudio({store,user,initial,onBack,onSave,leaveGuard
       <div className="sa"><button onClick={()=>fileInput.current?.click()}><Upload/>添加参考文件</button><input ref={fileInput} type="file" hidden onChange={e=>void addFile(e.target.files?.[0])}/>
        {chosen.path!=='SKILL.md'&&<button onClick={()=>{setExtras(x=>x.filter(f=>f.path!==chosen.path));setFile('SKILL.md')}}>移除文件</button>}</div>
       {chosen.path==='SKILL.md'?<pre>{packageFileContent(chosen)}</pre>:chosen.encoding==='utf8'?<label>文件内容<textarea rows={12} value={packageFileContent(chosen)} onChange={e=>setExtras(x=>x.map(f=>f.path===chosen.path?{...f,content:e.target.value}:f))}/></label>:<p>二进制附件已保留。</p>}</>}
-     {tab==='调试'&&<><h2>参数校验</h2><p>检查输入参数格式。此操作不会执行技能或扣除积分。</p><label>测试输入（JSON 对象）<textarea rows={7} maxLength={20000} value={testInput} onChange={e=>{setTestInput(e.target.value);setResult('');setTestPassed(false)}}/></label><div className="sa"><button onClick={()=>{setTestInput(JSON.stringify(Object.fromEntries(draft.fields.map(f=>[f.name,f.type==='number'?0:f.type==='boolean'?false:'示例文本']).filter(([key])=>!!key)),null,2));setResult('');setTestPassed(false)}}>填入参数示例</button><button className="sp" onClick={validate}><FlaskConical/>校验输入</button></div>{result&&<div className="sresult" role="status">{testPassed?'校验通过':'校验未通过'} · {result}</div>}</>}
+     {tab==='调试'&&<><h2>参数校验</h2><p>检查输入参数格式。此操作不会执行技能或扣除积分。</p><label>测试输入（JSON 对象）<textarea rows={7} maxLength={20000} value={testInput} onChange={e=>{setTestInput(e.target.value);setResult('');setTestPassed(false)}}/></label><div className="sa"><button onClick={()=>{setTestInput(JSON.stringify(Object.fromEntries(draft.fields.map(f=>[f.name,f.type==='number'?0:f.type==='boolean'?false:'文本内容']).filter(([key])=>!!key)),null,2));setResult('');setTestPassed(false)}}>填入默认参数</button><button className="sp" onClick={validate}><FlaskConical/>校验输入</button></div>{result&&<div className="sresult" role="status">{testPassed?'校验通过':'校验未通过'} · {result}</div>}</>}
      </fieldset>
     </div>
    </section>

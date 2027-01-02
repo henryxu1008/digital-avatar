@@ -217,11 +217,11 @@ export function Studio(props:Props){
     {chosen.encoding==='utf8'?<textarea className="scode" aria-label="文件内容" rows={14} spellCheck={false} value={raw?raw.slice(1):packageFileContent(chosen)} onChange={e=>editRaw(' '+e.target.value)}/>:<p>二进制附件，导出时保留原文件。</p>}
     {raw&&<div className="sa"><button onClick={()=>editRaw('')}>取消修改</button><button className="sp" onClick={applyFile}>应用文件修改</button></div>}
     <p>SKILL.md 的描述和正文与配置联动。脚本只编辑，不执行。ZIP 不包含平台发布记录和开放范围。</p></>}
-   {tab==='调试'&&<><div className="srow"><h3>测试输入</h3><button onClick={()=>{sample();show('');test('')}}>恢复测试示例</button></div>
+   {tab==='调试'&&<><div className="srow"><h3>测试输入</h3><button onClick={()=>{sample();show('');test('')}}>载入默认测试输入</button></div>
     <label>{d.param} · {d.paramType}<textarea value={input} rows={6} maxLength={2000} placeholder="输入一段测试材料" onChange={e=>{automaticInput.current='';fill(e.target.value);show('');test('')}}/></label>
     <p>已提供可编辑的测试材料。运行调试会调用模型，可能产生积分费用。</p>
     <div className="srow">{picker}<button className="sp" disabled={!input.trim()||!!raw||busy} onClick={run}><Play/>运行调试</button></div>
-    {!usable?<div className="sresult" role="status"><p>{guidance}</p>{allowed&&<button type="button" onClick={props.openModels}>前往模型管理</button>}</div>:!input.trim()?<p role="status">请输入测试材料，或恢复测试示例。</p>:null}
+    {!usable?<div className="sresult" role="status"><p>{guidance}</p>{allowed&&<button type="button" onClick={props.openModels}>前往模型管理</button>}</div>:!input.trim()?<p role="status">请输入测试材料，或载入默认测试输入。</p>:null}
     <div className="sresult"><div className="srow"><h3>运行结果</h3>{passed&&<span className="sstat live">调用成功</span>}</div>
     {output?<><pre>{output}</pre><details><summary>查看本次执行指令</summary><pre>{d.instruction}</pre></details></>:<p>调试会自动调用可用模型，发送指令、输入和匹配的 Markdown 或 TXT 参考资料，不执行脚本。</p>}</div>
     {passed&&<button className="sp" onClick={()=>tabTo('发布')}>下一步，设置发布范围<ArrowRight/></button>}</>}

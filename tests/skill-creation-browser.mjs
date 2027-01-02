@@ -43,7 +43,7 @@ try{
  await studio.getByRole('button',{name:'保存技能'}).click();
  await studio.getByRole('alert').waitFor();
  await studio.getByRole('button',{name:'调试',exact:true}).click();
- await studio.getByRole('button',{name:'填入参数示例'}).click();
+ await studio.getByRole('button',{name:'填入默认参数'}).click();
  await studio.getByRole('button',{name:'校验输入'}).click();
  await studio.getByText(/校验未通过/).waitFor();
  await studio.getByRole('button',{name:'技能配置',exact:true}).click();

@@ -31,6 +31,9 @@ export function RoomComposer({store,user,platform,setStore,roomId,drafts,preferr
  useEffect(()=>{onBusyChange?.(sending);return()=>onBusyChange?.(false)},[sending,onBusyChange]);
  useEffect(()=>()=>{abortRef.current?.abort()},[]);
  const latestStore=useRef(store);latestStore.current=store;
+ const recoveryKey='digital-avatar:pending-room-agent:'+user.id+':'+roomId;
+ const recoveryStarted=useRef(false);
+ const [recovery,setRecovery]=useState<{route:'published'|'server';requestId:string;messageId:string;message:string;serviceKey:string;serviceInput:string;agentName:string;agentImage?:string;modelId:number;serviceId?:string;serviceVersion:string;messages:{role:'system'|'user'|'assistant';content:string}[];createdAt:number}>();
  const [text,setText]=useState(()=>drafts?.get(roomId)?.text||''),[error,setError]=useState(''),[mentionQuery,setMentionQuery]=useState<string|null>(null);
  const textareaRef=useRef<HTMLTextAreaElement>(null);
  useEffect(()=>{if(!drafts)return;if(text||pendingFile)drafts.set(roomId,{text,file:pendingFile||undefined});else drafts.delete(roomId)},[drafts,roomId,text,pendingFile]);
@@ -104,7 +107,9 @@ export function RoomComposer({store,user,platform,setStore,roomId,drafts,preferr
    if(sendKey&&realMode&&entry&&model&&connection){
     const knowledgeQuery=message.replace('@'+mentionedAgent.name,'').trim();
     const messages=grsaiMarketMessages(store,entry,user.id,serviceInput,'课堂答疑',undefined,undefined,undefined,model.id,knowledgeQuery||agentQuestion,roomId);
-    const result=publishedService?await requestPublishedMarketChat(model,publishedService,{accountId:user.id},messages,controller.signal,store):remoteModel?await serverChat(user.id,model,messages.find(m=>m.role==='system')?.content||'',messages.filter(m=>m.role!=='system').map(m=>`${m.role==='assistant'?'助手':'用户'}：${m.content}`).join('\n\n'),controller.signal):await requestModelConnection(connection,model.name,apiKey,messages,controller.signal,true);
+    const resumable=!!publishedService||!!remoteModel,requestId=resumable?crypto.randomUUID():undefined;
+    if(resumable&&requestId)try{sessionStorage.setItem(recoveryKey,JSON.stringify({version:1,route:publishedService?'published':'server',requestId,messageId:postedMessageId,message,serviceKey:sendKey,serviceInput,agentName:mentionedAgent.name,agentImage:mentionedAgent.image,modelId:model.id,serviceId:publishedService?.id,serviceVersion:publishedService?.version||entry.products[0]?.updatedAt||'',messages,createdAt:Date.now()}))}catch{setError('浏览器无法暂存智能体回复恢复信息；若刷新页面，本次回复可能无法自动接回。')}
+    const result=publishedService?await requestPublishedMarketChat(model,publishedService,{accountId:user.id},messages,controller.signal,store,requestId):remoteModel?await serverChat(user.id,model,messages.find(m=>m.role==='system')?.content||'',messages.filter(m=>m.role!=='system').map(m=>`${m.role==='assistant'?'助手':'用户'}：${m.content}`).join('\n\n'),controller.signal,requestId):await requestModelConnection(connection,model.name,apiKey,messages,controller.signal,true);
     external={...result,provider:model.provider,pricingModelId:model.id,...(modelPricing?{pointRates:modelPointRates(store,model.id)}:{})};
     const latest=latestStore.current,updated=marketEntries(latest,platform).find(e=>e.key===sendKey),allowed=updated&&grsaiMarketModels(latest,{userId:user.id},updated,'课堂答疑',{text:serviceInput,hasImage:false},preferredModelId)[0];
     if(!allowed||allowed.id!==model.id||allowed.name!==model.name||JSON.stringify(modelConnection(allowed))!==JSON.stringify(connection)||updated?.products[0]?.updatedAt!==entry.products[0]?.updatedAt){setError('服务或模型配置已变更，本轮未结算。');return}
@@ -113,9 +118,43 @@ export function RoomComposer({store,user,platform,setStore,roomId,drafts,preferr
    const current=latestStore.current,hasMessage=roomsFor(current,user,platform).find(r=>r.id===roomId)?.messages.some(m=>m.id===postedMessageId),base=hasMessage?current:postedStore;
    const next=sendRoomServiceMessage(base,user,platform,roomId,message,sendKey,attachment,external,mentions,serviceInput,postedMessageId,mentionedAgent.image);
    if(next===base){setError('提问已显示在小组中，但智能体回复未能保存，请重试。');return}
-   setStore(next);
+   setStore(next);if(publishedService||remoteModel)sessionStorage.removeItem(recoveryKey);
   }catch(e){setError(controller.signal.aborted?(posted?'提问已发送，已停止等待智能体回复。':'已停止等待，提问未发送。'):posted?e instanceof Error?`提问已发送，但智能体回复失败：${e.message}`:'提问已发送，但智能体回复失败。':e instanceof Error?e.message:'发送失败。')}finally{abortRef.current=null;sendingRef.current=false;setSending(false);setReplyingName('');if(!posted&&attachment)await removeChatAttachment(attachment.id)}
  }
+ useEffect(()=>{
+  if(recoveryStarted.current)return;
+  try{
+   const raw=sessionStorage.getItem(recoveryKey);if(!raw)return;
+   const saved=JSON.parse(raw) as {version?:number;route?:'published'|'server';requestId?:string;messageId?:string;message?:string;serviceKey?:string;serviceInput?:string;agentName?:string;agentImage?:string;modelId?:number;serviceId?:string;serviceVersion?:string;messages?:{role:'system'|'user'|'assistant';content:string}[];createdAt?:number};
+   if(saved.version!==1||(saved.route!=='published'&&saved.route!=='server')||!saved.requestId||!saved.messageId||!saved.message||!saved.serviceKey||!saved.serviceInput||!saved.agentName||!saved.modelId||saved.route==='published'&&!saved.serviceId||!saved.serviceVersion||!Array.isArray(saved.messages)||Date.now()-(saved.createdAt||0)>24*60*60*1000){sessionStorage.removeItem(recoveryKey);return}
+   const currentRoom=roomsFor(store,user,platform).find(r=>r.id===roomId&&r.valid),pending=currentRoom?.messages.find(m=>m.id===saved.messageId&&m.senderId===user.id&&m.q===saved.message);
+   if(!pending||pending.serviceReply){sessionStorage.removeItem(recoveryKey);return}
+   setRecovery({route:saved.route,requestId:saved.requestId,messageId:saved.messageId,message:saved.message,serviceKey:saved.serviceKey,serviceInput:saved.serviceInput,agentName:saved.agentName,...(saved.agentImage?{agentImage:saved.agentImage}:{}),modelId:saved.modelId,serviceId:saved.serviceId,serviceVersion:saved.serviceVersion,messages:saved.messages,createdAt:saved.createdAt||Date.now()});
+   setText(saved.message);
+  }catch{sessionStorage.removeItem(recoveryKey)}
+ },[recoveryKey,roomId,user.id]);
+ useEffect(()=>{
+  if(!recovery||recoveryStarted.current||sending||!model||model.id!==recovery.modelId||recovery.route==='published'&&(!publishedService||publishedService.id!==recovery.serviceId||publishedService.version!==recovery.serviceVersion)||recovery.route==='server'&&(!remoteModel||publishedService))return;
+  const currentRoom=roomsFor(store,user,platform).find(r=>r.id===roomId&&r.valid),pending=currentRoom?.messages.find(m=>m.id===recovery.messageId&&m.senderId===user.id&&m.q===recovery.message);
+  if(!pending||pending.serviceReply){sessionStorage.removeItem(recoveryKey);return}
+  const currentEntry=marketEntries(store,platform).find(e=>e.key===recovery.serviceKey);
+  if(!currentEntry||currentEntry.products[0]?.updatedAt!==recovery.serviceVersion&&recovery.route==='server'||serviceSendIssue(store,{userId:user.id},platform,recovery.serviceKey,recovery.serviceInput,undefined,'课堂答疑',undefined,model.id,modelPricing,roomId)){setError('小组提问已保存，但服务或授权已变化，智能体回复暂时无法接回。');return}
+  recoveryStarted.current=true;sendingRef.current=true;setSending(true);setReplyingName(recovery.agentName);setError('');
+  const controller=new AbortController();abortRef.current=controller;
+  void (async()=>{
+   try{
+    const result=recovery.route==='published'?await requestPublishedMarketChat(model,publishedService!,{accountId:user.id},recovery.messages,controller.signal,store,recovery.requestId):await serverChat(user.id,model,recovery.messages.find(m=>m.role==='system')?.content||'',recovery.messages.filter(m=>m.role!=='system').map(m=>`${m.role==='assistant'?'助手':'用户'}：${m.content}`).join('\n\n'),controller.signal,recovery.requestId);
+    if(controller.signal.aborted)return;
+    const external={...result,provider:model.provider,pricingModelId:model.id,...(modelPricing?{pointRates:modelPointRates(store,model.id)}:{})};
+    const current=latestStore.current,updated=marketEntries(current,platform).find(e=>e.key===recovery.serviceKey),allowed=updated&&grsaiMarketModels(current,{userId:user.id},updated,'课堂答疑',{text:recovery.serviceInput,hasImage:false},preferredModelId)[0];
+    if(!allowed||allowed.id!==recovery.modelId||updated?.products[0]?.updatedAt!==recovery.serviceVersion){setError('服务或模型配置已变更，恢复的回复未结算。请核对后重试。');return}
+    const next=sendRoomServiceMessage(current,user,platform,roomId,recovery.message,recovery.serviceKey,undefined,external,pending.mentions,recovery.serviceInput,recovery.messageId);
+    if(next===current){setError('智能体回复已接回，但无法写入小组。请刷新小组状态后检查。');return}
+    setStore(next);setText('');sessionStorage.removeItem(recoveryKey);setRecovery(undefined);
+   }catch(e){if(!controller.signal.aborted)setError(e instanceof Error?'接回智能体回复失败：'+e.message:'接回智能体回复失败，请检查网络后重试。')}
+   finally{abortRef.current=null;sendingRef.current=false;setSending(false);setReplyingName('')}
+  })();
+ },[recovery,sending,publishedService,model?.id,model?.name,modelPricing,store,platform,roomId,user,preferredModelId,recoveryKey]);
  return <form className="discussion-composer room-composer chat-new-compose" onSubmit={e=>{e.preventDefault();send()}}>
  {sendKey&&realMode&&!model&&<p role="alert">{preferredModelId!==undefined?'所选模型不适用于当前服务或授权，请在左侧更换模型或选择平台自动选择。':'暂无符合要求的平台模型，请联系管理员。'}</p>}
  {replyingName&&<p className="room-agent-mention-status is-replying" role="status">提问已发送到小组，{replyingName} 正在阅读最近 30 条讨论并生成回复…</p>}
@@ -124,8 +163,8 @@ export function RoomComposer({store,user,platform,setStore,roomId,drafts,preferr
  {pendingFile&&<PendingAttachment file={pendingFile} disabled={sending} onRemove={()=>setPendingFile(null)}/>}
  {attachmentError&&<p role="alert">{attachmentError}</p>}
  {entry&&<small className="muted">服务仅接收本次输入。附件随群消息共享。{rates&&` 输入 ${rates.inputRate} / 输出 ${rates.outputRate} 积分 / 1000 Token。`}</small>}
- {entry&&!realMode&&<small className="muted">当前为演示回复，平台配置可用模型后将调用模型。</small>}
- <div className="room-compose-toolbar chat-new-toolbar"><ComposerTools compact attachmentLimitMB={attachmentLimitMB} disabled={sending} onListeningChange={setListening} onFile={f=>{if(!pendingFile||window.confirm("替换当前待发送附件？"))setPendingFile(f)}} onInsert={value=>{const next=text+(text.trim()?"\n":"")+value;if(next.length>2000)return false;setText(next);return true}}/>{sending?<button type="button" className="room-send-button" onClick={()=>abortRef.current?.abort()}>停止等待</button>:<button className="primary room-send-button" disabled={listening||!!attachmentError||(!text.trim()&&!pendingFile)||!!quote&&quote.points>available}>{mentionedAgent?'发送并请智能体回复':'发送'}</button>}</div>
+ {entry&&!realMode&&<small className="muted">当前未调用模型，请在平台完成模型配置后重试。</small>}
+ <div className="room-compose-toolbar chat-new-toolbar"><ComposerTools compact attachmentLimitMB={attachmentLimitMB} disabled={sending} onListeningChange={setListening} onFile={f=>{if(!pendingFile||window.confirm("替换当前待发送附件？"))setPendingFile(f)}} onInsert={value=>{const next=text+(text.trim()?"\n":"")+value;if(next.length>2000)return false;setText(next);return true}}/>{sending?<button type="button" className="room-send-button" onClick={()=>{sessionStorage.removeItem(recoveryKey);setRecovery(undefined);recoveryStarted.current=true;abortRef.current?.abort()}}>停止等待</button>:<button className="primary room-send-button" disabled={listening||!!attachmentError||(!text.trim()&&!pendingFile)||!!quote&&quote.points>available}>{mentionedAgent?'发送并请智能体回复':'发送'}</button>}</div>
  <small className="room-compose-status muted">{entry?`问题和回复对群成员可见 · 由你支付积分${quote?' · 预计 '+quote.points.toFixed(4)+' 积分':''} · 可用积分 ${available.toFixed(4)}`:'群消息对成员可见 · Enter 发送，Shift + Enter 换行'}{!entries.length&&room?.productKeys!==undefined&&room.canManage?' · 尚无可用服务，可在成员管理中添加':''}</small>
  {quote&&quote.points>available&&<p role="alert">可用积分不足，请先补充积分或取消调用服务。</p>}{error&&<p role="alert">{error}</p>}
  </form>

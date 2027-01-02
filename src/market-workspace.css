@@ -3,7 +3,7 @@
 .visitor-market>header{display:flex;align-items:center;justify-content:space-between;gap:18px;background:white;border-bottom:1px solid #e5e4ef;padding:14px 28px;flex-wrap:wrap}
 .market-brand{font-size:21px;font-weight:700;color:#4931bd}.market-brand small{display:block;font-size:13px;color:var(--ui-body)}
 .visitor-market nav,.market-filters,.market-services{display:flex;gap:9px;align-items:center;flex-wrap:wrap}
-.visitor-market button,.market-chat button,.visitor-market-login button{cursor:pointer;border:1px solid #ddd9ed;border-radius:9px;background:white;color:#3e4260;padding:9px 14px;font:inherit}
+.visitor-market button,.market-chat button,.visitor-market-login button{cursor:pointer;border:1px solid #ddd9ed;border-radius:9px;background:white;color:#3e4260;padding:9px 14px;font:inherit;font-size:14px}
 .visitor-market button.selected,.market-services button.selected{background:#eee8ff;color:#5032c5;border-color:#b6a5ff}
 .visitor-market button.primary,.market-chat button.primary,.visitor-market-login button.primary{background:var(--ui-primary);color:white;border-color:var(--ui-primary)}
 .market-chat button:disabled,.visitor-market button:disabled,.visitor-market-login button:disabled{opacity:.5;cursor:not-allowed}
@@ -143,7 +143,7 @@
 
 /* Teaching and learning workspaces use a compact directory, without the visitor hero. */
 .resource-directory-workspace{gap:0;color:#242943}
-.resource-directory-workspace .directory-heading{align-items:center;padding:8px 0 24px;margin:0;border-bottom:1px solid #e0e2ed}
+.resource-directory-workspace .directory-heading.page-heading-card{align-items:center;padding:20px 22px;margin:0 0 20px;border:1px solid #e0e2ed;border-radius:16px;background:linear-gradient(110deg,#faf9ff 0%,#fff 72%);box-shadow:0 3px 12px #30245b08}
 .resource-directory-workspace .directory-heading h2{font-size:clamp(25px,2.3vw,32px);font-weight:700;letter-spacing:-.025em;margin:0 0 6px}
 .resource-directory-workspace .directory-heading p{color:var(--ui-body);font-size:14px;line-height:1.6}
 .resource-directory-workspace .directory-tools .directory-search{box-shadow:none;min-height:42px;width:min(300px,100%)}
@@ -158,7 +158,7 @@
 .resource-directory-workspace .directory-empty-icon{width:38px;height:38px;border-radius:11px;margin-bottom:9px}
 .resource-directory-workspace .directory-empty b{font-size:16px}
 .resource-directory-workspace .directory-empty p{font-size:14px;color:var(--ui-body)}
-@media(max-width:650px){.resource-directory-workspace .directory-heading{align-items:stretch;padding:4px 0 16px}.resource-directory-workspace .directory-tools .directory-search{width:auto}.resource-directory-workspace .visitor-directory-filters{margin:14px 0}.resource-directory-workspace .directory-empty{padding:20px 12px}}
+@media(max-width:650px){.resource-directory-workspace .directory-heading.page-heading-card{align-items:stretch;padding:16px;margin-bottom:16px}.resource-directory-workspace .directory-tools .directory-search{width:auto}.resource-directory-workspace .visitor-directory-filters{margin:14px 0}.resource-directory-workspace .directory-empty{padding:20px 12px}}
 @media(max-width:650px){.visitor-order-row{flex-direction:column}.visitor-order-actions{align-items:flex-start}.visitor-balance{padding:18px}.visitor-page-heading h1{font-size:25px}}
 
 /* Keep visitor directory independent of shared workspace styles. */
@@ -607,7 +607,7 @@ body:has(.visitor-workspace-header) #root > .language-switch{display:none}
 .shared-card-provider dt{color:#68728b;font-size:14px}
 .shared-card-provider dd{margin:0;color:#303a50;overflow-wrap:anywhere}
 .shared-landing-card .shared-landing-actions{display:flex;justify-content:flex-start;gap:10px;width:auto;margin:0;padding:20px clamp(20px,4vw,36px);border:0}
-.shared-landing-actions button{border:1px solid #d8d3ed;border-radius:10px;padding:10px 20px;background:#fff;color:#5037bf;font:inherit;font-weight:600;cursor:pointer}
+.shared-landing-actions button{border:1px solid #d8d3ed;border-radius:10px;padding:10px 20px;background:#fff;color:#5037bf;font:inherit;font-size:14px;font-weight:600;cursor:pointer}
 .shared-landing-actions button.primary{background:#6248dc;color:white;border-color:#6248dc}
 .shared-landing-actions button:disabled{opacity:.55;cursor:not-allowed}
 .shared-card-note{margin:0;padding:0 clamp(20px,4vw,36px) 20px;color:#68728b;font-size:13px}

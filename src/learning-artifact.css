@@ -55,7 +55,7 @@
 .artifact-detail-modal .artifact-detail-title{display:grid;gap:5px;min-width:0}
 .artifact-detail-modal .artifact-detail-title>span{color:#6758c1;font-size:11px;font-weight:650;letter-spacing:.03em}
 .artifact-detail-modal .artifact-detail-title h2{margin:0;color:#25283b;font-size:22px;line-height:1.4;letter-spacing:-.02em;overflow-wrap:anywhere}
-.artifact-detail-modal>.modal-head>button{flex:none;width:auto;min-width:56px;height:36px;padding:0 10px;border-radius:10px;font-size:16px;line-height:1;white-space:nowrap}
+.artifact-detail-modal>.modal-head>button{flex:none;width:auto;min-width:56px;height:36px;padding:0 10px;border-radius:10px;font-size:14px;line-height:1;white-space:nowrap}
 .artifact-detail-modal .artifact-detail-overview{display:grid;gap:12px;margin:0 0 12px;padding:0 0 14px;border-bottom:1px solid #ececf2}
 .artifact-detail-modal .artifact-detail-facts{display:flex;align-items:center;gap:8px 14px;flex-wrap:wrap;color:var(--ui-body);font-size:12px}
 .artifact-detail-modal .artifact-detail-facts>span:first-child{color:#35394e;font-size:13px;font-weight:600}

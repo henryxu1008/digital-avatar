@@ -31,7 +31,7 @@ try{
  await p.getByText(/预计最高 2.0000 积分/).waitFor();assert.equal(calls,0);
  assert.equal(await p.getByRole('combobox',{name:/模型/}).count(),0);
  assert.equal(await btn('确认生成并扣费').isDisabled(),true);
- await p.getByLabel('演示环境临时 API Key').fill('test-key');
+ await p.getByLabel('临时 API Key').fill('test-key');
  await p.getByLabel('同意发送内容并按实际用量扣除积分').check();await btn('确认生成并扣费').click();
  await p.getByText('已生成媒体 · 扣除 2.0000 积分').waitFor();assert.equal(calls,1);
  const saved=await p.evaluate(()=>JSON.parse(localStorage.getItem('digital-avatar-demo-v2')));

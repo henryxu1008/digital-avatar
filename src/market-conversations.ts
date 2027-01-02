@@ -180,7 +180,7 @@ export function serviceTurnEstimate(s:Store,entry:MarketEntry,buyerId:string,inp
  const knowledge=!attached&&!courseQA&&!doc?(entry.ownerId?productKnowledgeMatches(s,entry.ownerId,product,lookupText)[0]:officialKnowledgeMatch(s,official?.knowledgeIds||[],lookupText)[0]):undefined;
  const source:CourseCitation|undefined=attached?{kind:'会话附件',label:attached.name+' · '+attached.section,version:''}:courseQA?{kind:'问答库',label:courseQA.qaRef.question,version:String(courseQA.qaRef.version),qaId:courseQA.qaRef.id}:doc?{kind:'课程资料',label:[outline?.book,outline?.chapter,doc.label].filter(Boolean).join(' · ')||doc.material,version:doc.assetId,material:doc.material,section:doc.label}:knowledge?{kind:'知识库',label:knowledge.label,version:knowledge.version}:undefined;
  const guidance=course?courseAssistantGuidance(s,course.id,product,mode):defaultSceneGuidance[mode];
- const baseAnswer=attached?'【会话附件原文 · 本地匹配】'+attached.excerpt:courseQA?'【课程问答库】'+courseQA.answer:doc?'【课程资料原文 · 本地匹配】'+doc.excerpt:knowledge?'【知识库原文 · 本地匹配】'+knowledge.text:course?'【本地演示 · '+mode+'】'+guidance+' 正式模型服务尚未接入。':'【本地演示】已收到你的问题。正式模型服务尚未接入。';
+ const baseAnswer=attached?'【会话附件原文 · 本地匹配】'+attached.excerpt:courseQA?'【课程问答库】'+courseQA.answer:doc?'【课程资料原文 · 本地匹配】'+doc.excerpt:knowledge?'【知识库原文 · 本地匹配】'+knowledge.text:course?'【场景学习指引 · '+mode+'】'+guidance+' 正式模型服务尚未接入。':'【平台回复】已收到你的问题。正式模型服务尚未接入。';
  const memories=entry.ownerId&&entry.avatarId!==undefined?[
   ...recallInteractionMemory(s,entry.ownerId,entry.avatarId,interactionGroupId?{groupId:interactionGroupId,participantId:buyerId}:{participantId:buyerId}),
   ...(!interactionGroupId&&entry.ownerId===buyerId?recallOwnServiceMemory(s,buyerId,entry.ownerId,entry.avatarId,sessionId):[])

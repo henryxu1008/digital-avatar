@@ -22,7 +22,7 @@ export function CreditCodeWorkspace({store,user,setStore,notify}:{store:Store;us
  }
  function save(){
   const normalized=code.trim().toUpperCase(),d=campusDateTime(expiry);
-  if(!/^[A-Z0-9-]{6,40}$/.test(normalized)||normalized.startsWith('DEMO-')){setError('兑换码须为 6 至 40 位字母、数字或连字符，且不能使用 DEMO- 前缀。');return}
+  if(!/^[A-Z0-9-]{6,40}$/.test(normalized)||normalized.startsWith('DEMO-')){setError('兑换码格式无效，请使用 6 至 40 位大写字母、数字或连字符。');return}
   if(creditCodesFor(store,user).some(c=>c.code===normalized)){setError('该兑换码已存在，请更换。');return}
   if(!d||d.getTime()<=Date.now()){setError('请选择晚于当前时间的北京时间。');return}
   if(commit(createCreditCode(store,user,{code,amount:+amount,kind,limit:+limit,expiresAt:d.toISOString()}),'兑换码已创建')){
@@ -47,7 +47,7 @@ export function CreditCodeWorkspace({store,user,setStore,notify}:{store:Store;us
   <div className="cw-filters"><label>搜索兑换码<input value={query} placeholder="输入兑换码" onChange={e=>{setQuery(e.target.value);setPage(0)}}/></label>
    <label>状态<select value={status} onChange={e=>{setStatus(e.target.value);setPage(0)}}><option value="">全部状态</option>{['可用','已停用','已过期','已用完'].map(s=><option key={s}>{s}</option>)}</select></label></div>
   <div className="cw-table-scroll"><table><thead><tr><th>兑换码</th><th>积分</th><th>使用人数</th><th>截止时间</th><th>状态</th><th>操作</th></tr></thead>
-   <tbody>{rows.slice(p*10,(p+1)*10).map(c=><tr key={c.code}><td>{c.code}{c.code.startsWith('DEMO-')&&<small className="training-sub">演示码</small>}</td><td>{c.amount} {c.kind}</td><td>{codeUses(store,c.code)} / {c.limit}</td>
+   <tbody>{rows.slice(p*10,(p+1)*10).map(c=><tr key={c.code}><td>{c.code}</td><td>{c.amount} {c.kind}</td><td>{codeUses(store,c.code)} / {c.limit}</td>
     <td>{new Date(c.expiresAt).toLocaleString('zh-CN',{timeZone:'Asia/Shanghai'})}</td><td>{state(c)}</td>
     <td><div className="cw-row-actions">{state(c)==='可用'&&<button onClick={()=>void copy(c.code)}>复制</button>}
      {(state(c)==='可用'||!c.enabled&&Date.parse(c.expiresAt)>Date.now()&&codeUses(store,c.code)<c.limit)&&

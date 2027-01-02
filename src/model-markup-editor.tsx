@@ -75,7 +75,7 @@ export function ModelMarkupEditor({local,draft,basis,basisLoading,basisError,onR
   {basisError&&<p role="alert">{basisError} <button type="button" onClick={onRefresh}>重新读取</button></p>}
   {rates?<div className="model-markup-result" role="status"><strong>自动计算的积分费率</strong><div>输入 {rates.inputRate} · 输出 {rates.outputRate} 积分 / 1000 Token</div>
    <small>人民币成本 × {basis} × {draft.multiplier} ÷ 1000。保存模型后生效。</small>
-   <small>用量示例 · 输入 1000、输出 500 Token，预计扣 {Number((Number(rates.inputRate)+Number(rates.outputRate)/2).toFixed(4))} 积分。</small></div>:
+   <small>计费参考 · 输入 1000、输出 500 Token，预计扣 {Number((Number(rates.inputRate)+Number(rates.outputRate)/2).toFixed(4))} 积分。</small></div>:
    <p className="muted" role="status">{(input||output)&&issue?issue.message:"填写有效成本、溢价和汇率后显示费率。未定价模型无法用于按模型费率计费。"}{local&&'请填写本地部署的实际估算成本。'}</p>}
  </div>;
 }

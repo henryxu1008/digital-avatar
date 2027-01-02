@@ -74,6 +74,6 @@ export function AdminRolesPanel({store,user,setStore,notify}:{store:Store;user:U
    </section>
   </div>
   {full&&<section className="role-history"><button className="role-history-toggle" aria-expanded={historyOpen} onClick={()=>setHistoryOpen(!historyOpen)}><span>角色变更记录</span><Chevron open={historyOpen}/></button>
-   {historyOpen&&<div className="role-history-content">{audits.length?audits.map(a=><p key={a.id}>{new Date(a.time).toLocaleString()} · {store.users.find(u=>u.id===a.actorId)?.name||a.actorId} · {a.action}</p>):<p>暂无角色变更记录。</p>}</div>}</section>}
+   {historyOpen&&<div className="role-history-content" tabIndex={0} aria-label="角色变更记录">{audits.length?audits.map(a=><p key={a.id}>{new Date(a.time).toLocaleString()} · {store.users.find(u=>u.id===a.actorId)?.name||a.actorId} · {a.action}</p>):<p>暂无角色变更记录。</p>}</div>}</section>}
  </div>;
 }

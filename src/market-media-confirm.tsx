@@ -44,7 +44,7 @@ export function MarketMediaConfirm({store,setStore,platform,principal,entryKey,s
   <p className="muted">平台自动匹配服务。确认后发送当前消息并按实际用量扣除积分。</p>
   {task!=='image-generation'&&!tokenSpeech&&<label className="field">最长时长（秒）<input type="number" min={1} max={120} value={units||''} disabled={busy} onChange={e=>{setUnits(+e.target.value);setConsent(false)}}/></label>}
   {quote.error?<p role="status">{quote.error}</p>:<><p>{tokenSpeech?'按实际输入和输出 Token 结算 · 预留约 ':'预计最高 '}{quote.points?.toFixed(4)} 积分{!tokenSpeech&&' · '+quote.rate+' 积分 / '+mediaUnits[task]}</p>
-   {!tokenSpeech&&quote.model?.mediaBilling?.scope==='external'&&<><small className="muted">本次内容将发送至平台匹配的外部服务。当前演示环境需要临时密钥，密钥不会保存。</small><label className="field">演示环境临时 API Key<input type="password" autoComplete="off" value={key} disabled={busy} onChange={e=>{setKey(e.target.value);setConsent(false)}}/></label></>}
+   {!tokenSpeech&&quote.model?.mediaBilling?.scope==='external'&&<><small className="muted">本次内容将发送至平台匹配的外部服务。当前需临时提供服务凭证，凭证不会保存。</small><label className="field">临时 API Key<input type="password" autoComplete="off" value={key} disabled={busy} onChange={e=>{setKey(e.target.value);setConsent(false)}}/></label></>}
    <label className="source"><input type="checkbox" checked={consent} disabled={busy} onChange={e=>setConsent(e.target.checked)}/>同意发送内容并按实际用量扣除积分</label></>}
   <small className="muted">停止等待或结算失败时，供应商仍可能产生费用。</small>
   <div className="actions">{busy?<button type="button" onClick={()=>controller.current?.abort()}>停止等待</button>:<>

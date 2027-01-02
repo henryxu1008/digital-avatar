@@ -4,6 +4,8 @@ import {scopedState,teacherCourseQA,saveCourseQA,removeCourseQA,courseQAReferenc
 import {courseDisplayLabel} from './course-display';
 import {useDialogKeyboard} from './use-dialog-keyboard';
 import {teacherCourseQARequests,handleCourseQARequests} from './course-qa-requests';
+import {ModelTestResponse} from './model-test-response';
+import {editableHtmlToMarkdown} from './editable-markdown';
 import './course-qa.css';
 
 type Scope='course'|'class';
@@ -106,7 +108,7 @@ export function CourseQAPanel({store,user,courseId,onCourse,setStore,notify,refe
    <div className="course-qa-edit-meta">{!draft.id&&<label className="field">适用范围<select value={draft.scope} onChange={e=>{setDraft({...draft,scope:e.target.value as Scope});setError('')}}><option value="course" disabled={!sharedEditable}>课程共享</option><option value="class">班级专用</option></select></label>}<span className="course-qa-scope-pill">{draft.scope==='course'?'课程共享 · 关联班级可使用':'班级专用 · '+courseDisplayLabel(store,course)}</span>{requestIds.current.length>0&&<span className="course-qa-review-hint">保存并启用后会标记对应疑问已处理</span>}</div>
    {draftSource&&<details className="course-qa-source"><summary>核对资料来源</summary><p>{draftSource}</p></details>}
    <div className="course-qa-edit-fields"><label className="field course-qa-question-field"><span>问题</span><input data-dialog-initial-focus maxLength={300} placeholder="输入学生可能提出的问题" value={draft.question} onChange={e=>setDraft({...draft,question:e.target.value})}/></label><label className="field course-qa-tags-field"><span>标签 <small>用逗号分隔，可留空</small></span><input maxLength={300} placeholder="例如：公共物品、外部性" value={draft.tags} onChange={e=>setDraft({...draft,tags:e.target.value})}/></label></div>
-   <section className="course-qa-answer-section"><div className="course-qa-answer-heading"><div><b>标准答案</b><small>纯文本编辑 · 保存后与问答库展示内容一致</small></div><span>{draft.answer.length}/5000</span></div><div className="course-qa-answer-surface"><textarea className="course-qa-answer-editor" aria-label="标准答案，可直接编辑" maxLength={5000} placeholder="填写标准答案；可用空行分段，使用 • 梳理要点。" value={draft.answer} onChange={e=>setDraft({...draft,answer:e.target.value})}/></div></section>
+   <section className="course-qa-answer-section"><div className="course-qa-answer-heading"><div><b>标准答案</b><small>会话回复样式 · 点击正文直接编辑</small></div><span>{draft.answer.length}/5000</span></div><div className="course-qa-answer-surface"><ModelTestResponse className="course-qa-answer-editor" text={draft.answer} organize editable onEdit={element=>setDraft(current=>current?{...current,answer:editableHtmlToMarkdown(element).slice(0,5000)}:current)}/></div></section>
    <label className="course-qa-enable"><input type="checkbox" checked={draft.enabled} onChange={e=>setDraft({...draft,enabled:e.target.checked})}/><span><b>启用问答</b><small>启用后，学生可在课堂答疑中使用此答案</small></span></label>
    {duplicate&&<div className="course-qa-inline-message" role="status">已存在相同问题 · V{duplicate.version} · {duplicate.enabled?'启用':'停用'} {(!draft.id&&(!duplicate.scope||duplicate.scope==='class'||sharedEditable))&&<button type="button" onClick={()=>{if(window.confirm('打开已有问答编辑？当前草稿内容将被替换。')){const next:Draft={id:duplicate.id,scope:draft.scope,question:duplicate.question,answer:duplicate.answer,tags:duplicate.tags.join('、'),enabled:duplicate.enabled};begin(next,true)}}}>编辑已有问答</button>}</div>}
    {sharedMatch&&!duplicate&&<div className="course-qa-inline-message" role="status">课程共享库已有相同问题 · V{sharedMatch.version}。班级专用答案保存启用后将优先使用。</div>}

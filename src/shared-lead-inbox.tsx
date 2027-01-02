@@ -20,7 +20,7 @@ export function SharedLeadInbox({ownerId}:{ownerId:string}){
  return <section className="shared-lead-inbox"><div className="course-list-toolbar"><div><h2>跨设备分享咨询</h2><p className="muted">来自公开分享链接的服务端咨询。</p></div><button type="button" disabled={busy} onClick={()=>void load()}>{busy?'加载中…':'刷新咨询'}</button></div>
   <details><summary>服务端登录设置</summary><label className="field">服务端会话令牌（已登录可留空）<input type="password" autoComplete="off" value={token} onChange={e=>setToken(e.target.value)}/></label><button type="button" disabled={busy} onClick={()=>void load()}>重新加载</button></details>
   {message&&<p role="alert">{message}</p>}
-  {leads.length?<div className="shared-lead-list">{leads.map(l=><div className="shared-lead-row" key={l.id}><div><strong>{l.service} · {l.name}</strong><small>{new Date(l.time).toLocaleString('zh-CN')} · {l.contactType} {l.contact}</small><p>{l.need}</p></div>
+  {leads.length?<div className="shared-lead-list" tabIndex={0} aria-label="跨设备分享咨询记录">{leads.map(l=><div className="shared-lead-row" key={l.id}><div><strong>{l.service} · {l.name}</strong><small>{new Date(l.time).toLocaleString('zh-CN')} · {l.contactType} {l.contact}</small><p>{l.need}</p></div>
    <label>跟进状态 <select disabled={busy} value={l.status} onChange={e=>void update(l.key,l.id,e.target.value)}>{['待跟进','跟进中','已完成','已关闭'].map(s=><option key={s}>{s}</option>)}</select></label>
   </div>)}</div>:!busy&&!message&&<p className="muted">暂无跨设备分享咨询。</p>}
  </section>;

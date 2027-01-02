@@ -61,7 +61,7 @@ function CreatorMarkupFields({store,value,onChange}:{store:Store;value:ServicePo
       <label className="field">提问 Token<input inputMode="numeric" maxLength={7} value={inputTokens} onChange={e=>setInputTokens(e.target.value)}/></label>
       <label className="field">回答 Token<input inputMode="numeric" maxLength={7} value={outputTokens} onChange={e=>setOutputTokens(e.target.value)}/></label>
      </div>
-     {(inputTokens!=='500'||outputTokens!=='1000')&&<button type="button" onClick={()=>{setInputTokens('500');setOutputTokens('1000')}}>恢复示例用量</button>}
+     {(inputTokens!=='500'||outputTokens!=='1000')&&<button type="button" onClick={()=>{setInputTokens('500');setOutputTokens('1000')}}>恢复默认用量</button>}
     </details>
     <p>当前试算 · 提问 {inputTokens||'—'} / 回答 {outputTokens||'—'} Token</p>
     {!validUsage&&<p role="alert">用量须为 0 至 1,000,000 的整数，提问和回答至少一项大于 0。</p>}
@@ -74,7 +74,7 @@ function CreatorMarkupFields({store,value,onChange}:{store:Store;value:ServicePo
     {quote&&split&&<p>加价 {Math.max(0,quote.points-quote.basePoints).toFixed(4)} 积分 · 平台合计留存 {split.platformRetained.toFixed(4)} 积分</p>}
     {valid&&(Number(value.multiplier)===1||rate===100)&&<p>当前规则下创作者预计收益为 0。{rate===100?'官方抽成比例为 100%。':'可提高倍数获取加价收益。'}</p>}
     <details className="creator-target"><summary>按目标收益反算倍数</summary>
-     <label className="field">本次示例期望收益（积分）<input inputMode="decimal" maxLength={13} value={target} placeholder="例如 0.05" onChange={e=>setTarget(e.target.value)}/></label>
+     <label className="field">目标收益测算（积分）<input inputMode="decimal" maxLength={13} value={target} placeholder="例如 0.05" onChange={e=>setTarget(e.target.value)}/></label>
      <button type="button" disabled={!result||result===value.multiplier} onClick={()=>result&&onChange({...value,multiplier:result})}>{result===value.multiplier&&result?'已应用建议倍数':'应用 '+(result?result+' 倍':'建议倍数')}</button>
      {target&&!result&&<small>{rate===100?'官方抽成 100% 时无法获得加价收益。':!validUsage?'请先填写有效试算用量。':'请输入有效目标；超出 100 倍范围时无法反算。'}</small>}
     </details>
@@ -93,7 +93,7 @@ function LegacyPricingPreview({store,value}:{store:Store;value:ServicePolicy}){
  const split=quote?splitCreatorCharge(store,value,quote.points,quote.basePoints,'preview-buyer','preview-author'):undefined;
  return <div className="creator-pricing-preview">
   <div className="creator-pricing-heading"><b>原规则收益试算</b><span>官方抽成 {commissionPolicy(store).rate}%</span></div>
-  <p>按总扣费抽成。示例使用提问 500 Token、回答 1000 Token。</p>
+  <p>按总扣费抽成。按提问 500 Token、回答 1000 Token 测算。</p>
   {value.pricingMode==='model'&&models.length>1&&<label className="field">试算模型<select value={model?.id??''} onChange={e=>setModelId(Number(e.target.value))}>{models.map(m=><option key={m.id} value={m.id}>{m.name}</option>)}</select></label>}
   {quote&&split?<div className="creator-pricing-grid" aria-live="polite">
    <div><small>使用者支付</small><b>{quote.points.toFixed(4)}</b></div>

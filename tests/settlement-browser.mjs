@@ -3,12 +3,14 @@ import assert from 'node:assert/strict';
 import {spawn} from 'node:child_process';
 import {chromium} from 'playwright';
 import {activeUser} from '../src/identity.ts';
+import {createCreditCode} from '../src/credit-governance.ts';
 import {createRoom} from '../src/discussion-rooms.ts';
 import {saveAvatarProfile} from '../src/personal-avatar.ts';
 import {bindSkill} from '../src/student-skills.ts';
 import {saveTrainingProduct,changeTrainingProduct,reviewTrainingProduct,productsFor,trainingDraftIssue,trainingPublishIssue} from '../src/training-commerce.ts';
 import {openVisitorAccount} from '../src/market-conversations.ts';
 let s=openVisitorAccount(seedStore(),'V001');const student=activeUser(s,'S001'),teacher=activeUser(s,'T001'),admin=activeUser(s,'A001');
+s=createCreditCode(s,admin,{code:'CAMPUS-SETTLE',amount:5,kind:'赠送',limit:2,expiresAt:new Date(Date.now()+86400000).toISOString()});
 const room=createRoom(s,student,[],{name:'课堂讨论',studentIds:[teacher.id],agentIds:[]});s=room.store;
 s=saveAvatarProfile(s,teacher,{name:'教师学习助手',intro:'课程辅导',visibility:'仅自己'});
 const avatarId=s.personal[teacher.id].avatars.at(-1).id;
@@ -84,9 +86,9 @@ try{
  await p.getByRole('dialog',{name:'确认批量发放'}).getByRole('button',{name:'确认发放'}).click();
  await p.waitForFunction(()=>JSON.parse(localStorage.getItem('digital-avatar-demo-v2')).creditDistributionJobs?.[0]?.recipients.every(r=>r.status==='success'));
  await p.getByRole('button',{name:'兑换码',exact:true}).click();
- await p.getByRole('row').filter({hasText:'DEMO-STUDY-20'}).getByRole('button',{name:'停用'}).click();
+ await p.getByRole('row').filter({hasText:'CAMPUS-SETTLE'}).getByRole('button',{name:'停用'}).click();
  await p.getByRole('dialog',{name:'确认兑换码状态'}).getByRole('button',{name:'确认停用'}).click();
  const saved=await p.evaluate(()=>JSON.parse(localStorage.getItem('digital-avatar-demo-v2')));assert.equal(saved.commissionPolicy.rate,30);assert.equal(saved.personal[teacher.id].points,1025);assert.equal(saved.visitorAccounts[0].points,115);
- assert.equal(saved.creditCodes.find(c=>c.code==='DEMO-STUDY-20').enabled,false);
+ assert.equal(saved.creditCodes.find(c=>c.code==='CAMPUS-SETTLE').enabled,false);
  await context.close();console.log('Settlement browser flows passed');
 }finally{if(browser)await browser.close();server.kill()}

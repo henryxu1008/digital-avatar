@@ -1,25 +1,45 @@
 import type {LearningArtifact} from './learning-artifacts';
 
-const escapeHtml=(value:string)=>value.replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]!));
-
 export function exportFlashcardsPdf(item:LearningArtifact){
  const output=item.studio;
  if(output?.kind!=='记忆闪卡'||!output.cards.length)throw new Error('没有可导出的闪卡内容。');
- const win=window.open('','_blank','width=980,height=780');
- if(!win)throw new Error('浏览器拦截了导出窗口，请允许当前网站打开弹窗后重试。');
- const title=escapeHtml(item.title),course=escapeHtml(item.courseName||'课程学习');
- const pages=output.cards.map((card,index)=>`<article class="page${card.text.length>650?' dense':''}">
-  <header><div class="brand"><span class="mark">学</span><div><b>学习卡片</b><small>FLASHCARD REVIEW</small></div></div><span class="page-count">${String(index+1).padStart(2,'0')} <i>/</i> ${String(output.cards.length).padStart(2,'0')}</span></header>
-  <div class="course">${course} <span>·</span> 记忆闪卡</div>
-  <section class="question"><span class="eyebrow"><i></i> 回忆问题</span><h2>${escapeHtml(card.heading)}</h2><p>先尝试回忆，再查看答案。</p></section>
-  <section class="answer"><span class="eyebrow"><i></i> 答案与理解</span><p>${escapeHtml(card.text)}</p></section>
-  <section class="evidence"><span class="eyebrow"><i></i> 原文依据</span><blockquote>${escapeHtml(card.evidence||'请结合下方资料章节核对原文。')}</blockquote></section>
-  <footer><span class="source-mark">资料依据</span><div><b>${escapeHtml(card.source)}</b><small>${escapeHtml(card.label)}</small></div></footer>
-  <div class="folio">${course} <span>·</span> ${index+1} / ${output.cards.length}</div>
- </article>`).join('');
- const safeTitle=title.replace(/[\\/:*?"<>|]/g,'_').slice(0,80)||'记忆闪卡';
- win.document.write(`<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${safeTitle}</title><style>
-  *{box-sizing:border-box}html{background:#f4f3f8}body{margin:0;color:#292641;font-family:Inter,"PingFang SC","Microsoft YaHei",sans-serif;-webkit-print-color-adjust:exact;print-color-adjust:exact}.page{position:relative;display:flex;flex-direction:column;width:210mm;min-height:297mm;margin:14px auto;padding:18mm 17mm 17mm;background:#fff;overflow:hidden}.page:before{position:absolute;inset:0 0 auto;height:5mm;background:linear-gradient(90deg,#5a49bd,#8a79e8 70%,#c7bbf6);content:""}header{display:flex;align-items:center;justify-content:space-between;padding-bottom:11mm;border-bottom:1px solid #e8e5f0}.brand{display:flex;align-items:center;gap:10px}.mark{display:grid;place-items:center;width:11mm;height:11mm;border-radius:3mm;background:#efecff;color:#5b4abb;font-size:15pt;font-weight:750}.brand b,.brand small{display:block}.brand b{font-size:11pt}.brand small{margin-top:1mm;color:#8a879c;font-size:7pt;letter-spacing:.12em}.page-count{color:#5244ac;font-size:12pt;font-weight:700;font-variant-numeric:tabular-nums}.page-count i{padding:0 2mm;color:#c0bbd0;font-style:normal}.course{margin:11mm 0 8mm;color:#6555b1;font-size:9pt;font-weight:650}.course span{padding:0 2mm;color:#b7b1ce}.question,.answer,.evidence{padding:9mm 10mm;border:1px solid #e7e3f1;border-radius:5mm}.question{background:linear-gradient(145deg,#f8f7ff,#f1effb);border-color:#e1dcf3}.eyebrow{display:flex;align-items:center;gap:2mm;color:#6654b8;font-size:8pt;font-weight:700;letter-spacing:.04em}.eyebrow i{width:2mm;height:2mm;border-radius:50%;background:#7968d8}.question h2{margin:7mm 0 4mm;font-size:17pt;line-height:1.55;font-weight:650;overflow-wrap:anywhere}.question>p{margin:0;color:#777f95;font-size:9pt}.answer{margin-top:5mm;background:#fcfcfd}.answer .eyebrow{color:#39805d}.answer .eyebrow i{background:#55a67a}.answer>p{margin:5mm 0 0;color:#34374a;font-size:11pt;line-height:1.85;white-space:pre-wrap;overflow-wrap:anywhere}.evidence{margin-top:5mm;background:#f8faf9;border-color:#e1ece5}.evidence .eyebrow{color:#428063}.evidence .eyebrow i{background:#61a982}.evidence blockquote{margin:5mm 0 0;padding:0 0 0 5mm;border-left:1mm solid #acd7bd;color:#4f5e55;font-size:9pt;line-height:1.8;white-space:pre-wrap;overflow-wrap:anywhere}footer{display:flex;align-items:flex-start;gap:5mm;margin-top:auto;padding:8mm 0 13mm;border-bottom:1px solid #eceaf2}.source-mark{flex:none;padding:1.5mm 3mm;border:1px solid #e6e2f1;border-radius:2mm;background:#faf9fc;color:#6557a2;font-size:7pt;font-weight:700}footer>div{display:grid;gap:1.5mm;min-width:0}footer b{font-size:8.5pt;font-weight:600;overflow-wrap:anywhere}footer small{color:#7c8293;font-size:8pt;overflow-wrap:anywhere}.folio{position:absolute;right:17mm;bottom:8mm;left:17mm;color:#9692a4;font-size:7pt}.folio span{padding:0 1mm;color:#c0bbd0}.page.dense .question h2{font-size:14pt}.page.dense .answer>p{font-size:9.25pt;line-height:1.58}.page.dense .evidence blockquote{font-size:8pt;line-height:1.55}@page{size:A4;margin:0}@media print{html,body{background:#fff}.page{width:210mm;height:297mm;min-height:297mm;margin:0;break-after:page;page-break-after:always}.page:last-child{break-after:auto;page-break-after:auto}}@media screen{.page{box-shadow:0 10px 40px #24203b15}}
- </style></head><body>${pages}<script>window.addEventListener('load',()=>setTimeout(()=>window.print(),250));window.addEventListener('afterprint',()=>window.close())<\/script></body></html>`);
- win.document.close();
+ const width=1240,height=1754,course=item.courseName||'课程学习',pageImages:Uint8Array[]=[];
+ const canvas=document.createElement('canvas');canvas.width=width;canvas.height=height;
+ const context=canvas.getContext('2d');if(!context)throw new Error('无法准备 PDF 页面，请重试。');
+ const wrap=(value:string,font:string,maxWidth:number)=>{
+  context.font=font;const lines:string[]=[];
+  for(const paragraph of value.split(/\r?\n/)){let line='';for(const character of paragraph){const next=line+character;if(line&&context.measureText(next).width>maxWidth){lines.push(line);line=character}else line=next}lines.push(line)}
+  return lines;
+ };
+ for(const [index,card] of output.cards.entries()){
+  context.clearRect(0,0,width,height);context.fillStyle='#fff';context.fillRect(0,0,width,height);
+  const top=context.createLinearGradient(0,0,width,0);top.addColorStop(0,'#5a49bd');top.addColorStop(.7,'#8a79e8');top.addColorStop(1,'#c7bbf6');context.fillStyle=top;context.fillRect(0,0,width,28);
+  context.fillStyle='#efecff';context.beginPath();context.roundRect(100,100,78,78,20);context.fill();
+  context.fillStyle='#5b4abb';context.font='700 48px "Microsoft YaHei",sans-serif';context.textAlign='center';context.fillText('学',139,157);
+  context.textAlign='left';context.fillStyle='#292641';context.font='700 31px "Microsoft YaHei",sans-serif';context.fillText('学习卡片',200,135);
+  context.fillStyle='#8a879c';context.font='500 18px Arial,sans-serif';context.fillText('FLASHCARD REVIEW',200,167);
+  context.textAlign='right';context.fillStyle='#5244ac';context.font='700 30px Arial,sans-serif';context.fillText(`${String(index+1).padStart(2,'0')} / ${String(output.cards.length).padStart(2,'0')}`,1140,148);context.textAlign='left';
+  context.strokeStyle='#e8e5f0';context.lineWidth=2;context.beginPath();context.moveTo(100,215);context.lineTo(1140,215);context.stroke();
+  context.fillStyle='#6555b1';context.font='600 23px "Microsoft YaHei",sans-serif';context.fillText(`${course} · 记忆闪卡`,100,285);
+  const rounded=(x:number,y:number,w:number,h:number,r:number,fill:string,stroke:string)=>{context.beginPath();context.roundRect(x,y,w,h,r);context.fillStyle=fill;context.fill();context.strokeStyle=stroke;context.lineWidth=2;context.stroke()};
+  rounded(100,335,1040,350,28,'#f6f4fd','#e1dcf3');context.fillStyle='#6654b8';context.font='700 21px "Microsoft YaHei",sans-serif';context.fillText('●  回忆问题',145,395);
+  const headingLines=wrap(card.heading,'600 39px "Microsoft YaHei",sans-serif',950);context.fillStyle='#292641';context.font='600 39px "Microsoft YaHei",sans-serif';headingLines.slice(0,4).forEach((line,lineIndex)=>context.fillText(line,145,480+lineIndex*59));
+  context.fillStyle='#777f95';context.font='400 21px "Microsoft YaHei",sans-serif';context.fillText('先尝试回忆，再查看答案。',145,625);
+  rounded(100,720,1040,585,28,'#fcfcfd','#e7e3f1');context.fillStyle='#39805d';context.font='700 21px "Microsoft YaHei",sans-serif';context.fillText('●  答案与理解',145,780);
+  let answerFontSize=card.text.length>900?26:card.text.length>550?30:34,answerFont=`400 ${answerFontSize}px "Microsoft YaHei",sans-serif`,answerLines=wrap(card.text,answerFont,950);while(answerLines.length>17&&answerFontSize>16){answerFontSize-=2;answerFont=`400 ${answerFontSize}px "Microsoft YaHei",sans-serif`;answerLines=wrap(card.text,answerFont,950)}const answerLineHeight=Math.round(answerFontSize*1.48),maxAnswerLines=17;
+  context.fillStyle='#34374a';context.font=answerFont;answerLines.slice(0,maxAnswerLines).forEach((line,lineIndex)=>context.fillText(line,145,845+lineIndex*answerLineHeight));
+  if(answerLines.length>maxAnswerLines){context.fillStyle='#8a879c';context.font='400 18px "Microsoft YaHei",sans-serif';context.fillText('答案较长，完整内容请在应用中查看。',145,1270)}
+  rounded(100,1340,1040,190,22,'#f8faf9','#e1ece5');context.fillStyle='#428063';context.font='700 20px "Microsoft YaHei",sans-serif';context.fillText('●  原文依据',140,1392);
+  const evidenceLines=wrap(card.evidence||'请结合资料章节核对原文。','400 22px "Microsoft YaHei",sans-serif',940);context.fillStyle='#4f5e55';context.font='400 22px "Microsoft YaHei",sans-serif';evidenceLines.slice(0,3).forEach((line,lineIndex)=>context.fillText(line,140,1440+lineIndex*32));
+  context.fillStyle='#6557a2';context.font='700 18px "Microsoft YaHei",sans-serif';context.fillText('资料依据',100,1600);context.fillStyle='#3d3a50';context.font='500 20px "Microsoft YaHei",sans-serif';context.fillText(card.source,225,1600);context.fillStyle='#7c8293';context.font='400 18px "Microsoft YaHei",sans-serif';context.fillText(card.label.slice(0,70),100,1640);
+  context.textAlign='right';context.fillStyle='#9692a4';context.font='400 16px "Microsoft YaHei",sans-serif';context.fillText(`${course} · ${index+1} / ${output.cards.length}`,1140,1700);context.textAlign='left';
+  const data=canvas.toDataURL('image/jpeg',.9),binary=atob(data.slice(data.indexOf(',')+1)),bytes=new Uint8Array(binary.length);for(let i=0;i<binary.length;i++)bytes[i]=binary.charCodeAt(i);pageImages.push(bytes);
+ }
+ const encoder=new TextEncoder(),ascii=(value:string)=>encoder.encode(value),join=(parts:Uint8Array[])=>{const result=new Uint8Array(parts.reduce((size,part)=>size+part.length,0));let offset=0;for(const part of parts){result.set(part,offset);offset+=part.length}return result};
+ const objects:Uint8Array[]=[];objects[1]=ascii('<< /Type /Catalog /Pages 2 0 R >>');objects[2]=ascii(`<< /Type /Pages /Count ${pageImages.length} /Kids [${pageImages.map((_,i)=>`${3+i*3} 0 R`).join(' ')}] >>`);
+ for(const [index,image] of pageImages.entries()){const pageId=3+index*3,contentId=pageId+1,imageId=pageId+2;objects[pageId]=ascii(`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595.28 841.89] /Resources << /XObject << /Im0 ${imageId} 0 R >> >> /Contents ${contentId} 0 R >>`);const stream=ascii('q\n595.28 0 0 841.89 0 0 cm\n/Im0 Do\nQ\n');objects[contentId]=join([ascii(`<< /Length ${stream.length} >>\nstream\n`),stream,ascii('endstream')]);objects[imageId]=join([ascii(`<< /Type /XObject /Subtype /Image /Width ${width} /Height ${height} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${image.length} >>\nstream\n`),image,ascii('\nendstream')])}
+ const chunks=[ascii('%PDF-1.4\n')],offsets:number[]=[0];let length=chunks[0].length;
+ for(let id=1;id<objects.length;id++){offsets[id]=length;const part=join([ascii(`${id} 0 obj\n`),objects[id],ascii('\nendobj\n')]);chunks.push(part);length+=part.length}
+ const xrefOffset=length,xref=`xref\n0 ${objects.length}\n0000000000 65535 f \n${offsets.slice(1).map(offset=>`${String(offset).padStart(10,'0')} 00000 n \n`).join('')}trailer\n<< /Size ${objects.length} /Root 1 0 R >>\nstartxref\n${xrefOffset}\n%%EOF`;
+ chunks.push(ascii(xref));const pdfBytes=join(chunks),pdf=new Blob([pdfBytes.buffer as ArrayBuffer],{type:'application/pdf'}),url=URL.createObjectURL(pdf),anchor=document.createElement('a');anchor.href=url;anchor.download=(item.title.replace(/[\\/:*?"<>|]/g,'_').slice(0,80)||'记忆闪卡')+'.pdf';document.body.append(anchor);anchor.click();anchor.remove();window.setTimeout(()=>URL.revokeObjectURL(url),1000);
 }

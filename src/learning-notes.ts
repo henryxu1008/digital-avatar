@@ -145,14 +145,14 @@ export function migrateDemoLearningNotes(s:Store):Store{
   if(p.learningNotes?.some(n=>n.origin!=='旧笔记')){mark();continue}
   const course=next.courses.find(c=>c.id===courseId&&courseIds(next,actor).includes(c.id));
   const add=(input:Parameters<typeof saveLearningNote>[2])=>{next=saveLearningNote(next,actor,input)};
-  add({title:'【演示】个人学习方法与复习计划',content:'采用主动回忆与间隔复习：先独立梳理知识点，再用习题检验理解。每周回顾易错概念，并记录下一次学习目标。'});
+  add({title:'个人学习方法与复习计划',content:'采用主动回忆与间隔复习：先独立梳理知识点，再用习题检验理解。每周回顾易错概念，并记录下一次学习目标。'});
   if(course){
    const first=course.materials[0],second=course.materials[1];
-   add({title:'【演示】'+course.name+'课程重点',content:'明确课程的基本概念、典型应用和实践目标。学习时先理解术语，再用实际案例验证。',courseId:course.id});
-   if(first)add({title:'【演示】'+(materialLocation(course,first)?.chapter||first)+'学习笔记',content:'梳理本章节主要概念、典型例子和需要继续复习的问题。此为演示整理，不是教师发布的原文摘录。',courseId:course.id,material:first});
-   if(second)add({title:'【演示】跨章节知识梳理',content:'比较前两个章节的核心知识：先掌握基础概念，再结合模型应用分析输入、输出及适用边界。',courseId:course.id,sourceMaterials:[first,second],sourceVersions:Object.fromEntries([first,second].flatMap(m=>course.materialAssets?.[m]?[[m,course.materialAssets[m].id]]:[]))});
+   add({title:''+course.name+'课程重点',content:'明确课程的基本概念、典型应用和实践目标。学习时先理解术语，再用实际案例验证。',courseId:course.id});
+   if(first)add({title:''+(materialLocation(course,first)?.chapter||first)+'学习笔记',content:'梳理本章节主要概念、课程中的案例和需要继续复习的问题。请结合课程资料核对内容。',courseId:course.id,material:first});
+   if(second)add({title:'跨章节知识梳理',content:'比较前两个章节的核心知识：先掌握基础概念，再结合模型应用分析输入、输出及适用边界。',courseId:course.id,sourceMaterials:[first,second],sourceVersions:Object.fromEntries([first,second].flatMap(m=>course.materialAssets?.[m]?[[m,course.materialAssets[m].id]]:[]))});
    if(first){
-    const before=next.personal[id],recorded=recordCourseChat(next,actor,{courseId:course.id,q:'【演示】如何复习'+course.name+'的基础知识？',mode:'课后复习',sources:[first]});
+    const before=next.personal[id],recorded=recordCourseChat(next,actor,{courseId:course.id,q:'如何复习'+course.name+'的基础知识？',mode:'课后复习',sources:[first]});
     if(recorded!==next){
      const chat=recorded.personal[id].courseChats?.at(-1);
      // Restore the original wallet: initial sample creation is not a paid student action.
@@ -164,7 +164,7 @@ export function migrateDemoLearningNotes(s:Store):Store{
   // One additional course-only note makes the course selector useful on the primary demo account.
   if(id==='S001'){
    const other=next.courses.find(c=>c.id===3&&courseIds(next,actor).includes(c.id));
-   if(other)add({title:'【演示】'+other.name+'预习提纲',content:'预习提示词设计、模型调用流程与输出校验，记录待学习的问题。',courseId:other.id});
+   if(other)add({title:''+other.name+'预习提纲',content:'预习提示词设计、模型调用流程与输出校验，记录待学习的问题。',courseId:other.id});
   }
   mark();
  }

@@ -36,7 +36,7 @@ type Props={store:Store;user:User;setStore:Dispatch<SetStateAction<Store>>;notif
 export function AvatarFace({a}:{a:Pick<Avatar,'name'|'image'>}){return <div className="personal-avatar-face">{a.image?<img src={a.image} alt={a.name+'头像'}/>:<span>{a.name.trim().slice(0,1)||'AI'}</span>}</div>}
 export function PersonalAvatarList({store,user,setStore,notify,onChat,onConfig,leaveGuard}:{store:Store;user:User;setStore:Props['setStore'];notify:Props['notify'];onChat:(id:number)=>void;onConfig:(id:number,created?:boolean,voiceSetup?:boolean,initialTab?:Tab)=>void;leaveGuard?:ManagementLeaveGuard}){
  const avatars=store.personal[user.id]?.avatars||[],[draftAvatar,setDraftAvatar]=useState<Avatar|null>(null);
- const [testId,setTestId]=useState<number|null>(null);
+ const [testId,setTestId]=useState<number|null>(()=>{try{const saved=JSON.parse(sessionStorage.getItem('digital-avatar:pending-avatar-test:'+user.id)||'null');return saved?.userId===user.id&&Number.isSafeInteger(saved.avatarId)?saved.avatarId:null}catch{return null}});
  const [reviewId,setReviewId]=useState<number|null>(null);
  const commit=(next:Store,label='配置已保存')=>{if(next===store){notify('未保存，请检查输入及权限');return false}try{const raw=localStorage.getItem(STORE_KEY);if(raw&&raw!==JSON.stringify(store)&&JSON.stringify(loadStore())!==JSON.stringify(store)){setStore(loadStore());notify('数据已在其他页面更新，请重新确认后操作。');return false}persistEditorStore(next,store)}catch(e){notify(e instanceof Error?e.message:'存储失败，配置未保存');return false}setStore(next);notify(label);return true};
  if(draftAvatar)return <PersonalAvatarConfig store={store} user={user} setStore={setStore} notify={notify} avatar={draftAvatar} creatingDraft onDraftCreated={(id,tab)=>{setDraftAvatar(null);onConfig(id,true,false,tab)}} onLeads={()=>{}} onBack={()=>setDraftAvatar(null)} onChat={()=>{}} onKnowledge={()=>{}} onSkills={()=>{}} onMemory={()=>{}} onVoices={()=>{}} leaveGuard={leaveGuard}/>;
@@ -55,7 +55,7 @@ const equalIds=(a:string[],b:string[])=>[...a].sort().join('|')===[...b].sort().
 export function PersonalAvatarConfig({store,user,setStore,notify,avatar,onBack,onChat,onKnowledge,onSkills,onMemory,onVoices,initialTab='基本信息',leaveGuard,creatingDraft=false,onDraftCreated}:Props&{avatar:Avatar;initialTab?:Tab;onLeads:()=>void;onBack:()=>void;onChat:()=>void;onKnowledge:()=>void;onSkills:()=>void;onMemory:()=>void;onVoices:()=>void;leaveGuard?:{current:(()=>boolean)|null};creatingDraft?:boolean;onDraftCreated?:(id:number,tab:Tab)=>void}){
  const a=avatar,id=a.id,avatars=store.personal[user.id]?.avatars||[],[tab,setTab]=useState<Tab>(initialTab);
  const language=useLanguage();
- const [testing,setTesting]=useState(false);
+ const [testing,setTesting]=useState(()=>{try{const saved=JSON.parse(sessionStorage.getItem('digital-avatar:pending-avatar-test:'+user.id)||'null');return saved?.userId===user.id&&saved.avatarId===id}catch{return false}});
  const basicSaved={name:a.name,intro:a.intro,visibility:a.visibility,image:a.image,consultation:!!a.consultation};
  const soulSaved={identity:a.identity||defaultSoul.identity,values:a.values||defaultSoul.values,style:a.style||defaultSoul.style,boundaries:a.boundaries||defaultSoul.boundaries};
  const skills=skillsFor(store,user),knowledge=knowledgeFor(store,user);

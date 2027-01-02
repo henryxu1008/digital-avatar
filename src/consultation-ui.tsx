@@ -65,7 +65,7 @@ export function LeadWorkspace({store,user,setStore,page,navigate,navigateBusines
  };
  if(page!=='线索管理')return <BusinessOverviewPanel store={store} user={user} navigate={navigateBusiness}/>;
  return <div className="lead-workspace">
-  <div className="lead-page-heading"><div><div className="lead-eyebrow"><MessageSquareText size={15}/> 服务运营</div><h1>线索管理</h1><p>查看并跟进用户主动提交的服务咨询。</p></div>
+  <div className="lead-page-heading page-heading-card"><div><div className="lead-eyebrow"><MessageSquareText size={15}/> 服务运营</div><h1>线索管理</h1><p>查看并跟进用户主动提交的服务咨询。</p></div>
    <button type="button" className="lead-manage-link" onClick={()=>navigate('我的分身')}>管理我的分身 <ArrowUpRight size={15}/></button>
   </div>
   <div className="lead-stats" aria-label="按状态筛选线索">{metric('全部',all.total,'全部咨询')}{metric('待跟进',all.pending,'等待处理')}{metric('跟进中',all.following,'沟通中')}{all.waiting>0&&metric('待成交',all.waiting,'历史线索')}{all.won>0&&metric('已成交',all.won,'历史线索')}{metric('已完成',all.completed,'咨询完成')}{metric('已关闭',all.closed,'已结束')}</div>

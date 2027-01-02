@@ -45,7 +45,7 @@ export function ExperimentEditor({draft,onChange,teacher,official,versions,claim
        </label>
        <div className="ee-side">
         <label className="ee-field"><span>参考资料 <b>*</b></span><small>填写教材章节、数据来源或资料名称。</small>
-         <textarea aria-label="参考资料" aria-required="true" maxLength={4000} placeholder="例如：教材第 3 章、课程提供的样例数据" value={draft.references} onChange={e=>patch({references:e.target.value})}/><em>{draft.references.length}/4000</em>
+         <textarea aria-label="参考资料" aria-required="true" maxLength={4000} placeholder="教材章节、课程资料或任务数据" value={draft.references} onChange={e=>patch({references:e.target.value})}/><em>{draft.references.length}/4000</em>
         </label>
         <label className="ee-field"><span>验收标准 <b>*</b></span><small>说明提交内容与可核验的通过条件。</small>
          <textarea aria-label="验收标准" aria-required="true" maxLength={4000} placeholder="例如：提交操作记录，说明索引结果并附验证结论" value={draft.acceptance} onChange={e=>patch({acceptance:e.target.value})}/><em>{draft.acceptance.length}/4000</em>

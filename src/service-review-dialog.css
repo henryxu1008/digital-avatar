@@ -9,7 +9,7 @@
 .service-review-dialog-body{display:grid;grid-template-columns:minmax(0,1fr) clamp(240px,21vw,290px);flex:1;min-height:0}
 .service-review-dialog-main{display:flex;flex-direction:column;min-width:0;min-height:0;padding:0 clamp(20px,3vw,44px)}
 .service-review-dialog-tabs{display:flex;gap:clamp(6px,1vw,16px);overflow-x:auto;border-bottom:1px solid #e4e7f0;flex:none;padding-top:12px}
-.service-review-dialog-tabs button{white-space:nowrap;border:0;border-radius:0;padding:13px 10px;background:transparent;color:#657087;font-size:15px}
+.service-review-dialog-tabs button{white-space:nowrap;border:0;border-radius:0;padding:13px 10px;background:transparent;color:#657087;font-size:14px}
 .service-review-dialog-tabs button.active{color:#503cba;box-shadow:inset 0 -2px #6551d1;font-weight:650}
 .service-review-dialog-content{overflow:auto;min-height:0;flex:1;padding:clamp(18px,2.5vw,36px) 8px 32px 0;overflow-wrap:anywhere;line-height:1.75;font-size:15px}
 .service-review-dialog-content h4,.service-review-dialog-aside h4{font-size:17px;margin:0 0 12px;color:#25314a;font-weight:650}

@@ -44,11 +44,66 @@ export function AvatarTestDialog({store,user,avatar,setStore,onClose,review,conv
  const reader=useReplyReadAloud(replies,review?{reviewVoice:{ownerId:review.owner.id,avatarId:avatar.id}}:{avatarId:avatar.id});
  const latest=useRef(store);latest.current=store;
  const abort=useRef<AbortController|null>(null),log=useRef<HTMLDivElement>(null),composer=useRef<HTMLTextAreaElement>(null);
+ const recoveryKey=review?'digital-avatar:pending-service-review-test:'+user.id:'digital-avatar:pending-avatar-test:'+user.id;
+ const recoveryStarted=useRef(false);
+ const reviewRecoveryStarted=useRef(false);
  const quote=review?{...serviceReviewTestQuote(store,user,review.owner,review.product),balance:undefined,error:undefined}:avatarTestQuote(store,user,avatar.id);
- const close=()=>{if(sending&&!window.confirm('正在等待模型回复，确定关闭测试？'))return;abort.current?.abort();onClose()};
+ const close=()=>{if(sending&&!window.confirm('正在等待模型回复，确定关闭测试？'))return;if(recoveryKey)sessionStorage.removeItem(recoveryKey);abort.current?.abort();onClose()};
  const dialog=useDialogKeyboard(true,close);
  useEffect(()=>()=>abort.current?.abort(),[]);
  useEffect(()=>{void getAvailable().catch(()=>{})},[getAvailable]);
+ useEffect(()=>{
+  if(review||recoveryStarted.current)return;
+  let saved:{version?:number;userId?:string;avatarId?:number;question?:string;prompt?:string;attachment?:string;authorization?:{id:string;signature:string};context?:string;messages?:Message[];params?:{modelId:number;revision:number;id:string;context:string;messages:{role:'user'|'assistant';content:string}[]};startedAt?:number}|null=null;
+  try{saved=JSON.parse(sessionStorage.getItem(recoveryKey)||'null')}catch{sessionStorage.removeItem(recoveryKey)}
+  if(!saved)return;
+  if(saved.version!==1||saved.userId!==user.id||saved.avatarId!==avatar.id||!saved.question||!saved.prompt||!saved.authorization||!saved.params?.id||Date.now()-(saved.startedAt||0)>24*60*60*1000){sessionStorage.removeItem(recoveryKey);return}
+  recoveryStarted.current=true;setMessages(saved.messages||[]);setInput('');setFile(null);setPending({question:saved.question,file:null,failed:false});setSending(true);setError('');setPhase('正在接回上次未完成的回复');
+  const interrupted=saved,controller=new AbortController();abort.current=controller;
+  void (async()=>{
+   try{
+    const result=await courseAIGateway<GrsaiResult>('avatar-test-chat',interrupted.params!,controller.signal);
+    if(controller.signal.aborted)return;
+    const current=latest.current,q=avatarTestQuote(current,user,avatar.id,interrupted.question!);
+    if(!q.signature||q.signature!==interrupted.authorization!.signature)throw Error('分身配置或模型已变化，恢复的回复未保存。');
+    let base=current;const raw=localStorage.getItem(STORE_KEY);if(raw&&raw!==JSON.stringify(current))base=loadStore();
+    const marker='分身对话测试 · '+interrupted.authorization!.id,alreadySettled=base.personal[user.id].ledger.some(l=>l.reason.startsWith(marker));
+    const next=alreadySettled?base:settleAvatarTest(base,user,avatar.id,interrupted.authorization!,result,interrupted.question!);
+    if(next===base&&!alreadySettled)throw Error('回复已取回，但余额或授权状态已变化，未能写入会话。请核对积分流水。');
+    if(!alreadySettled)persistEditorStore(next,base);latest.current=next;setStore(next);
+    const cost=alreadySettled?Math.abs(base.personal[user.id].ledger.find(l=>l.reason.startsWith(marker))?.amount||0):base.personal[user.id].points-next.personal[user.id].points;
+    setMessages([...(interrupted.messages||[]),{role:'user',content:interrupted.question!,...(interrupted.attachment?{attachment:interrupted.attachment}:{}),...(interrupted.attachment?{prompt:interrupted.prompt}:{})},{role:'assistant',content:result.text,cost,seconds:(result.requestMs||0)/1000}]);
+    setPending(null);sessionStorage.removeItem(recoveryKey);
+   }catch(e){if(!controller.signal.aborted)setError(e instanceof Error?'刷新恢复失败：'+e.message:'刷新恢复失败，请检查网络后重试。')}
+   finally{abort.current=null;setSending(false)}
+  })();
+ },[review,recoveryKey,user.id,avatar.id,setStore]);
+ useEffect(()=>{
+  if(!review||reviewRecoveryStarted.current)return;
+  let saved:{version?:number;userId?:string;ownerId?:string;productId?:string;productVersion?:string;avatarId?:number;question?:string;prompt?:string;attachment?:string;signature?:string;id?:string;context?:string;messages?:Message[];params?:{modelId:number;revision:number;id:string;context:string;messages:{role:'user'|'assistant';content:string}[]};startedAt?:number}|null=null;
+  try{saved=JSON.parse(sessionStorage.getItem(recoveryKey)||'null')}catch{sessionStorage.removeItem(recoveryKey)}
+  if(!saved)return;
+  if(saved.version!==1||saved.userId!==user.id||saved.ownerId!==review.owner.id||saved.productId!==review.product.id||saved.productVersion!==review.product.updatedAt||saved.avatarId!==avatar.id||!saved.question||!saved.prompt||!saved.signature||!saved.id||!saved.params?.id||Date.now()-(saved.startedAt||0)>24*60*60*1000){sessionStorage.removeItem(recoveryKey);return}
+  const currentQuote=serviceReviewTestQuote(latest.current,user,review.owner,review.product,saved.question);
+  if(!currentQuote||currentQuote.signature!==saved.signature){sessionStorage.removeItem(recoveryKey);setError('审核对象或模型配置已变化，未恢复旧回复。');return}
+  reviewRecoveryStarted.current=true;setMessages(saved.messages||[]);setInput('');setFile(null);setPending({question:saved.question,file:null,failed:false});setSending(true);setError('');setPhase('正在接回上次未完成的回复');
+  const interrupted=saved,controller=new AbortController();abort.current=controller;
+  void (async()=>{
+   try{
+    const result=await courseAIGateway<GrsaiResult>('review-ai-chat',interrupted.params!,controller.signal);
+    if(controller.signal.aborted)return;
+    let base=latest.current;const raw=localStorage.getItem(STORE_KEY);if(raw&&raw!==JSON.stringify(base))base=loadStore();
+    const alreadySettled=base.tokenUsage?.some(x=>x.id===interrupted.id);
+    const next=alreadySettled?base:settleServiceReviewTest(base,user,review.owner,review.product,interrupted.question!,interrupted.signature!,interrupted.id!,result);
+    if(next===base&&!alreadySettled)throw Error('回复已取回，但服务版本或安全规则已变化，无法保存审核用量。');
+    if(!alreadySettled)persistEditorStore(next,base);latest.current=next;setStore(next);
+    const points=next.tokenUsage?.find(x=>x.id===interrupted.id)?.points;
+    setMessages([...(interrupted.messages||[]),{role:'user',content:interrupted.question!,...(interrupted.attachment?{attachment:interrupted.attachment,prompt:interrupted.prompt}:{})},{role:'assistant',content:result.text,cost:points,seconds:(result.requestMs||0)/1000}]);
+    setPending(null);sessionStorage.removeItem(recoveryKey);
+   }catch(e){if(!controller.signal.aborted)setError(e instanceof Error?'刷新恢复失败：'+e.message:'刷新恢复失败，请检查网络后重试。')}
+   finally{abort.current=null;setSending(false)}
+  })();
+ },[review,recoveryKey,user.id,avatar.id,setStore]);
  useEffect(()=>{
   if(!sending)return;
   const start=performance.now();setElapsed(0);
@@ -94,8 +149,10 @@ export function AvatarTestDialog({store,user,avatar,setStore,onClose,review,conv
    if(!managed){setError('当前匹配的模型尚未同步到管理端网关，请联系管理员。');return}
    const history=messages.slice(-24).map(({role,content,prompt})=>({role,content:prompt||content}));
    while(history.length>=2&&history.reduce((n,m)=>n+m.content.length,0)+prompt.length>60000)history.splice(0,2);
+   const requestMessages=[...history,{role:'user' as const,content:prompt}],params={modelId:q.model.id,revision:managed.revision,id:authorization.id,context:system,messages:requestMessages};
+   if(recoveryKey)try{sessionStorage.setItem(recoveryKey,JSON.stringify({version:1,userId:user.id,avatarId:avatar.id,question,prompt,attachment:file?.name,authorization,context:system,messages,params,startedAt:Date.now()}))}catch{setError('浏览器无法暂存本轮恢复信息；若刷新页面，正在生成的回复可能无法自动接回。')}
    setPhase('模型正在生成回复');
-   const result=await courseAIGateway<GrsaiResult>('avatar-test-chat',{modelId:q.model.id,revision:managed.revision,id:authorization.id,context:system,messages:[...history,{role:'user',content:prompt}]},controller.signal);
+   const result=await courseAIGateway<GrsaiResult>('avatar-test-chat',params,controller.signal);
    if(controller.signal.aborted)return;
    setPhase('正在结算积分');
    let current=latest.current;
@@ -107,7 +164,7 @@ export function AvatarTestDialog({store,user,avatar,setStore,onClose,review,conv
    latest.current=next;setStore(next);
    const cost=current.personal[user.id].points-next.personal[user.id].points;
    setMessages(old=>[...old,{role:'user',content:question,attachment:file?.name,prompt:file?prompt:undefined},{role:'assistant',content:result.text,cost,seconds:(result.requestMs??(performance.now()-started))/1000}]);
-   completed=true;setPending(null);
+   completed=true;setPending(null);if(recoveryKey)sessionStorage.removeItem(recoveryKey);
   }catch(e){availableCache.current=null;if(!controller.signal.aborted)setError(e instanceof Error?e.message:'模型调用失败，本次未扣积分。')}
   finally{abort.current=null;setSending(false);if(!completed)setPending(old=>old?{...old,failed:true}:old)}
  }
@@ -133,8 +190,10 @@ export function AvatarTestDialog({store,user,avatar,setStore,onClose,review,conv
    const request=serviceReviewTestMessages(latest.current,q.entry,user,prompt,history,q.model.id);
    const context=request[0].content;
    if(context.length>24000)throw Error('服务配置超出测试上下文长度。');
+   const params={modelId:q.model.id,revision:managed.revision,id,context,messages:request.slice(1)};
+   try{sessionStorage.setItem(recoveryKey,JSON.stringify({version:1,userId:user.id,ownerId:review.owner.id,productId:review.product.id,productVersion:review.product.updatedAt,avatarId:avatar.id,question,prompt,attachment:file?.name,signature:q.signature,id,context,messages,params,startedAt:Date.now()}))}catch{setError('浏览器无法暂存本轮恢复信息；若刷新页面，正在生成的回复可能无法自动接回。')}
    setPhase('模型正在生成回复');
-   const result=await courseAIGateway<GrsaiResult>('review-ai-chat',{modelId:q.model.id,revision:managed.revision,id,context,messages:request.slice(1)},controller.signal);
+   const result=await courseAIGateway<GrsaiResult>('review-ai-chat',params,controller.signal);
    if(controller.signal.aborted)return;
    setPhase('正在记录平台用量');
    let current=latest.current;const raw=localStorage.getItem(STORE_KEY);if(raw&&raw!==JSON.stringify(current))current=loadStore();
@@ -143,7 +202,7 @@ export function AvatarTestDialog({store,user,avatar,setStore,onClose,review,conv
    persistEditorStore(next,current);latest.current=next;setStore(next);
    const points=next.tokenUsage?.find(x=>x.id===id)?.points;
    setMessages(old=>[...old,{role:'user',content:question,attachment:file?.name,prompt:file?prompt:undefined},{role:'assistant',content:result.text,cost:points,seconds:(result.requestMs??performance.now()-started)/1000}]);
-   completed=true;setPending(null);
+   completed=true;setPending(null);sessionStorage.removeItem(recoveryKey);
   }catch(e){availableCache.current=null;if(!controller.signal.aborted)setError(e instanceof Error?e.message:'测试失败，请稍后重试。')}
   finally{abort.current=null;setSending(false);if(!completed)setPending(old=>old?{...old,failed:true}:old)}
  }

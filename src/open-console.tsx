@@ -10,16 +10,16 @@ import {isFull} from './identity'
 
 type Props=Omit<ComponentProps<typeof OpenPlatformPanel>,'page'>&{page:string;go:(page:string)=>void}
 export function OpenConsole({store,user,setStore,page,go}:Props){
- const [mode,set]=useState('演示环境')
+ const [mode,set]=useState('本地验证环境')
  const legacy=page===pages[3]?'外部智能体与通道':page===pages[4]?'校园系统集成':'API与令牌'
  const allowed=canManageAdminPage(store,user,legacy)
- const env=mode==='原有工具'&&!allowed?'演示环境':mode
+ const env=mode==='原有工具'&&!allowed?'本地验证环境':mode
  const controls=<label className="oenv">{env==='服务端网关'?<Server/>:<FlaskConical/>}
   <select aria-label="切换环境" value={env} onChange={e=>set(e.target.value)}>
-   <option>演示环境</option><option>服务端网关</option>{allowed&&<option>原有工具</option>}
+   <option>本地验证环境</option><option>服务端网关</option>{allowed&&<option>原有工具</option>}
   </select>
  </label>
- if(env==='演示环境')return <Sandbox page={page} go={go} owner={user.id} controls={controls}/>
+ if(env==='本地验证环境')return <Sandbox page={page} go={go} owner={user.id} controls={controls}/>
  return <div className="odev">
   <div className="obar"><h1>{page}</h1>{controls}</div>
   {env==='原有工具'?<OpenPlatformPanel key={legacy} page={legacy} store={store} user={user} setStore={setStore}/>:

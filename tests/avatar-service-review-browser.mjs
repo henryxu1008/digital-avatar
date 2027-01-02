@@ -44,11 +44,11 @@ try{
  await dialog.getByLabel('提问 Token').fill('0');
  await dialog.getByLabel('回答 Token').fill('0');
  await dialog.getByRole('alert').getByText(/至少一项大于 0/).waitFor();
- await button(dialog,'恢复示例用量').click();
+ await button(dialog,'恢复默认用量').click();
  assert.equal(await dialog.getByLabel('提问 Token').inputValue(),'500');
  assert.equal(await dialog.getByLabel('回答 Token').inputValue(),'1000');
  await dialog.getByText('按目标收益反算倍数',{exact:true}).click();
- await dialog.getByLabel('本次示例期望收益（积分）').fill('0.05');
+ await dialog.getByLabel('目标收益测算（积分）').fill('0.05');
  await dialog.getByRole('button',{name:/应用 .* 倍/}).click();
  assert.ok(Number(await dialog.locator('.creator-pricing-income b').textContent())>=0.05);
  assert.equal(await button(dialog,'已应用建议倍数').isDisabled(),true);

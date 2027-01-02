@@ -22,14 +22,14 @@ try{
  await page.getByRole('button',{name:/新增问答/}).click();
  const dialog=page.getByRole('dialog',{name:'课程问答配置'});
  await dialog.getByLabel('问题',{exact:true}).fill('共享测试问题');
- await dialog.getByLabel('标准答案').fill('共享答案');
+ await dialog.locator('.course-qa-answer-editor[contenteditable="true"]').fill('共享答案');
  await dialog.getByRole('button',{name:'保存问答',exact:true}).click();
  await page.getByText('共享测试问题',{exact:true}).waitFor();
  await page.getByRole('button',{name:'班级专用'}).click();
  await page.getByLabel('问答所属班级').selectOption('2');
  await page.getByRole('button',{name:/新增问答/}).click();
  await dialog.getByLabel('问题',{exact:true}).fill('共享测试问题');
- await dialog.getByLabel('标准答案').fill('二班答案');
+ await dialog.locator('.course-qa-answer-editor[contenteditable="true"]').fill('二班答案');
  await dialog.getByRole('button',{name:'保存问答',exact:true}).click();
  await page.getByText('二班答案',{exact:true}).waitFor();
  await page.getByLabel('问答所属班级').selectOption('1');

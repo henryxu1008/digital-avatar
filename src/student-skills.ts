@@ -84,10 +84,10 @@ export function migrateDemoSkills(s:Store):Store{
  if(!u||u.role!=='学生端'||u.name!=='学生甲'||u.phone!=='19900000001'||u.orgId!=='O01'||!p||p.demoSkillFixturesV1||!p.avatars.some(a=>a.id===101&&a.name==='甲的学习伙伴'))return s;
  const stamp='2026-12-17T00:00:00.000Z',schema='{"type":"object"}';
  const samples:StudentSkill[]=[
- {id:'demo-skill-api-v1',name:'【演示】课程资料查询',description:'校内实验接口配置样例，仅校验参数',kind:'HTTPAPI',config:'GET /demo/course-materials',fields:[{name:'keyword',type:'string',required:true}],outputSchema:schema,avatarIds:[101],enabled:true,updatedAt:stamp},
- {id:'demo-skill-script-v1',name:'【演示】实验数据统计',description:'Python 脚本配置样例，不执行代码',kind:'script',backend:'Python',config:'def summarize(count):\n    return {"count": count}',fields:[{name:'count',type:'number',required:true}],outputSchema:schema,avatarIds:[],enabled:true,updatedAt:stamp},
- {id:'demo-skill-agent-v1',name:'【演示】学习问题分析',description:'调用本人学习伙伴的配置样例，尚未挂载',kind:'agent',config:'101',fields:[{name:'question',type:'string',required:true}],outputSchema:schema,avatarIds:[],enabled:true,updatedAt:stamp},
- {id:'demo-skill-disabled-v1',name:'【演示】实验报告整理',description:'已停用样例，保留分身关联但禁止调用',kind:'script',backend:'JavaScript',config:'return { summary: input.topic };',fields:[{name:'topic',type:'string',required:true}],outputSchema:schema,avatarIds:[101],enabled:false,updatedAt:stamp}
+ {id:'demo-skill-api-v1',name:'课程资料查询',description:'校内实验接口配置，仅校验参数',kind:'HTTPAPI',config:'GET /demo/course-materials',fields:[{name:'keyword',type:'string',required:true}],outputSchema:schema,avatarIds:[101],enabled:true,updatedAt:stamp},
+ {id:'demo-skill-script-v1',name:'实验数据统计',description:'Python 脚本配置，不执行代码',kind:'script',backend:'Python',config:'def summarize(count):\n    return {"count": count}',fields:[{name:'count',type:'number',required:true}],outputSchema:schema,avatarIds:[],enabled:true,updatedAt:stamp},
+ {id:'demo-skill-agent-v1',name:'学习问题分析',description:'调用本人学习伙伴的配置，尚未挂载',kind:'agent',config:'101',fields:[{name:'question',type:'string',required:true}],outputSchema:schema,avatarIds:[],enabled:true,updatedAt:stamp},
+ {id:'demo-skill-disabled-v1',name:'实验报告整理',description:'已停用参考，保留分身关联但禁止调用',kind:'script',backend:'JavaScript',config:'return { summary: input.topic };',fields:[{name:'topic',type:'string',required:true}],outputSchema:schema,avatarIds:[101],enabled:false,updatedAt:stamp}
  ];
  const existing=p.skills||[];
  return {...s,personal:{...s.personal,S001:{...p,demoSkillFixturesV1:true,skills:[...existing,...samples.filter(k=>!existing.some(x=>x.id===k.id||x.name===k.name))]}}};

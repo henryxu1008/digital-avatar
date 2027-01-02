@@ -2,7 +2,7 @@
 .shared-lead-inbox h2,.shared-lead-inbox .course-list-toolbar p{margin:0 0 5px}
 .shared-lead-inbox details{margin:12px 0;color:var(--ui-body);font-size:13px}
 .shared-lead-inbox summary{cursor:pointer}
-.shared-lead-list{display:grid;gap:10px;margin-top:14px}
+.shared-lead-list{display:grid;gap:10px;max-height:min(62dvh,680px);overflow-y:auto;overscroll-behavior:contain;margin-top:14px;padding:2px 5px 4px 1px}
 .shared-lead-row{display:flex;justify-content:space-between;align-items:flex-start;gap:14px;padding:14px;border:1px solid #e5e7ef;border-radius:10px;overflow-wrap:anywhere}
 .shared-lead-row small{display:block;color:#69738a;margin-top:4px}
 .shared-lead-row p{margin:8px 0 0;white-space:pre-wrap}

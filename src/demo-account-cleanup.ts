@@ -4,6 +4,7 @@ import {restoreVisitorRegistrationTimes} from './visitor-registration.ts';
 import {classTeacherIds} from './class-teachers.ts';
 
 const removedUsers=new Set(['A002','T002','S002','S003']);
+const development=import.meta.env?.DEV??true;
 const removedPrincipal=(id?:string)=>!!id&&(removedUsers.has(id)||id==='visitor:V002');
 
 /** Remove retired built-in demo identities and their private data. Keep shared resources and financial/audit history. */
@@ -12,9 +13,9 @@ export function pruneRetiredDemoAccounts(s:Store):Store{
  for(const id of removedUsers){delete personal[id];delete adminCredentials[id]}
  const communityWorks=s.communityWorks?.filter(w=>!removedPrincipal(w.ownerId));
  const workIds=new Set(communityWorks?.map(w=>w.id));
- const visitors=(s.visitorAccounts||[]).filter(v=>v.id!=='V002');
- if(!visitors.some(v=>v.id==='V001'))visitors.unshift({id:'V001',name:'访客小林',credential:demoVisitorCredential,status:'启用',createdAt:'2026-01-01T00:00:00.000Z',points:100,ledger:[{orderId:'opening:V001',amount:100,time:'2026-01-01T00:00:00.000Z'}]});
- const accounts=restoreVisitorRegistrationTimes(visitors.map(v=>v.id==='V001'&&!v.credential?{...v,credential:demoVisitorCredential}:v));
+ const visitors=(s.visitorAccounts||[]).filter(v=>v.id!=='V002'&&(development||!(v.id==='V001'&&v.credential?.email==='v001@demo.invalid')));
+ if(development&&!visitors.some(v=>v.id==='V001'))visitors.unshift({id:'V001',name:'访客小林',credential:demoVisitorCredential,status:'启用',createdAt:'2026-01-01T00:00:00.000Z',points:100,ledger:[{orderId:'opening:V001',amount:100,time:'2026-01-01T00:00:00.000Z'}]});
+ const accounts=restoreVisitorRegistrationTimes(development?visitors.map(v=>v.id==='V001'&&!v.credential?{...v,credential:demoVisitorCredential}:v):visitors);
  return {...s,
   users:s.users.filter(u=>!removedUsers.has(u.id)),personal,adminCredentials,visitorAccounts:accounts,
   classes:s.classes.map(c=>{const teacherIds=classTeacherIds(c).filter(id=>!removedUsers.has(id));return {...c,...(c.teacherIds!==undefined?{teacherIds}:{}),teacherId:teacherIds.length===1?teacherIds[0]:'',studentIds:c.studentIds.filter(id=>!removedUsers.has(id))}}),

@@ -42,7 +42,7 @@ function AvatarServiceList({store,user,avatar,onClose,commit,products,onEdit,onK
   <div className="modal-head"><div><h2>服务与审核</h2><p className="muted">关联分身 · {avatar.name}</p></div><button aria-label="关闭服务列表" onClick={onClose}>×</button></div>
   <p className="muted">每项公开服务独立审核。已发布服务可下架，待审核服务可撤回修改。</p>
   {products.length>4&&<div className="avatar-service-list-filters"><input aria-label="搜索服务" placeholder="搜索服务名称或分类" value={query} onChange={e=>setQuery(e.target.value)}/><select aria-label="筛选服务状态" value={status} onChange={e=>setStatus(e.target.value)}>{['全部','草稿','待审核','审核未通过','已发布','已下架'].map(s=><option key={s}>{s}</option>)}</select></div>}
-  <div className="avatar-service-list-items">{shown.map(p=>{
+  <div className="avatar-service-list-items" tabIndex={0} aria-label="分身服务列表">{shown.map(p=>{
    const removal=trainingRemovalIssue(store,user,p.id),issue=p.status==='已发布'?trainingPublishIssue(store,user,p,true):undefined;
    return <article key={p.id}><div className="avatar-service-list-title"><b>{p.name}</b><span>{issue?'暂停使用':p.status}</span></div>
     <p>{p.description||'暂无服务说明'}</p><small>{p.policy?.category||'未分类'} · {p.policy?pointRateLabel(p.policy):'请更新计费规则'}</small>

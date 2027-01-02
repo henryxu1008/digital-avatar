@@ -45,7 +45,7 @@
 .interaction-memory-panel{min-width:0;padding:18px;border:1px solid #e0e2ef;border-radius:16px;background:#fff}
 .interaction-memory-panel .course-list-toolbar{align-items:flex-start}
 .interaction-memory-panel .course-list-toolbar>div:first-child{max-width:640px}
-.interaction-memory-list{display:grid;gap:10px}
+.interaction-memory-list{display:grid;gap:10px;max-height:min(70dvh,760px);overflow-y:auto;overscroll-behavior:contain;padding:2px 5px 4px 1px}
 .interaction-memory-row{display:flex;align-items:flex-start;justify-content:space-between;gap:18px;padding:12px 14px;border:1px solid #e2e3ef;border-radius:12px;background:linear-gradient(110deg,#fff,#fcfbff)}
 .interaction-memory-main{min-width:0;flex:1;display:grid;gap:5px}
 .interaction-memory-heading{display:flex;align-items:center;justify-content:space-between;gap:14px}

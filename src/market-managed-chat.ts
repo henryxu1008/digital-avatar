@@ -46,7 +46,7 @@ export function initializeLocalDemoCatalog(store:Store):Promise<Record<string,st
 
 // The published model and price are validated again by the gateway.
 export async function requestPublishedMarketChat(model:Model,service:{id:string;version:string},identity:{visitorId:string}|{accountId:string},
- messages:GrsaiMessage[],signal:AbortSignal,store:Store):Promise<GrsaiResult>{
+ messages:GrsaiMessage[],signal:AbortSignal,store:Store,requestId:string=crypto.randomUUID()):Promise<GrsaiResult>{
  await initializeLocalDemoCatalog(store);
  const available=await courseAIAvailable(signal);
  const config=available.managed&&available.configs.find(c=>studentModelReady(model,c));
@@ -54,7 +54,7 @@ export async function requestPublishedMarketChat(model:Model,service:{id:string;
  const system=messages[0]?.role==='system'?messages[0].content:'你是教学助手。';
  const turns=messages.filter(m=>m.role!=='system');
  return courseAIGateway<GrsaiResult>('market-ai-chat',{
-  modelId:model.id,revision:config.revision,id:crypto.randomUUID(),serviceId:service.id,
+  modelId:model.id,revision:config.revision,id:requestId,serviceId:service.id,
   serviceVersion:service.version,...identity,context:system.slice(0,24000),messages:turns
  },signal);
 }

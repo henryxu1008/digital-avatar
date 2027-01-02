@@ -42,7 +42,7 @@ export function ServiceUsagePanel({store,principalId,mode='buyer',onSession,onBr
 
  return <section className="training-table">
   <h2>{t(mode==='seller'?'服务使用与收益':'服务计量与结算记录')}</h2>
-  <p className="muted">真实调用使用供应商返回的 Token，演示记录使用估算值。本人使用照常扣费，作者不获得自有收益。</p>
+  <p className="muted">调用用量优先采用供应商返回数据；无法获取时显示系统估算值。本人使用照常扣费，作者不获得自有收益。</p>
   {rows.length>0&&<><p className="muted">当前筛选 · 扣费 {total(filtered.map(x=>x.points))} 积分 · 作者收益 {total(filtered.map(x=>x.authorShare??0))} · 平台留存 {total(filtered.map(x=>x.platformRetained??0))}</p>
   <div className="course-filters"><input aria-label={t('搜索计量记录')} placeholder={t('服务、账号或会话编号')} value={query} onChange={e=>{setQuery(e.target.value);setPage(1)}}/>
   <select aria-label="使用类型" value={filter} onChange={e=>{setFilter(e.target.value);setPage(1)}}>{['全部','本人使用','他人使用'].map(v=><option key={v}>{v}</option>)}</select></div></>}
@@ -50,7 +50,7 @@ export function ServiceUsagePanel({store,principalId,mode='buyer',onSession,onBr
   {filtered.slice((current-1)*15,current*15).map(x=><tr key={x.id} ref={x.id===focusedId?focusedRow:undefined} tabIndex={x.id===focusedId?-1:undefined} className={x.id===focusedId?'service-usage-focused':undefined}>
    <td>{x.productName||x.productId}<small className="training-sub">{x.pricingMultiplier?'平台基础费率 · ':''}输入 {x.inputRate} / 输出 {x.outputRate} 积分 / 1000 Token{x.pricingMultiplier&&' · '+x.pricingMultiplier+' 倍'}</small><small className="training-sub">会话 {x.sessionId}</small><small className="training-sub">版本 {x.version}</small></td>
    {mode==='admin'&&<td>{name(x.buyerId)}<small className="training-sub">作者 · {name(x.ownerId)}</small></td>}
-   <td>{x.inputTokens} / {x.outputTokens}<small className="training-sub">{x.estimated?'演示估算':'供应商用量'}</small>{x.modelProvider&&<small className="training-sub">{x.modelProvider} · {x.modelName}</small>}{x.fallbackFrom&&<small className="training-sub">由 {x.fallbackFrom} 自动切换{x.fallbackReason&&' · '+x.fallbackReason}{x.requestMs!==undefined&&' · '+x.requestMs+' ms'}</small>}</td>
+   <td>{x.inputTokens} / {x.outputTokens}<small className="training-sub">{x.estimated?'系统估算':'供应商用量'}</small>{x.modelProvider&&<small className="training-sub">{x.modelProvider} · {x.modelName}</small>}{x.fallbackFrom&&<small className="training-sub">由 {x.fallbackFrom} 自动切换{x.fallbackReason&&' · '+x.fallbackReason}{x.requestMs!==undefined&&' · '+x.requestMs+' ms'}</small>}</td>
    <td>{x.points.toFixed(4)}{x.basePoints!==undefined&&<small className="training-sub">基础费 {x.basePoints.toFixed(4)}</small>}</td>
    <td>{x.authorShare===undefined?'历史记录':x.authorShare.toFixed(4)}</td><td>{x.platformRetained===undefined?'历史记录':x.platformRetained.toFixed(4)}{x.commissionRate!==undefined&&<small className="training-sub">抽成比例 {x.commissionRate}%{x.pricingMultiplier&&' · 仅对加价部分'}</small>}</td>
    <td>{new Date(x.time).toLocaleString(getLanguage()==='zh'?'zh-CN':'en-GB')}</td>

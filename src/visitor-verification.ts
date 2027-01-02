@@ -4,8 +4,9 @@ export function contactKind(value:string):'sms'|'email'|undefined{
  if(/^1[3-9]\d{9}$/.test(v))return 'sms';
  if(v.length<=254&&/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v))return 'email';
 }
-const endpoint=(import.meta.env.VITE_VERIFICATION_API_URL as string|undefined)||(!import.meta.env.DEV?'/api/verification':undefined);
-export const verificationIsDemo=!endpoint;
+const development=import.meta.env?.DEV??true;
+const endpoint=(import.meta.env?.VITE_VERIFICATION_API_URL as string|undefined)||(!development?'/api/verification':undefined);
+export const verificationIsDemo=development&&!endpoint;
 export async function smsVerificationAvailable(){
  if(!endpoint)return false;
  try{const response=await fetch(endpoint,{method:'POST',credentials:'same-origin',cache:'no-store',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'status'})});if(!response.ok)return false;const data=await response.json().catch(()=>({}));return data.smsEnabled===true}catch{return false}
@@ -14,6 +15,7 @@ export type VerificationChallenge={contact:string;expiresAt:number;resendAt:numb
 export async function sendVisitorCode(value:string):Promise<VerificationChallenge>{
  const contact=normalizeContact(value);
  if(!contactKind(contact))throw Error('请输入有效手机号或邮箱');
+ if(!endpoint&&!import.meta.env.DEV)throw Error('验证码服务暂未配置，请联系管理员。');
  if(endpoint){
   const response=await fetch(endpoint,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'send',contact})});
   const data=await response.json().catch(()=>({}));
@@ -37,5 +39,6 @@ export async function checkVisitorCode(challenge:VerificationChallenge|undefined
   const response=await fetch(endpoint,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'check',contact,code})});
   const data=await response.json().catch(()=>({}));
   if(!response.ok||!data.verified)throw Error(data.error||'验证码错误或已过期');
- }else if(code!==challenge.demoCode)throw Error('验证码错误');
+ }else if(import.meta.env.DEV){if(code!==challenge.demoCode)throw Error('验证码错误')}
+ else throw Error('验证码服务暂未配置，请联系管理员。');
 }

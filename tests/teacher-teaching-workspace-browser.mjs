@@ -44,7 +44,7 @@ try{
  const insightTool=tools.getByRole('button',{name:/^(暂无课程学习记录可分析|AI 学情分析)/});
  assert.equal(await insightTool.isEnabled(),true);
  await tools.getByRole('button',{name:/^AI 备课/}).click();
- const examples=wb.getByRole('region',{name:'AI 备课示例'});await examples.waitFor();
+ const examples=wb.getByRole('region',{name:'AI 备课指令'});await examples.waitFor();
  const selfStudyGuide=examples.getByRole('button',{name:/生成学生自学讲解/});
  assert.equal(await selfStudyGuide.isDisabled(),true);
  assert.match(await selfStudyGuide.getAttribute('title'),/先生成一份教学文档/);

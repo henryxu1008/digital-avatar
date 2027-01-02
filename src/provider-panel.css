@@ -8,7 +8,7 @@
 .vendor-scroll button{display:flex;align-items:center;gap:9px;text-align:left;width:100%;padding:10px 8px;margin:2px 0;background:transparent;border:0;border-radius:9px;font-size:13px;font-weight:500;color:#404863;overflow-wrap:anywhere}
 .vendor-scroll button:hover{background:#f7f7fb}
 .vendor-scroll button[aria-pressed=true]{background:#efedff;color:#5041bc;font-weight:650}
-.vendor-scroll small{margin-left:auto;font-variant-numeric:tabular-nums;color:#6c7690}
+.vendor-scroll small{margin-left:auto;flex:0 0 auto;white-space:nowrap;font-variant-numeric:tabular-nums;color:#6c7690}
 .vendor-scroll i{width:6px;height:6px;background:#24a276;border-radius:50%}
 .vendor-logo{display:inline-grid;place-items:center;flex:none;width:26px;height:26px;border-radius:8px;background:#e9e6ff;color:#5547c2;font-weight:700;font-size:12px}
 .vendor-logo{background:#fff;border:1px solid #e6e7ef;color:#383c56}

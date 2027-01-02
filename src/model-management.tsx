@@ -520,7 +520,7 @@ export function ModelManagement({store,user,setStore,notify}:{store:Store;user:U
  {filtered.slice((currentPage-1)*12,currentPage*12).map(m=><ModelCatalogRow key={m.id} model={m} check={checks[m.id]}
   onEdit={()=>edit(m)} onTest={()=>{testSnapshot.current=JSON.stringify(m);setTesting(m.id);
    setTestMode(configuredModel(m)?'text':m.mediaBilling?.protocol==='qwen-audio-tts'?'speech-synthesis':mediaTasks.find(t=>!!m.mediaBilling?.rates[t])!);
-   setQuestion(configuredModel(m)?'你好，请介绍一下你的能力。':'请生成一个简洁的教学示例。');setResult('');setKey('');setPreview(undefined)}}
+   setQuestion(configuredModel(m)?'你好，请介绍一下你的能力。':'请生成一段简洁的教学内容。');setResult('');setKey('');setPreview(undefined)}}
   onToggle={()=>toggle(m)} onDelete={()=>{setDeleting(m.id);setResult('')}}/>)}
  </tbody></table>
  {!filtered.length&&<p className="empty">{store.models.length?'没有符合筛选条件的模型。':'暂无模型，请新增模型。'}</p>}
@@ -581,7 +581,7 @@ export function ModelManagement({store,user,setStore,notify}:{store:Store;user:U
  <section className="model-test-input">
  <div className="model-test-section-title"><h3>测试配置</h3><p>选择能力并输入测试内容。</p></div>
  <div className="model-test-model"><small>当前模型</small><strong>{current.name}</strong><span>{current.provider}</span></div>
- {testModes.length>1?<label className="field">测试类型<select value={testMode} disabled={busy||testChanged} onChange={e=>{const mode=e.target.value as 'text'|MediaTask;setTestMode(mode);setQuestion(mode==='text'?'你好，请介绍一下你的能力。':'请生成一个简洁的教学示例。');setResult('');setTestResponse(undefined);setPreview(undefined);setKey('');setOtherKey(false)}}>
+ {testModes.length>1?<label className="field">测试类型<select value={testMode} disabled={busy||testChanged} onChange={e=>{const mode=e.target.value as 'text'|MediaTask;setTestMode(mode);setQuestion(mode==='text'?'你好，请介绍一下你的能力。':'请生成一段简洁的教学内容。');setResult('');setTestResponse(undefined);setPreview(undefined);setKey('');setOtherKey(false)}}>
  {configuredModel(current)&&<option value="text">文本对话</option>}
  {validMediaBilling(current,current.mediaBilling)&&mediaTasks.filter(t=>current.mediaBilling?.protocol==='qwen-audio-tts'?t==='speech-synthesis':!!current.mediaBilling?.rates[t]).map(t=><option key={t} value={t}>{mediaTaskLabels[t]}</option>)}
  </select></label>:<p className="muted">测试类型 · {testMode==='text'?'文本对话':mediaTaskLabels[testMode]}</p>}

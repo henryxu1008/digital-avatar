@@ -108,12 +108,12 @@ AI出题|AI Question Builder
 角色与权限|Roles & Permissions
 教学管理|Teaching Management
 有待发布修改|Unpublished changes
-请输入测试材料，或恢复测试示例。|Enter test material or restore the sample.
+请输入测试材料，或载入默认测试输入。|Enter test material or load the default test input.
 保存修改会保留草稿，发布后更新师生使用的版本。|Saving changes keeps the draft; publishing updates the version used by teachers and students.
 保存草稿可稍后继续编辑。|Save a draft to continue editing later.
 保存并返回|Save and Return
 保存草稿并返回|Save Draft and Return
-恢复测试示例|Restore Test Sample
+载入默认测试输入|Restore Test Sample
 已提供可编辑的测试材料。运行调试会调用模型，可能产生积分费用。|Editable test material is provided. Running a test calls the model and may use credits.
 删除已发布技能|Delete Published Skill
 删除草稿|Delete Draft
