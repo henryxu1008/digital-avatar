@@ -22,12 +22,13 @@ const current=`
  JOIN teaching.accounts a ON a.iss=c.iss AND a.id=q.actor AND a.enabled AND a.role='学生端'
  LEFT JOIN teaching.course_qa_requests r ON r.id=q.id AND r.revision=2
  WHERE q.revision=1 AND q.course_id=ANY($1::int[])`;
-type Issue={id:string;course_id:number;question:string;created_at:Date;turn_id:string;peer:string;handled_at:Date|null};
-export async function readQARequests(pool:Pool,actor:Actor,courseId:number,after?:string){
+type Issue={id:string;course_id:number;question:string;created_at:Date;turn_id:string;peer:string;handled_at:Date|null;faq_id:string|null;faq_version:number;faq_question:string;faq_answer:string|null};
+export async function readQARequests(pool:Pool,actor:Actor,courseId:number,after?:string,reply?:string){
  return inTransaction(pool,async c=>{
   await lockSchool(c,actor);
   const courses=await scope(c,actor,courseId),student=actor.role==='学生端';
   const ids=courses.map(x=>x.course_id);
+  if(reply&&!student)fail(404,'教学资源不存在。');
   await lockCourseActivity(c,ids);
   const canShare=!student&&!(await c.query(`SELECT FROM teaching.courses
    WHERE iss=$1 AND group_id=$2 AND term=$3 AND linked AND NOT (course_id=ANY($4::int[]))`,
@@ -35,15 +36,22 @@ export async function readQARequests(pool:Pool,actor:Actor,courseId:number,after
   // A random request UUID within this normalized question is sufficient
   // to count each learner once across the teacher's authorized sections.
   const {rows}=await c.query<Issue>(`WITH visible AS (
-   SELECT q.id,q.course_id,q.question,q.created_at,
+   SELECT q.id,q.course_id,q.question,q.normalized,q.created_at,
     CASE WHEN $2::text IS NOT NULL THEN q.turn_id END turn_id,r.created_at AS handled_at,
     min(q.id::text) OVER (PARTITION BY q.normalized,q.actor) AS peer
    ${current}
    AND (($2::text IS NOT NULL AND q.actor=$2 AND r.action IS DISTINCT FROM 'withdraw')
      OR ($2::text IS NULL AND r.id IS NULL))
-  ) SELECT * FROM visible WHERE $3::uuid IS NULL OR id>$3 ORDER BY id LIMIT 101`,[ids,student?actor.sub:null,after??null]);
+   AND ($4::uuid IS NULL OR q.id=$4)
+  ), page AS (SELECT * FROM visible WHERE $3::uuid IS NULL OR id>$3 ORDER BY id LIMIT 101)
+  SELECT p.*,f.id AS faq_id,f.version AS faq_version,f.question AS faq_question,
+   CASE WHEN $4::uuid IS NOT NULL THEN f.answer END AS faq_answer
+  FROM page p LEFT JOIN teaching.faqs f ON $5::boolean AND p.handled_at IS NOT NULL
+    AND f.course_id=p.course_id AND f.normalized=p.normalized AND f.enabled
+  ORDER BY p.id`,[ids,student?actor.sub:null,after??null,reply&&reply!=='summary'?reply:null,!!reply]);
   const items=rows.slice(0,100).map(q=>({
    id:q.id,courseId:q.course_id,question:q.question,createdAt:q.created_at.toISOString(),
+   ...(student&&q.faq_id?{published:{id:q.faq_id,version:q.faq_version,question:q.faq_question,...(q.faq_answer!=null?{answer:q.faq_answer}:{})}}:{}),
    ...(student?{turnId:q.turn_id,...(q.handled_at?{handledAt:q.handled_at.toISOString()}:{})}:{peer:q.peer})
   }));
   return {courseId,items,canShare,...(rows.length>100?{next:items.at(-1)!.id}:{})};

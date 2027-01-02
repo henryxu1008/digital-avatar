@@ -29,6 +29,7 @@ export type QARequestBody=z.infer<typeof qaRequestBody>;
 export const qaRequestPage=z.strictObject({courseId:version,canShare:z.boolean(),next:z.uuid().optional(),items:z.array(z.strictObject({
  id:z.uuid(),courseId:version,question:text(300),createdAt:z.iso.datetime(),peer:z.uuid().optional(),
  turnId:z.uuid().optional(),handledAt:z.iso.datetime().optional(),
+ published:z.strictObject({id:z.string().min(1),version,question:z.string().min(1),answer:z.string().optional()}).optional(),
 }))});
 export const editionBody=z.strictObject({
  id:z.union([z.string().regex(/^teacher-[a-z0-9-]{36}$/),z.literal('teaching-plan')]),expected:z.int().nonnegative(),remove:z.boolean(),

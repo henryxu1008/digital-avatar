@@ -30,6 +30,16 @@ export async function readOfficialLibraries(me:Me,signal:AbortSignal){
  });
 }
 
+// Material text displayed by a school admin must be resolved against the same
+// current server graph/revision that owns the original, not copied from a past catalog.
+export async function readOfficialText(me:Me,library:string,revision:number|undefined,id:string,signal:AbortSignal){
+ if(me.role!=='管理端'||revision===undefined)throw Error('官方知识库已更新，请重新打开。');
+ const {libraryId,scope,canEdit,model,entries}=await request(libraryPath+'/'+encodeURIComponent(library),libraryGraphSchema,me,signal);
+ const found=entries.find(row=>row.id===id);
+ if(libraryId!==library||scope!=='official'||!canEdit||model.revision!==revision||!found)throw Error('官方知识库已更新，请重新打开。');
+ return found;
+}
+
 export async function commitOfficial(before:Store,after:Store,original?:File,reindex?:true){
  const me=before.school;
  if(!me||!before.officialKnowledge||me!==after.school)throw Error('请等待校方资料加载后再操作。');

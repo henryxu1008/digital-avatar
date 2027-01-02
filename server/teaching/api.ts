@@ -227,9 +227,9 @@ export function createTeachingApp(pool:Pool,authenticate:Auth,publicOrigin:strin
   query:z.strictObject({after:z.string().max(128).optional(),revision:integer.optional()})},responses:response(directoryClassesSchema)}),
   async c=>c.json(directoryClassesSchema.parse(await directoryClasses(pool,c.get('actor'),c.req.valid('query'))),200));
  const qaPath='/courses/{courseId}/qa-requests' as const;
- app.openapi(createRoute({method:'get',path:qaPath,request:{headers,params:courseParams,query:z.object({after:z.uuid().optional()})},
+ app.openapi(createRoute({method:'get',path:qaPath,request:{headers,params:courseParams,query:z.object({after:z.uuid().optional(),reply:z.union([z.literal('summary'),z.uuid()]).optional()})},
   responses:response(qaRequestPage)}),async c=>c.json(qaRequestPage.parse(await readQARequests(pool,c.get('actor'),
-   c.req.valid('param').courseId,c.req.valid('query').after)),200));
+   c.req.valid('param').courseId,c.req.valid('query').after,c.req.valid('query').reply)),200));
  app.openapi(createRoute({method:'post',path:qaPath,request:{headers:write,params:courseParams,body:payload(qaRequestBody)},
   responses:response(editionReceipt)}),async c=>c.json(await saveQARequest(pool,c.get('actor'),c.req.valid('param').courseId,
    c.req.valid('header')['idempotency-key'],c.req.valid('json')),200));

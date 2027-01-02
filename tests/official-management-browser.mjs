@@ -1,12 +1,10 @@
-import {spawn} from 'node:child_process';
+import {startDemoServer} from './demo-vite.mjs';
 import {chromium} from 'playwright';
 import assert from 'node:assert/strict';
-const origin='http://127.0.0.1:4391';
-const server=spawn(process.execPath,['node_modules/vite/bin/vite.js','--host','127.0.0.1','--port','4391','--strictPort'],{stdio:'ignore'});
+const {origin,close}=await startDemoServer('official-management');
 let browser;
 try{
- for(let i=0;i<80;i++){try{if((await fetch(origin)).ok)break}catch{}await new Promise(r=>setTimeout(r,250))}
- browser=await chromium.launch();const page=await browser.newPage(),errors=[];page.on('pageerror',e=>errors.push(e.message));
+ browser=await chromium.launch({channel:process.env.DIGITAL_AVATAR_BROWSER_CHANNEL});const page=await browser.newPage(),errors=[];page.on('pageerror',e=>errors.push(e.message));
  await page.addInitScript(()=>{if(!sessionStorage.getItem('digital-avatar-session-v2'))sessionStorage.setItem('digital-avatar-session-v2','A001')});
  const route=(role,name)=>origin+'/#/'+encodeURIComponent(role)+'/'+encodeURIComponent(name);
  await page.goto(route('管理端','知识库治理'));
@@ -21,7 +19,7 @@ try{
  await dialog.getByLabel('正文').fill('税收原则包括公平原则和效率原则。');
  await dialog.getByRole('button',{name:'添加资料',exact:true}).click();
  await page.getByText('税收原则',{exact:true}).waitFor();
- await page.getByText('测试知识检索',{exact:true}).click();
+ await page.getByText('测试知识检索',{exact:true}).waitFor();
  await page.getByLabel('检索测试问题').fill('税收原则');
  await page.getByRole('button',{name:'开始检索',exact:true}).click();
  await page.getByText('税收原则包括公平原则和效率原则。').waitFor();
@@ -66,4 +64,4 @@ try{
  await dialog.waitFor({state:'hidden'});
  assert.deepEqual(errors,[]);
  console.log('Official knowledge and avatar management browser flow passed');
-}finally{await browser?.close();server.kill()}
+}finally{await browser?.close();await close()}
