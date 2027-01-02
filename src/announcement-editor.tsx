@@ -1,3 +1,5 @@
+import {useSchoolAnnouncements} from './school-announcements';
+import type {PublishInput} from '../shared/school-announcements';
 import {useEffect,useRef,useState} from 'react';
 import type {RefObject} from 'react';
 import type {Store,User} from './identity';
@@ -27,7 +29,7 @@ export function AnnouncementMediaView({item,file}:{item?:AnnouncementMedia;file?
   {kind==='video'&&<video src={url} controls playsInline preload="metadata" aria-label={name}/>}
  </div>;
 }
-type Draft={id?:string;title:string;content:string;audience:PlatformAnnouncement['audience'];status:PlatformAnnouncement['status'];media:AnnouncementMedia[]};
+type Draft={id?:string;version?:number;title:string;content:string;audience:PlatformAnnouncement['audience'];status:PlatformAnnouncement['status'];media:AnnouncementMedia[]};
 type Props={store:Store;user:User;setStore:(s:Store)=>void;notify:(s:string)=>void;leaveGuard?:RefObject<(()=>boolean)|null>};
 const blank=():Draft=>({title:'',content:'',audience:'全部',status:'草稿',media:[]});
 function Icon({kind}:{kind:'notice'|'image'|'search'|'preview'}){
@@ -55,8 +57,9 @@ function FileMark({name}:{name:string}){
  const kind=announcementMediaKind(name);
  return <span className="announcement-file-mark" aria-hidden="true">{kind==='audio'?'音频':kind==='video'?'视频':'图片'}</span>;
 }
-function Editor({initial,viewOnly,store,user,onClose,onSaved,leaveGuard}:{initial:Draft;viewOnly:boolean;store:Store;user:User;onClose:()=>void;onSaved:(s:Store,msg:string)=>void;leaveGuard?:Props['leaveGuard']}){
+function Editor({initial,viewOnly,store,user,onClose,onSaved,onSchoolSave,leaveGuard}:{onSchoolSave?:(body:PublishInput)=>Promise<void>;initial:Draft;viewOnly:boolean;store:Store;user:User;onClose:()=>void;onSaved:(s:Store,msg:string)=>void;leaveGuard?:Props['leaveGuard']}){
  const [draft,setDraft]=useState(initial),[files,setFiles]=useState<File[]>([]),[busy,setBusy]=useState(false),[error,setError]=useState(''),[confirmClose,setConfirmClose]=useState(false),[view,setView]=useState(viewOnly),[mobilePreview,setMobilePreview]=useState(false);
+ const issued=useRef<string>(initial.id||crypto.randomUUID());
  const baseline=useRef(JSON.stringify(initial)),dirty=JSON.stringify(draft)!==baseline.current||files.length>0;
  function close(){if(busy)return;if(dirty){setConfirmClose(true);return}onClose()}
  const dialog=useDialogKeyboard(true,()=>{if(confirmClose)setConfirmClose(false);else close()});
@@ -77,6 +80,8 @@ function Editor({initial,viewOnly,store,user,onClose,onSaved,leaveGuard}:{initia
   if(!draft.title.trim()||status!=='草稿'&&!draft.content.trim()){setError(status==='草稿'?'请填写公告标题。':'请填写公告标题和内容。');return}
   setBusy(true);setError('');const added:AnnouncementMedia[]=[];
   try{
+   if(onSchoolSave){if(files.length||draft.media.length)throw Error('校园公告当前仅支持文字。');
+    await onSchoolSave({id:issued.current,expectedVersion:initial.version??0,title:draft.title,content:draft.content,audience:draft.audience,status});return}
    for(const f of files)added.push(await saveAnnouncementMedia(f));
    const next=saveAnnouncement(store,user,{...draft,status,media:[...draft.media,...added]});
    if(next===store)throw Error('公告未保存，请检查权限和内容。');
@@ -97,13 +102,13 @@ function Editor({initial,viewOnly,store,user,onClose,onSaved,leaveGuard}:{initia
      <section><h3>公告内容</h3><label className="field">公告标题<input maxLength={100} value={draft.title} placeholder="例如：课程服务更新说明" onChange={e=>setDraft({...draft,title:e.target.value})}/></label>
       <label className="field">公告内容<textarea maxLength={5000} rows={6} value={draft.content} placeholder="说明更新内容、影响范围和需要师生注意的事项" onChange={e=>setDraft({...draft,content:e.target.value})}/></label>
       <small className="announcement-count">{draft.content.length} / 5000 字</small></section>
-     <section><h3>媒体附件 <small>{count} / 3</small></h3>
+     {onSchoolSave?<section><h3>媒体附件</h3><p>校园公告当前只发布文字；不上传本机附件。</p></section>:<section><h3>媒体附件 <small>{count} / 3</small></h3>
       <label className={'announcement-upload-zone'+(count>=3?' full':'')}><Icon kind="image"/><span><b>选择图片、音频或视频</b><small>最多 3 个文件，每个不超过 10 MB</small></span>
        <input type="file" aria-label="图片、音频或视频" accept=".png,.jpg,.jpeg,.gif,.webp,.mp3,.wav,.m4a,.ogg,.mp4,.webm,.mov" multiple disabled={busy||count>=3} onChange={e=>{add(e.target.files);e.target.value=''}}/>
       </label>
       {draft.media.map(m=><div className="announcement-file" key={m.id}><FileMark name={m.name}/><span>{m.name}<small>{(m.size/1048576).toFixed(2)} MB</small></span><button aria-label={'移除 '+m.name} disabled={busy} onClick={()=>setDraft({...draft,media:draft.media.filter(x=>x.id!==m.id)})}>移除</button></div>)}
       {files.map((f,i)=><div className="announcement-file" key={i}><FileMark name={f.name}/><span>{f.name}<small>{(f.size/1048576).toFixed(2)} MB · 待保存</small></span><button aria-label={'移除 '+f.name} disabled={busy} onClick={()=>setFiles(files.filter((_,n)=>n!==i))}>移除</button></div>)}
-     </section>
+     </section>}
      <section><h3>发布设置</h3><label className="field">发布范围<select value={draft.audience} onChange={e=>setDraft({...draft,audience:e.target.value as Draft['audience']})}>{['全部','学生端','教师端'].map(x=><option key={x}>{x}</option>)}</select></label><small>{draft.status==='已发布'?'保存后将立即更新所选角色看到的公告。':'发布后将在所选角色的消息通知中展示。'}</small></section>
     </div>}
     <div className={'announcement-preview-wrap'+(!view&&!mobilePreview?' desktop-preview':'')}><Preview draft={draft} files={files}/></div>
@@ -128,25 +133,33 @@ function StatusConfirm({announcement,status,onCancel,onConfirm}:{announcement:Pl
 export function AnnouncementsPanel({store,user,setStore,notify,leaveGuard}:Props){
  const [editor,setEditor]=useState<{draft:Draft;view:boolean}|null>(null),[filter,setFilter]=useState('全部'),[query,setQuery]=useState('');
  const [action,setAction]=useState<{item:PlatformAnnouncement;status:'已发布'|'已停用'|'删除'}|null>(null);
- const rows=announcementsFor(store,user),shown=rows.filter(a=>(filter==='全部'||a.status===filter)&&[a.title,a.content].join(' ').toLowerCase().includes(query.trim().toLowerCase()));
- function open(a?:PlatformAnnouncement,view=false){setEditor({draft:a?{...a,media:a.media||[]}:blank(),view})}
+ const board=useSchoolAnnouncements(store.school),last=useRef<{shape:string;requestId:string}|undefined>(undefined),busy=useRef(false);
+ const rows=store.school?board.rows:announcementsFor(store,user),shown=rows.filter(a=>(filter==='全部'||a.status===filter)&&[a.title,a.content].join(' ').toLowerCase().includes(query.trim().toLowerCase()));
+ function open(a?:PlatformAnnouncement,view=false){setEditor({draft:a?{...a,version:Number(a.readRevision)||undefined,media:a.media||[]}:blank(),view})}
  function commit(next:Store){
   persistEditorStore(next,store);setStore(next);
   const remaining=new Set((next.platformAnnouncements||[]).flatMap(a=>(a.media||[]).map(m=>m.id)));
   for(const a of store.platformAnnouncements||[])for(const m of a.media||[])if(!remaining.has(m.id))void removeAnnouncementMedia(m.id).catch(()=>{});
  }
- function confirm(){
-  if(!action)return;
+ async function saveSchool(body:PublishInput){
+  const shape=JSON.stringify(body);if(last.current?.shape!==shape)last.current={shape,requestId:crypto.randomUUID()};
+  await board.save(last.current.requestId,body);last.current=undefined;
+ }
+ async function confirm(){
+  if(!action||busy.current)return;
+  if(store.school){busy.current=true;try{await saveSchool({id:action.item.id,expectedVersion:Number(action.item.readRevision),title:action.item.title,content:action.item.content,audience:action.item.audience,status:action.status});setAction(null);notify('公告状态已更新')}
+   catch(e){notify(e instanceof Error?e.message:'未确认公告状态，请刷新');await board.refresh();setAction(null)}finally{busy.current=false}return}
   const next=action.status==='删除'?deleteAnnouncementDraft(store,user,action.item.id):saveAnnouncement(store,user,{...action.item,status:action.status});
   if(next===store){notify('请检查公告内容及权限');setAction(null);return}
   try{commit(next)}catch(e){notify(e instanceof Error?e.message:'保存失败');return}
   notify(action.status==='已发布'?'公告已发布':action.status==='删除'?'草稿已删除':'公告已停用');setAction(null);
  }
  return <section className="announcement-panel">
-  <div className="announcement-toolbar"><div className="announcement-title"><div className="announcement-heading-icon"><Icon kind="notice"/></div><div><h2>公告列表 <span>{rows.length}</span></h2><p>发布版本更新，师生可在消息通知中查看。</p></div></div><button className="primary" onClick={()=>open()}>＋ 新增公告</button></div>
+  <div className="announcement-toolbar"><div className="announcement-title"><div className="announcement-heading-icon"><Icon kind="notice"/></div><div><h2>公告列表 <span>{store.school?(board.ready?board.total:'—'):rows.length}</span></h2><p>{store.school?(board.enabled?'发布本校文字公告。受众按当前学校身份核对，停用后不再推送。':'本校尚未接入版本公告发布和已读回执；本机演示公告不会向师生发布。'):'发布版本更新，师生可在消息通知中查看。'}</p></div></div><button className="primary" disabled={!!store.school&&!board.ready} onClick={()=>open()}>＋ 新增公告</button></div>
   <div className="announcement-filters"><div className="announcement-tabs" aria-label="公告状态">{['全部','草稿','已发布','已停用'].map(s=><button key={s} aria-pressed={filter===s} onClick={()=>setFilter(s)}>{s}</button>)}</div>
    <label className="announcement-search"><Icon kind="search"/><input aria-label="搜索公告" placeholder="搜索标题或内容" value={query} onChange={e=>setQuery(e.target.value)}/></label></div>
-  {!shown.length?<div className="announcement-empty"><div className="announcement-empty-icon"><Icon kind="notice"/></div><b>{rows.length?'暂无匹配公告':'暂无公告'}</b><p>{rows.length?'试试其他关键词或状态。':'新增公告后，可附加图片、音频或视频。'}</p>
+  {board.enabled&&<p>{board.pending&&<span role="status">正在读取本校公告… </span>}{board.error&&<span role="alert">{board.error} </span>}<button onClick={()=>void board.refresh()}>刷新公告</button>{board.total>100&&<><button disabled={board.page===1} onClick={()=>board.changePage(board.page-1)}>上一页</button>{board.page}/{Math.ceil(board.total/100)}<button disabled={board.page*100>=board.total} onClick={()=>board.changePage(board.page+1)}>下一页</button></>}</p>}
+  {(!board.enabled||board.ready||shown.length>0)&&(!shown.length?<div className="announcement-empty"><div className="announcement-empty-icon"><Icon kind="notice"/></div><b>{store.school&&!board.enabled?'正式公告暂不可用，不显示演示记录。':rows.length?'暂无匹配公告':'暂无公告'}</b><p>{rows.length?'试试其他关键词或状态。':store.school?(board.enabled?'没有可显示的本校文字公告。':''):'新增公告后，可附加图片、音频或视频。'}</p>
    {(query||filter!=='全部')&&<button onClick={()=>{setQuery('');setFilter('全部')}}>清除筛选</button>}</div>:
    <div className="announcement-list">{shown.map(a=><article key={a.id} className="announcement-row">
     <div className="announcement-row-content"><div className="announcement-row-heading"><h3>{a.title}</h3><span className={'announcement-badge status-'+(a.status==='已发布'?'published':a.status==='草稿'?'draft':'off')}>{a.status}</span></div>
@@ -158,8 +171,8 @@ export function AnnouncementsPanel({store,user,setStore,notify,leaveGuard}:Props
     <div className="announcement-actions"><button onClick={()=>open(a,true)}>查看</button><button className="announcement-edit" onClick={()=>open(a)}>编辑</button>
      {a.status==='草稿'&&<button onClick={()=>setAction({item:a,status:'删除'})}>删除草稿</button>}
      <button disabled={!a.content.trim()} title={!a.content.trim()?'请先编辑并填写公告内容':undefined} onClick={()=>setAction({item:a,status:a.status==='已发布'?'已停用':'已发布'})}>{a.status==='已发布'?'停用':a.status==='已停用'?'重新发布':'发布'}</button></div>
-   </article>)}</div>}
-  {editor&&<Editor initial={editor.draft} viewOnly={editor.view} store={store} user={user} leaveGuard={leaveGuard} onClose={()=>setEditor(null)} onSaved={(next,msg)=>{commit(next);setEditor(null);notify(msg)}}/>}
+   </article>)}</div>)}
+  {editor&&<Editor onSchoolSave={store.school?async body=>{await saveSchool(body);setEditor(null);notify(body.status==='已发布'?'公告已发布':'公告已保存')}:undefined} initial={editor.draft} viewOnly={editor.view} store={store} user={user} leaveGuard={leaveGuard} onClose={()=>setEditor(null)} onSaved={(next,msg)=>{commit(next);setEditor(null);notify(msg)}}/>}
   {action&&<StatusConfirm announcement={action.item} status={action.status} onCancel={()=>setAction(null)} onConfirm={confirm}/>}
  </section>;
 }

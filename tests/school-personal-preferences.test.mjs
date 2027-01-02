@@ -1,0 +1,30 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {randomUUID} from 'node:crypto';
+import {teachingTestServer} from './teaching-test-server.mjs';
+
+test('formal language belongs to the active signed school identity across restart, retries and concurrent devices',async t=>{
+ const server=await teachingTestServer(t,{browser:false,experiments:true});
+ const {request,pool}=server,path='/me/preferences',call=(account,options)=>request(account,path,options);
+ assert.equal((await request('T001','/me?workspace=upstream')).data.personalLanguage,true);
+ assert.deepEqual((await call('S001')).data,{language:null,revision:0});
+ const key=randomUUID(),body={expectedRevision:0,language:'en'};
+ const saved=await call('S001',{key,body});assert.equal(saved.status,200);assert.deepEqual(saved.data,{language:'en',revision:1});
+ assert.deepEqual((await call('S001',{key,body})).data,saved.data);
+ assert.equal((await call('S001',{key,body:{...body,language:'zh'}})).status,409);
+ assert.deepEqual((await call('T001')).data,{language:null,revision:0});
+ assert.deepEqual((await call('A001',{overrides:{permissions:['open:manage']}})).data,{language:null,revision:0});
+ assert.equal((await call('S001',{body:{...body,userId:'T001'}})).status,400);
+ assert.equal((await call('T001',{headers:{'x-teaching-actor':encodeURIComponent(JSON.stringify([server.env.SKILL_SESSION_ISSUER,'S001','学生端']))}})).status,403);
+ const competing=await Promise.all(['en','zh'].map(language=>call('S001',{body:{language,expectedRevision:1}})));
+ assert.deepEqual(competing.map(r=>r.status).sort(),[200,409]);
+ const winner=competing.find(r=>r.status===200).data;
+ assert.equal(winner.revision,2);
+ await server.restart();assert.deepEqual((await call('S001')).data,winner);
+ assert.equal((await call('S001',{key,body})).status,409);
+ assert.deepEqual((await call('T001')).data,{language:null,revision:0});
+ assert.equal((await call('S999')).status,404);
+ await pool.query("INSERT INTO teaching.school_holds(iss,target,active,ticket) VALUES ($1,'S001',true,'pref-local-hold')",[server.env.SKILL_SESSION_ISSUER]);
+ assert.equal((await call('S001')).status,403);
+ assert.equal((await call('S001',{body:{expectedRevision:2,language:'en'}})).status,403);
+});

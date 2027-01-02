@@ -26,7 +26,8 @@ export class TeachingError extends Error{
 
 export async function request<T>(path:string,schema:{parse:(data:unknown)=>T},me?:Me,
  signal?:AbortSignal,write?:{id:string;command:Command|LibraryCommand|AvatarCommand|ResourceCommand|ResourceReviewCommand|StudioArchiveCommand|
-  {kind:'teacherTask';body:import('../../shared/teacher-tasks.ts').TeacherTaskInput}|{kind:'schoolTool';body:import('../../shared/school-tools.ts').ToolInput}|{kind:'selfExperiment';body:import('../../shared/self-experiment-api.ts').SelfInput}|
+  {kind:'publishNotice';body:import('../../shared/school-announcements.ts').PublishInput}|{kind:'noticeRead';body:import('../../shared/school-announcements.ts').MarkNotices}|
+  {kind:'personalLanguage';body:import('../../shared/school-preferences.ts').PreferenceInput}|{kind:'teacherTask';body:import('../../shared/teacher-tasks.ts').TeacherTaskInput}|{kind:'schoolTool';body:import('../../shared/school-tools.ts').ToolInput}|{kind:'selfExperiment';body:import('../../shared/self-experiment-api.ts').SelfInput}|
   {kind:'schoolMcpCall';body:import('../../shared/school-mcp-call.ts').SchoolMcpCall}|{kind:'studioNote';body:import('../../shared/resource-api.ts').StudioNoteInput}|
   {kind:'teacherStudioKnowledge';body:import('../../shared/resource-api.ts').TeacherStudioKnowledgeInput}|
   {kind:'qaRequest';body:import('../../shared/teaching-editions.ts').QARequestBody}|
