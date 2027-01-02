@@ -27,7 +27,7 @@ try{
  const tasks=cap.getByRole('group',{name:'模型用途'});
  await tasks.getByLabel(/图片生成/).check();await tasks.getByLabel(/对话与理解/).uncheck();
  await modelDialog.getByLabel('媒体接口协议').selectOption('openai-image');
- await modelDialog.getByLabel('媒体接口基础地址').fill('https://images.example/v1');await modelDialog.getByRole('tab',{name:'计费设置'}).click();await modelDialog.getByLabel('图片生成（积分 / 张）').fill('2');await btn('保存模型').click();
+ await modelDialog.getByLabel('媒体接口基础地址').fill('https://images.example/v1');await modelDialog.getByRole('tab',{name:'计费设置'}).click();await modelDialog.getByLabel('平台积分费率（积分 / 张）').fill('2');await btn('保存模型').click();
  const imageRow=p.getByRole('row').filter({hasText:'image-model'});await imageRow.getByText('已启用').waitFor();assert.equal(await imageRow.getByRole('button',{name:'测试'}).count(),1);
  await p.goto(origin+'/#/'+encodeURIComponent('管理端')+'/'+encodeURIComponent('场景路由'));
  await p.getByLabel('全自动选模').uncheck();

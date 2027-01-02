@@ -27,17 +27,19 @@ export function memoryModels({credential,callModel,env,fetcher,onModel}){
    const res=await fetcher(p.endpoint+(vector?'/embeddings':'/rerank'),{
     method:'POST',redirect:'error',signal:AbortSignal.timeout(25000),
     headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},
-    body:JSON.stringify(vector?{model,input:data}:{model,query:data.query,documents:data.documents,top_n:data.documents.length})
+   body:JSON.stringify(vector?{model,input:data}:{model,query:data.query,documents:data.documents,top_n:data.documents.length})
    });
    if(!res.ok)throw Error();
    result=await res.json();
   }catch{fail(502,vector?'向量模型调用失败，请核对供应商协议和模型权限':'重排序调用失败，请检查接口或关闭重排序')}
   if(vector){
-   const v=result?.data?.[0]?.embedding;
-   if(!Array.isArray(v)||!v.length||v.length>16384||!v.every(Number.isFinite))fail(502,'无效向量');
-   const norm=Math.hypot(...v);
-   if(!Number.isFinite(norm)||!norm)fail(502,'无效向量范数');
-   return v.map(x=>x/norm);
+   const batch=Array.isArray(data),rows=result?.data;
+   if(!Array.isArray(rows)||rows.length!==(batch?data.length:1))fail(502,'无效向量');
+   const ordered=rows.slice().sort((a,b)=>(Number.isInteger(a?.index)?a.index:0)-(Number.isInteger(b?.index)?b.index:0));
+   const vectors=ordered.map(row=>row?.embedding);
+   if(vectors.some(v=>!Array.isArray(v)||!v.length||v.length>16384||!v.every(Number.isFinite)))fail(502,'无效向量');
+   const normalized=vectors.map(v=>{const norm=Math.hypot(...v);if(!Number.isFinite(norm)||!norm)fail(502,'无效向量范数');return v.map(x=>x/norm)});
+   return batch?normalized:normalized[0];
   }
   const rows=result?.results;
   if(!Array.isArray(rows)||rows.length!==data.documents.length||

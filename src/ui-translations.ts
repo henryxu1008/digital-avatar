@@ -726,6 +726,9 @@ JPG、PNG、WebP，最大 5 MB，自动居中裁剪。|JPG, PNG or WebP, up to 5
 请选择|Please Select
 请选择课程|Select a course
 请选择班级|Select a class
+先选择课程|Select a course first
+选择课程|Select course
+按班级筛选|Filter by class
 请选择文件|Select a file
 请选择聊天对象|Select a chat target
 搜索课程|Search Courses
@@ -2709,4 +2712,133 @@ STUDIO 创作|Studio Creation
 继续批阅|Continue reviewing
 记忆未保存，请检查是否与已有记录重复。|Memory not saved. Check whether it duplicates an existing record.
 请先选择要关联的个人分身。|Select the personal avatar to link first.
+关闭图片预览|Close image preview
+点击放大|Click to enlarge
+准备生成学习图片|Preparing to generate study image
+图片生成失败|Image generation failed
+正在生成学习图片…|Generating study image…
+· 学生任务人次|· student task instances
+当前课程与班级范围|Current course and class scope
+当前课程范围|Current course scope
+所选班级暂无关联项目|No projects are linked to the selected class.
+所选班级暂无实验安排|No experiment assignments for the selected class.
+所选班级暂无实验成果|No experiment results for the selected class.
+暂无实验记录|No experiment records yet.
+没有匹配的成果记录|No matching result records.
+生成图片|Generate image
+OCR 识别模型|OCR model
+PDF 扫描页识别|Scanned PDF page recognition
+· 本次预估|· estimated for this request
+。添加后会保留来源记录。|Source information will be retained after adding.
+原始 PDF 保留在本机浏览器；只有需要识别的页面图片会发送给管理端配置的模型，密钥由平台服务端保管。识别文本暂存在本页，确认添加后才进入知识库。|The original PDF stays in your browser. Only scanned page images that need recognition are sent to the model configured by the administrator; the platform server keeps the API key. Recognized text stays on this page until you confirm adding it to the knowledge base.
+已识别|Recognized
+当前没有已启用、支持图片输入且已设置积分费率的视觉模型。请先在模型管理中配置。|No enabled vision model with image input and a credit rate is available. Configure one in Model Management first.
+我确认将扫描页图片发送给管理端配置的模型进行识别。|I confirm that scanned page images will be sent to the model configured by the administrator for recognition.
+扫描 PDF 文字识别|Scanned PDF text recognition
+扫描 PDF 识别|Scanned PDF recognition
+扫描页识别完成，请确认识别文本后再添加资料。|Scanned page recognition is complete. Review the recognized text before adding the material.
+按标题或相似短语命中。|Matched by title or similar phrase.
+按模型实际 Token 用量扣积分：输入|Credits are charged by actual model token usage: input
+查看并校正识别文本（|Review and correct recognized text (
+正在检查页面文字…|Checking page text…
+此处展示本地文本与近似短语匹配；个人分身对话在本地未命中时，还会尝试管理员配置的语义向量检索。|This shows local text and similar-phrase matches. If a personal avatar conversation has no local match, it also tries semantic vector search configured by the administrator.
+积分 / 1000 Token。|credits per 1,000 tokens.
+积分，实际按用量结算|credits, charged by actual usage
+纯图片 PDF 可逐页识别。结果会先展示供你校正，再随资料加入知识库。|Image-only PDFs can be recognized page by page. Review and correct the results before adding them to the knowledge base with the material.
+续识别|Continue recognition
+识别中…|Recognizing…
+识别扫描页|Recognize scanned pages
+识别模型|Recognition model
+选择可用的学习资料，添加到当前知识库。|Select available learning materials to add to this knowledge base.
+页）| pages)
+图片已生成并结算，但课程资料版本或会话授权已变化，图片没有加入课程会话。|The image was generated and charged, but the course material version or session authorization changed. The image was not added to the course conversation.
+图片要求未通过当前安全规则，请调整后重试。|The image request did not pass the current safety checks. Please revise it and try again.
+课程图片已加入当前会话。|The course image was added to the current conversation.
+课程模式只允许生成与当前课程资料相关的图片。所选资料没有找到这项图片内容的依据；请改成课程内主题，或切换到“自由对话”生成其他主题。|Course mode only allows images related to the current course materials. The selected materials do not support this image request. Choose a course-related topic or switch to “Free conversation” to generate another topic.
+课程模式生成图片需要选择有效的课程资料，并填写图片要求。|To generate an image in course mode, select valid course materials and describe the image.
+课程资料已匹配，正在生成图片…|Course materials matched. Generating image…
+重新尝试生成图片|Try generating the image again
+互动对象|Interaction participant
+互动次数|Interactions
+关闭记忆正文|Close memory content
+分身|Avatar
+删除原因|Reason for deletion
+删除后该记忆不再召回，原始会话记录不受影响；本次操作会写入治理审计。|After deletion, this memory will no longer be recalled. Original conversation records are unaffected. This action will be recorded in the governance audit.
+删除记忆|Delete memory
+发布者与智能体|Publisher and agent
+学生分身记忆|Student avatar memory
+完整记忆内容|Full memory content
+官方分身记忆|Official avatar memory
+对象：「|Participant: “
+搜索标题、对象或内容|Search titles, participants, or content
+教师分身记忆|Teacher avatar memory
+无法打开该记忆，请确认管理权限和发布状态|Unable to open this memory. Check your management access and publication status.
+暂无互动记忆|No interaction memories yet.
+暂无官方互动记忆|No official interaction memories yet.
+更正原因|Correction reason
+查看已自动记录审计。只有更正内容时才需要填写更正原因。|View the automatically recorded audit. Enter a correction reason only when changing the content.
+治理官方分身|Manage official avatar memories
+治理资源广场分身|Manage Resource Plaza avatar memories
+点击“查看”直接打开正文；更正或删除会记录治理原因和审计。|Select “View” to open the full content. Corrections and deletions record the reason and an audit entry.
+记忆正文|Memory content
+该分身已不再发布到资源广场|This avatar is no longer published in the Resource Plaza.
+该官方分身服务已不存在|This official avatar service no longer exists.
+请先选择已发布分身|Select a published avatar first.
+请先选择已发布官方分身|Select a published official avatar first.
+资源广场智能体类型|Resource Plaza agent type
+资源广场智能体记忆治理|Resource Plaza agent memory governance
+选择已发布|Select published
+选择已发布官方分身|Select a published official avatar
+1 元 =|CNY 1 =
+50% 表示在供应商成本上加价 50%。平台兑换比例：|50% means a 50% markup on provider cost. Platform conversion rate:
+例如 50|For example, 50
+供应商成本（元 /|Provider cost (CNY / 
+填写供应商单价|Enter the provider's unit price
+填写供应商的人民币单价，平台按兑换比例和溢价自动计算扣分；也可以只填写手动积分费率。|Enter the provider price in CNY. The platform calculates credits using the conversion rate and markup, or you can enter a credit rate manually.
+媒体成本与积分定价|Media cost and credit pricing
+平台兑换比例尚未读取，请稍后再填。|The platform conversion rate has not loaded yet. Please try again shortly.
+平台溢价（%）|Platform markup (%)
+平台积分费率（积分 /|Platform credit rate (credits / 
+成本 ×（1 + 溢价）× 平台兑换比例|Cost × (1 + markup) × platform conversion rate
+成本或溢价格式无效，请检查后自动计算。|The cost or markup format is invalid. Check the values to calculate automatically.
+自动扣费|Automatic billing
+读取中…|Loading…
+查看记忆|View memory
+启用官方分身互动记忆|Enable official avatar interaction memories
+开启后自动整理该官方分身与各互动对象的交流摘要，并在同一对象的后续会话中召回；不同对象的记忆相互隔离。关闭后停止新增与召回，已有记录仍可在记忆治理中查看和删除。|When enabled, interaction summaries are automatically organized and recalled in future conversations with the same person. Memories are isolated by participant. Turning this off stops new memories and recall; existing records remain available in memory governance for review and deletion.
+个请求| requests
+个请求，范围 1–500。| requests, from 1 to 500.
+供应商最大并发数|Maximum provider concurrency
+保存设置|Save settings
+同一个供应商服务地址最多同时处理|Maximum concurrent requests to the same provider endpoint
+平台运行|Platform operations
+最长排队时间|Maximum queue time
+服务并发控制|Service concurrency control
+设置同一模型服务地址同时处理的请求数；超出上限的请求会进入队列等待。|Set how many requests the same model endpoint can process at once. Additional requests wait in a queue.
+读取设置中|Loading settings
+超过此时间仍未获得并发名额时，系统会提示稍后重试。|If no concurrency slot becomes available within this time, the system will ask the user to try again later.
+适用于该平台所有模型实例；多个服务地址分别计数。|Applies to all model instances on this platform. Each service endpoint is counted separately.
+配置不可用|Configuration unavailable
+资料附件|Material attachment
+下载 PNG 图片|Download PNG image
+下载 SVG 矢量图|Download SVG image
+知识信息图|Knowledge infographic
+编辑图中文字|Edit infographic text
+要点标题|Key point title
+要点说明|Key point description
+全部班级|All classes
+干预记录分页|Intervention record pagination
+按课程筛选干预记录|Filter intervention records by course
+未命名班级|Unnamed class
+条 · 第| items · Page 
+学习资料来源|Learning material sources
+Studio 后台生成中|Studio is generating in the background
+Studio 生成失败|Studio generation failed
+Studio 生成完成|Studio generation complete
+发布到当前选择的班级，学生可在学习来源中预览图片。|Publish to the selected classes so students can preview the image in Learning Sources.
+已转发给学生|Forwarded to students
+查看生成结果|View generated result
+转发失败，请检查课程与班级权限后重试。|Forwarding failed. Check course and class permissions, then try again.
+返回设置重试|Return to settings and retry
+这张图片已经转发给学生。|This image has already been forwarded to students.
 `;

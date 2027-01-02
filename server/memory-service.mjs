@@ -41,6 +41,8 @@ export function openMemory(file,issuer,audience){
  actor TEXT,reason TEXT,state TEXT,time INTEGER,UNIQUE(mid,actor));
  CREATE TABLE IF NOT EXISTS memory_events(actor TEXT,event TEXT,target TEXT,time INTEGER);
  CREATE INDEX IF NOT EXISTS by_event ON memory_events(actor,event,time);
+ CREATE TABLE IF NOT EXISTS knowledge_vectors(owner TEXT NOT NULL,avatar INTEGER NOT NULL,base TEXT NOT NULL,item TEXT NOT NULL,title TEXT NOT NULL,content TEXT NOT NULL,hash TEXT NOT NULL,embedding BLOB NOT NULL,model TEXT NOT NULL,changed INTEGER NOT NULL,PRIMARY KEY(owner,avatar,base,item));
+ CREATE INDEX IF NOT EXISTS by_knowledge_vectors ON knowledge_vectors(owner,avatar,base,model);
  `);
  const one=(sql,...args)=>db.prepare(sql).get(...args);
  const all=(sql,...args)=>db.prepare(sql).all(...args);
@@ -58,6 +60,7 @@ export function openMemory(file,issuer,audience){
  function prune(){
   run('DELETE FROM memories WHERE expires IS NOT NULL AND expires<=?',Date.now());
   run('DELETE FROM memory_events WHERE time<?',Date.now()-90*day);
+   run('DELETE FROM knowledge_vectors WHERE changed<?',Date.now()-30*day);
  }
  const busy=new Set();
  return async (actor,b,infer)=>{
@@ -157,7 +160,7 @@ export function openMemory(file,issuer,audience){
     check();
     return tx(()=>{set('route',next);audit('验证并发布记忆模型');return {ok:true}});
    }
-   if(!['save','chat','reindex','distill'].includes(op))fail(400,'不支持的操作');
+   if(!['save','chat','reindex','distill','knowledge-search'].includes(op))fail(400,'不支持的操作');
    requiredRoute();
    // Reserve before external calls, including failures. Never retry billable calls implicitly.
    const reserve=()=>tx(()=>{
@@ -165,6 +168,38 @@ export function openMemory(file,issuer,audience){
      fail(429,'已达今日记忆请求上限');
     audit('模型请求');
    });
+   if(op==='knowledge-search'){
+    if(!valid(b.base)||!validInt(b.avatar,1,100000000)||!Array.isArray(b.items)||b.items.length<1||b.items.length>400)
+     fail(400,'知识库语义检索参数无效');
+    const query=clean(b.query,2000),seen=new Set(),items=b.items.map(row=>{
+     if(!row||!valid(row.id)||seen.has(row.id))fail(400,'知识库检索分段编号无效');
+     seen.add(row.id);
+     return {id:row.id,title:clean(row.title,200),content:clean(row.content,1200)};
+    });
+    if(items.reduce((n,item)=>n+item.content.length,0)>400000)fail(413,'知识库语义索引内容过多，请缩小挂载范围');
+    const model=keyFor(route),space=[uid,b.avatar,b.base],existing=all('SELECT item,hash,embedding FROM knowledge_vectors WHERE owner=? AND avatar=? AND base=? AND model=?',...space,model);
+    const hashes=new Map(items.map(item=>[item.id,JSON.stringify([item.title,item.content])]));
+    const live=new Set(items.map(item=>item.id));
+    tx(()=>{for(const row of all('SELECT item FROM knowledge_vectors WHERE owner=? AND avatar=? AND base=?',...space))if(!live.has(row.item))run('DELETE FROM knowledge_vectors WHERE owner=? AND avatar=? AND base=? AND item=?',...space,row.item)});
+    const cached=new Map(existing.filter(row=>hashes.get(row.item)===row.hash).map(row=>[row.item,unpack(row.embedding)]));
+    const missing=items.filter(item=>!cached.has(item.id));
+    reserve();
+    for(let offset=0;offset<missing.length;offset+=32){
+     const batch=missing.slice(offset,offset+32),vectors=await infer(route,'vector',batch.map(item=>item.title+'\n'+item.content));check();
+     if(!Array.isArray(vectors)||vectors.length!==batch.length||vectors.some(vector=>vector.length!==route.dimension))fail(409,'知识库向量索引维度已变化，请重新验证向量模型');
+     tx(()=>batch.forEach((item,index)=>{
+      const vector=vectors[index],hash=hashes.get(item.id);
+      run('INSERT OR REPLACE INTO knowledge_vectors(owner,avatar,base,item,title,content,hash,embedding,model,changed) VALUES(?,?,?,?,?,?,?,?,?,?)',uid,b.avatar,b.base,item.id,item.title,item.content,hash,pack(vector),model,Date.now());
+      cached.set(item.id,vector);
+     }));
+    }
+    const queryVector=await infer(route,'vector',query);check();
+    if(!Array.isArray(queryVector)||queryVector.length!==route.dimension)fail(409,'知识库检索向量维度已变化，请重新验证向量模型');
+    let refs=items.map(item=>({item,vector:cached.get(item.id)})).filter(row=>row.vector).map(({item,vector})=>({item,score:dot(queryVector,vector)}))
+     .filter(row=>row.score>=policy.threshold).sort((a,b)=>b.score-a.score).slice(0,route.rank?12:3);
+    if(route.rank&&refs.length){const order=await infer(route,'rank',{query,documents:refs.map(row=>row.item.title+'\n'+row.item.content)});check();refs=order.slice(0,3).map(index=>refs[index]);}
+    return {hits:refs.map(({item,score})=>({id:item.id,title:item.title,content:item.content,score}))};
+   }
    if(op==='distill'){
     const message=clean(b.message,12000);
     reserve();

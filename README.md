@@ -152,7 +152,7 @@ node tests/skill-execution-e2e.mjs --browser
 
 在管理端的「模型管理 → 供应商配置」选择保存方式。导入的模型需要确认文本对话能力并启用。技能工作台列出模型和不可用原因，允许选择缺少密钥的文本模型，并提供配置入口。
 
-- **服务端加密保存**。部署现有技能网关，设置 `SKILL_ALLOWED_ORIGIN`、`SKILL_SESSION_SECRET`、`SKILL_SESSION_ISSUER`、`SKILL_SESSION_AUDIENCE`、`SKILL_CONFIG_ENCRYPTION_KEY`、`SKILL_REDIS_URL` 和 `SKILL_REDIS_TOKEN`。加密密钥应与会话密钥分离并保持稳定。服务端登录会话的角色为管理端，`sub` 与当前账号一致，且包含 `models:manage` 权限时可使用。浏览器的模拟登录无法签发该会话。目录读取、文本模型测试和技能生成、调试由网关按固定供应商地址发起，不提供明文密钥读取接口。媒体及其他浏览器直连功能仍需本页凭据。
+- **服务端加密保存**。部署现有技能网关，设置 `SKILL_ALLOWED_ORIGIN`、`SKILL_SESSION_SECRET`、`SKILL_SESSION_ISSUER`、`SKILL_SESSION_AUDIENCE`、`SKILL_CONFIG_ENCRYPTION_KEY`、`SKILL_REDIS_URL` 和 `SKILL_REDIS_TOKEN`。加密密钥应与会话密钥分离并保持稳定。服务端登录会话角色为管理端，`sub` 与当前账号一致；内置系统管理员会话需带 `access: 完整管理` 且不带委派角色，其他管理员会话需带 `models:manage` 或 `*`。浏览器模拟登录无法签发该会话。目录读取、文本模型测试和技能生成、调试由网关按固定供应商地址发起，不提供明文密钥读取接口。媒体及其他浏览器直连功能仍需本页凭据。
 - **本机加密保存**。没有可用网关时默认选用。使用 HTTPS 或 localhost，在当前浏览器设置独立解锁口令。刷新后可在供应商配置或技能工作台解锁。口令和解锁后的密钥只留在页面内存，清除站点数据会删除密文。忘记口令请重新配置。不要在不受信任的站点、共享设备或公共演示环境使用生产密钥。
 - **仅当前页面**。首次配置时可选。刷新后需重新输入。已有持久化凭据可在供应商配置中清除。
 
@@ -161,6 +161,8 @@ GitHub Pages 本身只托管前端。若要启用服务端保存，在构建前�
 ## 系统运维
 
 [监测接口、签名权限、依赖检测与本机备份范围](docs/system-operations.md)
+
+模型网关使用共享 Redis 执行供应商入口并发限制，默认每个供应商入口 40 个并行调用、排队最多 120 秒。管理员可在「模型管理 → 模型分配」页调整并发数和排队时间，保存后对共享网关请求生效；环境变量 `SKILL_PROVIDER_MAX_CONCURRENCY` 和 `SKILL_PROVIDER_QUEUE_TIMEOUT_MS` 作为首次设置的默认值。所有服务实例必须连接同一 Redis。
 
 ### 记忆管理与治理
 

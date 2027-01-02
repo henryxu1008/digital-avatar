@@ -8,7 +8,7 @@ import type {LearningNote} from './learning-notes';
 import {PublishedLearningNoteView} from './published-learning-note-view';
 import './student-source-list.css';
 
-type TeacherSupplement=Pick<LearningNote,'id'|'title'|'content'|'sourceMaterials'|'sourceVersions'|'courseId'|'courseName'|'material'|'book'|'chapter'|'sections'|'updatedAt'|'studioOutput'|'chatSnapshot'|'origin'|'studentScene'|'studentPrompts'>;
+type TeacherSupplement=Pick<LearningNote,'id'|'title'|'content'|'sourceMaterials'|'sourceVersions'|'courseId'|'courseName'|'material'|'book'|'chapter'|'sections'|'updatedAt'|'studioOutput'|'chatSnapshot'|'origin'|'studentScene'|'studentPrompts'|'attachments'>;
 export function StudentSourceList({course,selected,onChange,onPreview,teacherNotes=[],store,user,setStore,notify}:{course:Course;selected:string[];onChange:(value:string[])=>void;onPreview:(material:string)=>void;teacherNotes?:TeacherSupplement[];store:Store;user:User;setStore:Dispatch<SetStateAction<Store>>;notify:(message:string)=>void}){
  const [previewNote,setPreviewNote]=useState<TeacherSupplement|null>(null);
  const {books,unassigned}=materialSections(course);
