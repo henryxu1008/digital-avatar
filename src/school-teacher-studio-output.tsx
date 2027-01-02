@@ -1,4 +1,7 @@
-import {useEffect,useRef,useState,type Dispatch,type SetStateAction} from 'react';
+import {useEffect,useLayoutEffect,useRef,useState,type Dispatch,type SetStateAction} from 'react';
+import equal from 'fast-deep-equal';
+import {schoolSession} from './school-session';
+import {downloadStudioFile,studioPresentationFile} from './studio-download';
 import type {Me} from '../shared/teaching-api';
 import type {StudioRecord,StudioSummary,TeacherStudioDraftFields} from '../shared/studio-batch.mjs';
 import {teacherDraftFields,teacherDraftOutput,validTeacherDraft} from '../shared/teacher-studio.mjs';
@@ -115,6 +118,42 @@ export function SchoolTeacherStudioTurns({me,courseId,initialId,onContinue,...vi
  r.state==='failed'?<>{r.error||'生成未完成。'} 请核对原回执，不会重复调用模型。</>:'正在生成，离开后可在原会话核对。'}</div></article>)}
  {notice&&<p role="status">{notice} <button onClick={()=>setRefresh(n=>n+1)}>核对原任务</button></p>}</>;
 }
+function TeacherPptxDownload({r,me,courseName,notify}:Pick<Viewer,'notify'>&{r:StudioRecord;me:Me;courseName:string}){
+ const [busy,setBusy]=useState(false),flight=useRef<AbortController|null>(null);
+ // The exact saved detail owns the download. Closing/navigating/reloading
+ // that detail must not let an old authorization response release a file.
+ useLayoutEffect(()=>()=>flight.current?.abort(),[]);
+ async function save(){
+  if(flight.current)return;
+  const ctl=flight.current=new AbortController(),session=schoolSession;
+  setBusy(true);
+  try{
+   if(!session?.active)throw Error('成果已不可访问');
+   const signal=session.guardRead(AbortSignal.any([ctl.signal,AbortSignal.timeout(40000)]));
+   async function current(){
+    signal.throwIfAborted();
+    const live=await teacherStudioRead(me,r.plan.courseId,r.id,signal);
+    signal.throwIfAborted();
+    if(!session!.active||session!.expires<=Date.now()||!live.teacherSaved||live.state!=='completed'||
+     live.plan.kind!=='课件PPT'||!live.artifact||live.digest!==r.digest||!equal(live.artifact,r.artifact)||
+     !equal(live.steps,r.steps)||!equal(live.teacherDraft,r.teacherDraft))
+     throw Error('整理稿可能已有更新，请核对最新版本。');
+    return live;
+   }
+   const live=await current(),draft=live.teacherDraft,original=live.artifact!.output;
+   const title=draft?.title??(courseName+' · 课件PPT');
+   const output=draft?teacherDraftOutput(draft,original):original;
+   const file=await studioPresentationFile(title,output,draft?'教师整理稿 · V'+draft.revision+'；原文出处保持不变，修改内容由教师核对。':undefined);
+   // The server revalidates original material versions, school access,
+   // owner and the saved revision after the asynchronous package build.
+   await current();
+   signal.throwIfAborted();
+   downloadStudioFile(file,(title.replace(/[\\/:*?"<>|]/g,'_').slice(0,90)||'学习产物')+'.pptx');
+  }catch(e){if(!ctl.signal.aborted)notify(message(e))}
+  finally{if(flight.current===ctl){flight.current=null;if(!ctl.signal.aborted)setBusy(false)}}
+ }
+ return <button type="button" disabled={busy} onClick={()=>void save()}>{busy?'正在导出…':'下载PPT'}</button>;
+}
 export function SchoolTeacherStudioArtifacts({me,courses,onSource,...viewer}:Viewer&{me:Me;courses:Course[];onSource:(courseId:number,id:string)=>void}){
  const allowed=courses.filter(c=>me.courses.some(s=>s.id===c.id)),[choice,setChoice]=useState<number>(),courseId=allowed.find(c=>c.id===choice)?.id??allowed[0]?.id;
  const [page,setPage]=useState<StudioSummary[]>([]),[next,setNext]=useState<string>(),[cursor,setCursor]=useState<string>(),[notice,setNotice]=useState('');
@@ -133,6 +172,6 @@ export function SchoolTeacherStudioArtifacts({me,courses,onSource,...viewer}:Vie
  if(!courseId)return null;
  return <section aria-label="教师会话已保存成果"><h3>我的教学产物</h3><label>课程 <select value={courseId} onChange={e=>{setChoice(Number(e.target.value));setCursor(undefined);setView(undefined)}}>{allowed.map(c=><option value={c.id} key={c.id}>{c.name}</option>)}</select></label>
  {page.map(r=><p key={r.id}><b>{r.teacherDraftTitle??(allowed.find(c=>c.id===r.courseId)?.name+' · '+kindName(r.kind))}</b> · {new Date(r.createdAt).toLocaleString()} <button onClick={()=>setView(r.id)}>查看</button> <button onClick={()=>onSource(r.courseId,r.id)}>回到来源会话</button></p>)}
- {detail&&detail.id===view&&detail.plan.courseId===courseId&&page.some(r=>r.id===detail.id)&&<div role="region" aria-label="教师 Studio 成果详情"><h4>{detail.teacherDraft?.title??kindName(detail.plan.kind)}</h4><p>资料来源：{detail.plan.sourceRefs?.map(r=>r.material).join('、')}</p>{detail.teacherDraft&&<small>教师整理稿 · V{detail.teacherDraft.revision}，原生成回执及出处未修改。</small>}<RecordBody r={detail} draft={detail.teacherDraft} {...viewer}/><button onClick={()=>setView(undefined)}>关闭详情</button></div>}
+ {detail&&detail.id===view&&detail.plan.courseId===courseId&&page.some(r=>r.id===detail.id)&&<div role="region" aria-label="教师 Studio 成果详情"><h4>{detail.teacherDraft?.title??kindName(detail.plan.kind)}</h4><p>资料来源：{detail.plan.sourceRefs?.map(r=>r.material).join('、')}</p>{detail.teacherDraft&&<small>教师整理稿 · V{detail.teacherDraft.revision}，原生成回执及出处未修改。</small>}<RecordBody r={detail} draft={detail.teacherDraft} {...viewer}/>{detail.plan.kind==='课件PPT'&&<TeacherPptxDownload key={JSON.stringify([me.school,me.role,me.userId,detail.id,detail.digest,detail.teacherDraft?.revision])} me={me} r={detail} courseName={allowed.find(c=>c.id===courseId)?.name||'课程'} notify={viewer.notify}/>}<button onClick={()=>setView(undefined)}>关闭详情</button></div>}
  {loading&&<p role="status">正在读取本课程成果…</p>}{!loading&&!page.length&&!notice&&<p>本课程暂无已保存成果</p>}{notice&&<p role="status">{notice}</p>}{cursor&&<button onClick={()=>setCursor(undefined)}>返回最新</button>}{next&&<button onClick={()=>setCursor(next)}>下一页</button>}</section>;
 }

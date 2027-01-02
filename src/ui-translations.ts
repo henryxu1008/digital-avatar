@@ -1,4 +1,6 @@
 export const extraTranslations=`
+下载PPT|Download PPT
+正在导出…|Exporting…
 原始教师创作：|Original teacher creation:
 尚未确认原始教师创作可访问|Access to the original teacher creation has not been confirmed
 教学产物已保存，但知识库未确认，请重试。|The teaching artifact was saved, but the knowledge base did not confirm the update. Please retry.

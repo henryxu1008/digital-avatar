@@ -8,7 +8,7 @@ import {isCardDeckPlan,type StudentQuizType,type StudioSourceRef} from '../share
 import {loadStudioRecord} from './studio-library';
 import {isOutlineKind,outlineText} from './studio-outline';
 import {StudioMap} from './studio-map';
-import {downloadStudioFile} from './studio-download';
+import {downloadStudioFile,studioPresentationFile} from './studio-download';
 import {OutlineDetails,OutlineCoverageView,OutlinePartSelector,useOutlineCoverage} from './studio-outline-view';
 import {StudioLibrary} from './studio-library-panel';
 import {savedCount} from './studio-batch-state';
@@ -61,7 +61,7 @@ export function ArtifactDownload({item,store,user,notify}:Pick<Props,'store'|'us
  const [busy,setBusy]=useState(false),current=useCurrentArtifact({item,store,user});
  const save=async(format?:'pdf'|'word'|'ppt')=>{if(busy||!current())return;setBusy(true);try{
   const filename=(item.title.replace(/[\\/:*?"<>|]/g,'_').slice(0,90)||'学习产物');
-  if(item.kind==='教学产物'){
+  if(item.kind==='教学产物'&&item.studio?.kind!=='课件PPT'){
    const a=current();if(!a||a.kind!=='教学产物')throw Error('教学产物已不可访问');
    if(format==='pdf')printTeachingOutlinePdf(a.title,a.content);
    else if(format==='word')exportTeachingOutlineDocx(a.title,a.content);
@@ -71,12 +71,8 @@ export function ArtifactDownload({item,store,user,notify}:Pick<Props,'store'|'us
    const a=current();if(!a?.studio||a.studio.kind!=='记忆闪卡')throw Error('闪卡成果已不可访问');
    exportFlashcardsPdf(a);
   }else if(item.studio?.kind==='课件PPT'){
-   const [{default:PptxGenJS},{deckPages},{buildPresentation,presentationBlob}]=await Promise.all([
-    import('pptxgenjs'),import('./studio-deck-layout'),import('./studio-deck-pptx')
-   ]);
    const a=current();if(!a?.studio||a.studio.kind!=='课件PPT')throw Error('成果已不可访问');
-   const pptx=buildPresentation(PptxGenJS,a.title,deckPages(a.studio));
-   const file=await presentationBlob(pptx);
+   const file=await studioPresentationFile(a.title,a.studio);
    if(current())downloadStudioFile(file,filename+'.pptx');
   }else{
    const a=current();if(!a)throw Error('成果已不可访问');
@@ -95,7 +91,7 @@ export function ArtifactDownload({item,store,user,notify}:Pick<Props,'store'|'us
    downloadStudioFile(blob,filename+'.txt');
   }
  }catch(e){notify(e instanceof Error?e.message:'下载失败，请重试')}finally{setBusy(false)}};
- if(item.kind==='教学产物')return <div className="teaching-artifact-exports" role="group" aria-label="导出教学产物"><span>{busy?'正在导出':'导出'}</span><button disabled={busy} onClick={()=>void save('pdf')}>PDF</button><button disabled={busy} onClick={()=>void save('word')}>Word</button><button disabled={busy} onClick={()=>void save('ppt')}>PPT</button></div>;
+ if(item.kind==='教学产物'&&item.studio?.kind!=='课件PPT')return <div className="teaching-artifact-exports" role="group" aria-label="导出教学产物"><span>{busy?'正在导出':'导出'}</span><button disabled={busy} onClick={()=>void save('pdf')}>PDF</button><button disabled={busy} onClick={()=>void save('word')}>Word</button><button disabled={busy} onClick={()=>void save('ppt')}>PPT</button></div>;
  return <button disabled={busy} onClick={()=>void save()}>{busy?'正在导出…':item.studio?.kind==='课件PPT'?'下载PPT':item.studio?.kind==='记忆闪卡'?'导出闪卡 PDF':'下载文本'}</button>
 }
 export function StudioArtifactView({item,store,user,setStore,notify,onNote,initialQuizIndex,retryQuiz,onExit,preview:initialPreview=false,publicView=false,editable=false,onOutputChange}:Props&{item:LearningArtifact;initialQuizIndex?:number;retryQuiz?:boolean;onExit?:()=>void;preview?:boolean;publicView?:boolean;editable?:boolean;onOutputChange?:(output:import('./studio-tasks').StudioOutput)=>void}){

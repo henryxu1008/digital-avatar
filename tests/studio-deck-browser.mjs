@@ -17,6 +17,8 @@ const vite=await createServer({cacheDir:'node_modules/.vite-studio-deck-check',l
    import {createElement} from 'react';
    import {createRoot} from 'react-dom/client';
    import StudioDeck from '/src/studio-deck.tsx';
+   import {ArtifactDownload} from '/src/studio-workbench.tsx';
+   import {legacySeedStore} from '/tests/legacy-demo-store.ts';
    import {deckPages} from '/src/studio-deck-layout.ts';
    import {buildPresentation,presentationBlob} from '/src/studio-deck-pptx.ts';
    import {downloadStudioFile} from '/src/studio-download.ts';
@@ -27,6 +29,18 @@ const vite=await createServer({cacheDir:'node_modules/.vite-studio-deck-check',l
     root.render(createElement(StudioDeck,{output,source:card=>createElement('small',null,card.source)}));
     window.save=async()=>downloadStudioFile(await presentationBlob(buildPresentation(PptxGenJS,'分页',pages)),'test.pptx');
     return pages;
+   }
+   export function showDownloads(){
+    const store=legacySeedStore(),teacher=store.users.find(u=>u.id==='T001'),student=store.users.find(u=>u.id==='S001');
+    const base={createdAt:'2027-01-01T00:00:00.000Z',materials:[],content:'## 提纲一\\n正文一\\n## 提纲二\\n正文二'};
+    const studio={kind:'课件PPT',cards:[{heading:'真实第一张',text:'## 示例\\n实际正文',source:'教师原件',label:'第一章'},
+     {heading:'真实第二张',text:'后续内容',source:'教师原件',label:'第二章'}]};
+    const teaching={...base,id:'teacher-deck',sourceId:'teacher-deck',title:'教师结构化课件',kind:'教学产物',artifactType:'教学内容',studio};
+    const outline={...base,id:'teacher-outline',sourceId:'teacher-outline',title:'教学提纲',kind:'教学产物',artifactType:'教案'};
+    const studentDeck={...base,id:'student-deck',sourceId:'student-deck',title:'普通 Studio 课件',kind:'课件PPT',studio};
+    store.personal[teacher.id].learningArtifacts=[teaching,outline];store.personal[student.id].learningArtifacts=[studentDeck];
+    root.render(createElement('div',null,...[[teaching,teacher],[outline,teacher],[studentDeck,student]].map(([item,user])=>
+     createElement('section',{key:item.id,'aria-label':item.title},createElement(ArtifactDownload,{item,user,store,notify:s=>{window.downloadError=s}})))));
    }`;
  }}]});
 const practice={
@@ -102,6 +116,33 @@ try{
  assert.equal(await select.inputValue(),String(pages.length-1));
  await page.keyboard.press('Escape');
  await frame.getByRole('button',{name:'全屏放映'}).waitFor();
+ // A structured teacher artifact uses the same deck, rather than the
+ // plain-text outline parser. Unstructured teaching products retain all
+ // three usual export formats. Exercise both buttons, not just the helper.
+ await page.evaluate(async entry=>(await import(entry)).showDownloads(),entry);
+ for(const name of ['教师结构化课件','普通 Studio 课件']){
+  const section=page.getByRole('region',{name}),button=section.getByRole('button',{name:'下载PPT',exact:true});
+  const [saved]=await Promise.all([page.waitForEvent('download'),button.click()]);
+  assert.equal(saved.suggestedFilename(),name+'.pptx');
+  const exported=unzipSync(await readFile(await saved.path()));
+  assert.equal(Object.keys(exported).filter(k=>/^ppt\/slides\/slide\d+\.xml$/u.test(k)).length,2);
+  const first=strFromU8(exported['ppt/slides/slide1.xml']),second=strFromU8(exported['ppt/slides/slide2.xml']);
+  assert.ok(first.includes('真实第一张')&&first.includes('## 示例')&&first.includes('实际正文')&&first.includes('来源：教师原件 · 第一章'));
+  assert.ok(second.includes('真实第二张')&&second.includes('后续内容')&&second.includes('来源：教师原件 · 第二章'));
+  assert.ok(!first.includes('提纲一')&&!first.includes('真实第二张'));
+ }
+ const outline=page.getByRole('region',{name:'教学提纲'});
+ assert.ok(await outline.getByRole('button',{name:'PDF',exact:true}).isVisible());
+ const [word]=await Promise.all([page.waitForEvent('download'),outline.getByRole('button',{name:'Word',exact:true}).click()]);
+ assert.equal(word.suggestedFilename(),'教学提纲.docx');
+ const doc=strFromU8(unzipSync(await readFile(await word.path()))['word/document.xml']);
+ assert.ok(doc.includes('提纲一')&&doc.includes('提纲二'));
+ const [outlineFile]=await Promise.all([page.waitForEvent('download'),outline.getByRole('button',{name:'PPT',exact:true}).click()]);
+ const outlinePpt=unzipSync(await readFile(await outlineFile.path()));
+ assert.equal(Object.keys(outlinePpt).filter(k=>/^ppt\/slides\/slide\d+\.xml$/u.test(k)).length,2);
+ assert.ok(strFromU8(outlinePpt['ppt/slides/slide1.xml']).includes('提纲一'));
+ assert.ok(strFromU8(outlinePpt['ppt/slides/slide2.xml']).includes('提纲二'));
+ assert.equal(await page.evaluate(()=>window.downloadError),undefined);
  assert.deepEqual(errors,[]);
  console.log('Slide pagination, practice and legacy content, mobile projection and editable text passed',pages.length);
 }finally{await browser?.close();await vite.close()}
