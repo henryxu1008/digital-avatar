@@ -17,7 +17,7 @@ import {importSkillPackage,fileFromBytes,readSkillMain,type SkillPackage} from '
 
 export type SchoolAssets={resources:Resource[];libraries:LibrarySummary[];mounts:Mounts[];page:string};
 const detailPages=['我的分身','知识库','学习笔记','技能库'];
-const pages=new Set([...detailPages,'学习首页','会话工作区','AI学习工作台','学习产物','课程管理','技能商品','我的课程','群聊']);
+const pages=new Set([...detailPages,'学习首页','学习驾驶仓','会话工作区','AI学习工作台','学习产物','课程管理','技能商品','我的课程','群聊']);
 type Page<T>={page:number;pageSize:number;total:number;items:T[]};
 export async function scan<T>(me:Me,path:string,schema:{parse:(input:unknown)=>Page<T>},signal:AbortSignal,id:(item:T)=>string){
  const list:T[]=[];
@@ -185,7 +185,7 @@ export function useSchoolAssets(me:Me|undefined,page:string,set:Dispatch<SetStat
     if(controller.signal.aborted)return;
     lastStudio='';set(s=>removeStudioNotes(s,me));
     if(e instanceof TeachingError&&[401,403].includes(e.status))window.dispatchEvent(new Event('school-refresh'));
-    if(detailPages.includes(page))notify(e instanceof TeachingError?e.message:'资料暂时无法读取，请联网后重新打开。');
+    if(page==='学习驾驶仓'||detailPages.includes(page))notify(e instanceof TeachingError?e.message:'资料暂时无法读取，请联网后重新打开。');
    }finally{if(read===controller)read=undefined}
   };
   // Do not start a second timer or reload the entire private workspace on
