@@ -165,7 +165,10 @@ export function MarketConversation({store,setStore,platform,principal,entryKey,d
       (saved.status!=='completed'||typeof saved.answer==='string'))confirmed(saved);
   else if(unified.entries.some(e=>e.key===entryKey))
    void readMarketRequestStatus(unified,entryKey,id,signal).then(row=>confirmed(row,row)).catch(()=>{
-    if(!signal.aborted&&currentScope.current===scope&&readPointer(scope)===id)setNotice('上次请求尚未确认，请先核对原请求及服务记录。');
+    if(!signal.aborted&&currentScope.current===scope&&readPointer(scope)===id)
+     // Do not replace the more specific transport error from the active
+     // click with a generic missing-receipt hint. A reload has no such error.
+     setNotice(previous=>previous||'上次请求尚未确认，请先核对原请求及服务记录。');
    });
   return()=>life.abort();
  },[unconfirmed,unified,scope,entryKey,requestedSession,actor]);
