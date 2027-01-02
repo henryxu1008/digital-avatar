@@ -7,6 +7,7 @@ import {createServer} from 'vite';
 import {schoolFlashcardWeb} from './school-flashcard-web-fixture.mjs';
 import {cardDeckFixture,material,fixtureCards,hash} from './studio-card-deck-fixture.mjs';
 import {studioPlanInput} from '../shared/studio-batch.mjs';
+import {insertBatch} from '../server/teaching/studio-records.ts';
 
 test('teacher edits/publishes in existing Studio, student reads the shared version on desktop/mobile, teacher withdraws cross-device',{timeout:240000},async t=>{
  const f=await cardDeckFixture(t,{produce:input=>input.cardCount===1?{cards:[{heading:'学生复习问题 '+(input.previous.length+1),text:'学生复习答案',source:input.sources[0].id,evidence:input.sources[0].text.slice(0,12)}]}:fixtureCards(input.sources[0])});await f.redis(['SET','wallet:units:T001',1000000]);const runtime=await schoolFlashcardWeb(t,f);
@@ -96,10 +97,15 @@ test('teacher edits/publishes in existing Studio, student reads the shared versi
   const own=first.getByRole('dialog',{name:'学习产物详情'}),ownPdf=btn(own,'下载 PDF');
   const [studentFile]=await Promise.all([first.waitForEvent('download'),ownPdf.click()]);
   assert.ok((await readFile(await studentFile.path())).subarray(0,8).equals(Buffer.from('%PDF-1.4')));
-  const [{data:stored}]=(await f.pool.query("SELECT data FROM teaching.studio_batches WHERE owner_id='S001'")).rows;
+  const [{data:stored,output:storedOutput}]=(await f.pool.query("SELECT data,output FROM teaching.studio_batches WHERE owner_id='S001'")).rows;
   const plan=stored.plan;
   assert.deepEqual(plan.sourceRefs,[{material,edition:f.edition,revision:1,fileId:f.fileId}]);
   assert.equal(plan.count,2);assert.equal(stored.steps.length,2);
+  const {sourceRefs:_,...unboundPlan}=plan,unbound={...unboundPlan,id:randomUUID()};
+  const submit=plan=>f.send({action:'course-ai-studio-batch',op:'submit',ownerId:'S001',courseId:f.courseId,id:plan.id,plan,digest:hash(studioPlanInput(plan))});
+  const rejectedUnbound=await submit(unbound);assert.equal(rejectedUnbound.status,409);assert.match(rejectedUnbound.data.error,/绑定原件版本/);
+  const replay=await submit(plan);assert.equal(replay.status,200);assert.equal(replay.data.state,'completed');
+  assert.equal(f.calls.length,3);assert.equal(Number(await f.redis(['GET',f.wallet])),996000);
   const restore=(user='S001')=>f.send({action:'course-ai-studio-batch',op:'restore',ownerId:user,courseId:f.courseId,id:plan.id},user);
   assert.equal((await restore('S002')).status,404);
   // A separate browser retrieves the authoritative pins instead of inferring
@@ -115,11 +121,17 @@ test('teacher edits/publishes in existing Studio, student reads the shared versi
   assert.ok((await readFile(await restoredFile.path())).subarray(0,8).equals(Buffer.from('%PDF-1.4')));
   assert.equal(restoredFile.suggestedFilename(),studentFile.suggestedFilename());
   assert.equal(f.calls.length,3);assert.equal(Number(await f.redis(['GET',f.wallet])),996000);
+  // A pre-upgrade exact ID can still be looked up/replayed; the new guard
+  // rejects only admission of an entirely new unpinned task.
+  const legacyDigest=hash(studioPlanInput(unbound)),legacyKey=hash(JSON.stringify([stored.owner.iss,stored.owner.sub,stored.owner.role,unbound.id]));
+  await insertBatch(f.pool,legacyKey,{...stored,plan:unbound,digest:legacyDigest,context:{...stored.context,batchId:unbound.id}},'completed',1,storedOutput);
+  const legacyReplay=await submit(unbound);assert.equal(legacyReplay.status,200);assert.equal(legacyReplay.data.state,'completed');
+  assert.equal(f.calls.length,3);assert.equal(Number(await f.redis(['GET',f.wallet])),996000);
   // Withdraw the exact original after both dialogs have been opened. No
   // additional model dispatch, source download or exported old PDF follows.
   await f.revise(1,true);
   assert.equal((await restore()).status,404);
-  const forged={...plan,id:randomUUID()},rejected=await f.send({action:'course-ai-studio-batch',op:'submit',ownerId:'S001',courseId:f.courseId,id:forged.id,plan:forged,digest:hash(studioPlanInput(forged))});
+  const forged={...plan,id:randomUUID()},rejected=await submit(forged);
   assert.equal(rejected.status,404);
   let unexpected=0;for(const p of [teacher2,first,ownSecond])p.on('download',()=>unexpected++);
   if(await teacherPdf.isVisible())await teacherPdf.click();

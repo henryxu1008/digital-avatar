@@ -581,6 +581,16 @@ export async function studioBatches(pool:Pool,connectionString:string,issuer:str
      if(course.phase!=='进行中')fail(409,'仅进行中的课程可以生成学习资源。');
      await checkPublicationPlan(client,actor,course,plan,verifiedOutput);
      let deckBusinessDigest:string|undefined;
+     // A current or withdrawn registered original cannot be downgraded to
+     // the old name-only wire format by creating a fresh ordinary flashcard.
+     // Existing IDs are reconciled above; legacy roster-only materials are
+     // still readable through the original protocol, never PDF-exportable.
+     if(plan.kind==='记忆闪卡'&&!agent&&!hasStudioSourceRefs(plan)){
+      await lockCourseActivity(client,[courseId]);
+      if((await client.query(`SELECT 1 FROM teaching.course_editions WHERE course_id=$1 AND kind='material'
+       AND content->>'name'=ANY($2::text[]) LIMIT 1`,[courseId,studioMaterials(plan)])).rowCount)
+       fail(409,'课程闪卡需要绑定原件版本，请刷新课程资料后重新创作。');
+     }
      if(hasStudioSourceRefs(plan)){
       await lockCourseActivity(client,[courseId]);
       await requireStudioCardSources(client,actor,course,plan);
