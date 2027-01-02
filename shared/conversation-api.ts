@@ -1,7 +1,7 @@
 import {z} from '@hono/zod-openapi';
 import {count,id,text} from './graph-schemas.ts';
 import {resourcePinSchema} from './resource-api.ts';
-import {agentInputSchema,agentVoiceSchema} from './agent-api.ts';
+import {conversationAgentInputSchema,agentVoiceSchema} from './agent-api.ts';
 
 export const roomsPath='/conversations',tasksPath='/conversation-tasks';
 const name=text.trim().min(1).max(120);
@@ -19,7 +19,7 @@ export const roomPreferenceSchema=z.strictObject({
 }).refine(p=>p.favorite!==undefined||p.archived!==undefined||p.title!==undefined);
 export const sendMessageSchema=z.strictObject({
  expectedRevision:id,text:text.trim().min(1).max(4000),attachments:attachments.optional(),
- generate:z.strictObject({modelId:id,revision:id,selection:agentInputSchema}).optional(),
+ generate:z.strictObject({modelId:id,revision:id,selection:conversationAgentInputSchema}).optional(),
 });
 export const roomSchema=createRoomSchema.extend({
  conversationId:z.uuid(),ownerId:name,participants:z.array(name).min(1).max(21),isGroup:z.boolean(),

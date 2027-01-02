@@ -1,5 +1,5 @@
 import type {PoolClient} from 'pg';
-import {agentInputSchema,agentVoiceSchema,type AgentInput,type AgentVoice} from '../../shared/agent-api.ts';
+import {agentInputSchema,conversationAgentInputSchema,agentVoiceSchema,type ConversationAgentInput,type AgentVoice} from '../../shared/agent-api.ts';
 import type {Resource,ResourcePin} from '../../shared/resource-api.ts';
 import {readPrivateAvatar} from './avatars.ts';
 import {fail,type Actor} from './context.ts';
@@ -20,8 +20,8 @@ export type Materials={
 // No caller-supplied persona, package instructions, resource title, voice or
 // fragment survives the boundary. A mount is a versioned set, not a pointer
 // to whatever happens to be available on the day a worker runs.
-export async function resolveMaterials(client:PoolClient,actor:Actor,selection:AgentInput,policy?:PublicationPolicy,lock=true){
- const parsed=agentInputSchema.safeParse(selection);
+export async function resolveMaterials(client:PoolClient,actor:Actor,selection:ConversationAgentInput,policy?:PublicationPolicy,lock=true,conversation=false){
+ const parsed=(conversation?conversationAgentInputSchema:agentInputSchema).safeParse(selection);
  if(!parsed.success)fail(400,'分身或资源选择无效。');
  const {avatar,officialAvatar,resources=[],memory,voice}=parsed.data;
  if(actor.role!=='学生端'&&actor.role!=='教师端')fail(403,'请使用师生账号。');

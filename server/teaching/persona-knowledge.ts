@@ -1,5 +1,5 @@
 import type {PoolClient} from 'pg';
-import type {AgentInput,AgentCitation} from '../../shared/agent-api.ts';
+import type {ConversationAgentInput,AgentCitation} from '../../shared/agent-api.ts';
 import type {Actor} from './context.ts';
 import {resolveMaterials} from './agent-materials.ts';
 import type {PublicationPolicy} from './library-graph.ts';
@@ -16,8 +16,8 @@ const normalize=(s:string)=>s.normalize('NFKC').toLowerCase();
 function terms(s:string){
  return Array.from(words.segment(normalize(s))).filter(t=>t.isWordLike&&!filler.has(t.segment)).map(t=>t.segment);
 }
-export async function personaKnowledge(c:PoolClient,a:Actor,selection:AgentInput,question:string,policy?:PublicationPolicy):Promise<AgentCitation[]>{
- const {sources}=await resolveMaterials(c,a,selection,policy);
+export async function personaKnowledge(c:PoolClient,a:Actor,selection:ConversationAgentInput,question:string,policy?:PublicationPolicy):Promise<AgentCitation[]>{
+ const {sources}=await resolveMaterials(c,a,selection,policy,true,true);
  const keys=[...new Set(terms(question))];
  if(!selection.knowledgeOnly||!selection.avatar||!keys.length||question.length>1000||keys.length>16)return [];
  const candidates=await searchCandidates(c,a,sources.filter(r=>r.kind==='knowledge'));

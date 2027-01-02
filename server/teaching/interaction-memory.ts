@@ -102,7 +102,7 @@ async function authorizedStrict(c:PoolClient,a:Actor,params:string[],policy?:Pub
  const ids:string[]=[];
  for(const {selection} of rows){
   try{
-   const {sources}=await resolveMaterials(c,a,selection,policy);
+   const {sources}=await resolveMaterials(c,a,selection,policy,true,true);
    if(selection.avatar&&sources.some(s=>s.kind==='knowledge'))ids.push(selection.avatar.avatarId);
   }catch(error){
    if(!(error instanceof TeachingError&&[400,403,404,409].includes(error.status)))throw error;

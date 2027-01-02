@@ -10,7 +10,7 @@ import {inTransaction,lockSchool,authorizedCourses,authorizeCourse} from './db.t
 import {questionsFor} from './learning-read.ts';
 import {taskSession} from './school-sessions.ts';
 import {visible} from './resource-read.ts';
-import {authorizeAgent} from './agent-runtime.ts';
+import {authorizeConversationAgent} from './agent-runtime.ts';
 import type {PublicationPolicy} from './library-graph.ts';
 
 import {isPersonalStudioRole,type PersonalCommand} from '../../shared/personal-studio.ts';
@@ -125,7 +125,7 @@ export function readRoom(pool:Pool,a:Actor,id:string,policy?:PublicationPolicy,b
    if(selection&&!empty(selection)){
     const key=digest(selection);
     if(!grants.has(key)){
-     try{await authorizeAgent(c,a,selection,policy);grants.set(key,true)}
+     try{await authorizeConversationAgent(c,a,selection,policy);grants.set(key,true)}
      catch(e){if(!permissionError(e))throw e;grants.set(key,false)}
     }
     redacted=!grants.get(key);
@@ -261,7 +261,7 @@ export function writeRoom(pool:Pool,a:Actor,key:string,cmd:Write,policy?:Publica
    await authorizeMessageFiles(c,a,attachments,policy);
    if(generate){
     if(!canDispatch)fail(503,'当前未开放新模型任务。');
-    await authorizeAgent(c,a,generate.selection,policy);
+    await authorizeConversationAgent(c,a,generate.selection,policy);
     const exp=(a as Actor&{exp?:number}).exp;
     receipt.taskId=randomUUID();
     const inserted=await c.query(`INSERT INTO teaching.conversation_tasks

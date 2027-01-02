@@ -13,7 +13,7 @@ import {lockMemoryRealm} from './memory-lock.ts';
 import {captureInteraction} from './interaction-memory.ts';
 import {verifyTaskSession} from './school-sessions.ts';
 import {accessRoom,advance,authorizeMessageFiles,permissionError,type Proof} from './conversations.ts';
-import {authorizeAgent,runAgent} from './agent-runtime.ts';
+import {authorizeConversationAgent,runAgent} from './agent-runtime.ts';
 import type {PublicationPolicy} from './library-graph.ts';
 
 type ModelReply={digest:string;text:string;points:number};
@@ -59,7 +59,7 @@ async function authorize(c:PoolClient,j:Job,config:ConversationConfig,policy?:Pu
  await verifyTaskSession(c,actor,j.session_ref);
  if(!j.attachments)return missing();
  await authorizeMessageFiles(c,actor,j.attachments,policy);
- await authorizeAgent(c,actor,j.plan.selection,policy);
+ await authorizeConversationAgent(c,actor,j.plan.selection,policy);
  return {...current,grant:undefined};
 }
 export function readTask(pool:Pool,a:Actor,id:string,after:number,policy?:PublicationPolicy):Promise<ConversationTask>{
@@ -69,7 +69,7 @@ export function readTask(pool:Pool,a:Actor,id:string,after:number,policy?:Public
    WHERE t.iss=$1 AND t.id=$2`,[a.iss,id]);
   if(!j)return missing();
   const {room}=await accessRoom(c,a,j.room_id,true);
-  if(!room.isGroup)await authorizeAgent(c,a,j.plan.selection,policy);
+  if(!room.isGroup)await authorizeConversationAgent(c,a,j.plan.selection,policy);
   if(!j.plan.market&&!j.attachments)return missing();
   if(j.attachments)await authorizeMessageFiles(c,a,j.attachments,policy);
   if(j.status==='revoked')return {taskId:id,status:'revoked',events:[],lastSeq:after};
