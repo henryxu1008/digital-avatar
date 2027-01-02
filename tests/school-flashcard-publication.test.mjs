@@ -1,8 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
-import {cardDeckFixture,fixtureCards,material} from './studio-card-deck-fixture.mjs';
+import {cardDeckFixture,fixtureCards,material,text,hash} from './studio-card-deck-fixture.mjs';
 import {teacherStudioId,teacherDraftFields} from '../shared/teacher-studio.mjs';
+import {zipSync,strToU8} from 'fflate';
+import {beginResourceFile,putResourcePart,completeResourceFile} from '../server/teaching/resource-uploads.ts';
 import {replaceRoster} from '../server/teaching/roster.ts';
 import {teachingSnapshot} from './teaching-fixture.ts';
 import {schoolFlashcardWeb} from './school-flashcard-web-fixture.mjs';
@@ -40,6 +42,8 @@ test('course flashcards require exact owner, shared original versions and target
  const key=randomUUID(),a=await call('T001',url+'/publication',200,{body:pub,key});
  assert.deepEqual(await call('T001',url+'/publication',200,{body:pub,key}),a);
  await call('T001',url+'/publication',409,{body:pub});
+ await assert.rejects(f.pool.query('UPDATE teaching.flashcard_publications SET output=output'),{code:'55000'});
+ await assert.rejects(f.pool.query('DELETE FROM teaching.flashcard_publications'),{code:'55000'});
  assert.equal((await list('S001')).length,1);assert.equal((await list('S002')).length,1);assert.equal((await list('S003')).length,0);
  assert.deepEqual((await call('S001',sharedFlashcardsPath+'/'+p.id+'?version=1',200)).cards[0],{heading:draft.cards[0].heading,text:draft.cards[0].text,source:material,label:'教师已核对 · '+original.artifact.output.cards[0].label});
  await call('S003',sharedFlashcardsPath+'/'+p.id+'?version=1',404);
@@ -78,5 +82,15 @@ test('course flashcards require exact owner, shared original versions and target
  // Same name, newer original edition does not validate the old cards.
  await f.revise(1);assert.equal((await list('S001')).length,0);
  await call('T001',url+query,404);
+ await call('S001',sharedFlashcardsPath+'/'+p.id+'?version=6',404);
+ const changedText=text+'这是重新上传的同名新文件。';
+ const bytes=Buffer.from(zipSync({'word/document.xml':strToU8('<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p><w:r><w:t>'+changedText+'</w:t></w:r></w:p></w:body></w:document>')}));
+ const teacherActor={...actor,courseIds:[f.courseId]};
+ const {fileId}=await beginResourceFile(f.pool,teacherActor,randomUUID(),{name:material,purpose:'knowledge',size:bytes.length,sha256:hash(bytes)});
+ await putResourcePart(f.pool,teacherActor,fileId,0,hash(bytes),bytes);await completeResourceFile(f.pool,teacherActor,fileId);assert.notEqual(fileId,f.fileId);
+ const profile=await f.request('T001','/me?workspace=upstream'),section=profile.data.courses.find(c=>c.id===f.courseId);
+ const uploaded=await f.request('T001','/courses/'+f.courseId+'/editions',{body:{id:f.edition,expected:2,remove:false,targets:[{courseId:f.courseId,rosterVersion:section.rosterVersion,bankVersion:section.bankVersion}],
+ content:{kind:'material',name:material,book:'',chapter:'',fileId,text:changedText}}});
+ assert.equal(uploaded.status,200,JSON.stringify(uploaded));assert.equal((await list('S001')).length,0);
  await call('S001',sharedFlashcardsPath+'/'+p.id+'?version=6',404);await runtime.close();
 });
